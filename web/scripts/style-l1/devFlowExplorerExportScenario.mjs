@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import { expect } from 'playwright/test'
+import { assertReadingView } from './diagramViewControlsAssertions.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
 import { chooseChainScope, chooseGranularity, chooseLayout } from './devFlowExplorerControls.mjs'
 import { assertReadableOnBackground } from './colorAssertions.mjs'
@@ -36,7 +37,7 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
       await page.evaluate(({ readingKey, draft }) => sessionStorage.setItem(readingKey, JSON.stringify(draft)), { readingKey, draft })
       await page.reload()
       await expect(page.locator('[data-design-node]')).toHaveCount(3)
-      await expect(page.getByRole('button', { name: '适应画布全图', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await assertReadingView(page.getByRole('button', { name: '适应画布全图', exact: true }))
       await page.getByRole('button', { name: '重置画布为 100%', exact: true }).click()
       const before = await page.evaluate((key) => ({
         working: sessionStorage.getItem(key),
@@ -165,9 +166,10 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
       }
       await chooseGranularity(page, '业务步骤')
       await chooseChainScope(page, '首款、结算与退款')
+      await page.getByRole('group', { name: '关系图层' }).getByRole('button', { name: '全部关系', exact: true }).click()
       const legend = page.getByRole('complementary', { name: '画布图例', exact: true })
       await expect(legend.getByRole('group', { name: '推进流' }).locator('[data-line-kind="main"]')).toBeVisible()
-      await expect(legend.getByRole('region', { name: '数据与账据流' }).locator('[data-path-meaning="correction"]')).toBeVisible()
+      await expect(legend.getByRole('group', { name: '数据与账据流' }).locator('[data-path-meaning="correction"]')).toBeVisible()
       for (const [kind, example, label, wire, dash] of [
         ['correction', '冲正后恢复未结余额', '过账后纠正', 'directedAssociation', '1px, 4px'],
         ['exception', '驳回收付款', '异常分支', 'main', 'none'],
@@ -266,8 +268,11 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
       await page.getByRole('checkbox', { name: '附带图例', exact: true }).press('Escape')
       await expect(page.getByRole('dialog', { name: '导出当前范围', exact: true })).toBeHidden()
       await expect(page.getByRole('dialog', { name: '流程探索全屏', exact: true })).toBeVisible()
+      await expect(exportButton).toBeFocused()
       await page.getByRole('button', { name: '退出全屏', exact: true }).click()
+      await expect(page.getByRole('button', { name: '全屏探索', exact: true })).toBeFocused()
       await chooseChainScope(page, '业务全流程地图')
+      await expect(page.locator('[data-design-node^="map:"]')).toHaveCount(11)
       await openExport()
       const overviewSvg = (await exportFile('SVG')).toString()
       assert.equal((overviewSvg.match(/data-export-node="map:/gu) || []).length, 11)

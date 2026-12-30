@@ -11,9 +11,10 @@
 | `CustomerConfigRecord.jsx` | 配置字段、流程与策略、扩展登记的整行操作、共享右栏和窄屏详情 |
 | `CustomerConfigDeclarationPanel.jsx`、`CustomerConfigDeclarationTable.jsx` | 按类别、记录条件和取值查配置声明 |
 | `customerConfigDeclarations.mjs` | 从登记配置生成声明值、字段说明和记录条件 |
-| `AssetsPanel.jsx`、`ReviewEvidence.jsx` | 界面预览、包内来源、校验、评审和字段指南 |
+| `AssetsPanel.jsx`、`ReviewEvidence.jsx` | 界面预览按菜单分组、字段显示、编号规则、打印模板切换，点选模板后查详情。另含包内来源、校验、评审和字段指南 |
 | `CustomerStrategyReview.jsx`、`CustomerExtensionRegistry.jsx`、`CustomerExtensionBoundary.jsx` | 已选流程、策略草案、扩展登记、外部接入与 SDK 边界 |
-| `ValidationPanel.jsx`、`CustomerConfigImpact.jsx` | 整包的工作区预检、本地验证及三段影响图 |
+| `ValidationPanel.jsx` | 整包校验仅提供配置校验和样本试跑 |
+| `../model-review/Impact.jsx`、`CustomerConfigImpact.jsx` | 影响分析按边界筛选，右栏可查单项影响、联动检查及整包候选配置影响图 |
 | [影响分析](../model-review/Impact.jsx) | 按客户包候选值列出固定规则、配置差异、外部候选及联动检查 |
 | `ReleasePanel.jsx`、`CustomerConfigPath.jsx` | 证据批次、目标、检查结果及交接清单 |
 | `useCustomerConfigOperations.mjs` | 按客户和批次读取试跑及发布历史 |

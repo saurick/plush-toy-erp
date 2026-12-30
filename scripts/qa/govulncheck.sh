@@ -7,7 +7,7 @@ print_help() {
   bash scripts/qa/govulncheck.sh [包参数...]
 
 作用:
-  使用固定 govulncheck v1.6.0 对 server 执行扫描（默认 ./...）。
+  使用固定 govulncheck v1.11.0 对 server 执行扫描（默认 ./...）。
 
 环境变量:
   SKIP_GOVULNCHECK=1              跳过检查
@@ -30,7 +30,7 @@ if [[ "${SKIP_GOVULNCHECK:-0}" == "1" ]]; then
 fi
 
 strict="${GOVULNCHECK_STRICT:-0}"
-required_version="v1.6.0"
+required_version="v1.11.0"
 timeout_seconds="${GOVULNCHECK_TIMEOUT_SECONDS:-300}"
 if [[ ! "$timeout_seconds" =~ ^[0-9]+$ ]] ||
   ((timeout_seconds < 1 || timeout_seconds > 3600)); then

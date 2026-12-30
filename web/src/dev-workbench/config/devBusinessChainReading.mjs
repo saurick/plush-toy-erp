@@ -12,6 +12,7 @@ import {
 } from './devBusinessChainDesignView.mjs'
 import { purchaseChainEdgeContract } from './devPurchaseChainContracts.mjs'
 import { planBusinessChainTracks } from './devBusinessChainTracks.mjs'
+import { DIAGRAM_READING, DIAGRAM_READING_MODE, enlargedReadingZoom, preferredDiagramDirection } from '../../common/components/diagram/mermaidViewport.mjs'
 import { arrangeLaneRuns } from './devBusinessChainLanes.mjs'
 import { groupReadingRuns } from './devBusinessChainLaneGroups.mjs'
 
@@ -25,6 +26,105 @@ export const CHAIN_READING_LAYERS = Object.freeze([
   { value: 'correction', label: '过账后纠正', shortLabel: '纠正', kinds: ['corrects'] },
   { value: 'impact', label: '横切影响', shortLabel: '横切', kinds: ['cross_cuts'] },
 ])
+
+// 单链关系范围与跨链分类独立，范围只筛选已判定记法的关系。
+export const CHAIN_RELATION_LAYERS = Object.freeze([
+  { value: 'mainline', label: '主线推进', title: '仅看主干办理，折叠异常与资料' },
+  { value: 'exception', label: '+ 异常支线', title: '保留驳回、纠正、回接与终点，折叠资料' },
+  { value: 'all', label: '全部关系', title: '显示当前粒度的全部登记关系' },
+])
+
+export function minimumChainLayer(node, library) {
+  if (!isBusinessChainStep(node) && !(node.terminal && node.type === 'result')) return 'all'
+  const chain = library.chainDefinitions.get(node.chainKey)
+  const base = businessChainBaseLayer(chain)
+  if (base === 'correction' && node.steps.some((step) => chain.edges.some((edge) =>
+    edge.key === step.edgeKey && edge.kind === 'reverses'))) return 'exception'
+  if (base === 'mainline') return businessChainStepLayer(node, library) === base ? 'mainline' : 'exception'
+  // 异常专题也有自己的办理主线。驳回命令与其结束事件仍属于分支。
+  if (node.processNode) {
+    const incoming = library.explorationRelations.filter((edge) => edge.to === node.id)
+    if (node.rejectionCommand || (node.terminal && incoming.some((edge) => library.byId.get(edge.from).rejectionCommand))) return 'exception'
+  }
+  return 'mainline'
+}
+
+// 从整链登记取归属，图层只裁剪显示范围。复检、补料后再次办理的主线步骤仍是同一个节点。
+export function projectChainRoutes(graph, library, scene) {
+  const { key, sections } = scene
+  const chain = library.chainDefinitions.get(key)
+  const stepByEdge = new Map(chain.steps.map((step) => [step.edgeKey, step.key]))
+  const roles = new Map()
+  const register = (id, role) => {
+    if (!id || !role) return
+    const prior = roles.get(id)
+    if (prior && prior !== role && ![prior, role].includes('mainline')) {
+      throw new Error(`节点路线冲突：${key}/${id}`)
+    }
+    if (prior !== 'mainline') roles.set(id, role)
+  }
+  const exceptional = sections.length > 0 && sections.every((section) => section.routeRole === 'exception_route')
+  for (const { sources, rows, routeRole } of sections) {
+    for (const source of sources || []) register(`node:${source}`, routeRole)
+    for (const { nodeID, stepKey } of rows) {
+      register(nodeID, routeRole)
+      if (stepKey) register(`step:${stepKey}`, routeRole)
+      register(library.byId.get(nodeID)?.parentId, routeRole)
+    }
+  }
+  // 流程任务以办理关口为准。拆分动作可从父步骤或原登记边回查，驳回命令单独识别。
+  const members = library.nodes.filter((item) => item.chainKey === key)
+  const stepRole = (step) => {
+    const parent = stepByEdge.get(step.edgeKey)
+    return roles.get(`step:${step.key}`) || (parent && roles.get(`step:${parent}`))
+  }
+  for (const node of members) {
+    const { id, steps, parentId, processNode } = node
+    if (exceptional || node.rejectionCommand) {
+      roles.set(id, 'exception_route')
+      continue
+    }
+    if (processNode && node.type === 'task') {
+      for (const step of steps) register(id, roles.get(`node:${step.toNodeKey}`))
+    }
+    if (!roles.has(id) && (processNode || id.startsWith('action:') || id.startsWith('step:'))) {
+      register(id, roles.get(parentId))
+      for (const step of steps) register(id, stepRole(step))
+    }
+    if (!roles.has(id) && minimumChainLayer(node, library) === 'exception') register(id, 'exception_route')
+  }
+  // 优先保留核心流转载体的阶段归属。只读依赖、回写与冲正不能改写原产出。
+  const incoming = Map.groupBy(library.explorationRelations.filter((edge) =>
+    !edge.dependency && library.byId.get(edge.from)?.chainKey === key && library.byId.get(edge.to)?.chainKey === key
+  ), (edge) => edge.to)
+  const resolve = (id, visiting = new Set()) => {
+    if (roles.has(id) || visiting.has(id)) return roles.get(id)
+    visiting.add(id)
+    const node = library.byId.get(id)
+    for (const { from } of incoming.get(id) || []) register(id, resolve(from, visiting))
+    if (!roles.has(id)) {
+      for (const step of node.steps) if (id === `node:${step.toNodeKey}`) register(id, stepRole(step))
+    }
+    // 入口对象没有本链生产者，沿它发起的主线步骤反查。
+    if (!roles.has(id) && node.entry && node.steps.some((step) =>
+      id === `node:${step.fromNodeKey}` && stepRole(step) === 'mainline'
+    )) register(id, 'mainline')
+    visiting.delete(id)
+    return roles.get(id)
+  }
+  const nodes = graph.nodes.map((node) => {
+    const routeRole = resolve(node.id)
+    if (!routeRole) throw new Error(`节点缺少任务路线：${key}/${node.id}`)
+    return { ...node, routeRole }
+  })
+  return { ...graph, nodes }
+}
+
+export function revealChainLayer(layer, node, library) {
+  const required = minimumChainLayer(node, library)
+  const rank = (value) => CHAIN_RELATION_LAYERS.findIndex((option) => option.value === value)
+  return rank(layer) < rank(required) ? required : layer
+}
 
 export const handoffWireKinds = {
   continues: 'main',
@@ -367,7 +467,7 @@ export function businessChainCanvasLayers(graph, library, handoffs, detailLayers
   return CHAIN_READING_LAYERS.filter(({ value }) => available.has(value))
 }
 
-export function fitBusinessChainBounds(bounds, { width, height }, mode, maxPadding = 28) {
+export function fitBusinessChainBounds(bounds, { width, height }, mode, maxPadding = 28, naturalFont = null) {
   const left = Math.min(...bounds.map((box) => box.x))
   const top = Math.min(...bounds.map((box) => box.y))
   const right = Math.max(...bounds.map((box) => box.x + box.width))
@@ -375,21 +475,36 @@ export function fitBusinessChainBounds(bounds, { width, height }, mode, maxPaddi
   const padding = Math.min(maxPadding, width / 16, height / 16)
   const fitWidth = (width - 2 * padding) / (right - left)
   const fitHeight = mode === 'fit-width' ? 1 : (height - 2 * padding) / (bottom - top)
-  const scale = Math.min(1, fitWidth, fitHeight)
-  const x = (width - (right + left) * scale) / 2
-  const y = mode === 'fit-width' ? padding - top * scale : (height - (bottom + top) * scale) / 2
-  // SVG bounds have subpixel noise as labels reflow. Align the origin without rounding the fit scale.
+  const fitted = Math.min(1, fitWidth, fitHeight)
+  const reading = mode === DIAGRAM_READING_MODE
+  // 阅读时向上对齐到二进制刻度。176×88 的卡片缩放后仍落在 CSS 子像素网格上，
+  // 避免远端滚动时，两条边分别取整造成完整可见的卡片被判为局部裁切。
+  const minScale = Number.isFinite(naturalFont) && naturalFont > 0
+    ? (DIAGRAM_READING.minimum + 0.02) / naturalFont : 0
+  const scale = reading ? Math.ceil(Math.max(minScale, enlargedReadingZoom(fitted, naturalFont)) * 256) / 256 : fitted
+  // 滚动图纸按渲染后的外沿向外取整，首尾都保留完整的内边距。
+  const frame = reading ? {
+    left: Math.floor(left * scale) / scale,
+    top: Math.floor(top * scale) / scale,
+    right: Math.ceil(right * scale) / scale,
+    bottom: Math.ceil(bottom * scale) / scale,
+  } : { left, top, right, bottom }
+  // 溢出的轴从图纸开头阅读，另一轴仍然居中。
+  const x = reading && scale > fitWidth ? padding - frame.left * scale : (width - (frame.right + frame.left) * scale) / 2
+  const y = mode === 'fit-width' || (reading && scale > fitHeight) ? padding - frame.top * scale : (height - (frame.bottom + frame.top) * scale) / 2
+  // 总览保留精确比例和半像素居中，滚动阅读只使用整数偏移。
   return {
     scale,
     mode,
-    x: Math.round(x * 2) / 2,
-    y: Math.round(y * 2) / 2,
+    bounds: frame,
+    x: reading ? Math.round(x) : Math.round(x * 2) / 2,
+    y: reading ? Math.round(y) : Math.round(y * 2) / 2,
   }
 }
 
-export function businessChainReadingFit(graph, library, { baseLayers, allLayers, layout, direction, viewportSize }) {
+export function businessChainReadingFit(graph, library, { baseLayers, allLayers, layout, direction, viewportSize, mode = 'all' }) {
   if (!viewportSize.width || !viewportSize.height || !graph.nodes.length) return { scale: 1, focus: false }
-  const project = (layers) => projectBusinessChainReading(graph, library, { scope: 'whole', mode: 'all', layout, layers, direction })
+  const project = (layers) => projectBusinessChainReading(graph, library, { scope: 'whole', mode, layout, layers, direction })
   const full = project(allLayers)
   if (!full.nodes.length) return { scale: 1, focus: false }
   const size = CHAIN_DESIGN_NODE_SIZE
@@ -401,15 +516,29 @@ export function businessChainReadingFit(graph, library, { baseLayers, allLayers,
       bounds.push({ x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width: Math.abs(start.x - end.x), height: Math.abs(start.y - end.y) })
     }
   }
-  const { scale } = fitBusinessChainBounds(bounds, viewportSize, 'fit-all')
+  const { scale, bounds: frame } = fitBusinessChainBounds(bounds, viewportSize, 'fit-all')
+  const fitsWidth = frame.right - frame.left + 20 <= viewportSize.width
   // A mostly straight, continuous lane layout already separates the main and
   // return paths. Keep it when folding other layers for a smaller viewport.
   const straightLanes = layout === 'lanes' && routes.length > 0 &&
     routes.every((route) => !route.continuation) &&
     routes.reduce((sum, route) => sum + route.segments.length - 1, 0) <= routes.length / 4
-  if (scale >= MIN_READABLE_BUSINESS_CHAIN_SCALE || !baseLayers || allLayers.every((layer) => baseLayers.includes(layer))) return { scale, focus: false, straightLanes }
+  if (scale >= MIN_READABLE_BUSINESS_CHAIN_SCALE || !baseLayers || allLayers.every((layer) => baseLayers.includes(layer))) return { scale, fitsWidth, focus: false, straightLanes }
   const primary = project(baseLayers)
-  return { scale, straightLanes, focus: full.nodes.length > primary.nodes.length || full.edges.length > primary.edges.length }
+  return { scale, fitsWidth, straightLanes, focus: full.nodes.length > primary.nodes.length || full.edges.length > primary.edges.length }
+}
+
+export function businessChainReadingDirection(graph, library, options) {
+  const horizontal = businessChainReadingFit(graph, library, { ...options, direction: 'LR' })
+  const vertical = businessChainReadingFit(graph, library, { ...options, direction: 'TB' })
+  // 纵排能把跨岗长链的所有泳道纳入一屏宽度时，沿纵轴滚动即可。
+  // 单泳道没有跨岗对照需求，在横向画布上保留从左向右的审批主干。
+  if (options.layout === 'lanes' && vertical.fitsWidth && !horizontal.fitsWidth) {
+    const domains = new Set(graph.nodes.map(({ id }) => library.byId.get(id).domain))
+    const { width, height } = options.viewportSize
+    return domains.size === 1 && width >= height ? 'LR' : 'TB'
+  }
+  return preferredDiagramDirection({ LR: horizontal.scale, TB: vertical.scale }, options.viewportSize)
 }
 
 export function arrangeReadingGroups(graph, library, mode, layout) {
@@ -425,6 +554,8 @@ export function arrangeReadingGroups(graph, library, mode, layout) {
 
 export function projectBusinessChainReading(graph, library, { scope, mode, layout, layers, expandedNodes = [], selection, pathIds = [], viewportSize, direction } = {}) {
   if ((mode !== 'all' && mode !== 'mainline') || (scope !== 'whole' && !layers)) return graph
+  // 两档折叠视图的步骤和连线已经按本链记法筛选，不能再用选中上下文补回隐藏分支。
+  if (graph.relationLayer && graph.relationLayer !== 'all') mode = 'mainline'
   const productionDetail = scope === 'whole' && (mode === 'all' || layout === 'flow') && layout && !graph.wholeDetail && graph.nodes.length > 0 &&
     graph.nodes.every(({ id, manual }) => !manual && library.byId.get(id)?.chainKey === 'production_to_inventory')
   // Establish reading positions before filtering so showing a branch keeps the same tracks.
@@ -467,7 +598,7 @@ export function projectBusinessChainReading(graph, library, { scope, mode, layou
   const denseStages = layout === 'flow' && !productionDetail && !graph.nodes.some((node) => node.manual) &&
     enabled.size > 1 && graph.nodes.length > 0
   let arranged = result
-  if (layout === 'lanes') arranged = compactBusinessChainLanes(result, library, stableNodes, mode !== 'all')
+  if (layout === 'lanes') arranged = compactBusinessChainLanes(result, library, stableNodes, mode !== 'all', direction)
   else if (denseStages && !grouped) {
     const positions = new Map(arrangeDetailTracks(graph, library, layout).map((node) => [node.id, node]))
     arranged = { ...result, nodes: nodes.map(({ id }) => positions.get(id)) }
@@ -553,10 +684,12 @@ function arrangeDetailTracks(graph, library, layout, layers, mode) {
     if (stages) return stages
     if (mode !== 'all') return graph.nodes
   }
-  const ranked = arrangeBusinessChainGraph(graph)
-  const ranks = [...new Set([...ranked.values()].map(({ x }) => x))].sort((a, b) => a - b)
-  const ordered = graph.nodes.toSorted((a, b) => ranked.get(a.id).x - ranked.get(b.id).x || ranked.get(a.id).y - ranked.get(b.id).y)
-  const columns = new Map(ordered.map(({ id }) => [id, ranks.indexOf(ranked.get(id).x)]))
+  const ranked = arrangeBusinessChainGraph(graph, library)
+  // 排名与父节点筛选使用同一个列号。只沿同域、已经落位的前列承接轨道。
+  const ranks = new Map([...new Set([...ranked.values()].map(({ x }) => x))].sort((a, b) => a - b).map((x, i) => [x, i]))
+  const columns = new Map([...ranked].map(([id, position]) => [id, ranks.get(position.x)]))
+  const ordered = graph.nodes.toSorted((a, b) =>
+    columns.get(a.id) - columns.get(b.id) || ranked.get(a.id).y - ranked.get(b.id).y)
   const groups = new Map(ordered.map(({ id }) => [id, layout === 'lanes' ? library.byId.get(id).domain : 'all']))
   const positions = new Map()
   const rowStride = CHAIN_DESIGN_NODE_SIZE.height + 42
@@ -566,7 +699,7 @@ function arrangeDetailTracks(graph, library, layout, layers, mode) {
     for (const { id } of ordered.filter((node) => groups.get(node.id) === group)) {
       const column = columns.get(id)
       const parents = graph.edges.filter(({ from, to }) => to === id && groups.get(from) === group &&
-        columns.get(from) < column)
+        positions.has(from) && columns.get(from) < column)
       const secondary = ({ kind, dependency }) => Number(kind !== 'known' || dependency)
       const parent = parents.sort((a, b) => secondary(a) - secondary(b) || columns.get(b.from) - columns.get(a.from))[0]
       const parentRow = parent ? positions.get(parent.from).row : 0
@@ -613,7 +746,7 @@ function spaceBusinessChainOutlets(graph, library, stableIds, compact = false) {
   const gaps = { x: new Map(), y: new Map() }
   for (const edge of graph.edges) {
     const { from, to } = edge
-    const { caption } = businessChainReadingLabel(edge, library)
+    const { caption, label } = businessChainReadingLabel(edge, library)
     if (!caption || (stableIds && (!stableIds.has(from) || !stableIds.has(to)))) continue
     const a = positions.get(from)
     const b = positions.get(to)
@@ -626,7 +759,7 @@ function spaceBusinessChainOutlets(graph, library, stableIds, compact = false) {
     const labelWidth = [...caption].length * 12 + 20
     // Compact horizontal exits leave 12 units at each end and 12 more for label placement.
     const horizontalSpace = Math.max(edge.branchLabel ? 136 : 112, Math.min(168, labelWidth + 36))
-    const minimum = axis === 'x' ? (compact ? horizontalSpace : Math.max(136, horizontalSpace)) : (compact ? 76 : 84)
+    const minimum = axis === 'x' ? (compact ? horizontalSpace : Math.max(136, horizontalSpace)) : (compact || !label ? 76 : 84)
     if (distance < card || distance >= card + minimum) continue
     const extra = card + minimum - distance
     gaps[axis].set(high, Math.max(extra, gaps[axis].get(high) || 0))
@@ -641,13 +774,13 @@ function businessChainStageCaptions(graph, library, productionSteps) {
   if (graph.nodes.some(({ manual }) => manual)) return []
   if (!loop) {
     if (!productionSteps) return []
-    const main = graph.nodes.find(({ id }) => id === 'step:released_production_order:posts_fact:wip_batch')
+    const side = graph.nodes.find(({ id }) => id === 'step:production_preparation:creates_source:production_plan_adjustment')
     const labels = library.chainDefinitions.get('production_to_inventory')?.readingStages
-    if (!main || !labels || !graph.nodes.some(({ id }) => id === 'step:production_plan_adjustment:returns:production_preparation')) return []
+    if (!side || !labels || !graph.nodes.some(({ id }) => id === 'step:production_plan_adjustment:returns:production_preparation')) return []
     const x = Math.min(...graph.nodes.map((node) => node.x))
     return [
-      { key: 'side', label: labels.side, x, y: Math.min(...graph.nodes.map((node) => node.y)) - 50 },
-      { key: 'main', label: labels.main, x, y: main.y - 44 },
+      { key: 'main', label: labels.main, x, y: Math.min(...graph.nodes.map((node) => node.y)) - 50 },
+      { key: 'side', label: labels.side, x, y: side.y - 44 },
     ]
   }
   const labels = library.chainDefinitions.get(library.byId.get(loop.from).chainKey)?.readingStages
@@ -722,7 +855,10 @@ function layoutWholeChainSections(graph, library, { source, mode, layout = DEFAU
       nodes: source.nodes.filter(({ id }) => chainOf(id) === value),
       edges: source.edges.filter(({ from, to }) => chainOf(from) === value && chainOf(to) === value),
     }
-    const grouped = arrangeReadingGroups(complete, library, mode, layout)
+    // 全图始终使用分区坐标，单链手动位置仅保留在草稿中。
+    const grouped = arrangeReadingGroups({
+      ...complete, nodes: complete.nodes.map(({ manual: _manual, ...node }) => node),
+    }, library, mode, layout)
     const visible = new Set(members.map(({ id }) => id))
     let arranged = grouped?.filter(({ id }) => visible.has(id))
     if (!arranged && value === 'production_to_inventory') {
@@ -732,14 +868,21 @@ function layoutWholeChainSections(graph, library, { source, mode, layout = DEFAU
       const positions = arrangeBusinessChainReading(region, library, layout)
       arranged = members.map((node) => ({ ...node, ...positions.get(node.id) }))
     }
-    // The multi-chain overview uses tighter tracks than a single editable lane.
+    // 先收紧各领域之间的留白，再排线。两种方向使用同一份分区内坐标。
+    if (layout === 'lanes' && grouped) {
+      arranged = compactBusinessChainLanes({ nodes: arranged, edges }, library, arranged, mode !== 'all', 'LR').nodes
+    }
     const { nodes } = spaceBusinessChainOutlets({ nodes: arranged, edges }, null, undefined, !grouped || mode === 'all')
     const { routes, continuations } = planBusinessChainTracks(nodes, edges, CHAIN_DESIGN_NODE_SIZE, businessChainRoutePoints({ nodes, edges }))
     const points = [...routes.values()].flat()
     const minX = Math.min(0, ...points.map(({ x }) => x - 16))
     const minY = Math.min(0, ...points.map(({ y }) => y - 48))
-    const width = Math.max(...nodes.map(({ x }) => x + columnStride), ...points.map(({ x }) => x + 32)) - minX + heading.x
-    const height = Math.max(...nodes.map(({ y }) => y + CHAIN_DESIGN_NODE_SIZE.height + 100), ...points.map(({ y }) => y + 60)) - minY + heading.y
+    // 全图缩至八分之一时仍需容纳 13 CSS px 的完整链名和标题按钮两侧留白。
+    const titleWidth = ([...label].length * 13 + 24) * 8
+    const width = Math.max(direction === 'TB' ? 0 : titleWidth,
+      Math.max(...nodes.map(({ x }) => x + columnStride), ...points.map(({ x }) => x + 32)) - minX + heading.x)
+    const height = Math.max(direction === 'TB' ? orientBusinessChainPoint({ x: titleWidth, y: 0 }, direction).y : 0,
+      Math.max(...nodes.map(({ y }) => y + CHAIN_DESIGN_NODE_SIZE.height + 100), ...points.map(({ y }) => y + 60)) - minY + heading.y)
     regions.push({ key: value, label, nodes, routes, continuations, minX, minY, width, height })
   }
   const frames = arrangeReadingSections(regions, viewportSize, direction)
@@ -983,7 +1126,7 @@ export function businessChainLaneBands(graph, library, direction = 'LR') {
     const origin = orientBusinessChainPoint({ x: left, y: top }, direction)
     const end = orientBusinessChainPoint({
       x: Math.max(...graph.nodes.map((node) => node.x + CHAIN_DESIGN_NODE_SIZE.width)) + 16,
-      y: Math.max(...nodes.map((node) => node.y + CHAIN_DESIGN_NODE_SIZE.height)) + lanePaddingBottom,
+      y: Math.max(...nodes.map((node) => node.y + CHAIN_DESIGN_NODE_SIZE.height)) + (graph.laneBottomPadding ?? lanePaddingBottom),
     }, direction)
     return {
       domain,
@@ -995,27 +1138,38 @@ export function businessChainLaneBands(graph, library, direction = 'LR') {
 }
 
 // Compact only the reading projection, keeping user-placed nodes and the saved layout intact.
-function compactBusinessChainLanes(graph, library, stableNodes, stepsOnly) {
+function compactBusinessChainLanes(graph, library, stableNodes, stepsOnly, direction) {
   if (!stableNodes.length || graph.nodes.some((node) => node.manual)) return graph
   const domainOf = (node) => library.byId.get(node.id).domain
   const bands = businessChainLaneBands({ ...graph, nodes: stableNodes }, library).sort((a, b) => a.y - b.y)
   const lanes = new Map()
   const gap = stepsOnly ? laneGap : detailLaneGap
+  const verticalDetail = direction === 'TB' && !stepsOnly
+  const bottomPadding = verticalDetail ? 5 : lanePaddingBottom
   let bottom = bands[0].y - gap
   for (const band of bands) {
-    const top = Math.min(band.y, bottom + gap)
+    const top = bottom + gap
     // 隐去异常层后只压缩空行，仍给出口条件、回线和箭头留出通道。
-    const rows = [...new Set(stableNodes.filter((node) => domainOf(node) === band.domain).map((node) => node.y))].sort((a, b) => a - b)
+    const members = stableNodes.filter((node) => domainOf(node) === band.domain)
+    const rows = [...new Set(members.map((node) => node.y))].sort((a, b) => a - b)
     const positions = new Map()
     const minY = top + lanePaddingTop
     let maxY = minY
+    // 纵向泳道中，前后相隔至少一整列的独立片段可共用一条轨道，不挤占相邻分支的线路。
+    const occupiedColumns = []
     for (const [index, y] of rows.entries()) {
-      const distance = index ? y - rows[index - 1] : 0
-      maxY += stepsOnly ? distance : Math.min(distance, CHAIN_DESIGN_NODE_SIZE.height + 76)
+      const xs = members.filter((node) => node.y === y).map((node) => node.x)
+      const independent = verticalDetail && xs.every((x) => occupiedColumns.every((other) => Math.abs(x - other) >= 2 * columnStride))
+      if (!independent) {
+        const distance = index ? y - rows[index - 1] : 0
+        maxY += stepsOnly ? distance : Math.min(distance, CHAIN_DESIGN_NODE_SIZE.height + 76)
+        occupiedColumns.length = 0
+      }
+      occupiedColumns.push(...xs)
       positions.set(y, maxY)
     }
     lanes.set(band.domain, { positions, offset: band.y - top, minY, maxY })
-    bottom = maxY + CHAIN_DESIGN_NODE_SIZE.height + lanePaddingBottom
+    bottom = maxY + CHAIN_DESIGN_NODE_SIZE.height + bottomPadding
   }
 
   // 只消除整列空位，临时查阅节点沿用基础图的列坐标。
@@ -1041,7 +1195,7 @@ function compactBusinessChainLanes(graph, library, stableNodes, stepsOnly) {
     if (!lanes.has(domain)) {
       const y = bottom + gap + lanePaddingTop
       lanes.set(domain, { offset: node.y - y, minY: y, maxY: y })
-      bottom = y + CHAIN_DESIGN_NODE_SIZE.height + lanePaddingBottom
+      bottom = y + CHAIN_DESIGN_NODE_SIZE.height + bottomPadding
     }
     const lane = lanes.get(domain)
     const y = Math.max(lane.minY, Math.min(node.y - lane.offset, lane.maxY))
@@ -1051,5 +1205,5 @@ function compactBusinessChainLanes(graph, library, stableNodes, stepsOnly) {
     while (occupied(x)) x += columnStride
     positions.set(node.id, { ...node, x, y })
   }
-  return { ...graph, nodes: graph.nodes.map((node) => positions.get(node.id)) }
+  return { ...graph, laneBottomPadding: bottomPadding, nodes: graph.nodes.map((node) => positions.get(node.id)) }
 }

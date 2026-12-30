@@ -28,8 +28,10 @@ const taskStatuses = new Set(Object.values(WorkflowTaskStatus))
 const processStatuses = new Set([ProcessStatus.ACTIVE, ProcessStatus.BLOCKED, ProcessStatus.COMPLETED])
 const nodeStatuses = new Set([ProcessNodeStatus.WAITING, ProcessNodeStatus.ACTIVE, ProcessNodeStatus.COMPLETED, ProcessNodeStatus.BLOCKED, ProcessNodeStatus.WITHDRAWN])
 
+export const INVALID_TRACKING_RESPONSE = '任务进度暂时无法读取，请重新读取'
+
 function invalidTracking() {
-  throw Object.assign(new Error('任务进度暂时无法读取，请重新读取'), { isInvalidResponse: true })
+  throw Object.assign(new Error(INVALID_TRACKING_RESPONSE), { isInvalidResponse: true })
 }
 
 function validTask(task) {

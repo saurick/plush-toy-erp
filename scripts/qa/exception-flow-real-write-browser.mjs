@@ -6,7 +6,6 @@ import {
   bindBrowserWriteBackend,
 } from "./browser-write-target.mjs";
 import { createRequire } from "node:module";
-import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -18,6 +17,7 @@ import {
   pageAction,
   settleRPCPage,
 } from "./transaction-browser-ui.mjs";
+import { writeReport, waitForLegalNoticeStatus } from "./lib/browser-run.mjs";
 
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -295,22 +295,6 @@ export async function closeSession(session, label) {
   assertNoUnexpectedHTTPFailures(failures, label);
 }
 
-function waitForLegalNoticeStatus(page) {
-  return page.waitForResponse(
-    (response) => {
-      if (!response.url().includes("/rpc/admin")) return false;
-      try {
-        return (
-          response.request().postDataJSON()?.method === "legal_notice_status"
-        );
-      } catch {
-        return false;
-      }
-    },
-    { timeout: LOGIN_SETTLE_TIMEOUT_MS },
-  );
-}
-
 async function expectPermissionDenied(page, service, method, params) {
   const response = await browserRpcRaw(page, service, method, params);
   assert.equal(
@@ -470,7 +454,7 @@ async function login(browser, { baseURL, backendURL, password, roleKey }) {
     });
     await page.getByLabel("账号").fill(account.username);
     await page.locator('input[type="password"]').fill(password);
-    const legalNoticeStatus = waitForLegalNoticeStatus(page);
+    const legalNoticeStatus = waitForLegalNoticeStatus(page, LOGIN_SETTLE_TIMEOUT_MS);
     await Promise.all([
       page.waitForURL((url) => url.pathname !== "/admin-login"),
       page.locator('button[type="submit"]').click(),
@@ -1727,15 +1711,6 @@ async function runProductionExceptionFlow(browser, options, report) {
   } finally {
     await closeSession(session, "production exception flow");
   }
-}
-
-async function writeReport(reportPath, report) {
-  await fs.mkdir(path.dirname(reportPath), { recursive: true });
-  await fs.writeFile(
-    reportPath,
-    `${JSON.stringify(report, null, 2)}\n`,
-    "utf8",
-  );
 }
 
 export async function runExceptionFlowRealWriteBrowser(options) {

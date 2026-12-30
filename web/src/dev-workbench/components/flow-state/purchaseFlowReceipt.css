@@ -6,8 +6,6 @@
 .erp-receipt-check__index { max-height: 65vh; overflow: auto; }
 .erp-receipt-check__counts { display: flex; align-items: center; gap: 16px; padding: 12px 16px; }
 .erp-receipt-check__counts progress { flex: 1; min-width: 70px; height: 12px; accent-color: var(--erp-visual-success-text); }
-.erp-receipt-check table { width: 100%; border-collapse: collapse; }
-.erp-receipt-check tr { border-top: 1px solid var(--erp-border); }
 .erp-receipt-check tr[data-active="true"] { background: var(--erp-surface-bg-soft); }
 .erp-receipt-check th { padding: 0; }
 .erp-receipt-check th > div {

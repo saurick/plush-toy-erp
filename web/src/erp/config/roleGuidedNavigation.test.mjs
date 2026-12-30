@@ -66,7 +66,7 @@ test('roleGuidedNavigation: 看板统一前置，常用只保留三个业务', (
 
   assert.deepEqual(
     result.dashboardItems.map((item) => item.path),
-    ['/erp/dashboard', '/erp/task-board', '/erp/business-dashboard']
+    ['/erp/task-board', '/erp/business-dashboard', '/erp/dashboard']
   )
   assert.deepEqual(
     result.primaryItems.map((item) => item.path),
@@ -247,7 +247,7 @@ test('roleGuidedNavigation: 老板优先项全是看板时仍补足三个电脑�
 
   assert.deepEqual(
     result.dashboardItems.map((item) => item.path),
-    ['/erp/dashboard', '/erp/task-board', '/erp/business-dashboard']
+    ['/erp/task-board', '/erp/business-dashboard', '/erp/dashboard']
   )
   assert.deepEqual(
     result.primaryItems.map((item) => item.path),
@@ -283,7 +283,7 @@ test('roleGuidedNavigation: 多岗位按岗位轮流选择常用业务且不让�
 
   assert.deepEqual(
     result.dashboardItems.map((item) => item.path),
-    ['/erp/dashboard', '/erp/task-board', '/erp/business-dashboard']
+    ['/erp/task-board', '/erp/business-dashboard', '/erp/dashboard']
   )
   assert.deepEqual(
     result.primaryItems.map((item) => item.path),
@@ -314,7 +314,7 @@ test('roleGuidedNavigation: 未知岗位使用安全回退且不丢失其他页�
 
   assert.deepEqual(
     result.dashboardItems.map((item) => item.path),
-    ['/erp/dashboard', '/erp/task-board', '/erp/business-dashboard']
+    ['/erp/task-board', '/erp/business-dashboard', '/erp/dashboard']
   )
   assert.deepEqual(
     result.primaryItems.map((item) => item.path),

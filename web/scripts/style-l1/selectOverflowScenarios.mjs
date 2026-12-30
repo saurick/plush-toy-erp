@@ -118,7 +118,7 @@ export function createSelectOverflowScenarios({ assert, assertNoHorizontalOverfl
       assert.equal(await sample.getByRole('checkbox', { name: '窄区域', exact: true }).isChecked(), false)
       await assertNoHorizontalOverflow(page)
       await page.getByRole('navigation', { name: '组件设计目录', exact: true }).getByRole('button', { name: /组件使用指南/u }).click()
-      const guide = page.getByRole('region', { name: '组件使用指南', exact: true })
+      const guide = page.getByRole('document', { name: '组件使用指南', exact: true })
       await guide.waitFor()
       const sampleLinks = guide.getByRole('region', { name: '组件样例与真实页面', exact: true })
       if (!(await sampleLinks.isVisible())) await guide.locator('summary').getByText('操作样例与真实页面', { exact: true }).click()

@@ -3,7 +3,6 @@ import { createHash, randomBytes } from 'node:crypto'
 import { isIPv4 } from 'node:net'
 import path from 'node:path'
 import process from 'node:process'
-import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 
 import {
@@ -26,6 +25,13 @@ import {
   transitionDataPreparationOperation,
 } from '../../scripts/qa/dev-data-preparation-operation-store.mjs'
 import { projectDataPreparationAcceptancePlan, supportsDataPreparationTarget } from '../src/dev-workbench/config/devDataPreparation.mjs'
+import {
+  REGISTERED_DEVELOPMENT_HOST,
+  REGISTERED_DEVELOPMENT_PORT,
+  classifyDatabaseName,
+  databaseNameForRun,
+  parseDatabaseURL,
+} from '../../scripts/qa/database-target.mjs'
 import { readRepositoryIdentity } from '../../scripts/qa/lib/repository-identity.mjs'
 import { LOCAL_ACCEPTANCE_LIFECYCLE_SCHEMA } from '../../scripts/qa/lib/local-acceptance-receipt.mjs'
 import { readScenarioGeneration } from '../../scripts/qa/scenario-generation-snapshot.mjs'
@@ -51,9 +57,10 @@ import {
 import { runTargetPreflightAsync } from '../../scripts/deploy/target-preflight.mjs'
 import { readFullAcceptanceReceipts, readLocalAcceptanceReceipt, validReceiptTimestamp } from './devFullAcceptanceReceipts.mjs'
 import {
-  isSameOriginRequest,
+  isSameOriginJsonAction,
   readJsonBody,
   isDevWorkbenchRequest,
+  sendJson,
 } from './devServerSecurity.mjs'
 
 export const DEV_DATA_PREPARATION_API_PREFIX = '/__dev/api/data-preparation'
@@ -71,8 +78,6 @@ const OPERATION_PATH_PATTERN = new RegExp(
   `^${DEV_DATA_PREPARATION_API_PREFIX}/operations/([0-9a-f-]{36})$`,
   'u'
 )
-const REGISTERED_DEVELOPMENT_HOST = '192.168.0.133'
-const REGISTERED_DEVELOPMENT_PORT = 5432
 const SCENARIO_DEMO_LOCAL_DATABASE = 'plush_erp'
 const SCENARIO_DEMO_DATA_VERSION = CURRENT_MANUAL_ACCEPTANCE_DATA_VERSION
 const SCENARIO_DEMO_RUN_ID = CURRENT_MANUAL_ACCEPTANCE_RUN_ID
@@ -86,16 +91,6 @@ const LOCAL_DEVELOPMENT_TARGET = 'local-development'
 const ISOLATED_LOCAL_TARGET = 'isolated-local'
 const LOCAL_ACCEPTANCE_DATABASE_BASE_URL_ENV =
   'LOCAL_ACCEPTANCE_DATABASE_BASE_URL'
-const DATABASE_TARGET_MODULE_URL = pathToFileURL(
-  path.join(
-    path.resolve(import.meta.dirname, '..', '..'),
-    'scripts',
-    'qa',
-    'database-target.mjs'
-  )
-).href
-let databaseTargetModulePromise
-
 const MANUAL_ACCEPTANCE_REVIEW_PLAN =
   buildManualAcceptanceBusinessChainReviewPlan({
     catalogTargetCount: buildManualAcceptancePageDataContract().targetCount,
@@ -141,11 +136,6 @@ const MANUAL_ACCEPTANCE_ENVIRONMENT_CONTRACT = Object.freeze({
     configProductVersion: CUSTOMER_TRIAL_133_CONFIG_PRODUCT_VERSION,
   }),
 })
-
-function loadDatabaseTargetModule() {
-  databaseTargetModulePromise ||= import(DATABASE_TARGET_MODULE_URL)
-  return databaseTargetModulePromise
-}
 
 export const DEV_DATA_PREPARATION_PROFILES = Object.freeze([
   Object.freeze({
@@ -399,7 +389,6 @@ export function fullAcceptancePlanCommand(projectRoot, repository, runId) {
 }
 
 export async function fullAcceptanceExecutionCommand(projectRoot, operation) {
-  const { databaseNameForRun } = await loadDatabaseTargetModule()
   const root = path.resolve(projectRoot)
   const acceptanceDatabase = databaseNameForRun('acceptance', operation.runId)
   const browserActionsDatabase = databaseNameForRun(
@@ -464,8 +453,7 @@ function validateRepositoryIdentity(repository) {
   return repository
 }
 
-async function fullAcceptancePlanFingerprint(stdout, repository, runId) {
-  const { databaseNameForRun } = await loadDatabaseTargetModule()
+function fullAcceptancePlanFingerprint(stdout, repository, runId) {
   let plan
   try {
     plan = JSON.parse(String(stdout || ''))
@@ -1090,8 +1078,7 @@ export function createDevDataPreparationService({
   }
   recoverOrphanedOperations()
 
-  async function readFullAcceptanceTarget() {
-    const { parseDatabaseURL } = await loadDatabaseTargetModule()
+  function readFullAcceptanceTarget() {
     const value = String(
       environment[LOCAL_ACCEPTANCE_DATABASE_BASE_URL_ENV] || ''
     ).trim()
@@ -1112,8 +1099,6 @@ export function createDevDataPreparationService({
   }
 
   async function readScenarioTargetIdentity() {
-    const { classifyDatabaseName, parseDatabaseURL } =
-      await loadDatabaseTargetModule()
     const command = developmentDatabaseTargetCommand(root)
     const result = await commandRunner(command.command, command.args, {
       ...command.options,
@@ -1301,7 +1286,7 @@ export function createDevDataPreparationService({
         attestation: target.attestation,
       })
     }
-    const target = await readFullAcceptanceTarget()
+    const target = readFullAcceptanceTarget()
     const command = fullAcceptancePlanCommand(root, repository, runId)
     const result = await commandRunner(command.command, command.args, {
       ...command.options,
@@ -1309,7 +1294,7 @@ export function createDevDataPreparationService({
     })
     return Object.freeze({
       ...target,
-      preflightFingerprint: await fullAcceptancePlanFingerprint(
+      preflightFingerprint: fullAcceptancePlanFingerprint(
         result.stdout,
         repository,
         runId
@@ -1346,7 +1331,7 @@ export function createDevDataPreparationService({
               repositoryResult,
               'summary'
             )
-          : await readFullAcceptanceTarget()
+          : readFullAcceptanceTarget()
         target[key] = {
           status: 'available',
           safeTarget: resolved.safeTarget,
@@ -1974,18 +1959,6 @@ severity: 'blocked',
   }
 }
 
-function sendJson(response, statusCode, payload, extraHeaders = {}) {
-  response.statusCode = statusCode
-  response.setHeader('cache-control', 'no-store')
-  response.setHeader('content-type', 'application/json; charset=utf-8')
-  response.setHeader('x-content-type-options', 'nosniff')
-  response.setHeader('referrer-policy', 'no-referrer')
-  for (const [name, value] of Object.entries(extraHeaders)) {
-    response.setHeader(name, value)
-  }
-  response.end(JSON.stringify(payload))
-}
-
 export function createDevDataPreparationMiddleware({
   projectRoot,
   service,
@@ -2061,13 +2034,7 @@ export function createDevDataPreparationMiddleware({
         request.method === 'POST' &&
         requestPath === DEV_DATA_PREPARATION_ACTION_API_PATH
       ) {
-        if (
-          !isSameOriginRequest(request) ||
-          request.headers?.['x-csrf-token'] !== csrfToken ||
-          !/^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(
-            String(request.headers?.['content-type'] || '')
-          )
-        ) {
+        if (!isSameOriginJsonAction(request, csrfToken)) {
           sendJson(response, 403, {
             status: 'failed',
             message: '请求来源或会话校验失败',

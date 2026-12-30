@@ -187,10 +187,6 @@
   font-weight: 600;
 }
 
-.erp-dev-workspace-nav__area--current {
-  color: var(--erp-primary);
-}
-
 .erp-dev-page-header__navigation:has(> .erp-dev-model-navigation) {
   flex: 1 1 12rem;
 }
@@ -248,11 +244,7 @@
   min-width: 0;
 }
 
-.erp-dev-workspace-page .erp-dev-page-header:is([data-business-tool-header], [data-quality-tool-header]) {
-  padding-block: 0;
-}
-
-.erp-dev-page-header:is([data-business-tool-header], [data-quality-tool-header]) .erp-dev-workspace-tool-views > [role='tab'] {
+.erp-dev-page-header .erp-dev-workspace-tool-views > [role='tab'] {
   min-height: 45px;
 }
 

@@ -1,3 +1,4 @@
+import { chooseWorkbenchFilter } from './workbenchFilter.mjs'
 import { QUALITY_GATE_FLOWS } from '../../src/dev-workbench/config/devQualityGateGuide.mjs'
 
 export function createDevQualityGateRulesScenarios({
@@ -28,6 +29,8 @@ export function createDevQualityGateRulesScenarios({
           await rules.locator('[data-quality-hook-file]').count(),
           10
         )
+        assert.equal(await rules.getByRole('table').count(), 1)
+        assert.match(await rules.innerText(), /提交和推送准备/u)
         assert.doesNotMatch(await rules.innerText(), /\.githooks\/|\.(?:sh|py|mjs)\b/u)
         await page.evaluate(() => {
           window.qualityRulesNav = document.querySelector(
@@ -92,10 +95,8 @@ export function createDevQualityGateRulesScenarios({
         await page.getByRole('tab', { name: '执行流程', exact: true }).click()
         for (const flow of Object.values(QUALITY_GATE_FLOWS)) {
           const { title } = flow
-          await rules
-            .getByRole('tablist', { name: '门禁流程专题', exact: true })
-            .getByRole('tab', { name: flow.label, exact: true })
-            .click()
+          await chooseWorkbenchFilter(page, '门禁流程专题', flow.label)
+          assert.equal(await page.locator('[data-workbench-area="operations"] [role="tablist"]').count(), 1)
           await rules
             .locator(
               '.erp-dev-quality-guide__diagram [data-mermaid-status="rendered"]'
@@ -113,7 +114,10 @@ export function createDevQualityGateRulesScenarios({
           if (flow === QUALITY_GATE_FLOWS.ci) {
             await rules.locator('[data-mermaid-node-id="BROWSER"]').first().click()
             const explanation = rules.getByRole('region', { name: '门禁节点说明' })
+            await explanation.getByText(/冷启动首次打开设计预览/u).waitFor()
             await explanation.getByText(/布局巡检按计划选入/u).waitFor()
+            await explanation.getByText(/检查分组时间是否重叠/u).waitFor()
+            await explanation.getByText(/立即记录各组失败原因/u).waitFor()
             await explanation.getByText(/失败后停止分派新场景/u).waitFor()
           }
           if (flow === QUALITY_GATE_FLOWS.push) {

@@ -121,13 +121,24 @@ export function purchaseRequest(source) {
   return { key: `${domain}.${method}`, target: sourceTargets[source], permission }
 }
 
+const processStarts = {
+  sales_order_acceptance: RpcMethod.customer_config.START_SALES_ORDER_ACCEPTANCE_PROCESS,
+  finished_goods_delivery: RpcMethod.customer_config.START_FINISHED_GOODS_DELIVERY_PROCESS,
+  material_supply: RpcMethod.customer_config.START_MATERIAL_SUPPLY_PURCHASE_ORDER_PROCESS,
+  inventory_adjustment_approval: RpcMethod.customer_config.START_INVENTORY_ADJUSTMENT_APPROVAL_PROCESS,
+  production_exception_approval: RpcMethod.customer_config.START_PRODUCTION_EXCEPTION_APPROVAL_PROCESS,
+}
+
 export function processStart(processKey) {
-  const method = {
-    sales_order_acceptance: RpcMethod.customer_config.START_SALES_ORDER_ACCEPTANCE_PROCESS,
-    finished_goods_delivery: RpcMethod.customer_config.START_FINISHED_GOODS_DELIVERY_PROCESS,
-    material_supply: RpcMethod.customer_config.START_MATERIAL_SUPPLY_PURCHASE_ORDER_PROCESS,
-    inventory_adjustment_approval: RpcMethod.customer_config.START_INVENTORY_ADJUSTMENT_APPROVAL_PROCESS,
-    production_exception_approval: RpcMethod.customer_config.START_PRODUCTION_EXCEPTION_APPROVAL_PROCESS,
-  }[processKey]
+  const method = processStarts[processKey]
   return method && { key: `customer_config.${method}`, target: start }
+}
+
+// 核对分发注册表本身，包含尚未被目录动作直接引用的工序命令。
+export function registeredCommandRequests() {
+  return [
+    ...commandRequests.values(),
+    ...Object.keys(sourceTargets).map(purchaseRequest),
+    ...Object.keys(processStarts).map(processStart),
+  ]
 }

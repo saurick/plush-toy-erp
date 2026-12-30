@@ -200,23 +200,23 @@
 }
 
 .erp-feedback-workspace-example {
-  container: workspace-example / inline-size;
+  min-width: 0;
 }
 
 .erp-feedback-workspace-pane {
   padding: 0 8px;
 }
 
-@container workspace-example (max-width: 760px) {
-  .erp-feedback-workspace-example > .ant-splitter {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
+.erp-feedback-workspace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
 
-  .erp-feedback-workspace-example > .ant-splitter > .ant-splitter-bar {
-    display: none;
-  }
+.erp-feedback-workspace-example[data-split="false"] > .ant-splitter > .ant-splitter-bar {
+  display: none;
 }
 
 .erp-feedback-workspace-pane > [role='status'] {
@@ -353,23 +353,8 @@
 }
 
 .erp-feedback-comparison {
-  width: 100%;
   margin-block: 20px;
-  border-collapse: collapse;
   table-layout: fixed;
-}
-
-.erp-feedback-comparison th,
-.erp-feedback-comparison td {
-  padding: 12px;
-  border: 1px solid var(--erp-border, #dce4df);
-  text-align: start;
-  vertical-align: top;
-  overflow-wrap: anywhere;
-}
-
-.erp-feedback-comparison th {
-  background: var(--erp-surface-bg-soft, #f5f7f6);
 }
 
 .erp-feedback-choice-path {

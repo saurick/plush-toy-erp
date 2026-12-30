@@ -41,17 +41,7 @@ func TestPurchaseReceiptAdjustmentPostgresShapeAndFlow(t *testing.T) {
 	assertPostgresForeignKeyDeleteRule(t, data.sqldb, "purchase_receipt_adjustment_items", "purchase_receipt_adjustment_items_purchase_receipt_items_purcha", "NO ACTION")
 	assertPostgresForeignKeyDeleteRule(t, data.sqldb, "purchase_receipt_adjustment_items", "purchase_receipt_adjustment_items_inventory_lots_purchase_recei", "NO ACTION")
 
-	fixtures := createPurchaseOperationalPostgresFixtures(t, ctx, client)
-	uc := biz.NewInventoryUsecase(NewInventoryRepo(
-		data,
-		log.NewStdLogger(io.Discard),
-	))
-	invFixtures := inventoryTestFixtures{
-		unitID:      fixtures.unitID,
-		materialID:  fixtures.materialID,
-		productID:   fixtures.productID,
-		warehouseID: fixtures.warehouseID,
-	}
+	fixtures, uc, invFixtures := purchaseInventorySetup(t, ctx, data, client)
 
 	headerOnlyReceipt, err := client.PurchaseReceipt.Create().
 		SetReceiptNo("PG-PRA-FK-HEAD-" + fixtures.suffix).
@@ -63,11 +53,10 @@ func TestPurchaseReceiptAdjustmentPostgresShapeAndFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create header-only receipt for adjustment FK test failed: %v", err)
 	}
-	headerAdjustment, err := uc.CreatePurchaseReceiptAdjustmentDraft(ctx, &biz.PurchaseReceiptAdjustmentCreate{
-		AdjustmentNo:      "PG-PRA-FK-HEAD-" + fixtures.suffix,
-		PurchaseReceiptID: headerOnlyReceipt.ID,
-		AdjustedAt:        time.Date(2026, 4, 26, 20, 10, 0, 0, time.UTC),
-	})
+	headerAdjustment, err := client.PurchaseReceiptAdjustment.Create().SetStatus(biz.PurchaseReceiptAdjustmentStatusDraft).
+		SetAdjustmentNo("PG-PRA-FK-HEAD-" + fixtures.suffix).
+		SetPurchaseReceiptID(headerOnlyReceipt.ID).
+		SetAdjustedAt(time.Date(2026, 4, 26, 20, 10, 0, 0, time.UTC)).Save(ctx)
 	if err != nil {
 		t.Fatalf("create header adjustment failed: %v", err)
 	}
@@ -77,11 +66,10 @@ func TestPurchaseReceiptAdjustmentPostgresShapeAndFlow(t *testing.T) {
 	if _, err := client.PurchaseReceiptAdjustment.Get(ctx, headerAdjustment.ID); err != nil {
 		t.Fatalf("adjustment should remain after failed receipt delete: %v", err)
 	}
-	if _, err := uc.CreatePurchaseReceiptAdjustmentDraft(ctx, &biz.PurchaseReceiptAdjustmentCreate{
-		AdjustmentNo:      "PG-PRA-FK-HEAD-" + fixtures.suffix,
-		PurchaseReceiptID: headerOnlyReceipt.ID,
-		AdjustedAt:        time.Date(2026, 4, 26, 20, 20, 0, 0, time.UTC),
-	}); !ent.IsConstraintError(err) {
+	if _, err := client.PurchaseReceiptAdjustment.Create().SetStatus(biz.PurchaseReceiptAdjustmentStatusDraft).
+		SetAdjustmentNo("PG-PRA-FK-HEAD-" + fixtures.suffix).
+		SetPurchaseReceiptID(headerOnlyReceipt.ID).
+		SetAdjustedAt(time.Date(2026, 4, 26, 20, 20, 0, 0, time.UTC)).Save(ctx); !ent.IsConstraintError(err) {
 		t.Fatalf("expected adjustment_no unique constraint, got %v", err)
 	}
 
@@ -90,32 +78,30 @@ func TestPurchaseReceiptAdjustmentPostgresShapeAndFlow(t *testing.T) {
 	if receiptItem.LotID == nil {
 		t.Fatalf("expected postgres adjustment receipt lot_id")
 	}
-	adjustment := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PG-PRA-FLOW-DEC-"+fixtures.suffix, postedReceipt.ID)
-	item, err := uc.AddPurchaseReceiptAdjustmentItem(ctx, &biz.PurchaseReceiptAdjustmentItemCreate{
-		AdjustmentID:          adjustment.ID,
-		PurchaseReceiptItemID: receiptItem.ID,
-		AdjustType:            biz.PurchaseReceiptAdjustmentQuantityDecrease,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 receiptItem.LotID,
-		Quantity:              mustDecimal(t, "4"),
-		SourceLineNo:          stringPtr("same-line"),
-	})
+	adjustment := historicalAdjustment(t, client, "PG-PRA-FLOW-DEC-"+fixtures.suffix, postedReceipt.ID)
+	item, err := client.PurchaseReceiptAdjustmentItem.Create().
+		SetAdjustmentID(adjustment.ID).
+		SetPurchaseReceiptItemID(receiptItem.ID).
+		SetAdjustType(biz.PurchaseReceiptAdjustmentQuantityDecrease).
+		SetMaterialID(fixtures.materialID).
+		SetWarehouseID(fixtures.warehouseID).
+		SetUnitID(fixtures.unitID).
+		SetNillableLotID(receiptItem.LotID).
+		SetQuantity(mustDecimal(t, "4")).
+		SetNillableSourceLineNo(stringPtr("same-line")).Save(ctx)
 	if err != nil {
 		t.Fatalf("add postgres adjustment item failed: %v", err)
 	}
-	if _, err := uc.AddPurchaseReceiptAdjustmentItem(ctx, &biz.PurchaseReceiptAdjustmentItemCreate{
-		AdjustmentID:          adjustment.ID,
-		PurchaseReceiptItemID: receiptItem.ID,
-		AdjustType:            biz.PurchaseReceiptAdjustmentQuantityDecrease,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 receiptItem.LotID,
-		Quantity:              mustDecimal(t, "1"),
-		SourceLineNo:          stringPtr("same-line"),
-	}); err != nil {
+	if _, err := client.PurchaseReceiptAdjustmentItem.Create().
+		SetAdjustmentID(adjustment.ID).
+		SetPurchaseReceiptItemID(receiptItem.ID).
+		SetAdjustType(biz.PurchaseReceiptAdjustmentQuantityDecrease).
+		SetMaterialID(fixtures.materialID).
+		SetWarehouseID(fixtures.warehouseID).
+		SetUnitID(fixtures.unitID).
+		SetNillableLotID(receiptItem.LotID).
+		SetQuantity(mustDecimal(t, "1")).
+		SetNillableSourceLineNo(stringPtr("same-line")).Save(ctx); err != nil {
 		t.Fatalf("split source receipt rows must retain the same source line display number, got %v", err)
 	}
 	if _, err := client.PurchaseReceiptAdjustmentItem.Create().
@@ -250,8 +236,9 @@ func TestPurchaseReceiptAdjustmentPostgresDraftPostCancelConcurrency(t *testing.
 		t.Run(name, func(t *testing.T) {
 			suffix := fmt.Sprintf("%s-%t", postgresFixtures.suffix, postFirst)
 			receipt := createAndPostPurchaseReceipt(t, ctx, uc, "PG-PRA-DRAFT-RACE-IN-"+suffix, fixtures, stringPtr("PG-PRA-DRAFT-RACE-LOT-"+suffix), mustDecimal(t, "10"))
-			adjustment := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PG-PRA-DRAFT-RACE-"+suffix, receipt.ID)
-			addPurchaseReceiptAdjustmentItem(t, ctx, uc, adjustment.ID, receipt.Items[0], biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, receipt.Items[0].LotID, mustDecimal(t, "2"), nil)
+			adjustment := receiptAdjustment(t, uc, "PG-PRA-DRAFT-RACE-"+suffix, receipt.ID,
+				biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: receipt.Items[0].ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "2")},
+			)
 
 			blocker, err := data.sqldb.BeginTx(ctx, nil)
 			if err != nil {
@@ -375,25 +362,16 @@ func TestPurchaseReceiptAdjustmentPostgresEffectiveReceiptQuantityAndConcurrentA
 	ctx := context.Background()
 	data, client := openPurchaseOperationalPostgresTestData(t)
 
-	fixtures := createPurchaseOperationalPostgresFixtures(t, ctx, client)
-	uc := biz.NewInventoryUsecase(NewInventoryRepo(
-		data,
-		log.NewStdLogger(io.Discard),
-	))
-	invFixtures := inventoryTestFixtures{
-		unitID:      fixtures.unitID,
-		materialID:  fixtures.materialID,
-		productID:   fixtures.productID,
-		warehouseID: fixtures.warehouseID,
-	}
+	fixtures, uc, invFixtures := purchaseInventorySetup(t, ctx, data, client)
 
 	effectiveReceipt := createAndPostPurchaseReceipt(t, ctx, uc, "PG-PRA-EFF-IN-"+fixtures.suffix, invFixtures, stringPtr("PG-PRA-EFF-LOT-"+fixtures.suffix), mustDecimal(t, "100"))
 	effectiveItem := effectiveReceipt.Items[0]
 	if effectiveItem.LotID == nil {
 		t.Fatalf("expected postgres effective receipt lot_id")
 	}
-	decreaseAdjustment := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PG-PRA-EFF-DEC-"+fixtures.suffix, effectiveReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, decreaseAdjustment.ID, effectiveItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, effectiveItem.LotID, mustDecimal(t, "30"), nil)
+	decreaseAdjustment := receiptAdjustment(t, uc, "PG-PRA-EFF-DEC-"+fixtures.suffix, effectiveReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: effectiveItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "30")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, decreaseAdjustment.ID); err != nil {
 		t.Fatalf("post postgres effective decrease adjustment failed: %v", err)
 	}
@@ -412,8 +390,9 @@ func TestPurchaseReceiptAdjustmentPostgresEffectiveReceiptQuantityAndConcurrentA
 
 	increaseReceipt := createAndPostPurchaseReceipt(t, ctx, uc, "PG-PRA-EFF-INCREASE-IN-"+fixtures.suffix, invFixtures, stringPtr("PG-PRA-EFF-INCREASE-LOT-"+fixtures.suffix), mustDecimal(t, "100"))
 	increaseItem := increaseReceipt.Items[0]
-	increaseAdjustment := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PG-PRA-EFF-INCREASE-ADJ-"+fixtures.suffix, increaseReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, increaseAdjustment.ID, increaseItem, biz.PurchaseReceiptAdjustmentQuantityIncrease, fixtures.warehouseID, increaseItem.LotID, mustDecimal(t, "10"), nil)
+	increaseAdjustment := receiptAdjustment(t, uc, "PG-PRA-EFF-INCREASE-ADJ-"+fixtures.suffix, increaseReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: increaseItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityIncrease, Quantity: mustDecimal(t, "10")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, increaseAdjustment.ID); err != nil {
 		t.Fatalf("post postgres increase adjustment failed: %v", err)
 	}
@@ -431,8 +410,9 @@ func TestPurchaseReceiptAdjustmentPostgresEffectiveReceiptQuantityAndConcurrentA
 	if _, err := uc.PostPurchaseReturn(ctx, return80.ID); err != nil {
 		t.Fatalf("post postgres return 80 before adjustment failed: %v", err)
 	}
-	decrease21 := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PG-PRA-RET-LIMIT-DEC21-"+fixtures.suffix, returnLimitReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, decrease21.ID, returnLimitItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, returnLimitItem.LotID, mustDecimal(t, "21"), nil)
+	decrease21 := receiptAdjustment(t, uc, "PG-PRA-RET-LIMIT-DEC21-"+fixtures.suffix, returnLimitReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: returnLimitItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "21")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, decrease21.ID); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("expected postgres adjustment decrease below returned quantity to be rejected, got %v", err)
 	}
@@ -443,10 +423,11 @@ func TestPurchaseReceiptAdjustmentPostgresEffectiveReceiptQuantityAndConcurrentA
 		t.Fatalf("expected postgres rollback receipt lot_id")
 	}
 	rollbackNewLot := createTestInventoryLot(t, ctx, uc, biz.InventorySubjectMaterial, fixtures.materialID, "PG-PRA-ROLLBACK-NEW-LOT-"+fixtures.suffix)
-	rollbackAdjustment := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PG-PRA-ROLLBACK-ADJ-"+fixtures.suffix, rollbackReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, rollbackAdjustment.ID, rollbackItem, biz.PurchaseReceiptAdjustmentQuantityIncrease, fixtures.warehouseID, rollbackItem.LotID, mustDecimal(t, "1"), nil)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, rollbackAdjustment.ID, rollbackItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, rollbackItem.LotID, mustDecimal(t, "12"), stringPtr("ROLLBACK"))
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, rollbackAdjustment.ID, rollbackItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &rollbackNewLot.ID, mustDecimal(t, "12"), stringPtr("ROLLBACK"))
+	rollbackAdjustment := receiptAdjustment(t, uc, "PG-PRA-ROLLBACK-ADJ-"+fixtures.suffix, rollbackReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: rollbackItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityIncrease, Quantity: mustDecimal(t, "1")},
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: rollbackItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentLotCorrectionOut, Quantity: mustDecimal(t, "12"), CorrectionGroup: stringPtr("ROLLBACK")},
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: rollbackItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentLotCorrectionIn, Quantity: mustDecimal(t, "12"), CorrectionGroup: stringPtr("ROLLBACK"), LotID: &rollbackNewLot.ID},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, rollbackAdjustment.ID); !errors.Is(err, biz.ErrInventoryInsufficientStock) {
 		t.Fatalf("expected postgres partial adjustment to rollback on later insufficient stock, got %v", err)
 	}
@@ -497,25 +478,9 @@ func TestPurchaseReceiptAdjustmentPostgresEffectiveReceiptQuantityAndConcurrentA
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			adj, err := uc.CreatePurchaseReceiptAdjustmentDraft(ctx, &biz.PurchaseReceiptAdjustmentCreate{
-				AdjustmentNo:      fmt.Sprintf("PG-PRA-CONCURRENT-%s-%02d", fixtures.suffix, i),
-				PurchaseReceiptID: concurrentReceipt.ID,
-				AdjustedAt:        time.Date(2026, 4, 26, 21, 0, 0, 0, time.UTC),
-			})
+			no := fmt.Sprintf("PG-PRA-CONCURRENT-%s-%02d", fixtures.suffix, i)
+			adj, err := uc.CreatePurchaseReceiptAdjustmentFromReceipt(ctx, &biz.PurchaseReceiptAdjustmentFromReceiptCreate{AdjustmentNo: no, PurchaseReceiptID: concurrentReceipt.ID, AdjustedAt: time.Now(), IdempotencyKey: no, Items: []biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{{PurchaseReceiptItemID: concurrentItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: decimal.NewFromInt(1)}}})
 			if err != nil {
-				errs <- err
-				return
-			}
-			if _, err := uc.AddPurchaseReceiptAdjustmentItem(ctx, &biz.PurchaseReceiptAdjustmentItemCreate{
-				AdjustmentID:          adj.ID,
-				PurchaseReceiptItemID: concurrentItem.ID,
-				AdjustType:            biz.PurchaseReceiptAdjustmentQuantityDecrease,
-				MaterialID:            fixtures.materialID,
-				WarehouseID:           fixtures.warehouseID,
-				UnitID:                fixtures.unitID,
-				LotID:                 concurrentItem.LotID,
-				Quantity:              mustDecimal(t, "1"),
-			}); err != nil {
 				errs <- err
 				return
 			}
@@ -560,180 +525,43 @@ func TestPurchaseReceiptAdjustmentPostgresEffectiveReceiptQuantityAndConcurrentA
 	assertDecimalEqual(t, balance.Quantity, fmt.Sprintf("%d", 10-successes))
 }
 
-func TestPurchaseReceiptAdjustmentPostgresAddItemVsPostConcurrency(t *testing.T) {
+func TestPurchaseReceiptAdjustmentPostgresChangedReplayVsPostConcurrency(t *testing.T) {
 	ctx := context.Background()
 	data, client := openPurchaseOperationalPostgresTestData(t)
 
-	fixtures := createPurchaseOperationalPostgresFixtures(t, ctx, client)
-	uc := biz.NewInventoryUsecase(NewInventoryRepo(
-		data,
-		log.NewStdLogger(io.Discard),
-	))
-	invFixtures := inventoryTestFixtures{
-		unitID:      fixtures.unitID,
-		materialID:  fixtures.materialID,
-		productID:   fixtures.productID,
-		warehouseID: fixtures.warehouseID,
-	}
+	fixtures, uc, invFixtures := purchaseInventorySetup(t, ctx, data, client)
 
 	receipt := createAndPostPurchaseReceipt(t, ctx, uc, "PG-PRA-ADD-POST-IN-"+fixtures.suffix, invFixtures, stringPtr("PG-PRA-ADD-POST-LOT-"+fixtures.suffix), mustDecimal(t, "10"))
 	receiptItem := receipt.Items[0]
 	if receiptItem.LotID == nil {
-		t.Fatalf("expected postgres add-vs-post receipt lot_id")
+		t.Fatalf("expected postgres replay-vs-post receipt lot_id")
 	}
-	adjustment := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PG-PRA-ADD-POST-ADJ-"+fixtures.suffix, receipt.ID)
-	firstItem := addPurchaseReceiptAdjustmentItem(t, ctx, uc, adjustment.ID, receiptItem, biz.PurchaseReceiptAdjustmentQuantityIncrease, fixtures.warehouseID, receiptItem.LotID, mustDecimal(t, "1"), nil)
-
-	// Hold the material row so the item insert pauses while retaining the
-	// adjustment lock. Posting must wait until that item transaction commits.
-	blocker, err := data.sqldb.BeginTx(ctx, nil)
+	intent := biz.PurchaseReceiptAdjustmentFromReceiptCreate{AdjustmentNo: "PG-PRA-REPLAY-" + fixtures.suffix, PurchaseReceiptID: receipt.ID, AdjustedAt: time.Now(), IdempotencyKey: "adj-" + fixtures.suffix, Items: []biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{{PurchaseReceiptItemID: receiptItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityIncrease, Quantity: decimal.NewFromInt(3)}}}
+	draft, err := uc.CreatePurchaseReceiptAdjustmentFromReceipt(ctx, &intent)
 	if err != nil {
-		t.Fatalf("begin postgres add-vs-post blocker failed: %v", err)
+		t.Fatal(err)
 	}
-	blockerOpen := true
-	t.Cleanup(func() {
-		if blockerOpen {
-			_ = blocker.Rollback()
-		}
-	})
-	var lockedMaterialID int
-	if err := blocker.QueryRowContext(ctx, `SELECT id FROM materials WHERE id = $1 FOR UPDATE`, fixtures.materialID).Scan(&lockedMaterialID); err != nil {
-		t.Fatalf("lock postgres add-vs-post material failed: %v", err)
+	changed := intent
+	changed.Items = append([]biz.PurchaseReceiptAdjustmentFromReceiptItemCreate(nil), intent.Items...)
+	changed.Items[0].Quantity = decimal.NewFromInt(4)
+	start := make(chan struct{})
+	done := make(chan error, 2)
+	go func() { <-start; _, err := uc.PostPurchaseReceiptAdjustment(ctx, draft.ID); done <- err }()
+	go func() { <-start; _, err := uc.CreatePurchaseReceiptAdjustmentFromReceipt(ctx, &changed); done <- err }()
+	close(start)
+	first, second := <-done, <-done
+	onePostedOneConflict := first == nil && errors.Is(second, biz.ErrIdempotencyConflict) || second == nil && errors.Is(first, biz.ErrIdempotencyConflict)
+	if !onePostedOneConflict {
+		t.Fatalf("post vs changed replay: %v %v", first, second)
 	}
-
-	type addResult struct {
-		item *biz.PurchaseReceiptAdjustmentItem
-		err  error
+	posted, err := uc.GetPurchaseReceiptAdjustment(ctx, draft.ID)
+	if err != nil || posted.Status != biz.PurchaseReceiptAdjustmentStatusPosted || len(posted.Items) != 1 || posted.Items[0].ID != draft.Items[0].ID {
+		t.Fatalf("posted lines: %v", err)
 	}
-	addDone := make(chan addResult, 1)
-	go func() {
-		item, err := uc.AddPurchaseReceiptAdjustmentItem(ctx, &biz.PurchaseReceiptAdjustmentItemCreate{
-			AdjustmentID:          adjustment.ID,
-			PurchaseReceiptItemID: receiptItem.ID,
-			AdjustType:            biz.PurchaseReceiptAdjustmentQuantityIncrease,
-			MaterialID:            fixtures.materialID,
-			WarehouseID:           fixtures.warehouseID,
-			UnitID:                fixtures.unitID,
-			LotID:                 receiptItem.LotID,
-			Quantity:              mustDecimal(t, "2"),
-			SourceLineNo:          stringPtr("concurrent-add"),
-		})
-		addDone <- addResult{item: item, err: err}
-	}()
-
-	waitForBlockedQuery := func(fragment string) error {
-		deadline, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		ticker := time.NewTicker(10 * time.Millisecond)
-		defer ticker.Stop()
-		for {
-			var waiting bool
-			err := data.sqldb.QueryRowContext(deadline, `
-SELECT EXISTS (
-  SELECT 1
-  FROM pg_stat_activity
-  WHERE pid <> pg_backend_pid()
-    AND datname = current_database()
-    AND wait_event_type = 'Lock'
-    AND query ILIKE '%' || $1 || '%'
-)`, fragment).Scan(&waiting)
-			if err != nil {
-				return err
-			}
-			if waiting {
-				return nil
-			}
-			select {
-			case <-deadline.Done():
-				return fmt.Errorf("timed out waiting for blocked postgres query containing %q", fragment)
-			case <-ticker.C:
-			}
-		}
-	}
-
-	if err := waitForBlockedQuery(`INSERT INTO "purchase_receipt_adjustment_items"`); err != nil {
-		_ = blocker.Rollback()
-		blockerOpen = false
-		<-addDone
-		t.Fatalf("concurrent adjustment item did not reach blocked insert: %v", err)
-	}
-
-	postDone := make(chan error, 1)
-	go func() {
-		_, err := uc.PostPurchaseReceiptAdjustment(ctx, adjustment.ID)
-		postDone <- err
-	}()
-	if err := waitForBlockedQuery("SELECT id FROM purchase_receipt_adjustments"); err != nil {
-		_ = blocker.Rollback()
-		blockerOpen = false
-		<-addDone
-		<-postDone
-		t.Fatalf("posting did not wait for the item-add parent lock: %v", err)
-	}
-
-	if err := blocker.Rollback(); err != nil {
-		t.Fatalf("release postgres add-vs-post blocker failed: %v", err)
-	}
-	blockerOpen = false
-	added := <-addDone
-	if added.err != nil {
-		t.Fatalf("concurrent adjustment item add failed: %v", added.err)
-	}
-	if added.item == nil {
-		t.Fatalf("concurrent adjustment item add returned nil item")
-	}
-	if err := <-postDone; err != nil {
-		t.Fatalf("concurrent adjustment post failed: %v", err)
-	}
-
-	posted, err := uc.GetPurchaseReceiptAdjustment(ctx, adjustment.ID)
+	assertAdjustmentTxnCount(t, ctx, client, draft.ID, 1)
+	balance, err := uc.GetInventoryBalance(ctx, biz.InventoryBalanceKey{SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID, WarehouseID: fixtures.warehouseID, LotID: receiptItem.LotID, UnitID: fixtures.unitID})
 	if err != nil {
-		t.Fatalf("get postgres add-vs-post adjustment failed: %v", err)
-	}
-	if posted.Status != biz.PurchaseReceiptAdjustmentStatusPosted {
-		t.Fatalf("expected add-vs-post adjustment POSTED, got %s", posted.Status)
-	}
-	if len(posted.Items) != 2 {
-		t.Fatalf("expected both adjustment items to be posted, got %d", len(posted.Items))
-	}
-
-	for _, itemID := range []int{firstItem.ID, added.item.ID} {
-		count, err := client.InventoryTxn.Query().
-			Where(
-				inventorytxn.SourceType(biz.PurchaseReceiptAdjustmentSourceType),
-				inventorytxn.SourceID(adjustment.ID),
-				inventorytxn.SourceLineID(itemID),
-				inventorytxn.TxnType(biz.InventoryTxnAdjustIn),
-			).
-			Count(ctx)
-		if err != nil {
-			t.Fatalf("count postgres add-vs-post inventory txn for item %d failed: %v", itemID, err)
-		}
-		if count != 1 {
-			t.Fatalf("posted adjustment item %d must have exactly one inventory txn, got %d", itemID, count)
-		}
-	}
-	adjustmentTxnCount, err := client.InventoryTxn.Query().
-		Where(
-			inventorytxn.SourceType(biz.PurchaseReceiptAdjustmentSourceType),
-			inventorytxn.SourceID(adjustment.ID),
-		).
-		Count(ctx)
-	if err != nil {
-		t.Fatalf("count postgres add-vs-post adjustment txns failed: %v", err)
-	}
-	if adjustmentTxnCount != len(posted.Items) {
-		t.Fatalf("posted adjustment cannot retain unposted orphan items: items=%d txns=%d", len(posted.Items), adjustmentTxnCount)
-	}
-	balance, err := uc.GetInventoryBalance(ctx, biz.InventoryBalanceKey{
-		SubjectType: biz.InventorySubjectMaterial,
-		SubjectID:   fixtures.materialID,
-		WarehouseID: fixtures.warehouseID,
-		LotID:       receiptItem.LotID,
-		UnitID:      fixtures.unitID,
-	})
-	if err != nil {
-		t.Fatalf("get postgres add-vs-post balance failed: %v", err)
+		t.Fatal(err)
 	}
 	assertDecimalEqual(t, balance.Quantity, "13")
 }
@@ -742,17 +570,7 @@ func TestPurchaseReceiptAdjustmentPostgresLotStatusGuardAndReturnException(t *te
 	ctx := context.Background()
 	data, client := openPurchaseOperationalPostgresTestData(t)
 
-	fixtures := createPurchaseOperationalPostgresFixtures(t, ctx, client)
-	uc := biz.NewInventoryUsecase(NewInventoryRepo(
-		data,
-		log.NewStdLogger(io.Discard),
-	))
-	invFixtures := inventoryTestFixtures{
-		unitID:      fixtures.unitID,
-		materialID:  fixtures.materialID,
-		productID:   fixtures.productID,
-		warehouseID: fixtures.warehouseID,
-	}
+	fixtures, uc, invFixtures := purchaseInventorySetup(t, ctx, data, client)
 
 	for _, status := range []string{biz.InventoryLotHold, biz.InventoryLotRejected} {
 		status := status
@@ -846,9 +664,10 @@ func TestPurchaseReceiptAdjustmentPostgresLotStatusGuardAndReturnException(t *te
 		t.Fatalf("expected postgres adjustment reversal lot_id")
 	}
 	newLot := createTestInventoryLot(t, ctx, uc, biz.InventorySubjectMaterial, fixtures.materialID, "PG-STATUS-REV-ADJ-NEW-"+fixtures.suffix)
-	adjustment := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PG-STATUS-REV-ADJ-"+fixtures.suffix, adjustmentReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, adjustment.ID, adjustmentItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, adjustmentItem.LotID, mustDecimal(t, "2"), stringPtr("PG-STATUS-REV-ADJ"))
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, adjustment.ID, adjustmentItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &newLot.ID, mustDecimal(t, "2"), stringPtr("PG-STATUS-REV-ADJ"))
+	adjustment := receiptAdjustment(t, uc, "PG-STATUS-REV-ADJ-"+fixtures.suffix, adjustmentReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: adjustmentItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentLotCorrectionOut, Quantity: mustDecimal(t, "2"), CorrectionGroup: stringPtr("PG-STATUS-REV-ADJ")},
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: adjustmentItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentLotCorrectionIn, Quantity: mustDecimal(t, "2"), CorrectionGroup: stringPtr("PG-STATUS-REV-ADJ"), LotID: &newLot.ID},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, adjustment.ID); err != nil {
 		t.Fatalf("post postgres adjustment before reversal status failed: %v", err)
 	}

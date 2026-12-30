@@ -7,6 +7,7 @@ import {
   useLocation,
   useParams,
 } from 'react-router-dom'
+import { resolveDesktopLoginHome } from './utils/currentNavigationEntry.mjs'
 import AuthGuard from '@/common/auth/AuthGuard'
 import { getStoredAdminProfile } from '@/common/auth/auth'
 import { Loading } from '@/common/components/loading'
@@ -31,6 +32,19 @@ import { getAllowedMobileRoleKeys } from './utils/mobileRolePermissions.mjs'
 import { mobileBusinessPath, mobileBusinessRole } from './utils/businessTaskRoute.mjs'
 import MobileNavigationBoundary from './mobile/MobileNavigationBoundary.jsx'
 
+import {
+  SalesOrdersPage,
+  PurchaseOrdersPage,
+  OutsourcingOrdersPage,
+  QualityInspectionsPage,
+  InventoryLedgerPage,
+  ProductionOrdersPage,
+  ShipmentsPage,
+  FinancePaymentsPage,
+  OperationalFactPage,
+  BOMVersionsPage,
+} from './businessPageComponents.mjs'
+
 const lazyRoute = lazyWithDynamicImportRetry
 
 const AdminLoginPage = lazyRoute(() => import('@/pages/AdminLogin'))
@@ -43,7 +57,7 @@ const BusinessDashboardPage = lazyRoute(
   () => import('./pages/BusinessDashboardPage')
 )
 const WorkbenchPage = lazyRoute(() => import('./pages/WorkbenchPage'))
-const DashboardPage = lazyRoute(() => import('./pages/DashboardPage'))
+export const DashboardPage = lazyRoute(() => import('./pages/DashboardPage'))
 const PrintCenterPage = lazyRoute(() => import('./pages/PrintCenterPage'))
 const PrintTemplatePreviewPage = lazyRoute(
   () => import('./pages/PrintTemplatePreviewPage')
@@ -59,33 +73,12 @@ const HistoryRecordsPage = lazyRoute(
   () => import('./pages/HistoryRecordsPage.jsx')
 )
 const MasterDataPage = lazyRoute(() => import('./pages/MasterDataPage'))
-const SalesOrdersPage = lazyRoute(() => import('./pages/SalesOrdersPage'))
-const PurchaseOrdersPage = lazyRoute(
-  () => import('./pages/PurchaseOrdersPage.jsx')
+export const WarehouseHandlingPage = lazyRoute(() => import('./pages/WarehouseHandlingPage.jsx'))
+export const ProductionExceptionsPage = lazyRoute(
+  () => import('./pages/ProductionExceptionsPage.jsx')
 )
-const OutsourcingOrdersPage = lazyRoute(
-  () => import('./pages/OutsourcingOrdersPage.jsx')
-)
-const WarehouseHandlingPage = lazyRoute(() => import('./pages/WarehouseHandlingPage.jsx'))
-const QualityInspectionsPage = lazyRoute(
-  () => import('./pages/QualityInspectionsPage.jsx')
-)
-const InventoryLedgerPage = lazyRoute(
-  () => import('./pages/InventoryLedgerPage.jsx')
-)
-const OperationalFactPage = lazyRoute(
-  () => import('./pages/OperationalFactPage.jsx')
-)
-const ProductionOrdersPage = lazyRoute(
-  () => import('./pages/ProductionOrdersPage.jsx')
-)
-const WorkflowBusinessModulePage = lazyRoute(
+export const WorkflowBusinessModulePage = lazyRoute(
   () => import('./pages/WorkflowBusinessModulePage.jsx')
-)
-const BOMVersionsPage = lazyRoute(() => import('./pages/BOMVersionsPage.jsx'))
-const ShipmentsPage = lazyRoute(() => import('./pages/ShipmentsPage.jsx'))
-const FinancePaymentsPage = lazyRoute(
-  () => import('./pages/FinancePaymentsPage.jsx')
 )
 const ProductionMonthlyCostPage = lazyRoute(
   () => import('./pages/ProductionMonthlyCostPage.jsx')
@@ -103,7 +96,7 @@ const DevWorkbenchBridge = import.meta.env.DEV
   ? lazyRoute(() => import('@/dev-workbench/DevWorkbenchBridge.jsx'))
   : null
 function DesktopEntryRedirect() {
-  return <Navigate to="/erp/dashboard" replace />
+  return <Navigate to={resolveDesktopLoginHome(getStoredAdminProfile())} replace />
 }
 
 function MobileRoleTasksRedirect() {
@@ -123,7 +116,7 @@ function RootEntryRedirect() {
     target === ENTRY_TARGET.DESKTOP &&
     hasDesktopEntryAccess(admin, entryConfig)
   ) {
-    return <Navigate to="/erp/dashboard" replace />
+    return <Navigate to={resolveDesktopLoginHome(admin)} replace />
   }
 
   const allowedMobileRoles = getAllowedMobileRoleKeys(
@@ -186,7 +179,7 @@ function RouteRuntimeErrorFallback({ error }) {
             className="loading-page__action-button"
             onClick={() => window.location.assign(mobileBusinessPath('/erp/dashboard', roleKey))}
           >
-            {roleKey ? '返回任务' : '返回工作概览'}
+            {roleKey ? '返回任务' : '返回业务汇总'}
           </button>
         </>
       }
@@ -268,7 +261,7 @@ function resolveMobileEntryPath(adminProfile, entryConfig) {
   return resolveAllowedMobileEntryPath(allowedRoleKeys)
 }
 
-function DesktopShellRoute() {
+export function DesktopShellRoute() {
   const adminProfile = getStoredAdminProfile()
   const entryConfig = getEntryConfig()
 
@@ -366,7 +359,7 @@ function businessTaskRoutes() {
         <Route
           path="production/exceptions"
           element={
-            <WorkflowBusinessModulePage moduleKey="production-exceptions" />
+            <ProductionExceptionsPage />
                 }
         />
       </Route>

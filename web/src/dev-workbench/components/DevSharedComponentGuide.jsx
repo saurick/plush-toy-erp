@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import WorkbenchMarkdown from './WorkbenchMarkdown.jsx'
 import { slugifyMarkdownHeading } from '@/common/components/markdown/anchors.mjs'
 import source from '../../../../docs/engineering/前端实现与交互约定.md?raw'
@@ -71,7 +72,7 @@ export function DevDateControlSelection({ topics, onNavigate }) {
   const [routeParams] = useSearchParams()
   return (
     <section className="erp-control-library-catalog" aria-label="日期控件选用">
-      <table data-table-lines="fixed">
+      <AppReadTable>
         <thead>
           <tr>
             <th scope="col">什么时候用</th>
@@ -91,7 +92,7 @@ export function DevDateControlSelection({ topics, onNavigate }) {
             )
           })}
         </tbody>
-      </table>
+      </AppReadTable>
     </section>
   )
 }
@@ -114,7 +115,7 @@ export default function DevSharedComponentGuide({ topics, labelledBy, rule, onNa
     }
   }, [rule])
   return (
-    <section className="erp-control-library-catalog" aria-labelledby={labelledBy}>
+    <section className="erp-control-library-catalog" role="document" aria-labelledby={labelledBy}>
       {topics.some(({ key }) => DATE_SAMPLE_KEYS.has(key)) && (
         <section className="erp-dev-reading-section">
           <h3>日期控件选用</h3>
@@ -125,7 +126,7 @@ export default function DevSharedComponentGuide({ topics, labelledBy, rule, onNa
         <h3>操作样例与真实页面</h3>
         <section aria-label="组件样例与真实页面">
           <p>样例使用本地虚构数据；真实页面核对沿用业务账号权限。</p>
-          <table data-table-lines="fixed">
+          <AppReadTable>
             <thead>
               <tr>
                 <th>样例与用法</th>
@@ -147,7 +148,7 @@ export default function DevSharedComponentGuide({ topics, labelledBy, rule, onNa
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AppReadTable>
         </section>
       </section>
       <p>

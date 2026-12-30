@@ -19,7 +19,7 @@ func warehouseReferenceShareLock(s *sql.Selector) {
 	}
 }
 
-func warehouseReferenceUpdateLock(s *sql.Selector) {
+func masterDataUpdateLock(s *sql.Selector) {
 	if s.Dialect() == dialect.Postgres {
 		s.ForUpdate()
 	}
@@ -50,32 +50,22 @@ func validateIncomingWarehouse(ctx context.Context, client *ent.Client, warehous
 	return biz.ValidateWarehouseCategory(w.Type, subjectType, category)
 }
 
-func validateMaterialWarehouseChange(ctx context.Context, client *ent.Client, id int, in *biz.MaterialMutation) error {
-	if id > 0 {
-		current, err := client.Material.Query().Where(material.ID(id), warehouseReferenceUpdateLock).Only(ctx)
-		if ent.IsNotFound(err) {
-			return biz.ErrMaterialNotFound
-		}
+func validateMaterialWarehouseChange(ctx context.Context, client *ent.Client, current *ent.Material, in *biz.MaterialMutation) error {
+	if current != nil && current.StockCategory != in.StockCategory {
+		balances, err := client.InventoryBalance.Query().Where(inventorybalance.SubjectType(biz.InventorySubjectMaterial), inventorybalance.SubjectID(current.ID), inventorybalance.QuantityGT(decimal.Zero)).All(ctx)
 		if err != nil {
 			return err
 		}
-		if current.StockCategory != in.StockCategory {
-			balances, err := client.InventoryBalance.Query().Where(inventorybalance.SubjectType(biz.InventorySubjectMaterial), inventorybalance.SubjectID(id), inventorybalance.QuantityGT(decimal.Zero)).All(ctx)
+		for _, balance := range balances {
+			w, err := client.Warehouse.Query().Where(warehouse.ID(balance.WarehouseID), warehouseReferenceShareLock).Only(ctx)
 			if err != nil {
 				return err
 			}
-			for _, balance := range balances {
-				w, err := client.Warehouse.Query().Where(warehouse.ID(balance.WarehouseID), warehouseReferenceShareLock).Only(ctx)
-				if err != nil {
-					return err
-				}
-				// Unclassified warehouses are repaired through warehouse settings; do not guess their physical use.
-				if w.Type != biz.WarehouseUnclassified && biz.ValidateWarehouseCategory(w.Type, biz.InventorySubjectMaterial, in.StockCategory) != nil {
-					return biz.ErrWarehouseClassificationInUse
-				}
+			// Unclassified warehouses are repaired through warehouse settings; do not guess their physical use.
+			if w.Type != biz.WarehouseUnclassified && biz.ValidateWarehouseCategory(w.Type, biz.InventorySubjectMaterial, in.StockCategory) != nil {
+				return biz.ErrWarehouseClassificationInUse
 			}
 		}
-
 	}
 	if in.DefaultWarehouseID != nil {
 		w, err := client.Warehouse.Query().Where(warehouse.ID(*in.DefaultWarehouseID), warehouseReferenceShareLock).Only(ctx)
@@ -108,7 +98,7 @@ func (r *masterDataRepo) SaveWarehouse(ctx context.Context, id int, in *biz.Ware
 	if id == 0 {
 		row, err = client.Warehouse.Create().SetCode(in.Code).SetName(in.Name).SetType(in.Type).SetIsActive(in.IsActive).Save(ctx)
 	} else {
-		current, readErr := client.Warehouse.Query().Where(warehouse.ID(id), warehouseReferenceUpdateLock).Only(ctx)
+		current, readErr := client.Warehouse.Query().Where(warehouse.ID(id), masterDataUpdateLock).Only(ctx)
 		if ent.IsNotFound(readErr) {
 			return nil, biz.ErrWarehouseNotFound
 		}

@@ -826,7 +826,7 @@ export function createPrintWorkspaceScenarios({
               panel: box(node.querySelector('.erp-print-center-workbench')),
               pageGap: parseFloat(getComputedStyle(node).getPropertyValue('--erp-page-gap')),
               title: box(node.querySelector('.erp-template-guide__title')),
-              summary: box(node.querySelector('.erp-document-guide__summary')),
+              summary: box(node.querySelector('.erp-template-guide__summary')),
               details: box(node.querySelector('.erp-document-guide__details')),
               framePadding: [frameStyle.paddingTop, frameStyle.paddingBottom],
               viewport: box(viewport),
@@ -915,6 +915,17 @@ export function createPrintWorkspaceScenarios({
         await assertTextAbsent(page, '此处为示例；真实内容请从对应业务页面打开。')
         const initial = await measure()
         assertWholePaper(initial)
+        const alignedLabels = await guide.evaluate((node) => {
+          const labels = [...node.querySelectorAll('.erp-document-guide__part')]
+          const markers = [...node.querySelectorAll('.erp-document-guide__marker')]
+          const center = (element) => {
+            const box = element.getBoundingClientRect()
+            return box.top + box.height / 2
+          }
+          return labels.length > 0 && labels.length === markers.length &&
+            labels.every((label, i) => Math.abs(center(label) - center(markers[i])) < 2)
+        })
+        assert(alignedLabels, '宽屏适合整页时，每条说明与同号标记应居中对齐')
         assert(
           initial.title.top >= initial.toolbar.top - 1 &&
             initial.title.bottom <= initial.toolbar.bottom + 1 &&
@@ -925,10 +936,10 @@ export function createPrintWorkspaceScenarios({
           `模板名与缩放应合为一行，将高度留给纸面: ${JSON.stringify(initial)}`
         )
         assert(
-          initial.summary.left >= initial.details.left - 1 &&
-            initial.summary.right <= initial.details.right + 1 &&
-            initial.summary.bottom <= initial.parts.top,
-          '用途说明应位于右侧分区说明上方'
+          initial.summary.left >= initial.title.right &&
+            initial.summary.top >= initial.toolbar.top &&
+            initial.summary.bottom <= initial.toolbar.bottom,
+          '用途说明与模板标题同处工具栏'
         )
         assert.deepEqual(initial.framePadding, ['16px', '16px'])
         assert(
@@ -963,10 +974,21 @@ export function createPrintWorkspaceScenarios({
           '缩放不能撑高整页'
         )
         assert(enlarged.aligned, '放大后范围线仍对齐内容')
-        await viewport.evaluate((node) =>
-          node.scrollTo(node.scrollWidth, node.scrollHeight)
-        )
-        assert((await measure()).scrollTop > 100, '放大后纸面末尾可滚动到达')
+        const lastPart = guide.locator('.erp-document-guide__part').last()
+        await lastPart.press('Enter')
+        const atSignature = await measure()
+        assert(atSignature.scrollTop > 100, '选择末项后应直接露出签字区')
+        await zoomIn.click()
+        const magnified = await measure()
+        const readingCenter = ({ viewport, thumbnail }) =>
+          (viewport.top + viewport.height / 2 - thumbnail.top) / thumbnail.height
+        assert(magnified.scrollTop > atSignature.scrollTop, '再次放大后纸面滚动位置应随之改变')
+        assert(Math.abs(readingCenter(magnified) - readingCenter(atSignature)) < 0.01, '再次放大后保留纸面阅读中心')
+        await guide.getByRole('button', { name: '查看右侧' }).click()
+        assert(await viewport.evaluate((node) => node.scrollLeft > 0))
+        await guide.getByRole('button', { name: '查看左侧' }).click()
+        assert.equal(await viewport.evaluate((node) => node.scrollLeft), 0)
+        await zoomOut.click()
         await page.screenshot({
           path: path.join(outputDir, 'print-center-zoom-125-4k.png'),
           scale: 'device',
@@ -981,6 +1003,23 @@ export function createPrintWorkspaceScenarios({
         await zoomIn.click()
         assert.equal(await percentage(), '150%')
         assert.equal(await zoomIn.isDisabled(), true)
+        await page.setViewportSize({ width: 1920, height: 560 })
+        const directory = page.locator('.erp-print-center-template-list')
+        for (const [name, signature] of [
+          ['采购合同', '.erp-material-contract-signature'],
+          ['加工合同', '.erp-processing-contract-signature'],
+        ]) {
+          await directory.getByRole('button', { name, exact: true }).click()
+          await viewport.locator(signature).waitFor()
+          await lastPart.press('Enter')
+          const box = await viewport.locator(signature).boundingBox()
+          const view = await viewport.boundingBox()
+          assert(
+            box.height > 0 && box.y >= view.y - 1 && box.y + box.height <= view.y + view.height + 1,
+            `${name}在矮屏放大后仍应完整露出签字和日期`
+          )
+        }
+        await page.setViewportSize({ width: 1440, height: 900 })
         await zoomOut.click()
         assert.equal(await percentage(), '125%')
         for (let i = 0; i < 5 && !(await zoomOut.isDisabled()); i += 1) {
@@ -1155,6 +1194,7 @@ export function createPrintWorkspaceScenarios({
             .locator('.erp-print-center-template-list')
             .getByRole('button', { name: title, exact: true })
             .click()
+          await page.getByRole('heading', { name: title, exact: true }).waitFor()
           await assertPrintTemplateGuide(page)
         }
         await page.reload()
@@ -1207,6 +1247,7 @@ export function createPrintWorkspaceScenarios({
             .locator('.erp-print-center-template-list')
             .getByRole('button', { name: title, exact: true })
             .click()
+          await page.getByRole('heading', { name: title, exact: true }).waitFor()
           await assertPrintTemplateGuide(page)
         }
         await assertERPThemeMode(page, {
@@ -1353,6 +1394,7 @@ export function createPrintWorkspaceScenarios({
             .locator('.erp-print-center-template-list')
             .getByRole('button', { name: title, exact: true })
             .click()
+          await page.getByRole('heading', { name: title, exact: true }).waitFor()
           await assertPrintTemplateGuide(page)
           await assertNoHorizontalOverflow(page, 'print-center-mobile')
         }

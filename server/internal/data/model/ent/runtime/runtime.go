@@ -19,6 +19,7 @@ import (
 	"server/internal/data/model/ent/financeallocation"
 	"server/internal/data/model/ent/financecreditnote"
 	"server/internal/data/model/ent/financefact"
+	"server/internal/data/model/ent/financemonthreview"
 	"server/internal/data/model/ent/financepayment"
 	"server/internal/data/model/ent/helpfeedback"
 	"server/internal/data/model/ent/helpsupplement"
@@ -40,6 +41,7 @@ import (
 	"server/internal/data/model/ent/processinstance"
 	"server/internal/data/model/ent/processnodeinstance"
 	"server/internal/data/model/ent/product"
+	"server/internal/data/model/ent/productioncostreview"
 	"server/internal/data/model/ent/productionexceptiondecision"
 	"server/internal/data/model/ent/productionfact"
 	"server/internal/data/model/ent/productionorder"
@@ -1570,6 +1572,112 @@ func init() {
 	financefact.DefaultUpdatedAt = financefactDescUpdatedAt.Default.(func() time.Time)
 	// financefact.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	financefact.UpdateDefaultUpdatedAt = financefactDescUpdatedAt.UpdateDefault.(func() time.Time)
+	financemonthreviewHooks := schema.FinanceMonthReview{}.Hooks()
+	financemonthreview.Hooks[0] = financemonthreviewHooks[0]
+	financemonthreviewFields := schema.FinanceMonthReview{}.Fields()
+	_ = financemonthreviewFields
+	// financemonthreviewDescPeriod is the schema descriptor for period field.
+	financemonthreviewDescPeriod := financemonthreviewFields[0].Descriptor()
+	// financemonthreview.PeriodValidator is a validator for the "period" field. It is called by the builders before save.
+	financemonthreview.PeriodValidator = func() func(string) error {
+		validators := financemonthreviewDescPeriod.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(period string) error {
+			for _, fn := range fns {
+				if err := fn(period); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// financemonthreviewDescItem is the schema descriptor for item field.
+	financemonthreviewDescItem := financemonthreviewFields[1].Descriptor()
+	// financemonthreview.ItemValidator is a validator for the "item" field. It is called by the builders before save.
+	financemonthreview.ItemValidator = func() func(string) error {
+		validators := financemonthreviewDescItem.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(item string) error {
+			for _, fn := range fns {
+				if err := fn(item); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// financemonthreviewDescRevision is the schema descriptor for revision field.
+	financemonthreviewDescRevision := financemonthreviewFields[2].Descriptor()
+	// financemonthreview.RevisionValidator is a validator for the "revision" field. It is called by the builders before save.
+	financemonthreview.RevisionValidator = financemonthreviewDescRevision.Validators[0].(func(int) error)
+	// financemonthreviewDescNote is the schema descriptor for note field.
+	financemonthreviewDescNote := financemonthreviewFields[4].Descriptor()
+	// financemonthreview.NoteValidator is a validator for the "note" field. It is called by the builders before save.
+	financemonthreview.NoteValidator = func() func(string) error {
+		validators := financemonthreviewDescNote.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(note string) error {
+			for _, fn := range fns {
+				if err := fn(note); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// financemonthreviewDescBasis is the schema descriptor for basis field.
+	financemonthreviewDescBasis := financemonthreviewFields[5].Descriptor()
+	// financemonthreview.BasisValidator is a validator for the "basis" field. It is called by the builders before save.
+	financemonthreview.BasisValidator = func() func(string) error {
+		validators := financemonthreviewDescBasis.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(basis string) error {
+			for _, fn := range fns {
+				if err := fn(basis); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// financemonthreviewDescCreatedBy is the schema descriptor for created_by field.
+	financemonthreviewDescCreatedBy := financemonthreviewFields[8].Descriptor()
+	// financemonthreview.CreatedByValidator is a validator for the "created_by" field. It is called by the builders before save.
+	financemonthreview.CreatedByValidator = financemonthreviewDescCreatedBy.Validators[0].(func(int) error)
+	// financemonthreviewDescCreatedAt is the schema descriptor for created_at field.
+	financemonthreviewDescCreatedAt := financemonthreviewFields[9].Descriptor()
+	// financemonthreview.DefaultCreatedAt holds the default value on creation for the created_at field.
+	financemonthreview.DefaultCreatedAt = financemonthreviewDescCreatedAt.Default.(func() time.Time)
+	// financemonthreviewDescIdempotencyKey is the schema descriptor for idempotency_key field.
+	financemonthreviewDescIdempotencyKey := financemonthreviewFields[10].Descriptor()
+	// financemonthreview.IdempotencyKeyValidator is a validator for the "idempotency_key" field. It is called by the builders before save.
+	financemonthreview.IdempotencyKeyValidator = func() func(string) error {
+		validators := financemonthreviewDescIdempotencyKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(idempotency_key string) error {
+			for _, fn := range fns {
+				if err := fn(idempotency_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
 	financepaymentHooks := schema.FinancePayment{}.Hooks()
 	financepayment.Hooks[0] = financepaymentHooks[0]
 	financepaymentFields := schema.FinancePayment{}.Fields()
@@ -4228,6 +4336,80 @@ func init() {
 	productsku.DefaultUpdatedAt = productskuDescUpdatedAt.Default.(func() time.Time)
 	// productsku.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	productsku.UpdateDefaultUpdatedAt = productskuDescUpdatedAt.UpdateDefault.(func() time.Time)
+	productioncostreviewHooks := schema.ProductionCostReview{}.Hooks()
+	productioncostreview.Hooks[0] = productioncostreviewHooks[0]
+	productioncostreviewFields := schema.ProductionCostReview{}.Fields()
+	_ = productioncostreviewFields
+	// productioncostreviewDescProductionOrderID is the schema descriptor for production_order_id field.
+	productioncostreviewDescProductionOrderID := productioncostreviewFields[0].Descriptor()
+	// productioncostreview.ProductionOrderIDValidator is a validator for the "production_order_id" field. It is called by the builders before save.
+	productioncostreview.ProductionOrderIDValidator = productioncostreviewDescProductionOrderID.Validators[0].(func(int) error)
+	// productioncostreviewDescPeriod is the schema descriptor for period field.
+	productioncostreviewDescPeriod := productioncostreviewFields[1].Descriptor()
+	// productioncostreview.PeriodValidator is a validator for the "period" field. It is called by the builders before save.
+	productioncostreview.PeriodValidator = func() func(string) error {
+		validators := productioncostreviewDescPeriod.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(period string) error {
+			for _, fn := range fns {
+				if err := fn(period); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// productioncostreviewDescRevision is the schema descriptor for revision field.
+	productioncostreviewDescRevision := productioncostreviewFields[2].Descriptor()
+	// productioncostreview.RevisionValidator is a validator for the "revision" field. It is called by the builders before save.
+	productioncostreview.RevisionValidator = productioncostreviewDescRevision.Validators[0].(func(int) error)
+	// productioncostreviewDescCreatedBy is the schema descriptor for created_by field.
+	productioncostreviewDescCreatedBy := productioncostreviewFields[3].Descriptor()
+	// productioncostreview.CreatedByValidator is a validator for the "created_by" field. It is called by the builders before save.
+	productioncostreview.CreatedByValidator = productioncostreviewDescCreatedBy.Validators[0].(func(int) error)
+	// productioncostreviewDescCreatedAt is the schema descriptor for created_at field.
+	productioncostreviewDescCreatedAt := productioncostreviewFields[4].Descriptor()
+	// productioncostreview.DefaultCreatedAt holds the default value on creation for the created_at field.
+	productioncostreview.DefaultCreatedAt = productioncostreviewDescCreatedAt.Default.(func() time.Time)
+	// productioncostreviewDescIdempotencyKey is the schema descriptor for idempotency_key field.
+	productioncostreviewDescIdempotencyKey := productioncostreviewFields[5].Descriptor()
+	// productioncostreview.IdempotencyKeyValidator is a validator for the "idempotency_key" field. It is called by the builders before save.
+	productioncostreview.IdempotencyKeyValidator = func() func(string) error {
+		validators := productioncostreviewDescIdempotencyKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(idempotency_key string) error {
+			for _, fn := range fns {
+				if err := fn(idempotency_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// productioncostreviewDescPayloadHash is the schema descriptor for payload_hash field.
+	productioncostreviewDescPayloadHash := productioncostreviewFields[6].Descriptor()
+	// productioncostreview.PayloadHashValidator is a validator for the "payload_hash" field. It is called by the builders before save.
+	productioncostreview.PayloadHashValidator = func() func(string) error {
+		validators := productioncostreviewDescPayloadHash.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(payload_hash string) error {
+			for _, fn := range fns {
+				if err := fn(payload_hash); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
 	productionexceptiondecisionHooks := schema.ProductionExceptionDecision{}.Hooks()
 	productionexceptiondecision.Hooks[0] = productionexceptiondecisionHooks[0]
 	productionexceptiondecisionFields := schema.ProductionExceptionDecision{}.Fields()
@@ -5531,6 +5713,8 @@ func init() {
 	productionwipoutsourcingallocationDescCreatedAt := productionwipoutsourcingallocationFields[7].Descriptor()
 	// productionwipoutsourcingallocation.DefaultCreatedAt holds the default value on creation for the created_at field.
 	productionwipoutsourcingallocation.DefaultCreatedAt = productionwipoutsourcingallocationDescCreatedAt.Default.(func() time.Time)
+	purchaseinvoicecheckHooks := schema.PurchaseInvoiceCheck{}.Hooks()
+	purchaseinvoicecheck.Hooks[0] = purchaseinvoicecheckHooks[0]
 	purchaseinvoicecheckFields := schema.PurchaseInvoiceCheck{}.Fields()
 	_ = purchaseinvoicecheckFields
 	// purchaseinvoicecheckDescReceiptID is the schema descriptor for receipt_id field.
@@ -7042,6 +7226,9 @@ func init() {
 	salesorder.DefaultUpdatedAt = salesorderDescUpdatedAt.Default.(func() time.Time)
 	// salesorder.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	salesorder.UpdateDefaultUpdatedAt = salesorderDescUpdatedAt.UpdateDefault.(func() time.Time)
+	salesorderdeliverychangeHooks := schema.SalesOrderDeliveryChange{}.Hooks()
+	salesorderdeliverychange.Hooks[0] = salesorderdeliverychangeHooks[0]
+	salesorderdeliverychange.Hooks[1] = salesorderdeliverychangeHooks[1]
 	salesorderdeliverychangeFields := schema.SalesOrderDeliveryChange{}.Fields()
 	_ = salesorderdeliverychangeFields
 	// salesorderdeliverychangeDescSalesOrderItemID is the schema descriptor for sales_order_item_id field.

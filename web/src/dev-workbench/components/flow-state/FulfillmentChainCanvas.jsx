@@ -1,27 +1,26 @@
 import React from 'react'
-import { flushSync } from 'react-dom'
 import { BranchesOutlined, InboxOutlined, ProfileOutlined, ToolOutlined } from '@ant-design/icons'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
-import { ConnectionPath, StaticConnectionPath } from '@/common/components/diagram/DiagramConnections.jsx'
+import { ConnectionPath } from '@/common/components/diagram/DiagramConnections.jsx'
 import { WorkbenchDiagramCanvas } from '../WorkbenchDiagramCanvas.jsx'
-import { FlowDiagramPrintContext } from './FlowDiagramPrintContext.mjs'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { businessChainRoleLabel } from '../../config/devBusinessChainNodeCatalog.mjs'
 import { WorkflowTaskDiscoveryCatalog as catalog } from '../../../common/consts/workflowTaskDiscovery.generated.mjs'
 import { fulfillmentStepMatchesRole } from '../../../erp/utils/workflowFulfillment.mjs'
-import { buildFulfillmentChain, buildFulfillmentChainWires, fulfillmentChainColumns, fulfillmentConnections, fulfillmentWideWidth } from '../../config/devFulfillmentChain.mjs'
+import { buildFulfillmentChain, buildFulfillmentChainWires, fulfillmentPositions, fulfillmentConnections, fulfillmentWideWidth } from '../../config/devFulfillmentChain.mjs'
 import './fulfillmentChain.css'
 
 const model = buildFulfillmentChain()
 const connections = fulfillmentConnections(model)
+const positions = fulfillmentPositions(model)
 const phaseIcons = { preparation: ProfileOutlined, production: ToolOutlined, delivery: InboxOutlined }
 
 function PhaseTitle({ phase }) {
   const Icon = phaseIcons[phase.key] || ProfileOutlined
   return (
     <div className="erp-dev-chain__phase-heading">
-      <h3><Icon aria-hidden="true" /> {phase.label}<small>{phase.entries[0].number}—{phase.entries.at(-1).number}</small></h3>
-      {phase.branches.length > 0 && <span>按约定办理 {phase.branches.length} 项</span>}
+      <Icon aria-hidden="true" /><h3>{phase.label}</h3>
+      <span>{phase.entries.length} 个环节</span>
     </div>
   )
 }
@@ -37,11 +36,10 @@ const relativeRect = (node, base, scale) => {
   return { x: (box.left - base.left) / scale, y: (box.top - base.top) / scale, width: box.width / scale, height: box.height / scale }
 }
 
-function FulfillmentMap({ businessCatalog, relationByStage, role, matchingStages, selectedStage, selectedGuide, detailID, overviewRef, onSelectStage, onOpenException }) {
-  const Wire = React.useContext(FlowDiagramPrintContext) ? StaticConnectionPath : ConnectionPath
+function FulfillmentMap({ businessCatalog, direction, role, matchingStages, selectedStage, handling, detailID, overviewRef, onSelectStage, onOpenException }) {
   const mapRef = React.useRef(null)
   const [geometry, setGeometry] = React.useState({ width: 0, height: 0, stages: {} })
-  const columns = fulfillmentChainColumns(geometry.width || fulfillmentWideWidth)
+  const vertical = direction === 'TB' || (geometry.width > 0 && geometry.width < 620)
   const [preview, setPreview] = React.useState(null)
   const active = preview || selectedStage
   const connected = new Set(wiresForStage(model, active))
@@ -63,25 +61,21 @@ function FulfillmentMap({ businessCatalog, relationByStage, role, matchingStages
       const next = {
         width: map.clientWidth,
         height: map.clientHeight,
-        stages: Object.fromEntries([...map.querySelectorAll('[data-chain-stage]')].map((node) => [node.dataset.chainStage, relativeRect(node.querySelector('[data-stage-card]'), base, scale)])),
+        vertical,
+        stages: Object.fromEntries([...map.querySelectorAll('[data-chain-stage]')].map((node) => [node.dataset.chainStage, { ...relativeRect(node, base, scale), phase: node.closest('[data-chain-phase]').dataset.chainPhase }])),
       }
       setGeometry((previous) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
     }
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure) }
-    // Printing changes layout without waiting for a ResizeObserver animation frame.
-    const preparePrint = () => flushSync(measure)
     measure()
     const observer = new ResizeObserver(schedule)
     observer.observe(map)
-    window.addEventListener('beforeprint', preparePrint)
-    window.addEventListener('afterprint', schedule)
+    map.querySelectorAll('[data-chain-stage]').forEach((node) => observer.observe(node))
     return () => {
       observer.disconnect()
       cancelAnimationFrame(frame)
-      window.removeEventListener('beforeprint', preparePrint)
-      window.removeEventListener('afterprint', schedule)
     }
-  }, [columns])
+  }, [vertical, matchingStages])
   React.useLayoutEffect(() => {
     if (!selectedStage || !geometry.width) return undefined
     // Splitting the workspace can move a visible stage into a later row.
@@ -92,13 +86,13 @@ function FulfillmentMap({ businessCatalog, relationByStage, role, matchingStages
       if (target?.getClientRects().length) target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     })
     return () => cancelAnimationFrame(frame)
-  }, [geometry.width, selectedStage, selectedGuide])
+  }, [geometry.width, selectedStage, handling])
 
   return (
-    <div className="erp-dev-chain__map" ref={bindMap}>
+    <div className="erp-dev-chain__map" ref={bindMap} data-orientation={vertical ? 'vertical' : 'horizontal'}>
       <svg className="erp-dev-chain__wires" width={geometry.width || '100%'} height={geometry.height || '100%'} role="group" aria-label={`${catalog.fulfillment_flow.length}环节总链与约定分支`}>
         {wires.paths.map((wire) => (
-          <Wire
+          <ConnectionPath
             key={wire.key}
             edge={wire}
             d={wire.d}
@@ -111,15 +105,24 @@ function FulfillmentMap({ businessCatalog, relationByStage, role, matchingStages
         ))}
       </svg>
       {model.phases.map((phase) => (
-        <section className="erp-dev-chain__phase" key={phase.key} aria-label={phase.label} data-chain-phase={phase.key}>
+        <section className="erp-dev-chain__phase" key={phase.key} aria-label={phase.label} data-chain-phase={phase.key} style={{ '--main-count': phase.stages.length }}>
           <PhaseTitle phase={phase} />
-          <div className="erp-dev-chain__grid" style={{ '--chain-columns': columns }}>
-            {phase.entries.map(({ step, number, label }) => {
+          {phase.entries.map(({ step, number, label, hint }) => {
               const roles = step.role_keys.map((key) => businessChainRoleLabel(businessCatalog, key))
-              const actions = relationByStage.get(step.stage).actions.length
-              const owners = roles.length > 2 ? `${roles[0]}等 ${roles.length} 岗` : roles.join('、')
+              const firstRole = step.role_keys[0] === 'pmc' ? 'PMC' : roles[0]
+              const owners = roles.length > 2 ? `${firstRole}等 ${roles.length} 岗` : roles.join('、')
               return (
-                <div className="erp-dev-chain__stage" data-connected={connected.has(step.stage) || undefined} key={step.stage} data-chain-stage={step.stage} data-fulfillment-stage={step.stage} data-role-match={matchingStages ? matchingStages.has(step.stage) : role === 'all' ? undefined : fulfillmentStepMatchesRole(step, role)} data-conditional={step.branch || undefined} data-related={selectedGuide && step.handling?.guides.includes(selectedGuide) || undefined}>
+                <div
+                  className="erp-dev-chain__stage"
+                  data-connected={connected.has(step.stage) || undefined}
+                  key={step.stage}
+                  data-chain-stage={step.stage}
+                  data-fulfillment-stage={step.stage}
+                  data-role-match={matchingStages ? matchingStages.has(step.stage) : role === 'all' ? undefined : fulfillmentStepMatchesRole(step, role)}
+                  data-conditional={step.branch || undefined}
+                  data-selected={selectedStage === step.stage || undefined}
+                  style={{ '--stage-position': positions.get(step.stage) }}
+                >
                   <button
                     className="erp-dev-chain__stage-card erp-dev-chain__stage-main"
                     data-stage-card
@@ -137,76 +140,52 @@ function FulfillmentMap({ businessCatalog, relationByStage, role, matchingStages
                     aria-controls={selectedStage === step.stage ? detailID : undefined}
                     onClick={() => onSelectStage(step.stage)}
                   >
-                    <span>{number}</span><strong>{label}</strong>
+                    <span>{String(number).padStart(2, '0')}</span><strong>{label}</strong>
                     <small id={markerID + step.stage}>
-                      {step.branch && <b>按约定 · </b>}{owners} · <span>{actions} 项</span>
+                      {step.branch ? <b>{hint}</b> : owners}
+                      {matchingStages && (matchingStages.has(step.stage) ? ' · 匹配' : ' · 无匹配')}
                     </small>
                   </button>
-                  {step.handling?.guides.map((key) => {
-                    const guide = catalog.exception_guides.find((item) => item.key === key)
-                    return (
-                      <div className="erp-dev-chain__stage-branch" key={key}>
-                        <button
-                          className="erp-dev-chain__exception-trigger"
-                          data-stage-exception={step.stage}
-                          data-stage-guide={key}
-                          type="button"
-                          aria-label={`${number} · ${guide.diagram.branch_label}`}
-                          aria-pressed={selectedStage === step.stage && selectedGuide === key}
-                          onClick={() => onOpenException(guide, step.stage)}
-                        >
-                          <BranchesOutlined aria-hidden="true" /> {guide.diagram.branch_label}
-                        </button>
-                      </div>
-                    )
-                  })}
+                  <button
+                    className="erp-dev-chain__exception-trigger"
+                    data-stage-exception={step.stage}
+                    type="button"
+                    aria-label={`${number} ${label} · 异常处理`}
+                    aria-pressed={selectedStage === step.stage && handling}
+                    aria-controls={selectedStage === step.stage && handling ? detailID : undefined}
+                    onClick={() => onOpenException(step)}
+                  >
+                    <BranchesOutlined aria-hidden="true" /> 异常处理
+                  </button>
                 </div>
               )
-            })}
-          </div>
+          })}
         </section>
       ))}
     </div>
   )
 }
 
-export default function FulfillmentChainCanvas({ onSelectStage, onOpenException, ...props }) {
-  const printing = React.useContext(FlowDiagramPrintContext)
-  const viewport = React.useRef(null)
-  const saved = React.useRef(null)
-  const bindViewport = React.useCallback((next) => {
-    if (!next && viewport.current) saved.current = viewport.current.readViewport()
-    viewport.current = next
-  }, [])
+export default function FulfillmentChainCanvas({ onSelectStage, onOpenException, onHandling, ...props }) {
   const inspect = (open) => (...args) => {
     if (document.fullscreenElement?.contains(props.overviewRef.current)) document.exitFullscreen()
     open(...args)
   }
-  const map = <FulfillmentMap {...props} onSelectStage={inspect(onSelectStage)} onOpenException={inspect(onOpenException)} />
+  const map = (direction) => <FulfillmentMap {...props} direction={direction} onSelectStage={inspect(onSelectStage)} onOpenException={inspect(onHandling)} />
   return (
     <div className="erp-dev-chain" data-fulfillment-chain>
-      {printing ? map : (
-        <DiagramViewer
-          renderer={WorkbenchDiagramCanvas}
-          notation="dependency"
-          connectionLegend={connections}
-          title="订单履约总图"
-          heading={{ counts: `${connections.nodes.length} 个环节 · ${connections.edges.length} 条关系` }}
-          layout="fluid"
-          directionBreakpoint={fulfillmentWideWidth}
-          initialViewport={saved.current}
-          viewportRef={bindViewport}
-        >
-          {map}
-        </DiagramViewer>
-      )}
-      {printing && (
-        <p className="erp-dev-chain__legend">
-          <span>实线为阅读顺序 · 虚线为约定分支</span>
-          <span><BranchesOutlined /> 异常按来源处理 · 环节内计关联动作，不代表实际进度</span>
-        </p>
-      )}
-      <div className="erp-dev-chain__independent"><span>独立业务</span>{model.independent.map((guide) => <ToolbarButton size="small" key={guide.key} onClick={() => onOpenException(guide)}>{guide.label}</ToolbarButton>)}</div>
+      <DiagramViewer
+        renderer={WorkbenchDiagramCanvas}
+        notation="dependency"
+        connectionLegend={connections}
+        title="订单履约总图"
+        heading={{ counts: `${connections.nodes.length - model.conditionalEdges.length} 个主线环节 · ${model.conditionalEdges.length} 个约定分支` }}
+        layout="fluid"
+        directionBreakpoint={fulfillmentWideWidth}
+      >
+        {map}
+      </DiagramViewer>
+      <div className="erp-dev-chain__independent"><span>独立业务</span>{model.independent.map((guide) => <ToolbarButton size="small" key={guide.key} aria-pressed={props.selectedGuide === guide.key} onClick={() => onOpenException(guide)}>{guide.label}</ToolbarButton>)}</div>
     </div>
   )
 }

@@ -1,6 +1,6 @@
+import path from 'node:path'
 import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { pullToRefresh } from './mobileGestureAssertions.mjs'
-import path from 'node:path'
 import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { progressFixtureData } from './businessProgressFixtures.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
@@ -51,7 +51,8 @@ export function createMobileNavigationBadgeScenarios({
       risk,
       overdue,
     })
-    let currentCounts, fail
+    let currentCounts
+    let fail
     const countRequests = []
     const name = `mobile-nav-badges-${withProgress ? 'four' : 'three'}`
     return {
@@ -83,8 +84,9 @@ export function createMobileNavigationBadgeScenarios({
         countRequests.length = 0
         await page.route('**/rpc/workflow', async (route) => {
           const { id, method, params = {} } = route.request().postDataJSON()
-          if (method !== 'list_role_tasks' || params.limit !== 1)
+          if (method !== 'list_role_tasks' || params.limit !== 1) {
             return route.fallback()
+          }
           countRequests.push(params)
           const hasMore = currentCounts.todo > 1
           return route.fulfill({
@@ -157,12 +159,12 @@ export function createMobileNavigationBadgeScenarios({
               nodes.map((node) => node.getAttribute('aria-label'))
             ),
           withProgress
-            ? ['进度', '工作概览', '任务管理', '我的']
-            : ['工作概览', '任务管理', '我的']
+            ? ['待办', '进度', '我的']
+            : ['待办', '我的']
         )
         assert.equal(
           await nav
-            .getByRole('tab', { name: '任务管理', exact: true })
+            .getByRole('tab', { name: '待办', exact: true })
             .evaluate(
               (node) =>
                 document.getElementById(node.getAttribute('aria-describedby'))
@@ -340,7 +342,7 @@ export function createMobileNavigationBadgeScenarios({
         await expectCounts('22', '124')
         assert.equal(
           await nav
-            .getByRole('tab', { name: '任务管理', exact: true })
+            .getByRole('tab', { name: '待办', exact: true })
             .evaluate(
               (node) =>
                 document.getElementById(node.getAttribute('aria-describedby'))
@@ -363,7 +365,7 @@ export function createMobileNavigationBadgeScenarios({
         await risk.waitFor({ state: 'hidden' })
         assert.equal(
           await nav
-            .getByRole('tab', { name: '任务管理', exact: true })
+            .getByRole('tab', { name: '待办', exact: true })
             .evaluate(
               (node) =>
                 document.getElementById(node.getAttribute('aria-describedby'))
@@ -389,7 +391,7 @@ export function createMobileNavigationBadgeScenarios({
     const samples = [['雾蓝填充棉', '1015'], ['黑色眼睛', '1005'], ['白色填充棉', '1004'], ['浅粉提花布', '1002'], ['米白短毛绒', '1001']]
     const tasks = Array.from({ length: 46 }, (_, index) => {
       const [material, code] = samples[index % samples.length]
-      const sourceNo = `TEST-YS-261107V9-PR${102 - index}`
+      const sourceNo = `TEST-YS-261229V10-PR${String(102 - index).padStart(3, '0')}`
       return {
         id: 9200 - index,
 version: 1,
@@ -472,34 +474,27 @@ actions,
       },
       verify: async (page) => {
         const nav = page.getByTestId('mobile-role-bottom-nav')
-        const home = page.getByRole('region', { name: '工作概览' })
-        const switchHome = () => page.getByTestId('mobile-role-nav-workbench').tap({ timeout: 10000 })
+        const switchHome = () => page.getByTestId('mobile-role-nav-tasks').tap({ timeout: 10000 })
         const riskLabel = supervisor ? '跨岗风险' : '风险'
         const total = supervisor ? 47 : 46
-        const counts = home.getByRole('group', { name: '工作概览任务', exact: true })
-        const all = counts.locator('.mobile-workbench-count').filter({ hasText: riskLabel })
-        const overtime = counts.locator('.mobile-workbench-overdue')
         const risk = page.getByRole('region', { name: `${riskLabel}任务`, exact: true })
         const capture = async (state) => {
           await assertNoHorizontalOverflow(page, name)
           await page.screenshot({ path: path.join(outputDir, `${name}-${state}.png`), animations: 'disabled' })
         }
         await switchHome()
-        await all.waitFor({ timeout: 10000 })
-        assert.equal(await nav.getByRole('tab').count(), 3)
+        await page.locator('.mobile-task-count-scope').waitFor()
+        assert.deepEqual(await nav.getByRole('tab').evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('aria-label'))), ['待办', '我的'])
         assert.equal(await nav.locator('.mobile-navigation-badge').count(), supervisor ? 0 : 1)
         if (!supervisor) {
           assert.equal(await nav.getByTestId('mobile-nav-todo-count').innerText(), '99+')
           assert.equal(await page.getByTestId('mobile-role-nav-tasks').evaluate((node) => document.getElementById(node.getAttribute('aria-describedby')).textContent), '102 项待办')
         }
-        assert.equal(await counts.locator('button, a').count(), 0)
-        assert.equal(await all.locator('strong').innerText(), String(total))
-        await overtime.getByText('24', { exact: true }).waitFor()
+        assert.equal(await page.getByTestId('mobile-role-nav-workbench').count(), 0)
         await capture('home')
-        await all.tap()
-        await overtime.tap()
-        assert.equal(await home.isVisible(), true)
         await openMobileTaskView(page, '风险', 'tap')
+        await page.getByTestId('mobile-role-risk-filter-warning').getByText(String(total), { exact: true }).waitFor()
+        await page.getByTestId('mobile-role-risk-filter-notice').getByText('24', { exact: true }).waitFor()
         await risk.locator('[data-mobile-task-id="9200"]').waitFor({ timeout: 8000 })
         assert.equal(await page.getByTestId('mobile-role-nav-tasks').getAttribute('aria-selected'), 'true')
         assert.equal(await risk.getByText('复核来料差异', { exact: true }).count(), supervisor ? 1 : 0)
@@ -528,9 +523,24 @@ actions,
         assert.ok(await overdue.locator('.erp-task-reason--danger').count() > 0)
         assert.equal(await page.getByTestId('mobile-role-risk-filter-warning').locator('.erp-filter-chip__count').innerText(), String(total))
         await capture('overdue')
+        await page.getByRole('button', { name: '筛选风险', exact: true }).tap()
+        const riskOptions = page.getByRole('dialog', { name: '筛选风险' })
+        await riskOptions.getByRole('button', { name: '截止最早', exact: true }).tap()
+        await riskOptions.getByRole('button', { name: '关闭筛选', exact: true }).tap()
+        await overdue.locator('[data-mobile-task-id="9178"]').waitFor()
+        await page.getByTestId('mobile-role-risk-filter-warning').getByText(String(total), { exact: true }).waitFor()
+        await page.getByTestId('mobile-role-risk-filter-notice').getByText('24', { exact: true }).waitFor()
+        assert.equal(queries.at(-1).due, 'overdue')
+        assert.equal(queries.at(-1).sort_key, 'due', '切换截止最早时必须真的按到期日排序')
         await switchHome()
         await openMobileTaskView(page, '风险', 'tap')
         await page.getByTestId('mobile-role-risk-filter-warning').tap()
+        await risk.locator('[data-mobile-task-id="9178"]').waitFor({ timeout: 8000 })
+        assert.ok(!queries.at(-1).due, '改排序后返回全部，查询不应带超时条件')
+        await page.getByTestId('mobile-role-risk-filter-warning').getByText(String(total), { exact: true }).waitFor()
+        await page.getByRole('button', { name: '筛选风险，已应用 1 项', exact: true }).tap()
+        await riskOptions.getByRole('button', { name: '最近进入', exact: true }).tap()
+        await riskOptions.getByRole('button', { name: '关闭筛选', exact: true }).tap()
         await risk.locator('[data-mobile-task-id="9200"]').waitFor({ timeout: 8000 })
         assert.ok(!queries.at(-1).due, '在风险列表选全部时清除超时条件')
         await openMobileTaskView(page, '待办')

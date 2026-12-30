@@ -1,17 +1,20 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect } from 'playwright/test'
+import { wireConflicts, wireSegments } from '../../src/common/components/diagram/wireGeometry.mjs'
+import { chooseDiagramOverview } from './diagramViewControlsAssertions.mjs'
 import { DEV_WEB_INSTANCE_PATH } from '../devWebInstance.mjs'
-import { SUBAGENT_POLICY_API } from '../../src/dev-workbench/config/devSubagentPolicy.mjs'
+import { GEMINI_DELEGATION_API, SUBAGENT_POLICY_API } from '../../src/dev-workbench/config/devSubagentPolicy.mjs'
 import { assertHighlightedEdge, readEdgeLabelPaint } from './mermaidGraphAssertions.mjs'
 import { installDatabaseMigrationFixture } from './devDeliveryWorkspaceScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { measureWorkbenchAreas, workbenchAreas } from './pageLayoutAreas.mjs'
 import { readPageMetrics } from './pageLayoutMetrics.mjs'
+import { selectAppearance } from './devWorkbenchThemeScenarios.mjs'
 import { setDensity } from './tableDensity.mjs'
 import { assertMermaidCentered, assertMermaidFits, assertMermaidZoomMode, waitForMermaidFit } from './mermaidViewerAssertions.mjs'
 import { verifyLegendDivider, verifyReadingDivider } from './splitDividerAssertions.mjs'
 import { CHAT_EFFORTS, COLLABORATION_SKILL, readAgentRoles } from '../../src/dev-workbench/config/devProjectSkillsRoles.mjs'
-import { AGENT_ROLES_LOCATION } from '../../src/dev-workbench/config/devWorkspaceDocumentViews.mjs'
+import { AGENT_ROLES_LOCATION, HARNESS_LOCATION } from '../../src/dev-workbench/config/devWorkspaceDocumentViews.mjs'
 import { extractMarkdownHeadings } from '../../src/common/components/markdown/anchors.mjs'
 import { inspectProjectSkillExecutionGuides, PROJECT_SKILL_STEP_FIELDS } from '../../src/dev-workbench/config/devProjectSkills.mjs'
 
@@ -21,6 +24,147 @@ const renderedText = (source) => source
 
 const sourceFor = (skill) => readFileSync(new URL(`../../../${skill.sourcePath}`, import.meta.url), 'utf8')
 const copyName = '复制调用名称'
+
+async function verifyAreas(page, mode = 'light', empty = false) {
+  const root = page.locator('.erp-dev-workspace-page')
+  await expect.poll(() => root.evaluate(measureWorkbenchAreas, { selectors: workbenchAreas, mode })
+    .then(({ kinds, errors }) => ({ kinds, errors }))).toEqual({
+    kinds: empty ? ['title', 'content'] : ['title', 'operations', 'content'], errors: [],
+  })
+}
+
+async function verifyHarness(page, assertNoHorizontalOverflow) {
+  const header = page.locator('.erp-dev-page-header')
+  const tabs = header.getByRole('tablist', { name: 'Agent 规范与约束视图', exact: true })
+  const tab = (name) => tabs.getByRole('tab', { name, exact: true })
+  const catalog = tab('项目 Skill')
+  const mapping = tab('CLI 与门禁映射')
+  const table = page.getByRole('table', { name: 'CLI 与门禁映射', exact: true })
+  const rows = table.locator('tbody tr')
+  const detail = page.getByRole('dialog', { name: '核验与查证' })
+  const search = page.getByRole('searchbox', { name: '搜索约束与门禁' })
+  const filters = page.getByRole('group', { name: '按约束领域筛选' })
+  const close = detail.getByRole('button', { name: '关闭核验与查证' })
+  await expect(page.getByRole('group', { name: '研发资源工作入口' }).getByRole('link', { name: 'Agent 规范与约束', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(header.getByRole('heading', { level: 1 })).toHaveText('Agent 规范与约束')
+  await expect(tabs.getByRole('tab')).toHaveText(['项目 Skill', '项目规则', 'Agent 分工', 'CLI 与门禁映射'])
+  await expect(page.locator('.erp-dev-document-workspace__subnav')).toHaveCount(0)
+  await verifyAreas(page)
+  await catalog.press('ArrowRight')
+  await expect(tab('项目规则')).toBeFocused()
+  await expect(page.getByRole('table', { name: '项目规则对照' })).toBeVisible()
+  await verifyAreas(page)
+  await tab('项目规则').press('ArrowRight')
+  await expect(tab('Agent 分工')).toHaveAttribute('aria-selected', 'true')
+  await tab('Agent 分工').press('ArrowRight')
+  await expect(mapping).toHaveAttribute('aria-selected', 'true')
+  await expect(page).toHaveURL(new URL(HARNESS_LOCATION, page.url()).href)
+  await expect(rows).toHaveCount(10)
+  await expect(rows.locator('button, a')).toHaveCount(0)
+  await verifyAreas(page)
+  await page.getByRole('button', { name: '核验说明' }).click()
+  await expect(page.getByText('CLI 契约与门禁 Harness', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '核验说明' }).click()
+  await rows.first().click()
+  await expect(detail.locator('code')).toHaveText('node scripts/qa/business-map.mjs --rules')
+  await expect(detail.getByRole('link', { name: '业务节点五元组' })).toHaveAttribute('href', /#node-paradigm-and-formula$/u)
+  await expect(rows.filter({ hasText: '视图唯一归属与反冗余' })).toHaveCount(1)
+  const parityRow = rows.filter({ hasText: '建模与 ERP 六维映射' })
+  await parityRow.click()
+  await expect(detail).toContainText('六维映射审计')
+  await close.click()
+  await expect(parityRow).toBeFocused()
+  await filters.getByText('业务建模', { exact: true }).click()
+  await expect(rows).toHaveCount(4)
+  await search.fill('ERP-parity')
+  await expect(rows).toHaveCount(2)
+  const formula = rows.filter({ hasText: '业务公式与计算口径' })
+  await formula.press('Enter')
+  await expect(detail).toContainText('公式审计')
+  const position = page.url()
+  const query = new URL(position).searchParams
+  expect([query.get('domain'), query.get('q'), query.get('check')]).toEqual(['model', 'ERP-parity', 'formulas'])
+  await page.reload()
+  await expect(search).toHaveValue('ERP-parity')
+  await expect(detail).toContainText('公式审计')
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => { window.copiedHarnessCommand = text }
+  })
+  await detail.getByRole('button', { name: '复制命令' }).click()
+  expect(await page.evaluate(() => window.copiedHarnessCommand)).toBe('node scripts/qa/business-map.mjs --erp-parity')
+  const evidence = detail.getByRole('link', { name: '查看同源真源核对' })
+  await evidence.click()
+  await expect(page.locator('[data-model-review="truth"]')).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(position)
+  await expect(evidence).toBeFocused()
+  await expect(search).toHaveValue('ERP-parity')
+  await detail.press('Escape')
+  await expect(formula).toBeFocused()
+  await catalog.click()
+  await expect(page).toHaveURL(new URL('/__dev/project-skills', page.url()).href)
+  await mapping.click()
+  await expect(search).toHaveValue('ERP-parity')
+  await expect(rows).toHaveCount(2)
+  await search.fill('无匹配的命令')
+  await expect(page.getByText('没有匹配的约束或门禁', { exact: true })).toBeVisible()
+  await verifyAreas(page)
+  await page.getByRole('button', { name: '清除筛选', exact: true }).click()
+  await expect(rows).toHaveCount(10)
+  await selectAppearance(page, 'dark', 'blue')
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await verifyAreas(page, 'dark')
+    const migration = rows.filter({ hasText: '数据库 Schema' })
+    await migration.press('Space')
+    await expect(detail.locator('code')).toHaveText(['bash scripts/qa/db-guard.sh', 'make -C server migrate_check'])
+    await assertNoHorizontalOverflow(page, `CLI 与门禁映射 ${width}`)
+    await close.click()
+    await expect(migration).toBeFocused()
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  for (const [label, selector] of [
+    ['项目规则', '.erp-project-rules__table'], ['Agent 分工', '.erp-dev-skills-roles__table'], ['项目 Skill', '.erp-dev-skills__workspace'],
+  ]) {
+    await tab(label).click()
+    await page.locator(selector).waitFor()
+    await verifyAreas(page, 'dark')
+  }
+  await selectAppearance(page, 'light', 'blue')
+  const globalSearchButton = header.getByRole('button', { name: '打开全局搜索', exact: true })
+  const dialog = page.getByRole('dialog', { name: '全局搜索', exact: true })
+  const globalField = dialog.getByRole('searchbox', { name: '搜索控制台', exact: true })
+  await globalSearchButton.click()
+  for (const [term, destination] of [['AI 工程约束', ''], ['工程规范与 Skill', ''], ['AGENTS.md', '?view=rules'],
+    ['子代理', '?view=agent-roles'], ['CLI Harness', '?view=harness']]) {
+    await globalField.fill(term)
+    await expect(dialog.locator(`a[href="/__dev/project-skills${destination}"]`)).toBeVisible()
+  }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  // 延迟真实响应，分别核对无操作的读取态、失败恢复以及不依赖 Skill 服务的静态映射。
+  const api = '**/__dev/api/project-skills'
+  let release
+  const pending = new Promise((resolve) => { release = resolve })
+  await page.route(api, async (route) => {
+    await pending
+    await route.fulfill({ status: 503, body: '{}' })
+  }, { times: 1 })
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.locator('.erp-dev-skills__state').waitFor()
+    await verifyAreas(page, 'light', true)
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('alert').filter({ hasText: '项目 Skill 暂时无法读取' })).toBeVisible()
+  await verifyAreas(page)
+  await mapping.click()
+  await expect(rows).toHaveCount(10)
+  await verifyAreas(page)
+  await catalog.click()
+  await expect(page.locator('.erp-dev-skills__workspace')).toBeVisible()
+}
 
 async function openTopic(page, name, topic, params = {}) {
   const query = new URLSearchParams({ skill: `plush-${name}`, topic, ...params })
@@ -45,7 +189,7 @@ async function verifyCondition(page, condition, result, endpoint) {
 }
 
 async function verifyFit(page, graph, assert) {
-  await expect(graph).toHaveAttribute('data-mermaid-zoom-mode', 'fit-all')
+  await chooseDiagramOverview(graph.locator('[data-diagram-zoom-action="fit-all"]'))
   await waitForFiniteAnimations(page, { selector: '.erp-dev-skills__workspace' })
   await waitForMermaidFit(page, graph)
   await assertMermaidZoomMode(graph, assert, 'fit-all')
@@ -144,6 +288,8 @@ async function verifyProjectRules(page, assertNoHorizontalOverflow) {
   await expect(row).toBeFocused()
   await expect(search).toHaveValue('恢复演练')
   await search.fill('无匹配项目规则')
+  await expect(page.getByText('没有匹配的项目规则', { exact: true })).toBeVisible()
+  await verifyAreas(page)
   await page.getByRole('button', { name: '清除筛选' }).click()
   await expect(table.getByRole('rowheader')).toHaveCount(11)
   for (const width of [1280, 768, 390]) {
@@ -165,14 +311,40 @@ async function verifyProjectRules(page, assertNoHorizontalOverflow) {
 async function verifySubagentSwitch(page, assertNoHorizontalOverflow) {
   const instance = await page.request.get(new URL(DEV_WEB_INSTANCE_PATH, page.url()).href)
   const region = page.getByRole('region', { name: 'Codex 子代理全局设置' })
+  const gemini = page.getByRole('region', { name: 'Gemini 调用设置' })
   if ((await instance.json()).kind !== 'plush-workbench-dev') {
     await expect(region).toHaveCount(0)
+    await expect(gemini).toHaveCount(0)
     return
   }
+  const operations = page.locator('[data-workbench-area="operations"]')
+  const settings = operations.getByRole('group', { name: '委派设置' })
+  await expect(settings.getByRole('region')).toHaveCount(2)
+  await expect(page.locator('[data-workbench-area="content"] .erp-dev-subagents')).toHaveCount(0)
   const endpoint = new URL(SUBAGENT_POLICY_API, page.url()).href
-  const toggle = region.getByRole('switch', { name: 'Codex 自动委派子代理' })
+  const mode = (name) => region.getByRole('radio', { name, exact: true })
+  const selected = async (name) => {
+    await expect(mode(name)).toBeChecked()
+    await expect(region.getByRole('radio', { checked: true })).toHaveCount(1)
+  }
   const revision = (digit) => String(digit).repeat(32)
-  let local = { enabled: true, day: null, revision: revision(1) }
+  const gate = new URL(GEMINI_DELEGATION_API, page.url()).href
+  const allow = gemini.getByRole('switch', { name: 'Gemini 调用 Codex' })
+  let state = { enabled: true, revision: revision(5) }
+  const changes = []
+  const gateFixture = async (route) => {
+    const request = route.request()
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON()
+      expect(request.headers()['x-csrf-token']).toBe('isolated-delegation')
+      expect(body).toEqual({ enabled: !state.enabled, revision: state.revision })
+      changes.push(body.enabled)
+      state = { enabled: body.enabled, revision: revision(5 + changes.length) }
+    }
+    await route.fulfill({ json: { ...state, csrfToken: 'isolated-delegation' } })
+  }
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
+  let local = { mode: 'on-demand', enabled: true, day: today, revision: revision(1) }
   let remote = { ...local }
   const writes = []
   let isolatedReads = 0
@@ -186,7 +358,7 @@ async function verifySubagentSwitch(page, assertNoHorizontalOverflow) {
       expect(body.remote).toBe(remote?.revision ?? null)
       writes.push(body.action)
       if (body.action === 'set') {
-        local = { enabled: body.enabled, day: null, revision: revision(writes.length + 1) }
+        local = { mode: body.mode, enabled: body.mode !== 'off', day: null, revision: revision(writes.length + 1) }
         remote = writes.length === 1 ? null : { ...local }
       } else {
         remote = { ...local }
@@ -195,28 +367,201 @@ async function verifySubagentSwitch(page, assertNoHorizontalOverflow) {
     await route.fulfill({ json: { local, remote, csrfToken: 'isolated-session' } })
   }
   await page.route(endpoint, fixture)
+  await page.route(gate, gateFixture)
   try {
     await page.reload()
-    await expect(toggle).toBeChecked()
-    await expect(region).toContainText('SSH 全开')
+    await expect(allow).toHaveAttribute('aria-checked', 'true')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const before = await allow.boundingBox()
+    await allow.click()
+    await expect(gemini).toContainText('改用 Helium 或 Neon')
+    const after = await allow.boundingBox()
+    expect(Math.abs(before.x - after.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(before.y - after.y)).toBeLessThanOrEqual(1)
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.reload()
+    await expect(allow).toHaveAttribute('aria-checked', 'false')
+    expect(writes).toEqual([])
+    await expect(region.locator('#subagent-behavior')).toHaveText('按需委派子任务 · 仅限今天')
+    await expect(region.getByRole('button')).toHaveCount(0)
+    await expect(region.getByRole('heading', { name: 'Codex 子代理', exact: true })).toBeVisible()
+    await expect(region.locator('.erp-dev-subagents__hint')).toHaveCount(0)
+    await expect(region).not.toContainText(/子代理默认继承|Gemini 起手/u)
+    const centers = await region.locator('.erp-dev-subagents__main, .erp-dev-subagents__result')
+      .evaluateAll((nodes) => nodes.map((node) => node.offsetTop + node.offsetHeight / 2))
+    expect(Math.abs(centers[0] - centers[1])).toBeLessThanOrEqual(1)
+    await selected('按需')
+    await expect(region.getByRole('radio')).toHaveCount(3)
+    await expect(settings.getByRole('switch')).toHaveCount(1)
+    const [codexBox, geminiBox] = await Promise.all([region.locator('[aria-label="Codex 子代理模式"]').boundingBox(), allow.boundingBox()])
+    expect(Math.abs(codexBox.y + codexBox.height / 2 - geminiBox.y - geminiBox.height / 2)).toBeLessThanOrEqual(1)
+    expect(codexBox.x + codexBox.width).toBeLessThan(geminiBox.x)
+    await expect(region).toContainText('SSH 按需')
     expect(isolatedReads).toBeGreaterThan(0)
-    await toggle.press('Space')
-    await expect(region).toContainText('Mac 全关')
+    await mode('关闭').press('Space')
+    await expect(region).toContainText('Mac 关闭')
+    await expect(region.locator('#subagent-behavior')).toHaveText('默认单代理')
     await expect(region).toContainText('SSH 未核实')
     await page.setViewportSize({ width: 390, height: 844 })
     await assertNoHorizontalOverflow(page, '子代理同步失败')
+    await expect(settings.getByRole('switch')).toHaveCount(1)
+    expect((await gemini.boundingBox()).y).toBeGreaterThan((await region.boundingBox()).y)
     await region.getByRole('button', { name: '重试同步' }).click()
-    await expect(region).toContainText('SSH 全关')
+    await expect(region).toContainText('SSH 关闭')
     await expect(region.getByRole('alert')).toHaveCount(0)
     await page.reload()
-    await expect(toggle).toHaveAttribute('aria-checked', 'false')
-    await toggle.click()
-    await expect(region).toContainText('SSH 全开')
-    expect(writes).toEqual(['set', 'retry', 'set'])
+    await selected('关闭')
+    await region.getByText('按需', { exact: true }).click()
+    await expect(region).toContainText('SSH 按需')
+    await expect(region.locator('#subagent-behavior')).toHaveText('按需委派子任务')
+    await selected('按需')
+    const lead = (name) => operations.getByRole('group', { name: '选择分工视图' }).getByRole('button', { name, exact: true })
+    await lead('Gemini 起手').click()
+    await expect(region.getByRole('heading')).toHaveText('Codex 子代理')
+    await selected('按需')
+    await region.getByText('火力全开', { exact: true }).click()
+    await expect(region).toContainText('SSH 火力全开')
+    await page.reload()
+    await selected('火力全开')
+    await expect(region).toContainText('Mac 火力全开')
+    await assertNoHorizontalOverflow(page, '火力全开')
+    await lead('Codex 起手').click()
+    await selected('火力全开')
+    await expect(allow).toHaveAttribute('aria-checked', 'false')
+    await region.getByText('按需', { exact: true }).click()
+    await selected('按需')
+    await expect(region).toContainText('SSH 按需')
+    expect(writes).toEqual(['set', 'retry', 'set', 'set', 'set'])
+    await expect(allow).toHaveAttribute('aria-checked', 'false')
+    await allow.click()
+    await expect(allow).toHaveAttribute('aria-checked', 'true')
+    expect(changes).toEqual([false, true])
+    await lead('双端对照').click()
+    await selected('按需')
   } finally {
+    await page.unroute(gate, gateFixture)
     await page.unroute(endpoint, fixture)
     await page.setViewportSize({ width: 1920, height: 1080 })
     await page.reload()
+  }
+}
+
+async function verifyRoleFlow(page, mode, width, assertNoHorizontalOverflow) {
+  const flow = page.getByRole('figure', { name: 'Gemini 起手协作流程' })
+  const brains = flow.getByRole('group', { name: '起手主脑' }).getByRole('button')
+  const choices = flow.getByRole('group', { name: '协作路线' }).getByRole('button')
+  const gate = flow.getByRole('region', { name: '当前阶段门禁' })
+  const stage = (id) => flow.locator(`[data-graph-node="${id}"]`)
+  const edge = (from, to) => flow.locator(`[data-from="${from}"][data-to="${to}"]`)
+  const map = flow.locator('svg.erp-role-flow__map')
+  await expect(page.getByRole('table', { name: '按任务对照协作分工' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '起手路线对照' })).toHaveCount(0)
+  await expect(page.getByRole('searchbox', { name: '搜索任务', exact: true })).toHaveCount(0)
+  await expect(brains).toHaveText(['Carbon 起手', 'Neon 起手'])
+  await expect(brains.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(choices).toHaveText([
+    '高风险与高保真（显式前置审计）', '常规实施（审施合一）', '开关关闭 / 零额度（内部梯队降级）',
+  ])
+  await expect(choices.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(gate.locator('dt')).toHaveText(['执行模型', '准入条件', '熔断红线', '输出交接物'])
+  for (const [brainIndex, brain] of ['Carbon', 'Neon'].entries()) {
+    const neon = brain === 'Neon'
+    await brains.nth(brainIndex).click()
+    await expect(brains.nth(brainIndex)).toHaveAttribute('aria-pressed', 'true')
+    for (const [index, route] of ['audit', 'routine', 'local'].entries()) {
+      const local = route === 'local'
+      await choices.nth(index).click()
+      await expect(choices.nth(index)).toHaveAttribute('aria-pressed', 'true')
+      await expect(stage('plan')).toHaveAttribute('aria-pressed', 'true')
+      await expect(gate).toContainText('连续 3 步未收口即下放')
+      const expectedNodes = local ? (neon ? 3 : 4) : 7
+      const expectedEdges = local ? (neon ? 3 : 4) : 8
+      await expect(flow.locator('[data-graph-node]')).toHaveCount(expectedNodes)
+      await expect(edge('review', local ? (neon ? 'plan' : 'local') : 'code')).toContainText('缺口打回同线程')
+      await expect(flow.locator('.erp-dev-visualization__figure')).toBeVisible()
+      await expect(flow.locator('[data-diagram-legend-target]')).toBeVisible()
+      await expect(map).toBeVisible()
+      await expect(map.locator('[data-lane]')).toHaveText(
+        neon ? [/Neon/u, /Helium/u, /Codex \(Astra\)/u] : [/Carbon/u, /Neon \/ Helium/u, /Codex \(Astra\)/u]
+      )
+      await expect(map.locator('[data-lane]').last()).toHaveAttribute('data-inactive', String(local))
+      await expect(map.locator('[data-from] path[marker-end]')).toHaveCount(expectedEdges)
+      await expect(map.locator('g[data-graph-node][role="button"]')).toHaveCount(expectedNodes)
+      const drawing = await map.evaluate((svg) => {
+        const vb = svg.viewBox.baseVal
+        const svgRect = svg.getBoundingClientRect()
+        const scaleX = svgRect.width / vb.width
+        const scaleY = svgRect.height / vb.height
+        const wires = [...svg.querySelectorAll('[data-from] path[marker-end]')]
+        const elements = [...svg.querySelectorAll('text, g[data-graph-node] rect')]
+          .filter((element) => !element.closest('g[data-graph-node]') || element.tagName === 'rect')
+        const boxes = elements.map((element) => element.getBoundingClientRect())
+        const overlaps = boxes.some((a, i) => boxes.slice(i + 1).some((b) =>
+          a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom))
+        const clipped = elements
+          .filter((element) => element.tagName === 'text')
+          .some((element) => {
+            const rect = element.getBoundingClientRect()
+            const left = (rect.left - svgRect.left) / scaleX + vb.x
+            const right = (rect.right - svgRect.left) / scaleX + vb.x
+            const top = (rect.top - svgRect.top) / scaleY + vb.y
+            const bottom = (rect.bottom - svgRect.top) / scaleY + vb.y
+            return left < vb.x - 1 || right > vb.x + vb.width + 1 || top < vb.y - 1 || bottom > vb.y + vb.height + 1
+          })
+        return { overlaps, clipped, paths: wires.map((path) => path.getAttribute('d')) }
+      })
+      expect(drawing.overlaps).toBe(false)
+      expect(drawing.clipped).toBe(false)
+      expect(wireConflicts(drawing.paths.map((path) => wireSegments(path)))).toEqual([])
+      if (local) {
+        await expect(flow).toContainText('本路线不调用 Codex')
+        await expect(stage('audit')).toHaveCount(0)
+        await expect(stage('code')).toHaveCount(0)
+        if (neon) {
+          await expect(stage('local')).toHaveCount(0)
+          await expect(gate).toContainText('Neon 直出原型')
+        } else {
+          await stage('local').click()
+          await expect(gate).toContainText('Neon / Helium')
+          await expect(gate).toContainText('关闭时不查额度')
+        }
+      } else {
+        await expect(stage('audit')).toContainText(route === 'audit' ? '施工前源码反例审计' : '审施合一')
+        await expect(edge('audit', 'code')).toContainText('无冲突放行')
+        await expect(edge('audit', 'judge')).toContainText('发现硬反例停写上报')
+        await expect(edge('judge', 'code')).toContainText('裁决同线程续发')
+        await expect(edge('code', 'verify')).toContainText('沙箱外验证交接')
+        await stage('audit').click()
+        await expect(gate).toContainText('唯一真源、状态机、并发锁、事务一致性与共享控件反例')
+        await stage('audit').press('Tab')
+        await expect(stage('judge')).toBeFocused()
+        await page.keyboard.press('Enter')
+        await expect(gate).toContainText(neon ? '手切 Carbon' : '限 1 轮，未收敛停写交负责人')
+        await stage('code').press('Space')
+        await expect(gate).toContainText('Helium codex-worker 零轮询')
+        await expect(stage('code')).toHaveAttribute('aria-pressed', 'true')
+      }
+      await stage('verify').click()
+      await expect(gate.locator('dd').first()).toHaveText('Helium')
+      await expect(gate).toContainText('4K 实页图')
+      await expect(flow.locator('[data-graph-node][aria-pressed="true"]')).toHaveCount(1)
+      await expect(stage('verify')).toHaveAttribute('aria-pressed', 'true')
+      await expect(stage('plan')).toHaveAttribute('aria-pressed', 'false')
+      if (width >= 1440) await expect(gate).toBeInViewport({ ratio: 1 })
+      await verifyAreas(page, mode)
+      const failures = await flow.evaluate((root) => {
+        const items = root.querySelectorAll('text, button, strong, span, dt, dd')
+        return [...items].filter((item) => {
+          if (parseFloat(getComputedStyle(item).fontSize) < 12) return true
+          if (item instanceof SVGElement || item.closest('.ant-tooltip') ||
+            item.classList.contains('erp-diagram-view-controls__trigger')) return false
+          return (item.clientWidth && item.scrollWidth > item.clientWidth + 1) ||
+            (item.clientHeight && item.scrollHeight > item.clientHeight + 1)
+        }).map((item) => item.textContent)
+      })
+      expect(failures).toEqual([])
+      await assertNoHorizontalOverflow(page, `协作流程 ${brain} ${mode} ${width} ${route}`)
+    }
   }
 }
 
@@ -224,6 +569,7 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   const collaboration = snapshot.skills.find(({ name }) => name === COLLABORATION_SKILL)
   const roles = readAgentRoles(sourceFor(collaboration))
   expect(collaboration.agentRoles).toEqual(roles)
+  expect(roles.tasks).toHaveLength(11)
   const tab = page.getByRole('tab', { name: 'Agent 分工', exact: true })
   const skills = page.getByRole('tab', { name: '项目 Skill', exact: true })
   await tab.click()
@@ -234,13 +580,17 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   await expect(table.getByRole('rowheader')).toHaveCount(roles.tasks.length)
   const root = page.locator('.erp-dev-workspace-page')
   const routesRegion = page.getByRole('region', { name: '起手路线对照' })
+  const flowButton = page.getByRole('group', { name: '分工查阅方式' }).getByRole('button', { name: '协作流程', exact: true })
   const rulesButton = page.getByRole('button', { name: '起手与授权规则', exact: true })
-  const returnButton = routesRegion.getByRole('button', { name: '返回任务表' })
+  const returnButton = page.getByRole('group', { name: '分工查阅方式' }).getByRole('button', { name: '协作分工' })
   await expect(rulesButton).toBeVisible()
   await expect(returnButton).toBeVisible()
-  await expect(routesRegion.getByRole('table').getByRole('columnheader')).toHaveText(['核对项', 'Codex 起手', 'Gemini 起手'])
+  await expect(routesRegion).toHaveCount(0)
   await expect(table.getByRole('columnheader')).toHaveText(['任务场景', 'Codex 起手', 'Gemini 起手', '网页协作（仅 Codex）'])
   await expect(table).toHaveAttribute('data-table-lines', 'appearance')
+  await expect(root.getByText('11 项 · 点选行查看交接与验收依据', { exact: true })).toBeVisible()
+  const refresh = root.locator(workbenchAreas.operations).getByRole('button', { name: '重新读取 Skill' })
+  await expect(refresh).toHaveClass(/erp-business-toolbar-button/u)
   for (const density of ['紧凑', '标准']) {
     await setDensity(page, density)
     const areas = await root.evaluate(measureWorkbenchAreas, { selectors: workbenchAreas, mode: 'light' })
@@ -251,23 +601,53 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
     expect(metrics.tables).toContainEqual(expect.objectContaining({
       owner: '按任务对照协作分工', type: 'native', headerCells: 4, bodyCells: 4,
     }))
-    expect(metrics.buttons.length).toBeGreaterThanOrEqual(2)
-    await expect(table.locator('tbody tr').nth(7)).toBeInViewport({ ratio: 1 })
+    expect(metrics.buttons.length).toBeGreaterThan(0)
+    const choices = page.getByRole('group', { name: '分工查阅方式' }).getByRole('button')
+    await expect(choices).toHaveText(['协作分工', '协作流程', '起手与授权规则'])
+    const sizes = await choices.evaluateAll((buttons) => buttons.map((button) => [button.clientHeight, button.scrollWidth <= button.clientWidth]))
+    expect(sizes[0][0]).toBeGreaterThan(0)
+    expect(sizes).toEqual(Array(3).fill([sizes[0][0], true]))
+    await expect(table.locator('tbody tr').last()).toBeInViewport({ ratio: 1 })
   }
-  // 常见笔记本宽度也能直接开始对照，不必先滚过授权说明。
-  for (const [width, height, count] of [[1440, 900, 8], [1280, 800, 6]]) {
-    await page.setViewportSize({ width, height })
-    await expect(table.locator('tbody tr').nth(count - 1)).toBeInViewport({ ratio: 1 })
-    await assertNoHorizontalOverflow(page, `任务分工首屏 ${width}`)
-  }
-  await page.setViewportSize({ width: 1920, height: 1080 })
-  await rulesButton.press('Enter')
-  await expect(returnButton).toBeInViewport()
-  await returnButton.press('Enter')
-  await expect(rulesButton).toBeFocused()
-  await expect(table.locator('tbody tr').first()).toBeInViewport()
   const details = page.getByRole('dialog', { name: '协作交接' })
   const close = details.getByRole('button', { name: '关闭协作交接' })
+  for (const mode of ['dark', 'light']) {
+    await selectAppearance(page, mode, 'blue')
+    for (const [width, height, count] of [[1920, 1080, 11], [1440, 900, 8], [1280, 800, 6], [390, 844]]) {
+      await page.setViewportSize({ width, height })
+      await verifyAreas(page, mode)
+      if (count) await expect(table.locator('tbody tr').nth(count - 1)).toBeInViewport({ ratio: 1 })
+      else await expect(table.locator('tbody tr').first()).toBeInViewport()
+      expect(await table.evaluate((node) => node.parentElement.scrollWidth - node.parentElement.clientWidth)).toBe(0)
+      await assertNoHorizontalOverflow(page, `任务分工 ${mode} ${width}`)
+      await search.fill('核心架构最终评审 Pro')
+      await expect(table.getByRole('rowheader')).toHaveCount(1)
+      await table.locator('tbody tr').click()
+      await expect(details.getByRole('heading', { name: '核心架构最终评审' })).toBeVisible()
+      await assertNoHorizontalOverflow(page, `协作交接 ${mode} ${width}`)
+      await close.click()
+      await expect(details).toBeHidden()
+      await flowButton.click()
+      await verifyRoleFlow(page, mode, width, assertNoHorizontalOverflow)
+      await rulesButton.click()
+      await expect(routesRegion).toBeVisible()
+      await verifyAreas(page, mode)
+      expect(await routesRegion.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+      await assertNoHorizontalOverflow(page, `起手与授权规则 ${mode} ${width}`)
+      await returnButton.click()
+      await expect(search).toHaveValue('核心架构最终评审 Pro')
+      await search.fill('')
+      await expect(table.getByRole('rowheader')).toHaveCount(11)
+    }
+    await page.setViewportSize({ width: 1920, height: 1080 })
+  }
+  await rulesButton.press('Enter')
+  await expect(routesRegion.getByRole('table').getByRole('columnheader')).toHaveText(['核对项', 'Codex 起手', 'Gemini 起手'])
+  await expect(table).toHaveCount(0)
+  await expect(returnButton).toBeInViewport()
+  await returnButton.press('Enter')
+  await expect(returnButton).toBeFocused()
+  await expect(table.locator('tbody tr').first()).toBeInViewport()
   const divider = page.getByRole('slider', { name: '调整右侧面板宽度' })
   const taskRow = (task) => table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: task.name, exact: true }) })
   const fullWidth = (await table.boundingBox()).width
@@ -315,19 +695,21 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   await expect(details).toBeHidden()
   await expect(taskRow(second)).toBeFocused()
   await expect.poll(async () => (await table.boundingBox()).width).toBeCloseTo(fullWidth, 0)
-  for (const [query, effort, count] of [['High', 'High', 2], ['XHigh', 'XHigh', 5], ['产品 high', 'High', 1], ['不介入', '不介入', 4], ['按需', '按需', 4]]) {
+  for (const [query, effort, count] of [['Pro', 'Pro', 4], ['Astra Pro', 'Pro', 4], ['产品 pro', 'Pro', 1], ['不介入', '不介入', 3], ['按需', '按需', 4]]) {
     await search.fill(query)
     await expect(table.locator('tbody tr td:last-child')).toHaveText(Array(count).fill(effort))
   }
   await search.fill(roles.model)
   const matching = roles.tasks.filter((task) => CHAT_EFFORTS.includes(task.effort))
-  expect(matching).toHaveLength(8)
+  expect(matching).toHaveLength(4)
   await expect(table.getByRole('rowheader')).toHaveCount(matching.length)
   for (const task of matching) {
     const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: task.name, exact: true }) })
     await expect(row).toContainText(task.effort)
     await expect(row).not.toContainText(roles.model)
-    await expect(row.locator('.erp-dev-skills-roles__signal')).toBeVisible()
+    const signal = row.locator('.erp-dev-skills-roles__signal')
+    await expect(signal).toBeVisible()
+    await expect(signal.locator('i[data-active="true"]')).toHaveCount(CHAT_EFFORTS.indexOf(task.effort) + 1)
   }
   await taskRow(first).click()
   await expect(details).toContainText(first.name)
@@ -335,7 +717,7 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   await search.fill('验收')
   // 同时命中任务名和职责中的「验收条件」。
   await expect(table.getByRole('rowheader')).toHaveText([
-    /固定版本正式验收与跨模块覆盖对账.*工程/u, /UI\/UX 评审与视觉验收.*产品/u, /大范围代码梳理与任务拆解.*工程/u,
+    /需求梳理与产品规划.*产品/u, /高保真交互原型与视觉验收.*产品/u, /代码梳理与任务拆解.*工程/u,
   ])
   await expect(details).toHaveCount(0)
   await filters.getByRole('button', { name: 'Codex 起手' }).click()
@@ -344,12 +726,22 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   await taskRow(review).click()
   await expect(details).toContainText(review.name)
   await rulesButton.click()
+  await expect(details).toHaveCount(0)
   await returnButton.click()
-  await expect(rulesButton).toBeFocused()
+  await expect(details).toContainText(review.name)
+  await flowButton.click()
+  await expect(details).toHaveCount(0)
+  await expect(page.getByRole('figure', { name: 'Gemini 起手协作流程' })).toBeVisible()
+  await rulesButton.click()
+  await expect(page.getByRole('figure', { name: 'Gemini 起手协作流程' })).toHaveCount(0)
+  await expect(details).toHaveCount(0)
+  await returnButton.click()
+  await expect(returnButton).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => details.evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true)
   await expect(search).toHaveValue('验收')
   await expect(taskRow(review)).toHaveAttribute('aria-current', 'true')
   await expect(details).toContainText(review.evidence)
-  const planning = roles.tasks.find(({ name }) => name.includes('固定版本正式验收'))
+  const planning = first
   await taskRow(planning).click()
   await expect(taskRow(planning)).toHaveAttribute('aria-current', 'true')
   await expect(details).toContainText(planning.evidence)
@@ -359,12 +751,21 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   await page.reload()
   await expect(search).toHaveValue('验收')
   await expect(details).toContainText(planning.end)
+  await rulesButton.click()
   const rules = root.locator('.erp-dev-skills-roles__notice')
+  await expect(rules).toBeVisible()
+  for (const [label, rule] of [
+    ['Codex 模型', roles.codexRule],
+    ['Gemini 模型', roles.geminiRule],
+    ['调用边界', roles.boundaryRule],
+  ]) {
+    await expect(rules.getByText(label, { exact: true })).toBeVisible()
+    await expect(rules.locator(`dt:text-is("${label}") + dd`)).toHaveText(rule)
+  }
+  await expect(rules).toContainText(`${roles.model} ${roles.defaultEffort}`)
   await expect(rules).toContainText(roles.webRule)
   await expect(rules).toContainText('发送前核实目标、模型、档位和速度')
   await expect(rules).toContainText(roles.jointRule)
-  await expect(root).not.toContainText(roles.boundaryRule)
-  await expect(root).not.toContainText(roles.geminiRule)
   await expect(routesRegion).toBeVisible()
   for (const route of roles.entryRoutes) {
     await expect(routesRegion).toContainText(route.entry)
@@ -373,18 +774,15 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
     }
   }
   await expect(rules.locator('input')).toHaveCount(0)
+  await returnButton.click()
+  await expect(rules).toHaveCount(0)
   await expect(table).not.toContainText(roles.model)
   await expect(table).toContainText(planning.effort)
-  const verifyCategories = async () => {
-    await expect(root.locator('.erp-dev-skills-roles__tools > span')).toHaveText([
-      `网页模型 · ${roles.model}`, '产品 · 4 项', '工程 · 12 项',
-    ])
-    for (const category of new Set(roles.tasks.map((task) => task.category))) {
-      const count = roles.tasks.filter((task) => task.category === category).length
-      await expect(page.getByText(`${category} · ${count} 项`, { exact: true })).toBeVisible()
-    }
+  const verifyModel = async () => {
+    await expect(root.locator('.erp-dev-skills-roles__tools')).toHaveText(`网页默认 · ${roles.model} ${roles.defaultEffort}`)
+    await expect(root.locator(workbenchAreas.operations)).not.toContainText(/(产品|工程) · \d+ 项/u)
   }
-  await verifyCategories()
+  await verifyModel()
   for (const width of [390, 1024, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 1080 })
     await expect(details).toContainText(planning.evidence)
@@ -404,13 +802,12 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
       await expect(details).toContainText(planning.end)
     }
   }
-  await expect(rules).toBeVisible()
   const changed = structuredClone(snapshot)
   const updated = changed.skills.find(({ name }) => name === COLLABORATION_SKILL).agentRoles
   updated.model = '重新读取的网页型号'
   await page.route('**/__dev/api/project-skills', (route) => route.fulfill({ json: changed }), { times: 1 })
   const refreshed = page.waitForResponse((response) => response.url().endsWith('/__dev/api/project-skills'))
-  await page.getByRole('button', { name: '重新读取 Skill' }).click()
+  await refresh.click()
   expect((await refreshed).ok()).toBe(true)
   await expect(root.locator('.erp-dev-skills-roles__tools')).toContainText(updated.model)
   await expect(table).not.toContainText(updated.model)
@@ -426,13 +823,16 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   await expect(problem).toBeVisible()
   await expect(details).toBeHidden()
   await expect(table).toHaveCount(0)
-  await problem.getByRole('button', { name: '重新读取' }).click()
+  await verifyAreas(page)
+  await page.getByRole('button', { name: '重新读取', exact: true }).click()
   await expect(details).toContainText(planning.evidence)
-  await verifyCategories()
+  await verifyModel()
   await details.press('Escape')
   await expect(details).toBeHidden()
   await expect(search).toHaveValue('验收')
   await search.fill('无匹配场景')
+  await expect(page.getByText('没有匹配的任务', { exact: true })).toBeVisible()
+  await verifyAreas(page)
   await page.getByRole('button', { name: '清除筛选' }).click()
   await expect(table.getByRole('rowheader')).toHaveCount(roles.tasks.length)
   await expect(details).toHaveCount(0)
@@ -441,6 +841,7 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   const names = roles.tasks.map(({ name }) => name)
   const rowNames = () => table.getByRole('rowheader').evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label')))
   await filters.getByRole('button', { name: 'Gemini 起手' }).click()
+  await expect(root.locator('.erp-dev-skills-roles__tools')).toHaveCount(0)
   await expect(table.getByRole('rowheader')).toHaveCount(names.length)
   expect(await rowNames()).toEqual(names)
   await expect(table).not.toContainText(roles.model)
@@ -453,6 +854,7 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   await expect(details).toContainText(prototypeTask.gemini)
   await filters.getByRole('button', { name: 'Codex 起手' }).click()
   await expect(table.getByRole('rowheader')).toHaveCount(names.length)
+  await expect(root.locator('.erp-dev-skills-roles__tools')).toContainText(roles.model)
   expect(await rowNames()).toEqual(names)
   await expect(details).toContainText('Codex · 起点')
   await expect(details).toContainText(prototypeTask.codex)
@@ -475,7 +877,7 @@ async function verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow) {
   await expect(taskRow(prototypeTask)).toContainText(prototypeTask.codex)
   await expect(taskRow(prototypeTask)).toContainText(prototypeTask.gemini)
   await filters.getByRole('button', { name: '联合裁定', exact: true }).click()
-  await expect(table.getByRole('rowheader')).toHaveCount(5)
+  await expect(table.getByRole('rowheader')).toHaveCount(3)
   await table.locator('tbody tr').first().press('Space')
   await expect(details).toContainText('负责人按需征询 · 联合裁定')
   await expect(details).toContainText('独立核查 · 负责人汇总')
@@ -518,6 +920,7 @@ export function createDevProjectSkillsScenarios({ assert, assertNoHorizontalOver
       const topicTabs = page.getByRole('tablist', { name: '执行专题' })
       const directory = page.locator('.erp-dev-skills__list')
 
+      await verifyHarness(page, assertNoHorizontalOverflow)
       await verifyProjectRules(page, assertNoHorizontalOverflow)
       await verifyAgentRoles(page, snapshot, assertNoHorizontalOverflow)
       await expect(graph).toBeVisible()
@@ -550,7 +953,7 @@ export function createDevProjectSkillsScenarios({ assert, assertNoHorizontalOver
       await expect(legend.locator('[data-line-kind]')).toHaveCount(1)
       await expect(legend.locator('[data-line-kind="main"]')).toContainText('顺序流')
       await expect(legend.locator('.erp-connections__other')).toHaveCount(0)
-      const conditionKind = legend.locator('[data-path-meaning="branch"]')
+      const conditionKind = legend.locator('[data-path-meaning="condition"]')
       const lit = graph.locator('path[data-graph-wire][data-connection-focus="lit"]')
       await conditionKind.hover()
       await expect(lit).not.toHaveCount(0)
@@ -883,15 +1286,19 @@ export function createDevProjectSkillsScenarios({ assert, assertNoHorizontalOver
       await expect(returns.last()).toHaveAttribute('data-skill-route', 'alternative')
       await expect(graph.locator('path[data-graph-wire="target:blocked"]')).toHaveAttribute('marker-end', /^url\(/u)
       await expect(graph.locator('g.edgeLabel').getByText('不通过，已修复复测', { exact: true })).toBeVisible()
-      await graph.getByRole('button', { name: '放大Skill 执行流程', exact: true }).click()
       const zoomLabel = graph.locator('[data-diagram-zoom-label]')
+      const initialZoom = await zoomLabel.innerText()
+      await graph.getByRole('button', { name: '放大Skill 执行流程', exact: true }).click()
+      await expect(zoomLabel).not.toHaveText(initialZoom)
       const zoomBeforeSelection = await zoomLabel.innerText()
+      expect(Number.parseFloat(zoomBeforeSelection)).toBeGreaterThan(Number.parseFloat(initialZoom))
+      await expect(graph).toHaveAttribute('data-mermaid-zoom-mode', 'reading')
       const alternatives = graph.locator('g.node[data-mermaid-node-id="blocked"]')
       await alternatives.press('Enter')
       await expect(alternatives).toHaveAttribute('aria-pressed', 'true')
       await expect(alternatives).toHaveAttribute('data-skill-route', 'alternative')
       await expect(detail.getByText('停止点', { exact: true })).toBeVisible()
-      await expect(graph).toHaveAttribute('data-mermaid-zoom-mode', 'manual')
+      await expect(graph).toHaveAttribute('data-mermaid-zoom-mode', 'reading')
       await expect(zoomLabel).toHaveText(zoomBeforeSelection)
       await graph.getByRole('button', { name: '适应Skill 执行流程全图', exact: true }).click()
       await expect(graph).toHaveAttribute('data-mermaid-zoom-mode', 'fit-all')
@@ -1043,7 +1450,8 @@ export function createDevProjectSkillsScenarios({ assert, assertNoHorizontalOver
       await expect(page.locator('.erp-dev-skills__health')).toHaveCount(0)
       await expect(page).toHaveURL(validURL)
       unavailable = false
-      await networkError.getByRole('button', { name: '重新读取', exact: true }).click()
+      await verifyAreas(page)
+      await page.getByRole('button', { name: '重新读取', exact: true }).click()
       await expectClean()
       await expect(networkError).toHaveCount(0)
       await expect(detail.getByRole('heading')).toContainText('只读核对实际状态')
@@ -1141,6 +1549,7 @@ export function createDevProjectSkillsScenarios({ assert, assertNoHorizontalOver
       await search.fill('没有匹配的 Skill 示例')
       await search.press('Enter')
       await expect(page.getByText('没有匹配的 Skill', { exact: true })).toBeVisible()
+      await verifyAreas(page)
       await expect(graph).toHaveCount(0)
       assert.equal(new URL(page.url()).searchParams.has('topic'), false)
       assert.equal(new URL(page.url()).searchParams.has('step'), false)

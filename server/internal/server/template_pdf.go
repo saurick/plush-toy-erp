@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"server/internal/biz"
-	"server/internal/conf"
 	"server/internal/errcode"
 
 	"github.com/chromedp/cdproto/cdp"
@@ -35,7 +34,6 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
@@ -467,16 +465,25 @@ func warmupTemplatePDFResources(ctx context.Context) error {
 	return err
 }
 
-func registerTemplatePDFHandler(
+type templatePDFAuditor interface {
+	RecordSensitiveRead(context.Context, *biz.AdminUser, biz.SensitiveRead) error
+}
+
+func registerTemplatePDFHandler(srv *httpx.Server, logger log.Logger, audit templatePDFAuditor, guard templatePDFAccessGuard) {
+	registerTemplatePDFRenderer(srv, logger, audit, guard, renderTemplateHTMLToPDF)
+}
+
+func registerTemplatePDFRenderer(
 	srv *httpx.Server,
 	logger log.Logger,
-	tp *sdktrace.TracerProvider,
-	_ *conf.Data,
+	audit templatePDFAuditor,
 	accessGuard templatePDFAccessGuard,
+	render func(context.Context, string, float64) ([]byte, error),
 ) {
 	helper := log.NewHelper(log.With(logger, "logger.name", "server.template_pdf"))
 
-	handler := newObservedHTTPHandler(logger, tp, "server.http.template_pdf.render", func(ctx context.Context, w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	const operation = "server.http.template_pdf.render"
+	handler := observeHTTPResponse(logger, operation, func(ctx context.Context, w *statusCapturingResponseWriter, r *stdhttp.Request) {
 		l := helper.WithContext(ctx)
 		requestID := requestIDFromRequest(r)
 		traceID := traceIDFromContext(ctx)
@@ -484,15 +491,12 @@ func registerTemplatePDFHandler(
 
 		admin, adminOK := biz.GetCurrentAdminFromContext(ctx)
 		if !adminOK || admin == nil || !admin.IsEmployee() || !admin.IsActive() {
-			span.SetStatus(codes.Error, "admin required")
-			l.Warnw(
-				"msg", "template pdf render denied",
-				"path", r.URL.Path,
-				"method", r.Method,
-				"request_id", requestID,
-				"trace_id", traceID,
-				"reason", "admin required",
-			)
+			switch biz.AuthStateFrom(ctx) {
+			case biz.AuthCanceled:
+				w.failure = context.Canceled
+			case biz.AuthUnavailable:
+				w.failure = errObservedRequestFailure
+			}
 			writeJSON(w, stdhttp.StatusUnauthorized, map[string]any{
 				"code":    errcode.HTTPUnauthorized.Code,
 				"message": errcode.HTTPUnauthorized.Message,
@@ -501,7 +505,6 @@ func registerTemplatePDFHandler(
 		}
 
 		if r.Method != stdhttp.MethodPost {
-			span.SetStatus(codes.Error, "method not allowed")
 			l.Warnw(
 				"msg", "template pdf render method not allowed",
 				"path", r.URL.Path,
@@ -516,7 +519,6 @@ func registerTemplatePDFHandler(
 			return
 		}
 		if r.ContentLength > maxTemplatePDFRequestBody {
-			span.SetStatus(codes.Error, "request body too large")
 			writeJSON(w, stdhttp.StatusRequestEntityTooLarge, map[string]any{
 				"code":    errcode.PayloadTooLarge.Code,
 				"message": errTemplatePDFPayloadTooLarge.Error(),
@@ -527,7 +529,6 @@ func registerTemplatePDFHandler(
 		releaseAdmission, admitted := sharedTemplatePDFRenderGate.TryAdmit()
 		if !admitted {
 			sharedRuntimeMetricCounters.pdfAdmissionRejected.Add(1)
-			span.SetStatus(codes.Error, "render admission full")
 			l.Warnw(
 				"msg", "template pdf render admission full",
 				"request_id", requestID,
@@ -546,8 +547,6 @@ func registerTemplatePDFHandler(
 
 		req, err := parseRenderTemplatePDFRequest(r)
 		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, err.Error())
 			statusCode := stdhttp.StatusBadRequest
 			errCode := errcode.TemplateRenderInvalid.Code
 			if errors.Is(err, errTemplatePDFPayloadTooLarge) {
@@ -561,7 +560,7 @@ func registerTemplatePDFHandler(
 				"status_code", statusCode,
 				"request_id", requestID,
 				"trace_id", traceID,
-				"err", err.Error(),
+				"error_type", fmt.Sprintf("%T", err),
 			)
 			writeJSON(w, statusCode, map[string]any{
 				"code":    errCode,
@@ -572,18 +571,9 @@ func registerTemplatePDFHandler(
 
 		customerKey := runtimeTemplatePDFCustomerKey()
 		if err := authorizeTemplatePDFRequest(ctx, accessGuard, admin, customerKey, req.TemplateKey); err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, "template pdf permission denied")
-			l.Warnw(
-				"msg", "template pdf render denied",
-				"path", r.URL.Path,
-				"method", r.Method,
-				"request_id", requestID,
-				"trace_id", traceID,
-				"template_key", req.TemplateKey,
-				"customer_key", customerKey,
-				"err", err.Error(),
-			)
+			if !errors.Is(err, biz.ErrForbidden) && !errors.Is(err, biz.ErrBadParam) && !errors.Is(err, biz.ErrCustomerConfigActiveRevisionRequired) {
+				w.failure = err
+			}
 			writeJSON(w, stdhttp.StatusForbidden, map[string]any{
 				"code":    errcode.PermissionDenied.Code,
 				"message": errcode.PermissionDenied.Message,
@@ -625,10 +615,11 @@ func registerTemplatePDFHandler(
 		}
 		queueSpan.End()
 		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				w.failure = err
+			}
 			sharedRuntimeMetricCounters.pdfQueueTimeouts.Add(1)
-			span.RecordError(err)
 			span.SetAttributes(attribute.Int64("template_pdf.queue_wait_ms", queueWait.Milliseconds()))
-			span.SetStatus(codes.Error, "render queue busy")
 			l.Warnw(
 				"msg", "template pdf render queue busy",
 				"request_id", requestID,
@@ -636,7 +627,7 @@ func registerTemplatePDFHandler(
 				"template_key", req.TemplateKey,
 				"queue_wait_ms", queueWait.Milliseconds(),
 				"render_concurrency", sharedTemplatePDFRenderGate.Limit(),
-				"err", err.Error(),
+				"error_type", fmt.Sprintf("%T", err),
 			)
 			writeJSON(w, stdhttp.StatusTooManyRequests, map[string]any{
 				"code":    errcode.TemplateRenderBusy.Code,
@@ -650,28 +641,39 @@ func registerTemplatePDFHandler(
 		defer cancel()
 
 		renderStartedAt := time.Now()
-		pdfBytes, err := renderTemplateHTMLToPDF(
+		pdfBytes, err := render(
 			renderCtx,
 			req.HTML,
 			resolveTemplatePDFScale(req.TemplateKey),
 		)
 		sharedRuntimeMetricCounters.observePDFRender(time.Since(renderStartedAt), len(pdfBytes), err)
 		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, "render pdf failed")
-			l.Errorw(
-				"msg", "服务器生成模板 PDF 失败",
-				"request_id", requestID,
-				"trace_id", traceID,
-				"template_key", req.TemplateKey,
-				"queue_wait_ms", queueWait.Milliseconds(),
-				"html_size", len(req.HTML),
-				"err", err.Error(),
-			)
+			w.failure = err
+			if !biz.IsRequestCancellation(ctx, err) {
+				l.Errorw(
+					"msg", "服务器生成模板 PDF 失败",
+					"request_id", requestID,
+					"trace_id", traceID,
+					"template_key", req.TemplateKey,
+					"queue_wait_ms", queueWait.Milliseconds(),
+					"html_size", len(req.HTML),
+					"error_type", fmt.Sprintf("%T", err),
+				)
+			}
 			writeJSON(w, stdhttp.StatusInternalServerError, map[string]any{
 				"code":    errcode.TemplateRenderFailed.Code,
 				"message": errcode.TemplateRenderFailed.Message,
 			})
+			return
+		}
+
+		// Only the registered template identifier crosses the audit boundary.
+		// Neither the print title nor the download name is safe customer metadata.
+		read := biz.SensitiveRead{Action: biz.AuditTemplatePDF, Count: 1, TemplateKey: req.TemplateKey, PDFBytes: len(pdfBytes)}
+		if audit == nil || audit.RecordSensitiveRead(ctx, admin, read) != nil {
+			w.failure = errObservedRequestFailure
+			l.Errorw("msg", "template PDF audit failed", "request_id", requestID, "template_key", req.TemplateKey)
+			writeJSON(w, stdhttp.StatusInternalServerError, map[string]any{"code": errcode.Internal.Code, "message": errcode.Internal.Message})
 			return
 		}
 
@@ -680,7 +682,6 @@ func registerTemplatePDFHandler(
 			attribute.Int64("template_pdf.queue_wait_ms", queueWait.Milliseconds()),
 			attribute.Int("template_pdf.bytes", len(pdfBytes)),
 		)
-		span.SetStatus(codes.Ok, "OK")
 
 		l.Infow(
 			"msg", "template pdf render success",
@@ -690,7 +691,6 @@ func registerTemplatePDFHandler(
 			"queue_wait_ms", queueWait.Milliseconds(),
 			"html_size", len(req.HTML),
 			"pdf_bytes", len(pdfBytes),
-			"filename", filename,
 		)
 		w.Header().Set("Content-Type", "application/pdf")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
@@ -704,11 +704,11 @@ func registerTemplatePDFHandler(
 	// the same server-side session and RBAC chain as JSON-RPC.
 	router := srv.Route("")
 	router.POST("/templates/render-pdf", func(httpCtx httpx.Context) error {
-		httpx.SetOperation(httpCtx, "server.http.template_pdf.render")
+		httpx.SetOperation(httpCtx, operation)
 		chain := httpCtx.Middleware(func(ctx context.Context, _ any) (any, error) {
 			req := httpCtx.Request().WithContext(ctx)
 			handler.ServeHTTP(httpCtx.Response(), req)
-			return nil, nil
+			return observedHTTPResult{}, nil
 		})
 		_, err := chain(httpCtx, nil)
 		return err
@@ -782,20 +782,11 @@ func runtimeTemplatePDFCustomerKey() string {
 }
 
 func templatePDFReferencedModuleKeys(templateKey string) ([]string, bool) {
-	switch strings.TrimSpace(templateKey) {
-	case "material-purchase-contract":
-		return []string{"purchase_orders"}, true
-	case "processing-contract":
-		return []string{"outsourcing_orders"}, true
-	case "engineering-material-detail":
-		return []string{"material_bom"}, true
-	case "engineering-color-card":
-		return []string{"material_bom"}, true
-	case "engineering-work-instruction":
-		return []string{"material_bom"}, true
-	default:
+	module, ok := biz.TemplatePDFModule(strings.TrimSpace(templateKey))
+	if !ok {
 		return nil, false
 	}
+	return []string{module}, true
 }
 
 func enforceTemplatePDFModulesEnabled(session *biz.EffectiveSession, templateKey string) error {

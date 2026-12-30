@@ -1,5 +1,6 @@
 import { parseDateInputValue } from './dateRange.mjs'
 import { OUTSOURCING_ORDER_STATUS_LABELS } from './masterDataOrderView.mjs'
+import { normalizeWorkCenterPageSize } from './workCenterPagination.mjs'
 
 export function readOutsourcingSummaryFilters(params) {
   const text = (key) => (params.get(`outsourcing.${key}`) || '').trim()
@@ -10,6 +11,7 @@ export function readOutsourcingSummaryFilters(params) {
       : undefined
   }
   const page = Math.min(positiveID('page') || 1, 100000)
+  const limit = normalizeWorkCenterPageSize(text('size'))
   const from = parseDateInputValue(text('from'))?.format('YYYY-MM-DD')
   const to = parseDateInputValue(text('to'))?.format('YYYY-MM-DD')
   return {
@@ -29,8 +31,8 @@ export function readOutsourcingSummaryFilters(params) {
         : 'order_date',
     ...(from ? { date_from: `${from}T00:00:00+08:00` } : {}),
     ...(to ? { date_to: `${to}T23:59:59+08:00` } : {}),
-    limit: 20,
-    offset: (page - 1) * 20,
+    limit,
+    offset: (page - 1) * limit,
   }
 }
 

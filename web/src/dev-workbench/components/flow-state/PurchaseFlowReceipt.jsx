@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useState } from 'react'
 import { Button, Flex, Space, Tag } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import { readChainAuditReport, readChainVerificationBatches } from '../../config/devBusinessChainVerification.mjs'
@@ -143,7 +144,7 @@ export default function PurchaseFlowReceipt({ chainKey, onChangeChain }) {
             <strong>已核对 {passed} / {current.steps.length}</strong>
             <progress aria-label="本链已通过" value={passed} max={current.steps.length} />
           </div>
-          <table aria-label="本批登记步骤" data-table-lines="appearance">
+          <AppReadTable aria-label="本批登记步骤">
             <tbody>{current.steps.map((s, i) => (
               <tr key={s.key} data-active={s === selected} {...recordRowAction(() => setFocus(s.key), { popup: false })}>
                 <th scope="row">
@@ -159,7 +160,7 @@ export default function PurchaseFlowReceipt({ chainKey, onChangeChain }) {
               </tr>
             ))}
             </tbody>
-          </table>
+          </AppReadTable>
         </div>
         <article aria-live="polite">
           <NodeFlow row={selected} role={selected.responsibleRole} ports={[selected.fromLabel, selected.toLabel]} />

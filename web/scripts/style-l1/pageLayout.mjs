@@ -24,13 +24,16 @@ function layoutSelectors(route) {
     return ['.erp-dev-workspace-page', '.erp-dev-page-header', '[data-workbench-area="operations"]', '[data-workbench-area="content"]']
   }
   if (route.startsWith('/__dev/ui-design')) {
-    return ['.erp-workbench-layout-example', ...['title', 'operations', 'content'].map((kind) => `[data-workbench-area="${kind}"]`)]
+    return ['.erp-workbench-layout-example', ...['title', 'operations', 'content'].map((kind) => `[data-demo-workbench-area="${kind}"]`)]
   }
-  if (route === '/__dev/flow-explorer' || route.startsWith('/__dev/flow-explorer?library=')) {
+  if (route === '/__dev/flow-explorer') {
+    return ['.erp-model-page', '.erp-dev-page-header', '[data-workbench-area="operations"]', '.erp-process-review']
+  }
+  if (route.startsWith('/__dev/flow-explorer?library=')) {
     return ['.erp-dev-workspace-page', '.erp-dev-page-header', '.erp-dev-flow-node-catalog [data-workbench-area="operations"]', '.erp-model-detail']
   }
   if (route.startsWith('/__dev/flow-explorer')) {
-    return ['.erp-dev-workspace-page', '.erp-dev-page-header', '.erp-scene__tools', '.erp-scene__drawing']
+    return ['.erp-dev-workspace-page', '.erp-dev-page-header', '.erp-scene__tools', '.erp-scene__workspace']
   }
   if (route === '/__dev/product-core') {
     return ['.erp-dev-workspace-page', '.erp-dev-page-header', ...business.slice(1)]
@@ -41,6 +44,10 @@ function layoutSelectors(route) {
 export async function checkPageLayout(page, route, assert) {
   const [scope, ...selectors] = layoutSelectors(route)
   const root = page.locator(scope).first()
+  if (scope === '.erp-workbench-layout-example') {
+    await root.waitFor()
+    assert.equal(await root.locator('[data-workbench-area]').count(), 0, '布局示意不注册页面分区')
+  }
   await root.locator(`:is(${selectors[2]}):visible`).first().waitFor({ timeout: 12000 })
   if (route === DIAGNOSTIC_ROUTE) {
     const areas = await root.locator('[data-workbench-area]:visible').evaluateAll((nodes) => nodes.map((node) => node.dataset.workbenchArea))
@@ -59,6 +66,14 @@ export async function checkPageLayout(page, route, assert) {
     ))
     if (nodes.some((node) => !node)) return null
     const [title, controls, content] = nodes
+    // 分栏的手柄和栏间留白不属于内容底色。逐栏读取，任何一栏缺少底色都不能通过。
+    const panes = content.matches('.app-split-layout[data-workbench-area="content"]')
+      ? [...content.children].filter((node) => !node.matches('[role="slider"]') && node.getClientRects().length)
+      : []
+    const colors = panes.map((pane) => getComputedStyle(pane).backgroundColor)
+    const fills = nodes.map((node) => getComputedStyle(node).backgroundColor)
+    const [firstPane] = colors
+    if (colors.length >= 2 && colors.every((color) => color === firstPane)) fills[2] = firstPane
     const gaps = [controls.getBoundingClientRect().top - title.getBoundingClientRect().bottom,
       content.getBoundingClientRect().top - controls.getBoundingClientRect().bottom]
     const probe = document.createElement('span')
@@ -78,7 +93,8 @@ export async function checkPageLayout(page, route, assert) {
       gaps,
       sharedSurface,
       background,
-      fills: nodes.map((node) => getComputedStyle(node).backgroundColor),
+      fills,
+      paneFills: colors,
       overflow: document.documentElement.scrollWidth - innerWidth,
     }
   }, selectors)
@@ -89,6 +105,7 @@ export async function checkPageLayout(page, route, assert) {
   assert.equal(result.sharedSurface, false, `${label} 不能共用外层内容底色`)
   assert(result.gaps.every((gap) => Math.abs(gap - result.expected) <= 1),
     `${label} 操作区上下各保留一层页面间距 ${JSON.stringify(result)}`)
+  assert(result.paneFills.every((fill) => fill === result.background), `${label} 每个可见内容栏都须使用主题底色 ${JSON.stringify(result)}`)
   assert(result.fills.every((fill) => fill === result.background) && result.background !== 'rgba(0, 0, 0, 0)',
     `${label} 三个区域须独立使用主题底色 ${JSON.stringify(result)}`)
   assert(result.overflow <= 1, `${label} 页面存在横向溢出`)

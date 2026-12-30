@@ -1,4 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react'
+import WorkbenchReadingViews from '../WorkbenchReadingViews.jsx'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import DiagramNotationHelp from '@/common/components/diagram/DiagramNotationHelp.jsx'
 import SearchInput from '@/common/components/SearchInput'
@@ -20,7 +22,7 @@ export function DecisionTable({ entry }) {
       <WorkbenchToolbar view={<h3>决策表 · {rows.length} 条规则</h3>}>
         <span>U 唯一命中 · 横线表示不限 · 同一格内满足任一项即可</span>
       </WorkbenchToolbar>
-      <table aria-label={`${entry.label}决策表`} data-table-lines="appearance">
+      <AppReadTable aria-label={`${entry.label}决策表`}>
         <thead>
           <tr>
             <th rowSpan={2} scope="col">{entry.policy}</th>
@@ -42,7 +44,7 @@ export function DecisionTable({ entry }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </AppReadTable>
       <p>表内校验 · {check.count} 种输入组合 · 漏项 {check.gaps} · 重叠 {check.overlaps} · 输出冲突 {check.conflicts} · 无法单独命中 {check.unreachable.length}</p>
     </section>
   )
@@ -55,8 +57,13 @@ function RuleContents({ entry, onSelect }) {
   }
   return (
     <WorkbenchSection flat title={entry.label} description={entry.scope}>
-      <DecisionRequirements entry={entry} onSelect={onSelect} />
-      <DecisionTable entry={entry} />
+      <WorkbenchReadingViews
+        label="决策查阅方式"
+        options={[
+          { value: 'table', label: '规则明细', content: <DecisionTable entry={entry} /> },
+          { value: 'graph', label: '决策需求图', content: <DecisionRequirements entry={entry} onSelect={onSelect} /> },
+        ]}
+      />
       <div className="erp-model-actions">
         <strong>关联依据</strong>
         {entry.links.map((link) => <DevReferenceLink key={link.to} to={link.to}>{link.label}</DevReferenceLink>)}

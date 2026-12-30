@@ -1,4 +1,5 @@
 import { Tag, Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { WorkbenchFacts, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
 import { CustomerConfigFieldGuide } from './CustomerConfigFieldGuide.jsx'
 import {
@@ -31,7 +32,7 @@ export function PackageValidationChecks({ consoleSummary, blockers }) {
     >
       {blockers}
       <div className="erp-dev-tool-table-wrap">
-        <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="配置校验明细">
+        <AppReadTable className="erp-dev-tool-table" aria-label="配置校验明细">
           <thead>
             <tr><th scope="col">校验项</th><th scope="col">级别</th><th scope="col">结果</th><th scope="col">依据</th></tr>
           </thead>
@@ -45,7 +46,7 @@ export function PackageValidationChecks({ consoleSummary, blockers }) {
               </tr>
               ))}
           </tbody>
-        </table>
+        </AppReadTable>
       </div>
     </WorkbenchSection>
   )
@@ -57,7 +58,7 @@ export function ReviewEvidence({ consoleSummary, customerPackageSummary, fieldNu
       <PackageValidationChecks consoleSummary={consoleSummary} blockers={blockers} />
       <WorkbenchSection flat title="预检结果" className="erp-dev-customer-panel erp-dev-customer-panel--wide">
         <div className="erp-dev-tool-table-wrap">
-          <table className="erp-dev-tool-table erp-dev-customer-preflight-table" data-table-lines="appearance" aria-label="客户配置预检步骤">
+          <AppReadTable className="erp-dev-tool-table erp-dev-customer-preflight-table" aria-label="客户配置预检步骤">
             <thead><tr><th scope="col">核对项</th><th scope="col">结果</th></tr></thead>
             <tbody>
               {consoleSummary.preflightStages.map((item) => (
@@ -70,7 +71,7 @@ export function ReviewEvidence({ consoleSummary, customerPackageSummary, fieldNu
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AppReadTable>
         </div>
       </WorkbenchSection>
       <WorkbenchSection flat title="人工评审清单" className="erp-dev-customer-panel erp-dev-customer-panel--wide">

@@ -345,3 +345,183 @@ steps=pg_dump source alias -> restore isolated target -> pre-apply atlas status 
 
   return { productCommit, migrationAfter, releaseId };
 }
+
+export function updateReleaseEvidenceField(evidenceDir, field, value) {
+  const releaseEvidencePath = path.join(evidenceDir, "release-evidence.md");
+  const content = fs.readFileSync(releaseEvidencePath, "utf8");
+  fs.writeFileSync(
+    releaseEvidencePath,
+    content.replace(
+      new RegExp(`^\\| ${field} \\| [^|]+ \\|$`, "m"),
+      `| ${field} | ${value} |`,
+    ),
+  );
+}
+
+export function closeoutEnvironmentFixture() {
+  return {
+    RELEASE_ID: "20260629T1200-draft",
+    RELEASE_ENVIRONMENT: "demo-133",
+    OPERATOR_ROLE: "release-operator",
+    PRODUCT_COMMIT: "6da29ddcde7b0000000000000000000000000000",
+    SERVER_IMAGE: "registry.example.invalid/plush/server:20260629T1200",
+    SERVER_IMAGE_DIGEST:
+      "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    WEB_IMAGE: "registry.example.invalid/plush/web:20260629T1200",
+    WEB_IMAGE_DIGEST:
+      "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    MIGRATION_BEFORE: "20260601000000",
+    MIGRATION_AFTER: "20260628123354",
+    CREDENTIAL_ROTATION_OPERATION_ID: "123e4567-e89b-42d3-a456-426614174000",
+    BACKUP_ID: "backup-20260629T1200",
+    SOURCE_POSTGRES_DSN: "postgres://release-source.example.invalid/plush",
+    SMOKE_ENDPOINT: "https://erp.example.invalid",
+    SMOKE_BACKEND_URL: "https://backend.example.invalid",
+    MANUAL_ACCEPTANCE_ADMIN_PASSWORD: "admin-secret-distinct",
+    MANUAL_ACCEPTANCE_UAT_PASSWORD: "uat-secret-distinct",
+    MANUAL_ACCEPTANCE_SMS_PHONE: "13800138000",
+    ROLLBACK_TARGET_RELEASE: "20260628T1200-previous",
+    ROLLBACK_TRIGGER_SCENARIO: "smoke failed after activation",
+  };
+}
+
+export function backupRestoreFixture({ environment, releaseId, smokeChecks }) {
+  return {
+    customerCode: "yoyoosun",
+    environment,
+    releaseId,
+    backupId: "backup-20260616",
+    verifiedAt: "2026-06-16T04:00:00Z",
+    sourceAlias: "env:SOURCE_POSTGRES_DSN",
+    restoreTarget: "temp-postgres-container:postgres:18:removed-after-run",
+    artifacts: {
+      backupEvidence: "artifacts/backup-evidence.md",
+      preMigrationStatus: "artifacts/migration-status-before-apply.txt",
+      migrationStatus: "artifacts/migration-status.txt",
+      commandSummary: "artifacts/command-summary.txt",
+    },
+    backup: {
+      databaseBackupSize: 123456,
+      databaseBackupHash:
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      storageLocationAlias: "controlled-backup-store",
+      migrationVersion: "20260601000000",
+    },
+    restore: {
+      restoreTestStatus: "passed-temp-container",
+      migrationBeforeApply: "20260601000000",
+      restoreMigrationVersion: "20260616000000",
+      pendingFiles: "0",
+    },
+    smoke: {
+      smokeQueryStatus: "passed",
+      publicTableCount: 12,
+      ...smokeChecks,
+    },
+    redaction: {
+      containsSecrets: false,
+      containsRawCustomerRows: false,
+      containsDumpContent: false,
+      containsFullDsn: false,
+    },
+    summary: {
+      backupCreated: true,
+      restoreCompleted: true,
+      migrationStatus: "ok",
+      smokeQueryStatus: "passed",
+    },
+  };
+}
+
+export function rollbackFixture({ environment, releaseId, smokeReport, smokeCheckCount, expectedRevision, sessionEvidence }) {
+  return {
+    customerCode: "yoyoosun",
+    environment,
+    releaseId,
+    rehearsedAt: "2026-06-16T05:00:00Z",
+    rehearsalType: "rollback-forward-fix",
+    triggerScenario: "smoke failed after activation",
+    rollbackTargetRelease: "previous-stable-release",
+    rollbackRunbook: "deployments/yoyoosun/runbooks/03-rollback.md",
+    steps: [
+      { name: "identify rollback target", status: "pass" },
+      { name: "verify rollback command path", status: "pass" },
+      { name: "verify forward-fix owner path", status: "pass" },
+    ],
+    postCheck: {
+      smokeStatus: "passed",
+      smokeReport,
+      smokeCheckCount,
+      evidenceReviewStatus: "passed",
+      customerConfigEffectiveSession: {
+        status: "verified",
+        target: "jsonrpc:customer_config.get_effective_session",
+        expectedRevision,
+        ...sessionEvidence,
+      },
+    },
+    summary: {
+      rehearsalCompleted: true,
+      rollbackPathStatus: "passed",
+    },
+    redaction: {
+      containsSecrets: false,
+      containsRawCustomerRows: false,
+      containsFullDsn: false,
+    },
+  };
+}
+
+export function releaseSmokeFixtures(currentDemoCustomerRevision) {
+  return {
+    healthChecks: [
+      {
+        name: "server-healthz",
+        status: "pass",
+        target: "https://erp.example.invalid/healthz",
+        httpCode: "200",
+      },
+      {
+        name: "server-readyz",
+        status: "pass",
+        target: "https://erp.example.invalid/readyz",
+        httpCode: "200",
+      },
+      {
+        name: "web-healthz",
+        status: "pass",
+        target: "https://erp.example.invalid/",
+        httpCode: "200",
+      },
+    ],
+    smsCheck: {
+      name: "auth-sms-capabilities",
+      status: "pass",
+      target: "jsonrpc:auth.capabilities",
+      expectedMode: "provider",
+      enabled: true,
+      mode: "provider",
+      mockDelivery: false,
+      responseBodyStored: false,
+    },
+    pdfCheck: {
+      name: "template-pdf-render",
+      status: "pass",
+      target: "/templates/render-pdf",
+      httpCode: "200",
+      contentType: "application/pdf",
+      sha256:
+        "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      sizeBytes: 1024,
+      responseBodyStored: false,
+    },
+    sessionCheck: {
+      name: "customer-config-effective-session",
+      status: "pass",
+      target: "jsonrpc:customer_config.get_effective_session",
+      expectedRevision: currentDemoCustomerRevision,
+      tokenSourceEnv: "CUSTOMER_CONFIG_ADMIN_TOKEN",
+      responseBodyStored: false,
+    },
+  };
+}

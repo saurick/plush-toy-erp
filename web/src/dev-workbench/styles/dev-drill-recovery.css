@@ -88,13 +88,6 @@
   min-width: 0;
 }
 
-.erp-dev-security-checks .erp-dev-security-table {
-  width: 100%;
+.erp-dev-security-table {
   table-layout: fixed;
-  border-collapse: collapse;
-}
-
-.erp-dev-security-checks .erp-dev-security-table :is(th, td) {
-  vertical-align: top;
-  overflow-wrap: anywhere;
 }

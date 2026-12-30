@@ -9,6 +9,7 @@ import {
 } from '../../config/devBusinessChainDesign.mjs'
 import { nodePathDiagram, nodeRelationDiagram } from '../../config/devBusinessNodeDiagrams.mjs'
 import { nodeAliases } from '../../config/devBusinessChainNodeCatalog.mjs'
+import WorkbenchReadingViews from '../WorkbenchReadingViews.jsx'
 import { WorkbenchFacts } from '../WorkbenchPattern.jsx'
 import './businessNodeFlow.css'
 
@@ -77,7 +78,7 @@ export function NodePath({ flow, node }) {
   )
 }
 
-export function NodeComposition({ library, entry, facts, condition, summary, children }) {
+export function NodeComposition({ library, entry, context, facts, condition, summary, children }) {
   const { node, uses } = entry
   const aliases = nodeAliases(node)
   const { flow, ports } = useMemo(() => nodePathDiagram(library, entry, facts), [library, entry, facts])
@@ -94,7 +95,15 @@ export function NodeComposition({ library, entry, facts, condition, summary, chi
         {aliases.length > 0 && <span>常用说法 {aliases.join('、')}</span>}
       </div>
       {summary.length > 0 && <WorkbenchFacts aria-label="节点办理总览" layout="rows" items={summary} />}
-      <NodePath flow={flow} node={node} />
+      <WorkbenchReadingViews
+        key={node.id}
+        label="节点关系图"
+        initial="path"
+        options={[
+          { value: 'path', label: '办理路径', content: <NodePath flow={flow} node={node} /> },
+          { value: 'relations', label: '任务与单据', content: <NodeRelations library={library} node={node} context={context} /> },
+        ]}
+      />
       <div className="erp-node-profile__facts">
         {inputs.length || outputs.length ? (
           <div className="erp-node-profile__states">

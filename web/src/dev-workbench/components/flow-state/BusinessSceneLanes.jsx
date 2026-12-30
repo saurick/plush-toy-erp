@@ -21,7 +21,7 @@ export function RoleMatrix({ scene, row, select, detailId }) {
             <th scope="col">办理岗位</th>
             {scene.routes.map((item) => (
               <th key={item.key} scope="col">
-                {item.title}
+                {item.title} · {item.routeLabel}
               </th>
             ))}
           </tr>
@@ -43,12 +43,15 @@ export function RoleMatrix({ scene, row, select, detailId }) {
                         type="button"
                         className="erp-scene__pick"
                         data-branch={Boolean(item.branch)}
+                        data-route-role={item.routeRole}
+                        aria-label={action.label}
+                        title={item.routeLabel}
                         aria-pressed={action === row}
                         aria-controls={detailId}
                         onClick={() => select(item, action)}
                       >
                         {item.branch && <BranchesOutlined aria-hidden="true" />}
-                        {action.label}
+                        {item.branch && `${item.routeLabel} · `}{action.label}
                       </button>
                     ))
                   })}

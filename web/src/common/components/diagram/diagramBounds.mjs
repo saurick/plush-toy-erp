@@ -9,6 +9,38 @@ export function diagramBounds(boxes) {
   return { left, top, right, bottom }
 }
 
+export function smallestDiagramFont(canvas) {
+  let minimum = Infinity
+  // HTML 文档图没有统一的节点标记；取实际承载文字的元素，排除 SVG 定义与热区。
+  const doc = canvas.ownerDocument
+  const walker = doc.createTreeWalker(canvas, doc.defaultView.NodeFilter.SHOW_TEXT)
+  // 有的图缩放整张图纸，有的图只缩放各张卡片。沿文本所在层测量，避免用容器宽度推断。
+  const scales = new Map([[canvas.parentElement, 1]])
+  const htmlScale = (element) => {
+    if (!scales.has(element)) {
+      const { transform } = getComputedStyle(element)
+      const matrix = transform === 'none' ? null : new doc.defaultView.DOMMatrixReadOnly(transform)
+      scales.set(element, htmlScale(element.parentElement) * (matrix ? Math.hypot(matrix.c, matrix.d) : 1))
+    }
+    return scales.get(element)
+  }
+  const labels = new Set()
+  while (walker.nextNode()) {
+    const node = walker.currentNode
+    if (node.data.trim()) labels.add(node.parentElement)
+  }
+  for (const label of labels) {
+    if (label.closest('defs, marker, mask, clipPath, title, desc, style, script, .erp-mermaid-interaction') ||
+        !label.getClientRects().length || !label.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue
+    const svg = label.closest('text, tspan, foreignObject')
+    const matrix = svg?.getScreenCTM()
+    const scale = matrix ? Math.hypot(matrix.c, matrix.d) : htmlScale(label)
+    const size = parseFloat(getComputedStyle(label).fontSize) * scale
+    if (size > 0) minimum = Math.min(minimum, size)
+  }
+  return minimum
+}
+
 export function diagramCenterOffset(boxes, width, height) {
   const { left, top, right, bottom } = diagramBounds(boxes)
   return { x: (width - left - right) / 2, y: (height - top - bottom) / 2 }

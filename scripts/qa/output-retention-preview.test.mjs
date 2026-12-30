@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  linkSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -15,6 +16,7 @@ import {
   OUTPUT_RETENTION_MANAGED_BUDGET_BYTES,
   OUTPUT_RETENTION_PREVIEW_CONTRACT,
   buildOutputRetentionPreview,
+  inspectOutputHistory,
 } from "./output-retention-preview.mjs";
 
 const CURRENT_SHA = "a".repeat(40);
@@ -85,11 +87,11 @@ test("retention preview fails closed on symbolic links in managed output", (t) =
   const { root, lifecycle } = createFixture(t);
   const directory = path.join(lifecycle, "linked-run");
   mkdirSync(directory);
-  writeFileSync(
+  writeFileSync(path.join(directory, "receipt.json"), '{"status":"failed"}\n');
+  symlinkSync(
     path.join(directory, "receipt.json"),
-    '{"status":"failed"}\n',
+    path.join(directory, "link"),
   );
-  symlinkSync(path.join(directory, "receipt.json"), path.join(directory, "link"));
   const preview = buildOutputRetentionPreview(root);
   const entry = preview.groups
     .find((group) => group.key === "local-acceptance-lifecycle")
@@ -97,4 +99,53 @@ test("retention preview fails closed on symbolic links in managed output", (t) =
   assert.equal(entry.decision, "keep");
   assert.equal(entry.reason, "manual-review-required");
   assert.equal(entry.hasSymbolicLink, true);
+});
+
+test("历史复核只统计同内容独立文件，排除新文件、链接和未登记目录", (t) => {
+  const { root } = createFixture(t);
+  const old = new Date(1000);
+  const put = (name, value, when = old) => {
+    const file = path.join(root, "output", name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, value);
+    utimesSync(file, when, when);
+    return file;
+  };
+  const image = put("qa/workbench-source-a/a.png", "aaa");
+  put("playwright/final/b.png", "aaa");
+  put("style-l1/debug-old/b.png", "bbb");
+  put("style-l1/recent.png", "aaa", new Date());
+  put("elsewhere/same.png", "aaa");
+  put("qa/.git/ignored.png", "aaa");
+  linkSync(image, path.join(root, "output/qa/hard.png"));
+  symlinkSync(image, path.join(root, "output/qa/symbolic.png"));
+  put("qa/a/server", "binary");
+  put("qa/b/candidate-server", "binary");
+  const info = inspectOutputHistory(root);
+  assert.equal(info.minimumAgeDays, 3);
+  assert.deepEqual(info.screenshots, {
+    files: 3,
+    bytes: 9,
+    duplicateFiles: 1,
+    duplicateBytes: 3,
+  });
+  assert.deepEqual(info.builds, {
+    files: 2,
+    bytes: 12,
+    duplicateFiles: 1,
+    duplicateBytes: 6,
+  });
+  assert.equal(info.sourceCopies, 1);
+  assert.equal(info.skippedLinks, 1);
+  assert.equal(JSON.stringify(info).includes("final"), false);
+  assert.equal(inspectOutputHistory(root).screenshots.files, 3);
+});
+
+test("过期但缺少回执的孤立发布文件不能列为清理候选", (t) => {
+  const { root, lifecycle } = createFixture(t);
+  for (let i = 0; i < 5; i++)
+    writeFileSync(path.join(lifecycle, "item-" + i), "preserve");
+  const r = buildOutputRetentionPreview(root);
+  assert.equal(r.summary.reviewDeleteEntries, 0);
+  assert.equal(r.summary.keepBytes, 40);
 });

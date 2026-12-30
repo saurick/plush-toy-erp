@@ -155,6 +155,7 @@ func TestOperationalFactUsecase_IdempotencyDistinguishesExplicitFactTimes(t *tes
 		create func(key string, at time.Time) (int, error)
 		load   func(id int) (bool, time.Time, error)
 	}
+	rsvLine := reservationLine(t, client, fixtures.productID, fixtures.unitID, nil)
 	cases := []factTimeCase{
 		{
 			name: "production",
@@ -225,10 +226,9 @@ func TestOperationalFactUsecase_IdempotencyDistinguishesExplicitFactTimes(t *tes
 		{
 			name: "stock_reservation",
 			create: func(key string, at time.Time) (int, error) {
-				row, err := uc.CreateStockReservation(ctx, &biz.StockReservationCreate{
-					ReservationNo: key, ProductID: fixtures.productID,
-					WarehouseID: fixtures.productWarehouseID, UnitID: fixtures.unitID,
-					Quantity: decimal.NewFromInt(1), IdempotencyKey: key, ReservedAt: at,
+				row, err := uc.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+					SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
+					ReservationNo: key, WarehouseID: fixtures.productWarehouseID, Quantity: decimal.NewFromInt(1), IdempotencyKey: key, ReservedAt: at,
 				})
 				if err != nil {
 					return 0, err
@@ -347,11 +347,11 @@ func TestOperationalFactUsecase_RejectsInactiveNewReferencesAndKeepsHistoricalAc
 	if err != nil {
 		t.Fatalf("post production fact failed: %v", err)
 	}
-	reservation, err := uc.CreateStockReservation(ctx, &biz.StockReservationCreate{
+	rsvLine := reservationLine(t, client, fixtures.productID, fixtures.unitID, nil)
+	reservation, err := uc.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+		SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
 		ReservationNo:  "RSV-INACTIVE-HISTORY",
-		ProductID:      fixtures.productID,
 		WarehouseID:    fixtures.productWarehouseID,
-		UnitID:         fixtures.unitID,
 		Quantity:       decimal.NewFromInt(1),
 		IdempotencyKey: "RSV-INACTIVE-HISTORY",
 	})
@@ -389,15 +389,13 @@ func TestOperationalFactUsecase_RejectsInactiveNewReferencesAndKeepsHistoricalAc
 		t.Fatalf("expected inactive product rejected for new production fact, got %v", err)
 	}
 
-	activeProduct := createTestProduct(t, ctx, client, fixtures.unitID, "PRD-OP-ACTIVE")
 	if _, err := client.Warehouse.UpdateOneID(fixtures.productWarehouseID).SetIsActive(false).Save(ctx); err != nil {
 		t.Fatalf("disable warehouse failed: %v", err)
 	}
-	if _, err := uc.CreateStockReservation(ctx, &biz.StockReservationCreate{
+	if _, err := uc.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+		SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
 		ReservationNo:  "RSV-INACTIVE-NEW",
-		ProductID:      activeProduct.ID,
 		WarehouseID:    fixtures.productWarehouseID,
-		UnitID:         fixtures.unitID,
 		Quantity:       decimal.NewFromInt(1),
 		IdempotencyKey: "RSV-INACTIVE-NEW",
 	}); !errors.Is(err, biz.ErrWarehouseInactive) {
@@ -557,39 +555,31 @@ func TestOperationalFactUsecase_SourceLinkedShipmentAndReservationAllowInactiveO
 	}); err != nil {
 		t.Fatalf("source-linked shipment should allow inactive historical customer/product/SKU/unit: %v", err)
 	}
-	if _, err := uc.CreateStockReservation(ctx, &biz.StockReservationCreate{
-		ReservationNo:    "RSV-SOURCE-MISSING-SKU",
-		SalesOrderID:     &order.ID,
-		SalesOrderItemID: &item.ID,
-		ProductID:        fixtures.productID,
+	if _, err := uc.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+		ReservationNo:    "RSV-SOURCE-MISMATCH",
+		SalesOrderID:     order.ID,
+		SalesOrderItemID: item.ID + 1000000,
 		WarehouseID:      fixtures.productWarehouseID,
-		UnitID:           fixtures.unitID,
 		Quantity:         decimal.NewFromInt(1),
-		IdempotencyKey:   "RSV-SOURCE-MISSING-SKU",
+		IdempotencyKey:   "RSV-SOURCE-MISMATCH",
 	}); !errors.Is(err, biz.ErrStockReservationSourceMismatch) {
-		t.Fatalf("source-linked reservation without order SKU error = %v, want source mismatch", err)
+		t.Fatalf("reservation with mismatched order line error = %v, want source mismatch", err)
 	}
-	if _, err := uc.CreateStockReservation(ctx, &biz.StockReservationCreate{
+	if _, err := uc.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
 		ReservationNo:    "RSV-SOURCE-OVER",
-		SalesOrderID:     &order.ID,
-		SalesOrderItemID: &item.ID,
-		ProductID:        fixtures.productID,
-		ProductSkuID:     &productSKU.ID,
+		SalesOrderID:     order.ID,
+		SalesOrderItemID: item.ID,
 		WarehouseID:      fixtures.productWarehouseID,
-		UnitID:           fixtures.unitID,
 		Quantity:         decimal.NewFromInt(3),
 		IdempotencyKey:   "RSV-SOURCE-OVER",
 	}); !errors.Is(err, biz.ErrStockReservationQuantityExceeded) {
 		t.Fatalf("source-linked over-reservation error = %v, want quantity exceeded", err)
 	}
-	reservation, err := uc.CreateStockReservation(ctx, &biz.StockReservationCreate{
+	reservation, err := uc.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
 		ReservationNo:    "RSV-SOURCE-INACTIVE",
-		SalesOrderID:     &order.ID,
-		SalesOrderItemID: &item.ID,
-		ProductID:        fixtures.productID,
-		ProductSkuID:     &productSKU.ID,
+		SalesOrderID:     order.ID,
+		SalesOrderItemID: item.ID,
 		WarehouseID:      fixtures.productWarehouseID,
-		UnitID:           fixtures.unitID,
 		Quantity:         decimal.NewFromInt(1),
 		IdempotencyKey:   "RSV-SOURCE-INACTIVE",
 	})
@@ -626,21 +616,20 @@ func TestOperationalFactRepo_StockReservationChecksAvailableQuantity(t *testing.
 	}); err != nil {
 		t.Fatalf("seed product inventory failed: %v", err)
 	}
-	if _, err := repo.CreateStockReservation(ctx, &biz.StockReservationCreate{
+	rsvLine := reservationLine(t, client, fixtures.productID, fixtures.unitID, nil)
+	if _, err := repo.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+		SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
 		ReservationNo:  "RSV-001",
-		ProductID:      fixtures.productID,
 		WarehouseID:    fixtures.productWarehouseID,
-		UnitID:         fixtures.unitID,
 		Quantity:       decimal.NewFromInt(4),
 		IdempotencyKey: "RSV-001",
 	}); err != nil {
 		t.Fatalf("create stock reservation failed: %v", err)
 	}
-	if _, err := repo.CreateStockReservation(ctx, &biz.StockReservationCreate{
+	if _, err := repo.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+		SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
 		ReservationNo:  "RSV-002",
-		ProductID:      fixtures.productID,
 		WarehouseID:    fixtures.productWarehouseID,
-		UnitID:         fixtures.unitID,
 		Quantity:       decimal.NewFromInt(2),
 		IdempotencyKey: "RSV-002",
 	}); err != biz.ErrInventoryInsufficientStock {
@@ -668,19 +657,19 @@ func TestOperationalFactRepo_StockReservationIdempotencyRequiresSamePayload(t *t
 	}); err != nil {
 		t.Fatalf("seed product inventory failed: %v", err)
 	}
-	input := &biz.StockReservationCreate{
+	rsvLine := reservationLine(t, client, fixtures.productID, fixtures.unitID, nil)
+	input := &biz.StockReservationFromSalesOrderCreate{
+		SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
 		ReservationNo:  "RSV-IDEMPOTENT-001",
-		ProductID:      fixtures.productID,
 		WarehouseID:    fixtures.productWarehouseID,
-		UnitID:         fixtures.unitID,
 		Quantity:       decimal.NewFromInt(2),
 		IdempotencyKey: "rsv-1",
 	}
-	first, err := repo.CreateStockReservation(ctx, input)
+	first, err := repo.CreateStockReservationFromSalesOrder(ctx, input)
 	if err != nil {
 		t.Fatalf("create stock reservation failed: %v", err)
 	}
-	replayed, err := repo.CreateStockReservation(ctx, input)
+	replayed, err := repo.CreateStockReservationFromSalesOrder(ctx, input)
 	if err != nil {
 		t.Fatalf("same-payload reservation replay failed: %v", err)
 	}
@@ -689,7 +678,7 @@ func TestOperationalFactRepo_StockReservationIdempotencyRequiresSamePayload(t *t
 	}
 	conflict := *input
 	conflict.Quantity = decimal.NewFromInt(3)
-	if _, err := repo.CreateStockReservation(ctx, &conflict); !errors.Is(err, biz.ErrIdempotencyConflict) {
+	if _, err := repo.CreateStockReservationFromSalesOrder(ctx, &conflict); !errors.Is(err, biz.ErrIdempotencyConflict) {
 		t.Fatalf("different-payload reservation replay error = %v, want ErrIdempotencyConflict", err)
 	}
 	if count := client.StockReservation.Query().Where(stockreservation.IdempotencyKey(input.IdempotencyKey)).CountX(ctx); count != 1 {
@@ -1553,13 +1542,11 @@ func TestOperationalFactRepo_ShipmentConsumesOwnReservationWithoutStealingAnothe
 	}
 	customerA, orderA, itemA := createOrder("A")
 	customerB, orderB, itemB := createOrder("B")
-	reservation, err := operationalUC.CreateStockReservation(ctx, &biz.StockReservationCreate{
+	reservation, err := operationalUC.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
 		ReservationNo:    "RSV-ORDER-A",
-		SalesOrderID:     &orderA,
-		SalesOrderItemID: &itemA,
-		ProductID:        fixtures.productID,
+		SalesOrderID:     orderA,
+		SalesOrderItemID: itemA,
 		WarehouseID:      fixtures.productWarehouseID,
-		UnitID:           fixtures.unitID,
 		Quantity:         decimal.NewFromInt(3),
 		IdempotencyKey:   "RSV-ORDER-A",
 	})
@@ -1638,10 +1625,9 @@ func TestOperationalFactRepo_ShipmentRejectsPartialAtomicReservationConsumption(
 	if _, err := salesUC.ActivateSalesOrder(ctx, order.ID); err != nil {
 		t.Fatalf("activate order failed: %v", err)
 	}
-	reservation, err := operationalUC.CreateStockReservation(ctx, &biz.StockReservationCreate{
-		ReservationNo: "RSV-PARTIAL", SalesOrderID: &order.ID, SalesOrderItemID: &item.ID,
-		ProductID: fixtures.productID, WarehouseID: fixtures.productWarehouseID, UnitID: fixtures.unitID,
-		Quantity: decimal.NewFromInt(3), IdempotencyKey: "RSV-PARTIAL",
+	reservation, err := operationalUC.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+		ReservationNo: "RSV-PARTIAL", SalesOrderID: order.ID, SalesOrderItemID: item.ID,
+		WarehouseID: fixtures.productWarehouseID, Quantity: decimal.NewFromInt(3), IdempotencyKey: "RSV-PARTIAL",
 	})
 	if err != nil {
 		t.Fatalf("create reservation failed: %v", err)
@@ -1702,10 +1688,9 @@ func TestOperationalFactRepo_ShipmentRejectsRemainingReservationAcrossInventoryG
 	if _, err := salesUC.ActivateSalesOrder(ctx, order.ID); err != nil {
 		t.Fatalf("activate sales order failed: %v", err)
 	}
-	reservation, err := operationalUC.CreateStockReservation(ctx, &biz.StockReservationCreate{
-		ReservationNo: "RSV-CROSS-GRAIN", SalesOrderID: &order.ID, SalesOrderItemID: &item.ID,
-		ProductID: fixtures.productID, WarehouseID: fixtures.productWarehouseID, UnitID: fixtures.unitID,
-		Quantity: decimal.NewFromInt(5), IdempotencyKey: "RSV-CROSS-GRAIN",
+	reservation, err := operationalUC.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+		ReservationNo: "RSV-CROSS-GRAIN", SalesOrderID: order.ID, SalesOrderItemID: item.ID,
+		WarehouseID: fixtures.productWarehouseID, Quantity: decimal.NewFromInt(5), IdempotencyKey: "RSV-CROSS-GRAIN",
 	})
 	if err != nil {
 		t.Fatalf("create source reservation failed: %v", err)

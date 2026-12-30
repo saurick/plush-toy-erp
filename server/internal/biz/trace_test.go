@@ -3,9 +3,12 @@ package biz
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"strings"
 	"testing"
 
+	"github.com/go-kratos/kratos/v2/log"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -155,5 +158,39 @@ func TestBusinessTraceProcessCommandUsesRegisteredNameAndSafeFailure(t *testing.
 		}
 		parent.End()
 		_ = tp.Shutdown(context.Background())
+	}
+}
+
+func TestAdminTraceFailureAndBusinessPanicAreRedacted(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	defer func() { _ = tp.Shutdown(t.Context()) }()
+	repo := newStubAdminManageRepo()
+	repo.getAdminByIDErrAfter = 1
+	repo.getAdminByIDCalls = 1
+	repo.getAdminByIDErr = errors.New("private-database")
+	uc := NewAdminManageUsecase(repo, log.NewStdLogger(io.Discard), tp)
+	ctx := NewContextWithClaims(t.Context(), &AuthClaims{UserID: 1, Role: RoleAdmin})
+	if _, err := uc.GetCurrent(ctx); err != repo.getAdminByIDErr {
+		t.Fatal("repository error changed")
+	}
+	func() {
+		defer func() {
+			if recover() != "private-panic" {
+				t.Fatal("panic did not reach recovery")
+			}
+		}()
+		_, span := tp.Tracer("test").Start(ctx, "biz.panic")
+		var err error
+		defer endBusinessTrace(span, &err)
+		panic("private-panic")
+	}()
+	if len(recorder.Ended()) != 2 {
+		t.Fatal("missing failure spans")
+	}
+	for _, span := range recorder.Ended() {
+		if span.Status().Code != codes.Error || strings.Contains(fmt.Sprint(span.Status(), span.Events(), span.Attributes()), "private-") {
+			t.Fatal("failure leaked or looked successful")
+		}
 	}
 }

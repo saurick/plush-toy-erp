@@ -1,7 +1,7 @@
 import './delivery/delivery-workflow.css'
-import { DeploymentUnitOutlined } from '@ant-design/icons'
-import { Alert, Button, Typography } from 'antd'
-import { WorkbenchGroups, WorkbenchSurface } from '../components/WorkbenchPattern.jsx'
+import { Alert, Tag, Typography } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { WorkbenchToolbar, WorkbenchSurface } from '../components/WorkbenchPattern.jsx'
 import { CurrentDeliveryOperations } from './delivery/version/CurrentDeliveryOperations.jsx'
 import { useVersionCenter } from './delivery/version/useVersionCenter.jsx'
 import { OperationDrawer } from './delivery/version/OperationDrawer.jsx'
@@ -18,6 +18,9 @@ import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
 
 import {
   DEV_DELIVERY_TARGETS,
+  DEV_VERSION_CENTER_VIEW_HISTORY,
+  DEV_VERSION_CENTER_VIEW_VERSIONS,
+  deliveryViewIssues,
 } from '../config/devDelivery.mjs'
 
 const { Text, Title } = Typography
@@ -59,6 +62,12 @@ export default function DevVersionCenterPage() {
     workspaceRef,
   } = useVersionCenter()
 
+  const issues = deliveryViewIssues(summary, activeView, selectedTargetKey)
+  const showVersions = activeView === DEV_VERSION_CENTER_VIEW_VERSIONS
+  const pendingLabel = `${unprovenOperations.length} 条操作结果待核对`
+  const checkResult = unprovenOperations.length > 0 && (
+    <ToolbarButton aria-haspopup="dialog" onClick={(event) => openOperationDetail(unprovenOperations[0], event.currentTarget)}>核对结果</ToolbarButton>
+  )
   const notices = (
     <div className="erp-dev-version-notices">
       {loadError ? (
@@ -74,12 +83,12 @@ export default function DevVersionCenterPage() {
           }
         />
       ) : null}
-      {summary?.issues?.length > 0 ? (
+      {issues.length > 0 ? (
         <Alert
           className="erp-dev-version-evidence-alert"
           type="warning"
           showIcon
-          message={issueDescription(summary.issues)}
+          message={summaryFresh ? issueDescription(issues) : `上次核验发现的问题 · ${issueDescription(issues)}`}
         />
       ) : null}
       {operationPollError ? (
@@ -91,14 +100,7 @@ export default function DevVersionCenterPage() {
           description={`${operationPollError}；页面会继续有界重试，也可手动刷新状态。`}
         />
       ) : null}
-      {unprovenOperations.length > 0 ? (
-        <Alert
-          type="warning"
-          showIcon
-          message={`${unprovenOperations.length} 条操作结果待核对`}
-          action={<Button onClick={(event) => openOperationDetail(unprovenOperations[0], event.currentTarget)}>核对结果</Button>}
-        />
-      ) : null}
+      {!showVersions && checkResult && <Alert type="warning" showIcon message={pendingLabel} action={checkResult} />}
       <CurrentDeliveryOperations
         operations={openOperations}
         openOperationDetail={openOperationDetail}
@@ -106,7 +108,7 @@ export default function DevVersionCenterPage() {
 
     </div>
   )
-  const { items: workspaceItems, historyControls } = buildWorkspaceItems(notices)
+  const { items: workspaceItems, viewControls } = buildWorkspaceItems(notices)
 
   return (
     <div ref={workspaceRef} className="erp-dev-hub-page erp-dev-workspace-page erp-dev-tool-page erp-dev-version-page erp-dev-delivery-workspace">
@@ -116,9 +118,6 @@ export default function DevVersionCenterPage() {
         title={
           <div className="erp-dev-version-header__title">
             <div className="erp-dev-hub-header__copy">
-              <span className="erp-dev-hub-header__icon">
-                <DeploymentUnitOutlined aria-hidden="true" />
-              </span>
               <Title level={1} className="erp-dev-hub-title">
                 版本与发布
               </Title>
@@ -131,7 +130,6 @@ export default function DevVersionCenterPage() {
         }}
       >
         <DevPageRefresh label="刷新状态" loading={refreshBusy} disabled={!customerReady} onClick={refresh} />
-        <Text type="secondary" role="status" aria-live="polite">{refreshStatusText}</Text>
         <DevReadingReturn
           compact
           ready={customerReady && !refreshBusy && (summaryFresh || Boolean(loadError))}
@@ -140,43 +138,49 @@ export default function DevVersionCenterPage() {
       </DevPageHeader>
 
       <main className="erp-workbench-stack">
-        <WorkbenchSurface
-          as="section"
-          kind="operations"
+        <WorkbenchToolbar
+          surface
+          role="region"
           className="erp-dev-version-context"
           aria-label="版本发布范围"
         >
-          <WorkbenchGroups className="erp-workbench-toolbar erp-dev-workbench-header-context">
-            <DevCustomerScopeSelector
-              compact
-              label="客户"
-              note=""
-              scope={customerScope}
-              onChange={customerScope.selectCustomer}
-              invalidDescription="当前甲方没有登记发布目标；版本、部署、回滚与目标状态读取均已停止。"
-            />
+          <DevCustomerScopeSelector
+            compact
+            label="客户"
+            note=""
+            scope={customerScope}
+            onChange={customerScope.selectCustomer}
+            invalidDescription="当前甲方没有登记发布目标；版本、部署、回滚与目标状态读取均已停止。"
+          />
 
-            <div className="erp-dev-version-target-context">
-              <AppSelect
-                className="erp-dev-version-target-select"
-                label="部署环境"
-                value={selectedTargetKey}
-                allowClear={false /* 不可清空：版本、部署和回执始终以已登记环境为范围。 */}
-                virtual={false}
-                options={deploymentEnvironmentOptions}
-                onChange={setSelectedTargetKey}
-              />
-              <SupplementalHelp
-                label="数据保留方式"
-                content={selectedTargetDefinition.dataBoundary}
-                placement="bottom"
-              >
-                数据保留方式
-              </SupplementalHelp>
+          <div className="erp-dev-version-target-context">
+            <AppSelect
+              className="erp-dev-version-target-select"
+              label="部署环境"
+              value={selectedTargetKey}
+              allowClear={false /* 不可清空：版本、部署和回执始终以已登记环境为范围。 */}
+              virtual={false}
+              options={deploymentEnvironmentOptions}
+              onChange={setSelectedTargetKey}
+            />
+            <SupplementalHelp
+              toolbar
+              label="数据保留方式"
+              content={selectedTargetDefinition.dataBoundary}
+              placement="bottom"
+            >
+              {activeView !== DEV_VERSION_CENTER_VIEW_HISTORY && '数据保留方式'}
+            </SupplementalHelp>
+          </div>
+          {showVersions && checkResult && (
+            <div className="erp-workbench-toolbar__tools">
+              <Tag color="warning" role="status" aria-label={pendingLabel}>{unprovenOperations.length} 条待核对</Tag>
+              {checkResult}
             </div>
-          </WorkbenchGroups>
-          {historyControls}
-        </WorkbenchSurface>
+          )}
+          {viewControls}
+          <Text className="erp-dev-version-readback" type="secondary" role="status" aria-live="polite">{refreshStatusText}</Text>
+        </WorkbenchToolbar>
 
         <WorkbenchSurface
           as="section"

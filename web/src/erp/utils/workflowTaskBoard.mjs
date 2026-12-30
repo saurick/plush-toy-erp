@@ -1,9 +1,10 @@
+import { isCriticalWorkflowTask } from '../../common/utils/workflowRouteRole.mjs'
 import { statusTagColor } from './businessStatusTone.mjs'
 import { workflowTaskPayload } from './workflowTaskPayload.mjs'
 import { businessDocumentSectionOptions, getBusinessDocumentSectionKey, getBusinessDocumentTypeKey } from '../config/businessModules.mjs'
 import { WorkflowTaskAttention, WorkflowTaskBoardSort, WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
 import { WORK_CENTER_DEFAULT_PAGE_SIZE, normalizeWorkCenterPageSize } from './workCenterPagination.mjs'
-import { WORKFLOW_TASK_DUE_OPTIONS } from './workflowTaskListFilters.mjs'
+import { WORKFLOW_TASK_DUE_OPTIONS, normalizeTaskListFilters, taskListFilterRequest } from './workflowTaskListFilters.mjs'
 import { isCompleteDateRange } from './filterDateRange.mjs'
 import { isWorkflowHistoryDateFilter } from './workflowRoleTaskHistory.mjs'
 import { DISCOVERY_FILTER_KEYS, DISCOVERY_REQUEST_KEYS, normalizeTaskDiscoveryFilters, taskDiscoveryRequest } from './workflowTaskDiscovery.mjs'
@@ -145,7 +146,7 @@ export const TASK_BOARD_LANE_DEFINITIONS = Object.freeze([
   {
     key: 'due',
     title: '到期提醒',
-    description: '已经超时或即将到期的任务，优先确认处理人。',
+    description: '已经超时或即将到期的任务，优先确认办理人。',
     actionLabel: '查看全部到期提醒',
     tagColor: 'orange',
   },
@@ -221,6 +222,7 @@ const FILTER_QUERY_KEYS = Object.freeze({
   dueDateTo: 'due_date_to',
   keyword: 'q',
   riskAttention: 'risk_attention',
+  routeRole: 'route_role',
   status: 'status',
   role: 'role',
   due: 'due',
@@ -326,7 +328,7 @@ export function getWorkflowTaskStatusRiskTags(task = {}, nowMs = Date.now()) {
 export function getWorkflowTaskBoardRiskTags(task) {
   const tags = []
   if (isHighPriorityWorkflowTask(task)) tags.push({ key: 'priority', label: '高优先级', color: 'orange' })
-  if (task.critical_path === true || workflowTaskPayload(task).critical_path === true) {
+  if (isCriticalWorkflowTask(task)) {
     tags.push({ key: 'critical', label: '关键路径', color: 'orange' })
   }
   if (Number(task.urge_count) > 0) tags.push({ key: 'urged', label: '已催办', color: 'orange' })
@@ -400,6 +402,7 @@ export function normalizeWorkflowTaskBoardFilters(filters = {}) {
     : getBusinessDocumentSectionKey(sourceType) || 'all'
   return {
     ...normalizeTaskDiscoveryFilters(filters, { includeStage: true }),
+    ...normalizeTaskListFilters({ routeRole: filters.routeRole }),
     ...(hasDueDates ? { dueDateFrom, dueDateTo } : {}),
     ...(lane === 'finished' && isWorkflowHistoryDateFilter(filters) && filters.period ? { period: filters.period, dateFrom: filters.dateFrom || '', dateTo: filters.dateTo || '' } : {}),
     keyword: String(filters.keyword || '').trim(),
@@ -429,6 +432,7 @@ export function normalizeWorkflowTaskBoardFilters(filters = {}) {
 export function hasActiveWorkflowTaskBoardFilters(filters = {}) {
   const normalized = normalizeWorkflowTaskBoardFilters(filters)
   return (
+    Boolean(normalized.routeRole) ||
     Boolean(normalized.period) ||
     Boolean(normalized.dueDateFrom || normalized.dueDateTo) ||
     DISCOVERY_FILTER_KEYS.some((key) => Boolean(normalized[key])) ||
@@ -445,6 +449,7 @@ export function hasActiveWorkflowTaskBoardFilters(filters = {}) {
 export function workflowTaskBoardExtraFilterCount(filters = {}, { calendar = false } = {}) {
   const normalized = normalizeWorkflowTaskBoardFilters(filters)
   return [
+    normalized.routeRole,
     normalized.period,
     ...DISCOVERY_FILTER_KEYS.map((key) => normalized[key]),
     normalized.status !== DEFAULT_TASK_BOARD_FILTERS.status && !(normalized.mode === 'approval' && normalized.status === 'blocked'),
@@ -472,6 +477,7 @@ export function readWorkflowTaskBoardFiltersFromSearch(searchParams = '') {
     status: params.get(FILTER_QUERY_KEYS.status),
     role: params.get(FILTER_QUERY_KEYS.role),
     due: params.get(FILTER_QUERY_KEYS.due),
+    routeRole: params.get(FILTER_QUERY_KEYS.routeRole),
     sourceType: params.get(FILTER_QUERY_KEYS.sourceType),
     sourceSection: params.get(FILTER_QUERY_KEYS.sourceSection),
     lane: params.get(FILTER_QUERY_KEYS.lane),
@@ -497,7 +503,7 @@ export function writeWorkflowTaskBoardFiltersToSearch(
   for (const key of ['module_key', 'chain_key', 'task_group']) params.delete(key)
   DISCOVERY_FILTER_KEYS.forEach((key) => { params.delete(DISCOVERY_REQUEST_KEYS[key]); if (normalized[key]) params.set(DISCOVERY_REQUEST_KEYS[key], normalized[key]) })
 
-  for (const key of ['period', 'dateFrom', 'dateTo', 'dueDateFrom', 'dueDateTo']) {
+  for (const key of ['routeRole', 'period', 'dateFrom', 'dateTo', 'dueDateFrom', 'dueDateTo']) {
     if (normalized[key]) params.set(FILTER_QUERY_KEYS[key], normalized[key])
   }
   if (normalized.keyword) {
@@ -543,6 +549,7 @@ export function buildWorkflowTaskBoardRequest(filters = {}, { calendar = false }
   const normalized = normalizeWorkflowTaskBoardFilters(filters)
   const params = {
     ...taskDiscoveryRequest(normalized, { includeStage: true }),
+    ...taskListFilterRequest({ routeRole: normalized.routeRole }),
     limit: normalized.pageSize,
     offset: calendar ? 0 : (normalized.page - 1) * normalized.pageSize,
   }

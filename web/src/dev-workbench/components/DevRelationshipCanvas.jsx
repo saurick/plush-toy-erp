@@ -2,8 +2,9 @@ import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState }
 import { ConnectionPath, ConnectionSurface, ConnectionTarget } from '@/common/components/diagram/DiagramConnections.jsx'
 import { useConnectionLegend } from '@/common/components/diagram/useDiagramLegend.mjs'
 import { diagramCenterOffset } from '@/common/components/diagram/diagramBounds.mjs'
-import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom } from '@/common/components/diagram/mermaidViewport.mjs'
+import { DEFAULT_DIAGRAM_ZOOM_MODE, DIAGRAM_READING_MODE, fitNativeDiagramZoom } from '@/common/components/diagram/mermaidViewport.mjs'
 import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagramCanvas.js'
+import useDiagramReadingZoom from '@/common/components/diagram/useDiagramReadingZoom.js'
 import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
 import { deferSplitMeasure } from '@/common/components/layout/splitMeasure.mjs'
 import AppModal from '@/common/components/modal/AppModal.jsx'
@@ -214,8 +215,7 @@ function RelationshipViewport({
   const viewport = useRef(null)
   const stage = useRef(null)
   const tooltip = useRef(null)
-  const legendId = useId()
-  const storageLegendId = graph.nodes.some(({ shape }) => shape === 'cylinder') ? legendId : undefined
+  const hasStorage = graph.nodes.some(({ shape }) => shape === 'cylinder')
   const [size, setSize] = useState(null)
   const [inspection, setInspection] = useState(null)
   const [exportFailed, setExportFailed] = useState(false)
@@ -311,12 +311,13 @@ function RelationshipViewport({
       viewportHeight,
     })
   const scaleByMode = {
+    [DIAGRAM_READING_MODE]: fit(availableHeight),
     'fit-all': fit(availableHeight),
     'fit-width': fit(),
     manual: view.scale,
     reset: 1,
   }
-  const zoom = scaleByMode[view.mode]
+  const zoom = useDiagramReadingZoom(view.mode, scaleByMode[view.mode], stage, geometry, fullscreen)
   const overflows =
     geometry.width * zoom > availableWidth + 1 ||
     geometry.height * zoom > availableHeight + 1
@@ -351,7 +352,6 @@ function RelationshipViewport({
     >
       <div className="erp-dev-relations-plot__toolbar">
         <ViewControls
-          legendId={storageLegendId}
           label={graph.name}
           heading={{
             title: inSection ? graph.name : '关系总图',
@@ -360,13 +360,16 @@ function RelationshipViewport({
           }}
           zoom={zoom}
           zoomMode={view.mode}
+          readingCanvas={stage}
+          readingViewport={viewport}
+          drawing={geometry}
           minZoom={MIN_ZOOM}
           maxZoom={MAX_ZOOM}
           nextLayoutDirection={geometry.direction === 'TB' ? 'LR' : 'TB'}
           onSwitchLayout={() =>
             changeView({
               direction: geometry.direction === 'TB' ? 'LR' : 'TB',
-              mode: 'fit-all',
+              mode: DEFAULT_DIAGRAM_ZOOM_MODE,
             })
           }
           onFit={(mode) => changeView({ mode })}
@@ -383,8 +386,7 @@ function RelationshipViewport({
       </div>
       {exportFailed && <p role="alert">SVG 导出失败，请重试。</p>}
       <ConnectionSurface
-        standaloneLegendId={storageLegendId}
-        legendExtra={storageLegendId && (
+        legendExtra={hasStorage && (
           <div className="erp-dev-relations__legend">
             <i className="erp-dev-relations__storage-key" aria-hidden="true" />
             数据库与附件存储
@@ -452,7 +454,7 @@ export default function DevRelationshipCanvas(props) {
   const closeButton = useRef(null)
   const changeFullscreen = useCallback(
     (open) => {
-      const next = { direction: presentation.view?.direction, mode: 'fit-all' }
+      const next = { direction: presentation.view?.direction, mode: DEFAULT_DIAGRAM_ZOOM_MODE }
       presentation.view = next
       presentation.position = { left: 0, top: 0 }
       setView(next)

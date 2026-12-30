@@ -10,6 +10,15 @@ func TestCurrentContractIsExactAndDefensivelyCopied(t *testing.T) {
 	if err := Validate(contract); err != nil {
 		t.Fatalf("Validate(Current()) error = %v", err)
 	}
+	if contract.DataVersion != "2026.12.29-v10" || contract.RunID != "20261229-V10" ||
+		contract.AnchorDateUTC != "2026-12-29T12:00:00.000Z" || contract.VisiblePrefix != "YS10" {
+		t.Fatal("unexpected manual acceptance batch")
+	}
+	for _, warehouse := range contract.Warehouses {
+		if !codePattern.MatchString(warehouse.Code) {
+			t.Fatalf("invalid warehouse code %q", warehouse.Code)
+		}
+	}
 	if len(contract.Units) != 8 || contract.PrimaryUnitKey != "piece" {
 		t.Fatalf("unexpected unit contract: %#v", contract)
 	}
@@ -52,12 +61,10 @@ func TestValidateAcceptsCoherentNextVersionWithoutCodeChanges(t *testing.T) {
 	next.DataVersion = "2026.10.01-v8"
 	next.RunID = "20261001-V8"
 	next.AnchorDateUTC = "2026-10-01T12:00:00.000Z"
+	originalPrefix := next.VisiblePrefix
 	next.VisiblePrefix = "YS8"
-	for index := range next.Units {
-		next.Units[index].Code = strings.Replace(next.Units[index].Code, "YS9-", "YS8-", 1)
-	}
 	for index := range next.Warehouses {
-		next.Warehouses[index].Code = strings.Replace(next.Warehouses[index].Code, "YS9-", "YS8-", 1)
+		next.Warehouses[index].Code = strings.Replace(next.Warehouses[index].Code, originalPrefix+"-", next.VisiblePrefix+"-", 1)
 	}
 
 	if err := Validate(next); err != nil {

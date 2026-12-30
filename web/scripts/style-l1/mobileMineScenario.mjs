@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { assertInViewport } from './pageLayoutViewport.mjs'
+import { styleRpcResult } from './rpcMockResult.mjs'
+import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 
 export function mobileMineScenario(base, outputDir) {
   const profile = {
@@ -24,7 +27,7 @@ export function mobileMineScenario(base, outputDir) {
       const panel = page.locator('.mobile-mine-panel')
       const sub = page.locator('.mobile-subpage')
       const back = async (label = '我的') => {
-        await sub.getByRole('button', { name: '返回' + label, exact: true }).click()
+        await sub.getByRole('button', { name: `返回${label}`, exact: true }).click()
         if (label === '我的') await panel.waitFor()
         else await page.getByRole('region', { name: label, exact: true }).waitFor()
       }
@@ -51,6 +54,49 @@ export function mobileMineScenario(base, outputDir) {
       await sub.getByText('Mac · Chrome').waitFor()
       await page.screenshot({ path: path.join(outputDir, 'mine-devices.png') })
       const exit = sub.getByRole('button', { name: '退出其他设备', exact: true })
+      const refresh = sub.getByRole('button', { name: '重新核对登录' })
+      let releaseRead
+      const pauseRead = new Promise((resolve) => { releaseRead = resolve })
+      const many = async (route) => {
+        const { method, id } = route.request().postDataJSON()
+        if (method !== 'list_my_sessions') return route.fallback()
+        await pauseRead
+        const sessions = Array.from({ length: 20 }, (_, index) => ({
+          current: index === 0, issued_at: Math.floor(Date.now() / 1000) - index * 60, client_label: index === 0 ? 'iPhone · Safari' : 'Mac · Chrome',
+        }))
+        return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ sessions }) } })
+      }
+      await page.route('**/rpc/admin', many)
+      await refresh.press('Enter')
+      try {
+        await sub.getByText('正在核对登录设备…', { exact: true }).waitFor()
+        assert.equal(await refresh.evaluate((node) => node === document.activeElement), true)
+        assert.equal(await sub.getByText('Mac · Chrome').count(), 1)
+        assert.equal(await exit.isDisabled(), true)
+      } finally {
+        releaseRead()
+      }
+      await sub.getByText(/20 个有效登录/u).waitFor()
+      assert.equal(await refresh.evaluate((node) => node === document.activeElement), true)
+      assert.equal(await sub.getByText('Mac · Chrome').count(), 19)
+      await assertInViewport(exit, '登录设备退出入口', { initial: true })
+      await assertInViewport(refresh, '登录设备刷新', { initial: true })
+      await page.unroute('**/rpc/admin', many)
+      await refresh.click()
+      await sub.getByText(/2 个有效登录/u).waitFor()
+      const denied = async (route) => {
+        const { id, method } = route.request().postDataJSON()
+        if (method !== 'list_my_sessions') return route.fallback()
+        return route.fulfill({ json: { id, jsonrpc: '2.0', result: { code: RpcErrorCode.PERMISSION_DENIED, message: '无权读取登录设备' } } })
+      }
+      await page.route('**/rpc/admin', denied)
+      await refresh.press('Enter')
+      await exit.waitFor({ state: 'detached' })
+      assert.equal(await sub.locator('.mobile-login-client').count(), 0)
+      await page.unroute('**/rpc/admin', denied)
+      await refresh.click()
+      await sub.getByText('Mac · Chrome').waitFor()
+      assert.equal(await exit.isEnabled(), true)
       const confirm = page.getByRole('dialog', { name: '退出其他设备？' })
       await exit.click()
       await page.goBack()

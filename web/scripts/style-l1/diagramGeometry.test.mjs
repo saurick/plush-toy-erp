@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { assertDiagramSources, diagramSites, diagramSourceInventory } from './diagramGeometrySources.mjs'
 import { resolveDiagramNotation } from '../../src/common/components/diagram/diagramNotation.mjs'
-import { connectionIndex, connectionType, viewerConnectionLegend } from '../../src/common/components/diagram/diagramConnections.mjs'
+import { bpmnPathTypes, connectionIndex, connectionType, viewerConnectionLegend } from '../../src/common/components/diagram/diagramConnections.mjs'
 import { CHAIN_DISPLAY_OPTIONS } from '../../src/dev-workbench/config/devBusinessChainDesignView.mjs'
 import { businessChainDrawing } from '../../src/dev-workbench/config/devBusinessChainNotation.mjs'
 import { chainMark } from '../../src/dev-workbench/config/devChainSymbols.mjs'
@@ -17,6 +17,21 @@ import { positionWireLabels, routeAroundCards } from '../../src/common/component
 import { checkTopologies, topologyWire, DEFAULT_TOPOLOGY_COLUMNS } from '../../src/dev-workbench/config/devWorkbenchTopology.mjs'
 import { infrastructureGraphs } from '../../src/dev-workbench/config/devInfrastructure.mjs'
 import { DEV_DELIVERY_ROUTE } from '../../src/dev-workbench/config/devRoutes.mjs'
+
+import { contractGraph } from '../../src/dev-workbench/config/devContractGraph.mjs'
+
+test('五元组契约图两种方向端口一致，三条并列路径无交叉和重合', () => {
+  const graph = contractGraph({ id: 'receipt', label: '合格行入库' })
+  const index = connectionIndex(graph)
+  assert.equal(index.byId.size, 6)
+  assert.equal(graph.notation, 'lineage')
+  assert.equal(graph.labels.main, '契约流向')
+  for (const { boxes, paths } of Object.values(graph.layouts)) {
+    const nodes = boxes.map(([x, y, w, h]) => [x, y, x + w, y + h])
+    const edges = paths.map((d, i) => ({ id: graph.edges[i].key, d, marker: [0, 8] }))
+    assert.deepEqual(inspectDrawing({ nodes, edges, labels: 0, orthogonal: true }), [])
+  }
+})
 
 const sample = { id: 'edge', d: 'M0 20 H100', marker: [0, 8] }
 
@@ -317,6 +332,10 @@ test('绘图入口与浏览器场景双向核对，别名、新增调用和失�
   const names = new Set(getScenarios().map((scenario) => scenario.name))
   const sites = diagramSourceInventory()
   assertDiagramSources(names, sites)
+  assert.equal(sites.filter((site) => site === 'flow-state/FormulaDiagram#WorkbenchDiagramCanvas').length, 1)
+  assert.equal(sites.filter((site) => site === 'flow-state/BusinessFormulaCharts#svg').length, 4)
+  assert.equal(sites.filter((site) => site === 'modeling/ModelChart#svg').length, 1)
+  assert.equal(sites.filter((site) => site === 'FormulaMiniDiagram#svg').length, 1)
   const addition = diagramSites('dev-workbench/components/NewGraph.jsx',
     "import { DiagramViewer as Chart } from '@/common/components/diagram/DiagramViewer.jsx'; <Chart notation='dependency' graph={graph} />")
   for (const source of [
@@ -333,6 +352,24 @@ test('绘图入口与浏览器场景双向核对，别名、新增调用和失�
     '<DiagramNotationHelp notation={`relations`} />',
     'React.createElement(DiagramViewer, { chart: "stateDiagram-v2", notation: "flowchart" })',
   ]) assert.throws(() => diagramSites('new.jsx', source), /记法/u)
+  for (const source of [
+    '<ViewControls zoom={zoom} />',
+    '<ViewControls readingCanvas={sheet} readingViewport={null} />',
+    'React.createElement(ViewControls, { readingViewport: viewport })',
+    '<BusinessChainDesignViewportControls readingCanvas={surface} />',
+  ]) assert.throws(() => diagramSites('new.jsx', source), /字号测量/u)
+  for (const source of [
+    '<DiagramViewer renderer={WorkbenchDiagramCanvas} notation="bars" diagramKind="illustration" />',
+    '<DiagramViewer notation="waterfall" renderer={WorkbenchDiagramCanvas} legendItems={[]} />',
+    '<FormulaDiagram title="冲回" notation="waterfall" />',
+    '<WorkbenchDiagramCanvas legendItems={null} />',
+    '<aside data-diagram-legend-target />',
+    'React.createElement("button", { "data-diagram-legend-action": "legend" })',
+    '<ViewControls readingCanvas={sheet} readingViewport={viewport} legendId="outside" />',
+    '<ViewControls readingCanvas={sheet} readingViewport={viewport} legendItems={items} />',
+    '<ConnectionSurface standaloneLegendId="outside" />',
+    "import { DiagramLegendLayout as Panel } from './DiagramConnections.jsx'; <Panel legendId={id} />",
+  ]) assert.throws(() => diagramSites('new.jsx', source), /图例/u)
   assert.throws(() => assertDiagramSources(names, [...sites, ...addition]), /缺少验证 NewGraph/u)
   assert.throws(() => assertDiagramSources(names, [...sites, sites[0]]), /缺少验证/u)
   assert.throws(() => assertDiagramSources(names, sites.slice(1)), /已经移除/u)
@@ -404,9 +441,7 @@ test('未声明正交布局也阻断十字交叉、斜线、曲线和重合，�
 test('任务泳道图横纵布局保留登记的端点和顺序流，覆盖工程用料和全部审批出口', async () => {
   const { DEV_FLOW_STATE_CATALOG: catalog } = await import('../../src/dev-workbench/config/devFlowStateCatalog.mjs')
   const { materialApprovalFlow, processRoutes } = await import('../../src/dev-workbench/config/devTaskFlow.mjs')
-  const { bpmnPathTypes } = await import('../../src/dev-workbench/config/devBpmn.mjs')
   const { taskLaneDiagram } = await import('../../src/dev-workbench/config/devTaskSwimlanes.mjs')
-  const { connectionIndex } = await import('../../src/common/components/diagram/diagramConnections.mjs')
   const flow = materialApprovalFlow(catalog)
   const cases = [
     ...flow.paths.map((_, index) => ({ flow, index })),
@@ -424,8 +459,9 @@ test('任务泳道图横纵布局保留登记的端点和顺序流，覆盖工�
       assert.equal(index.groups.get('main').length, diagram.edges.length)
       assert.equal(index.paths.reduce((sum, [type]) => sum + index.groups.get(`path/${type}`).length, 0), diagram.edges.length)
       if (source.flow && source.index) {
-        assert.equal(index.groups.get('path/return').length, 2)
-        assert.deepEqual(index.groups.get('path/recovery').map((edge) => edge.key), ['revise>boss_review'])
+        const gate = source.index === 1 ? 'boss_gate' : 'finance_gate'
+        assert.deepEqual(index.groups.get('path/exception').map((edge) => edge.key), [`${gate}>merge`, 'merge>revise'])
+        assert.deepEqual(index.groups.get('path/return').map((edge) => edge.key), ['revise>boss_review'])
       }
       const definition = source.route?.definition
       const splits = definition?.nodes.filter((node) => definition.edges.filter((edge) => edge.from === node.key).length > 1)

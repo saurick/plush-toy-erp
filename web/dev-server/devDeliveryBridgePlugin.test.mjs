@@ -20,6 +20,7 @@ import {
   createDevDeliveryService,
   validateDevDeliveryAction,
 } from './devDeliveryBridgePlugin.mjs'
+import { RepositoryIdentityError } from '../../scripts/qa/lib/repository-identity.mjs'
 import { CI_STRICT_JOB_NAMES } from '../../scripts/qa/ci-quality-shard.mjs'
 import { readLatestBackupRestoreEvidence } from './devRecoveryEvidence.mjs'
 
@@ -150,6 +151,85 @@ test('read-only GitLab evidence does not authorize release dispatch', async (t) 
     /credential is unavailable/u
   )
   assert.equal(listDeliveryOperations(store, { limit: 10 }).length, 0)
+})
+
+test('交付摘要仅在本地快照变化时重采一次，发布写入口的身份核验失败不重试', async (t) => {
+  const { root, store } = createProject(t)
+  const diagnostics = []
+  let reads = 0
+  let versionReads = 0
+  let preflights = 0
+  const service = createDevDeliveryService({
+    projectRoot: root,
+    operationStore: store,
+    provider: {
+      ...releaseCI(),
+      listVersions() { versionReads++; return [] },
+      dispatchRelease() { assert.fail('身份未确认时不得发起发布') },
+    },
+    readRepositoryState() {
+      reads++
+      if (reads === 2) return { commit: SHA, dirty: true, fingerprint: 'd'.repeat(64) }
+      throw new RepositoryIdentityError('changed', 'private-path')
+    },
+    runPreflight(target) { preflights++; return { target, status: 'passed' } },
+    onDiagnostic: (event) => diagnostics.push(event),
+  })
+  const first = await service.summary({ requestId: 'snapshot-1' })
+  assert.equal(first.status, 'success')
+  assert.equal(first.repository.dirty, true)
+  assert.equal(reads, 2)
+  assert.equal(versionReads, 1)
+  assert.equal(preflights, first.targets.length)
+  const second = await service.summary({ requestId: 'snapshot-2' })
+  assert.equal(reads, 4)
+  assert.equal(second.status, 'partial')
+  assert.equal(second.repository, null)
+  assert.equal(second.issues[0].code, 'repository_identity_unavailable')
+  assert.match(second.issues[0].message, /工作区持续变化/u)
+  assert.ok(second.targets.every(({ preflight }) => preflight.status === 'passed'))
+  assert.deepEqual(diagnostics.map(({ requestId, reason, attempt, outcome }) => [requestId, reason, attempt, outcome]), [
+    ['snapshot-1', 'changed', 1, 'retry'],
+    ['snapshot-2', 'changed', 1, 'retry'],
+    ['snapshot-2', 'changed', 2, 'error'],
+  ])
+  assert.doesNotMatch(JSON.stringify([second, diagnostics]), /private-path/u)
+  await assert.rejects(service.act({
+    action: 'dispatch-release',
+    payload: { gitSha: SHA, version: '2026.07.29-1', idempotencyKey: IDEMPOTENCY_KEY },
+  }), { reason: 'changed' })
+  assert.equal(reads, 5)
+  assert.equal(listDeliveryOperations(store).length, 0)
+})
+
+test('仓库异常按白名单诊断，不透传异常或重试不可恢复的读取', async (t) => {
+  const { root, store } = createProject(t)
+  const diagnostics = []
+  let error
+  const service = createDevDeliveryService({
+    projectRoot: root,
+    operationStore: store,
+    provider: { ...releaseCI(), listVersions: () => [] },
+    readRepositoryState: async () => { throw error },
+    runPreflight: (target) => ({ target, status: 'passed' }),
+    onDiagnostic: (event) => {
+      if (!error) throw new Error('private-path')
+      diagnostics.push(event)
+    },
+  })
+  for (const [reason, pattern] of [['git_read', /本机 Git/u], ['file_read', /文件权限/u], ['unsupported_entry', /符号链接/u], ['size_limit', /上限/u], ['unavailable', /当前代码版本/u]]) {
+    error = new RepositoryIdentityError(reason === 'unavailable' ? 'private-token' : reason, 'private-path')
+    const result = await service.summary()
+    assert.equal(result.repository, null)
+    assert.match(result.issues[0].message, pattern)
+    assert.equal(diagnostics.length, 1)
+    assert.doesNotMatch(JSON.stringify([result, diagnostics]), /private-token|private-path/u)
+    assert.equal(diagnostics.pop().reason, reason)
+  }
+  error = null
+  const result = await service.summary()
+  assert.match(result.issues[0].message, /当前代码版本/u)
+  assert.doesNotMatch(JSON.stringify(result), /private-path/u)
 })
 
 test('missing GitLab credentials produce one actionable read issue while target evidence remains available', async (t) => {

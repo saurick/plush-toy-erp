@@ -15,6 +15,7 @@ import {
   taskDiscoveryRequest,
 } from './workflowTaskDiscovery.mjs'
 import { isWorkflowApprovalTask } from './workflowTaskActionContract.mjs'
+import { routeRoleLabel } from '../../common/utils/workflowRouteRole.mjs'
 import { WORKFLOW_TASK_DUE_OPTIONS } from './workflowTaskListFilters.mjs'
 import { isWorkflowHistoryDateFilter } from './workflowRoleTaskHistory.mjs'
 
@@ -45,6 +46,7 @@ const WORKFLOW_ROLE_TASK_QUERY_KEYS = new Set([
   'module_key',
   'chain_key',
   'stage_key',
+  'route_role',
   'assignee',
   'limit',
   'cursor',
@@ -102,6 +104,7 @@ const WORKFLOW_WORKBENCH_QUEUE_KEYS = new Set([
 ])
 const WORKFLOW_WORKBENCH_QUERY_KEYS = new Set([
   'queue_key',
+  'route_role',
   'keyword',
   'attention',
   'sort',
@@ -187,6 +190,7 @@ export function requireWorkflowRoleTaskQuery(params = {}) {
         dateTo: params.date_to,
       }))
   if (
+    (params.route_role !== undefined && !routeRoleLabel(params.route_role)) ||
     (params.due !== undefined &&
       !WORKFLOW_TASK_DUE_OPTIONS.some(({ value }) => value === params.due)) ||
     (params.source_type !== undefined &&
@@ -234,6 +238,7 @@ export function requireWorkflowRoleTaskQuery(params = {}) {
     ...(params.period ? { period: params.period } : {}),
     ...(params.date_from ? { date_from: params.date_from } : {}),
     ...(params.date_to ? { date_to: params.date_to } : {}),
+    ...(params.route_role ? { route_role: params.route_role } : {}),
     ...(params.due ? { due: params.due } : {}),
     ...(params.source_type ? { source_type: params.source_type } : {}),
     ...(cursor ? { cursor } : {}),
@@ -348,7 +353,8 @@ export function requireWorkflowWorkbenchQuery(params = {}) {
       (typeof params.keyword !== 'string' || [...params.keyword.trim()].length > 200)) ||
     (params.attention !== undefined && params.attention !== '' &&
       !Object.values(WorkflowTaskAttention).includes(params.attention)) ||
-    (params.queue_key !== 'risk' && (params.keyword?.trim() || params.attention)) ||
+    (params.route_role !== undefined && !routeRoleLabel(params.route_role)) ||
+    (params.queue_key !== 'risk' && (params.keyword?.trim() || params.attention || params.route_role)) ||
     (params.sort !== undefined &&
       ![
         WorkflowTaskBoardSort.TIME_ASC,
@@ -365,6 +371,7 @@ export function requireWorkflowWorkbenchQuery(params = {}) {
   const keyword = params.keyword?.trim()
   return {
     queue_key: params.queue_key,
+    ...(params.route_role ? { route_role: params.route_role } : {}),
     ...(keyword ? { keyword } : {}),
     ...(params.attention ? { attention: params.attention } : {}),
     ...(params.sort ? { sort: params.sort } : {}),
@@ -390,7 +397,7 @@ export function requireWorkflowWorkbenchResponse(result, query) {
     : []
   const queueTotal = response?.counts?.[query.queue_key]
   const availableOnPage = Math.max(0, Number(response?.total || 0) - query.offset)
-  const filtered = Boolean(query.keyword || query.attention)
+  const filtered = Boolean(query.keyword || query.attention || query.route_role)
   const isRisk = query.queue_key === 'risk'
   const expectedKeys = isRisk ? WORKFLOW_WORKBENCH_RISK_RESPONSE_KEYS : WORKFLOW_WORKBENCH_RESPONSE_KEYS
   const attentionCounts = response?.attention_counts

@@ -148,3 +148,16 @@ test('parallel page reads share a message key while business actions remain inde
     registerAntdAppApis()
   }
 })
+
+test('刷新只有全部读取成功才成功，过期保持静默，失败不被其他成功吞掉', async () => {
+  registerJSXTestLoader()
+  const { refreshPageReads } = await import('./PageLoadFeedback.jsx')
+  assert.equal(await refreshPageReads(true, Promise.resolve(true)), true)
+  for (const result of [null, undefined, [], [true]]) {
+    assert.equal(await refreshPageReads(result, true), null)
+  }
+  for (const results of [[false, true], [true, false], [true, null, false]]) {
+    assert.equal(await refreshPageReads(...results), false)
+  }
+  await assert.rejects(refreshPageReads(true, Promise.reject(new Error('failed'))), /failed/u)
+})

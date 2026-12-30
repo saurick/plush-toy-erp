@@ -1,4 +1,4 @@
-import { readListWorkbook } from './businessTableTools.mjs'
+import { readListWorkbook, selectVisualizationPageSize } from './businessTableTools.mjs'
 import { createDeliveryBoardScenarios } from './deliveryBoardScenarios.mjs'
 import { assertProductionRecordTabMotion, createProductionTabStabilityScenarios } from './productionTabStabilityScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -6,6 +6,7 @@ import { currentBusinessDate } from '../../src/erp/utils/businessDate.mjs'
 import { moveBusinessDate } from '../../src/erp/utils/businessVisualizationModels.mjs'
 import { stylePaginatedRpcData } from './rpcMockResult.mjs'
 import { expectHeading } from './pageAssertions.mjs'
+import { clickLineItemAction } from './lineEditorActions.mjs'
 import { purchaseFollowupFixture } from './purchaseFollowupFixtures.mjs'
 import { assertReadableOnBackground, parseRgb } from './colorAssertions.mjs'
 import {
@@ -242,11 +243,14 @@ export function createUnifiedInteractionScenarios({
         await editor.getByLabel('付款周期（天）', { exact: true }).fill('30')
         const lines = editor.locator('.erp-sales-order-lines-form__row')
         const firstLine = lines.first()
+        const amount = firstLine.getByRole('status', { name: '第 1 行金额', exact: true })
+        await amount.waitFor()
+        assert.equal(await firstLine.getByRole('textbox', { name: '金额', exact: true }).count(), 0)
         for (const [label, invalid, message] of [
           ['采购数量', '0', '数量必须大于 0，且最多保留 6 位小数'],
           ['采购数量', '-1', '数量必须大于 0，且最多保留 6 位小数'],
           ['单价', '-1', '单价必须为非负数，且最多保留 6 位小数'],
-          ['金额', '0.0000001', '金额必须为非负数，且最多保留 6 位小数'],
+          ['单价', '0.0000001', '单价必须为非负数，且最多保留 6 位小数'],
         ]) {
           const input = firstLine.getByLabel(label, { exact: true })
           const original = await input.inputValue()
@@ -256,13 +260,16 @@ export function createUnifiedInteractionScenarios({
           assert.equal(saves.length, 0, `${label}无效时不得发出保存请求`)
           await input.fill(original)
         }
+        const price = firstLine.getByLabel('单价', { exact: true })
+        const originalPrice = await price.inputValue()
+        await price.fill('0')
+        await amount.filter({ hasText: /^0(?:\.0+)?$/u }).waitFor()
+        await price.fill(originalPrice)
         assert.ok(await firstLine.getByLabel('产品名称', { exact: true }).isVisible())
         await firstLine
           .getByLabel('产品名称', { exact: true })
           .fill('保存前原始行')
-        await firstLine
-          .getByRole('button', { name: '复制第 1 行', exact: true })
-          .click()
+        await clickLineItemAction(firstLine, '复制第 1 行')
         const copiedLine = lines.nth(1)
         assert.ok(await copiedLine.getByLabel('产品名称', { exact: true }).isVisible())
         await copiedLine
@@ -354,8 +361,9 @@ export function createUnifiedInteractionScenarios({
         const kinds = panel.getByRole('group', { name: '跟进类别', exact: true })
         const resultScope = panel.getByRole('status').filter({ hasText: / · \d+ 项$/u })
         assert.equal(await panel.locator('.erp-arrival-calendar__day').count(), 0)
-        await kinds.getByRole('button', { name: /^全部\s*500/u }).waitFor()
+        await kinds.getByRole('button', { name: /^全部待办\s*500/u }).waitFor()
         await page.screenshot({ path: `${outputDir}/purchase-followup-closed-4k.png`, fullPage: false })
+        await panel.getByRole('button', { name: '14天到货日历' }).click()
         await panel.getByRole('region', { name: '到货日历', exact: true }).waitFor()
         await panel.locator('.erp-arrival-calendar__day').first().waitFor()
         assert.equal(
@@ -370,15 +378,19 @@ export function createUnifiedInteractionScenarios({
         )
         const geometry = await panel.locator('.erp-arrival-calendar__toolbar').evaluate((element) => {
           const period = element.querySelector('.erp-arrival-calendar__period').getBoundingClientRect()
-          const filters = element.querySelector('.erp-arrival-calendar__filters').getBoundingClientRect()
-          return { height: element.getBoundingClientRect().height, delta: Math.abs(period.top - filters.top), dateWidth: element.querySelector('.erp-arrival-calendar__date-jump').getBoundingClientRect().width }
+          const calendar = element.querySelector('.erp-arrival-calendar__calendar').getBoundingClientRect()
+          return { height: element.getBoundingClientRect().height, delta: Math.abs(period.y + period.height / 2 - calendar.y - calendar.height / 2) }
         })
-        assert.ok(geometry.height < 70 && geometry.delta < 1 && geometry.dateWidth < 180, JSON.stringify(geometry))
+        assert.ok(geometry.height < 70 && geometry.delta < 1, JSON.stringify(geometry))
         assert.equal(await page.getByRole('button', { name: '表格工具', exact: true }).count(), 0)
-        assert.equal(await panel.getByRole('button', { name: /^全部\s*500/ }).getAttribute('aria-pressed'), 'true')
+        assert.equal(await panel.getByRole('button', { name: /^全部待办\s*500/ }).getAttribute('aria-pressed'), 'true')
         await page.screenshot({ path: `${outputDir}/purchase-arrival-default-4k.png`, fullPage: false })
-        await panel.getByRole('group', { name: '交期来源', exact: true }).getByRole('button', { name: '供应商确认交期', exact: true }).click()
-        const confirmed = kinds.getByRole('button', { name: /^全部\s*250/u })
+        await panel.getByRole('button', { name: '筛选', exact: true }).click()
+        const filters = page.getByRole('dialog', { name: '筛选条件' })
+        await filters.getByLabel('跳转到货日期').waitFor()
+        await filters.getByRole('group', { name: '交期来源', exact: true }).getByRole('button', { name: '供应商确认交期', exact: true }).click()
+        await filters.getByRole('button', { name: '收起' }).click()
+        const confirmed = kinds.getByRole('button', { name: /^全部待办\s*250/u })
         await confirmed.waitFor()
         assert.equal(await confirmed.getAttribute('aria-pressed'), 'true')
         assert.equal(await resultScope.count(), 0)
@@ -391,49 +403,49 @@ export function createUnifiedInteractionScenarios({
         assert.equal(workbookRows.length, 251, '导出应覆盖全部筛选结果，不受当前 25 行限制')
         assert.ok(workbookText.includes('待到货面料') || workbookText.includes('到货模拟材料'))
         await panel.getByRole('button', { name: '重置到货筛选', exact: true }).click()
-        await panel.locator('.ant-pagination-next button').click()
-        await panel.getByText('PO-UI-26', { exact: true }).waitFor()
+        await panel.locator('[data-business-view-panel="followup"] .ant-pagination-next button').click()
+        await panel.locator('[data-business-view-panel="followup"]').getByText('PO-UI-26', { exact: true }).waitFor()
         const followupURL = page.url()
-        assert.equal(await panel.locator('.ant-table-tbody > tr[data-row-key]').count(), 25)
+        assert.equal(await panel.locator('[data-business-view-panel="followup"] .ant-table-tbody > tr[data-row-key]').count(), 25)
         assert.equal(await panel.getByRole('button', { name: /打开采购单|打开收货单/u }).count(), 0)
         assert.equal(await panel.getByRole('columnheader', { name: '办理入口' }).count(), 0)
-        await panel.getByText('PO-UI-26', { exact: true }).click()
+        const sourceLink = panel.getByRole('link', { name: 'PO-UI-26', exact: true })
+        assert.match(await sourceLink.getAttribute('href'), /purchase_order_id=26/u)
+        await sourceLink.locator('xpath=ancestor::tr').getByText('到货模拟材料', { exact: false }).click()
         assert.equal(page.url(), followupURL)
         assert.equal(await navigation.getByRole('tab', { name: '采购跟进', selected: true }).count(), 1)
         await panel.getByRole('button', { name: '今天', exact: true }).click()
-        await panel.getByText('当前范围没有需要跟进的事项', { exact: true }).waitFor()
+        await panel.getByText('当前筛选条件下无匹配记录', { exact: true }).waitFor()
         await resultScope.filter({ hasText: `${today} · 0 项` }).waitFor()
         assert.equal(await panel.getByRole('button', { name: '导出当前结果', exact: true }).isEnabled(), false)
-        assert.equal(await panel.locator('.ant-pagination').count(), 0)
+        assert.equal(await panel.locator('[data-business-view-panel="followup"] .ant-pagination').count(), 0)
         await panel.getByRole('button', { name: '重置到货筛选', exact: true }).click()
-        await panel.getByRole('button', { name: /^全部\s*\d/ }).click()
+        await panel.getByRole('button', { name: /^全部待办\s*\d/ }).click()
         assert.equal(
-          await panel.locator('.ant-table-tbody > tr[data-row-key]').count(),
+          await panel.locator('[data-business-view-panel="followup"] .ant-table-tbody > tr[data-row-key]').count(),
           25
         )
         await panel
           .getByRole('button', { name: '后 14 天', exact: true })
           .click()
-        await resultScope.filter({ hasText: '当前 14 天 · 0 项' }).waitFor()
-        assert.ok(
-          (
-            await panel
-              .locator('.erp-arrival-calendar__toolbar strong')
-              .textContent()
-          ).includes(moveBusinessDate(today, 14))
+        await resultScope.filter({ hasText: `${moveBusinessDate(today, 14)} — ${moveBusinessDate(today, 27)} · 0 项` }).waitFor()
+        assert.equal(
+          await panel.locator('.erp-arrival-calendar__period > strong').textContent(),
+          `${moveBusinessDate(today, 14)} — ${moveBusinessDate(today, 27)}`
         )
         await panel
           .getByRole('button', { name: '前 14 天', exact: true })
           .click()
         await panel.getByRole('button', { name: /^未排交期/ }).click()
-        await panel.locator('.ant-table-tbody > tr[data-row-key]').first().waitFor()
+        await panel.locator('[data-business-view-panel="followup"] .ant-table-tbody > tr[data-row-key]').first().waitFor()
         assert.equal(
-          await panel.locator('.ant-table-tbody > tr[data-row-key]').count(),
+          await panel.locator('[data-business-view-panel="followup"] .ant-table-tbody > tr[data-row-key]').count(),
           25
         )
-        await page.getByText('订单列表', { exact: true }).click()
+        await navigation.getByRole('tab', { name: '订单列表', exact: true }).click()
         await page.getByText('采购跟进', { exact: true }).click()
-        await panel.locator('.erp-arrival-calendar__day').first().waitFor()
+        assert.equal(await panel.locator('.erp-arrival-calendar__day').count(), 0)
+        assert.equal(await panel.getByRole('button', { name: '14天到货日历' }).count(), 0)
         assert.equal(
           await panel
             .getByRole('button', { name: /^未排交期/ })
@@ -443,11 +455,11 @@ export function createUnifiedInteractionScenarios({
         purchaseArrivalFail = true
         await page.getByRole('button', { name: '刷新当前页', exact: true }).click()
         await panel.getByRole('button', { name: '重新加载', exact: true }).waitFor()
-        assert.equal(await panel.locator('.ant-table-tbody > tr[data-row-key]').count(), 0, '加载失败不能展示旧清单')
+        assert.equal(await panel.locator('[data-business-view-panel="followup"] .ant-table-tbody > tr[data-row-key]').count(), 0, '加载失败不能展示旧清单')
         assert.equal(await panel.getByRole('button', { name: '打开采购单', exact: true }).count(), 0)
         purchaseArrivalFail = false
         await panel.getByRole('button', { name: '重新加载', exact: true }).click()
-        await panel.locator('.ant-table-tbody > tr[data-row-key]').first().waitFor()
+        await panel.locator('[data-business-view-panel="followup"] .ant-table-tbody > tr[data-row-key]').first().waitFor()
         for (const width of [1920, 1440, 768, 390]) {
           await page.setViewportSize({ width, height: width === 1920 ? 1080 : 900 })
           await assertNoHorizontalOverflow(page, `purchase-${width}`)
@@ -561,7 +573,7 @@ export function createUnifiedInteractionScenarios({
         await toolbar.getByRole('button', { name: '筛选，已应用 1 项' }).click()
         await filters.getByRole('button', { name: /^未填到期日\s*0$/u }).click()
         await filters.getByRole('button', { name: '收起' }).click()
-        await panel.getByText('当前筛选暂无数据').waitFor()
+        await panel.getByText('当前筛选条件下无匹配记录').waitFor()
         await toolbar.getByRole('button', { name: '清空筛选' }).click()
         await dueChoices.getByRole('button', { name: /^全部\s*500$/u, pressed: true }).waitFor()
         await panel.locator('tbody tr[data-row-key]').first().waitFor()
@@ -572,6 +584,10 @@ export function createUnifiedInteractionScenarios({
           await panel.locator('tbody tr[data-row-key]').count(),
           25
         )
+        await panel.locator('.ant-pagination-item-2').click()
+        await selectVisualizationPageSize(page, panel.locator('.ant-pagination'), 50)
+        await panel.getByText('第 1-50 条 / 共 500 条').waitFor()
+        assert.equal(await panel.locator('tbody tr[data-row-key]').count(), 50)
         await dueChoices.getByRole('button', { name: /^金额待核对/ }).click()
         await toolbar.getByRole('button', { name: '筛选', exact: true }).click()
         await filters.getByRole('group', { name: '单据状态' }).getByRole('button', { name: /^已过账，/u }).click()
@@ -580,7 +596,8 @@ export function createUnifiedInteractionScenarios({
         await toolbar.getByRole('button', { name: '清空筛选' }).click()
         await clearStatus.waitFor({ state: 'hidden' })
         await dueChoices.getByRole('button', { name: /^金额待核对\s*100$/u, pressed: true }).waitFor()
-        await panel.locator('tbody tr[data-row-key]').first().waitFor()
+        await panel.getByText('第 1-50 条 / 共 100 条', { exact: true }).waitFor()
+        await waitForFiniteAnimations(page)
         assert.equal(await (await firstDueCell(panel, '未结金额')).textContent(), '—')
         await toolbar.getByRole('button', { name: '表格工具', exact: true }).click()
         const [download] = await Promise.all([
@@ -676,6 +693,8 @@ export function createUnifiedInteractionScenarios({
         const lanes = panel.locator('.erp-production-process__lane')
         assert.ok((await lanes.count()) > 0)
         assert.ok((await lanes.count()) <= 25)
+        await selectVisualizationPageSize(page, panel.locator('.ant-pagination'), 50)
+        await panel.locator('.ant-pagination').locator('.ant-select-selection-item[title="50 条/页"]').waitFor()
         for (const lane of await lanes.all()) {
           assert.equal(
             await lane.locator('.erp-production-process__step').count(),

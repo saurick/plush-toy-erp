@@ -39,7 +39,7 @@ func JSONRPCFailureLoggingFilter(logger log.Logger) httpx.FilterFunc {
 				outcome, level = "error", log.LevelError
 			}
 			path := "/rpc/unknown"
-			if route := strings.TrimPrefix(r.URL.Path, "/rpc/"); traceOperationToken.MatchString(route) {
+			if route := strings.TrimPrefix(r.URL.Path, "/rpc/"); rpcTraceMethods[route] != nil {
 				path = "/rpc/" + route
 			}
 			duration := time.Since(start)

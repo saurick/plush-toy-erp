@@ -32,6 +32,7 @@ import {
   CUSTOMER_UAT_ACCOUNT_SET,
   LOCAL_DEMO_ACCOUNT_SET,
 } from "./manual-acceptance-account-identities.mjs";
+import { runtimeIdentityResponse } from "./test-fixtures/runtime-identity.mjs";
 
 const LOCAL_BACKEND_URL = "http://127.0.0.1:8310";
 const LOCAL_DATABASE_NAME = "plush_erp_acceptance_local_fixture_dev";
@@ -161,7 +162,7 @@ function ok(data, url, extras = {}) {
 function coreWarehouseScopeOptions() {
   return [1, 2, 3, 4].map((id) => ({
     id,
-    code: `YS9-CK-0${id}`,
+    code: `YS10-CK-0${id}`,
     name: `仓库 ${id}`,
   }));
 }
@@ -242,18 +243,7 @@ function createBackend({
         params: {},
         options,
       });
-      return {
-        ok: true,
-        status: 200,
-        redirected: false,
-        headers: {
-          get: (name) =>
-            name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-        },
-        async text() {
-          return "runtime identity matched";
-        },
-      };
+      return runtimeIdentityResponse();
     }
     const body = JSON.parse(options.body);
     const domain = new URL(url).pathname.split("/").at(-1);
@@ -497,8 +487,8 @@ test("report-only plan keeps ten formal accounts and describes three clear scena
   assert.equal(plan.realCustomerImport, false);
   assert.equal(plan.directSQL, false);
   assert.equal(plan.target, "local-dev");
-  assert.equal(plan.dataVersion, "2026.11.07-v9");
-  assert.equal(plan.runId, "20261107-V9");
+  assert.equal(plan.dataVersion, "2026.12.29-v10");
+  assert.equal(plan.runId, "20261229-V10");
   assert.deepEqual(plan.protectedAccounts, FORMAL_DEMO_ACCOUNTS);
   assert.equal(plan.protectedAccounts.length, 11);
   assert.equal(plan.scenarios.length, 3);
@@ -550,8 +540,8 @@ test("registered 133 plan uses only UAT account identities", () => {
   const plan = buildManualAcceptanceAccountScenarioPlan({
     backendURL: CUSTOMER_TRIAL_133_ORIGIN,
     target: CUSTOMER_TRIAL_133_TARGET,
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
   });
   assert.equal(plan.accountKind, "customer-uat");
   assert.equal(plan.accountPrefix, "uat");
@@ -853,7 +843,7 @@ test("local SQL runtime is accepted only through the shared debug-disabled polic
   );
   assert.equal(report.runtime.target, "local-dev");
   assert.equal(report.runtime.environment, "sql");
-  assert.equal(report.runtime.dataVersion, "2026.11.07-v9");
+  assert.equal(report.runtime.dataVersion, "2026.12.29-v10");
 });
 
 test("registered 133 target reconciles the same three scenario accounts without changing role permissions", async () => {
@@ -873,8 +863,8 @@ test("registered 133 target reconciles the same three scenario accounts without 
   const plan = buildManualAcceptanceAccountScenarioPlan({
     backendURL: CUSTOMER_TRIAL_133_ORIGIN,
     target: CUSTOMER_TRIAL_133_TARGET,
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
     auditMinimum: 30,
   });
   const report = await applyManualAcceptanceAccountScenarios(plan, {
@@ -889,8 +879,8 @@ test("registered 133 target reconciles the same three scenario accounts without 
   });
 
   assert.equal(report.target, CUSTOMER_TRIAL_133_TARGET);
-  assert.equal(report.dataVersion, "2026.11.07-v9");
-  assert.equal(report.runId, "20261107-V9");
+  assert.equal(report.dataVersion, "2026.12.29-v10");
+  assert.equal(report.runId, "20261229-V10");
   assert.equal(report.roleDataScopeBaseline.mode, "reconcile");
   assert.equal(report.roleDataScopeBaseline.updated, 2);
   assert.equal(rolePermissionCalls(backend).length, 0);
@@ -917,8 +907,8 @@ test("fresh registered 133 target creates the exact ten formal accounts before s
   const plan = buildManualAcceptanceAccountScenarioPlan({
     backendURL: CUSTOMER_TRIAL_133_ORIGIN,
     target: CUSTOMER_TRIAL_133_TARGET,
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
   });
   const options = {
     password: "12345678",
@@ -1032,8 +1022,8 @@ test("fresh registered 133 target requires the exact formal-account confirmation
   const plan = buildManualAcceptanceAccountScenarioPlan({
     backendURL: CUSTOMER_TRIAL_133_ORIGIN,
     target: CUSTOMER_TRIAL_133_TARGET,
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
   });
 
   await assert.rejects(
@@ -1061,8 +1051,8 @@ test("registered 133 target rejects the old active configuration before account 
   const plan = buildManualAcceptanceAccountScenarioPlan({
     backendURL: CUSTOMER_TRIAL_133_ORIGIN,
     target: CUSTOMER_TRIAL_133_TARGET,
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
   });
 
   await assert.rejects(
@@ -1104,8 +1094,8 @@ test("registered 133 target requires the fixed UAT password and a different admi
   const plan = buildManualAcceptanceAccountScenarioPlan({
     backendURL: CUSTOMER_TRIAL_133_ORIGIN,
     target: CUSTOMER_TRIAL_133_TARGET,
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
   });
   for (const [password, adminPassword, expected] of [
     ["remote-uat-secret", "guard-pass", /fixed UAT test credential/u],
@@ -1129,6 +1119,17 @@ test("registered 133 target requires the fixed UAT password and a different admi
     );
     assert.equal(fetchCount, 0);
   }
+});
+
+test("cost confirmation does not silently broaden a restricted finance scope", async () => {
+  const backend = createBackend();
+  backend.roleState.find((row) => row.role_key === "finance").data_scopes = [
+    { resource_type: "warehouse", mode: "ASSIGNED", resource_ids: [1] },
+  ];
+  await assert.rejects(withConfirmation(() => applyManualAcceptanceAccountScenarios(localPlan(), {
+    password: "demo-pass", fetchImpl: backend.fetchImpl,
+  })), /全部仓库数据范围/u);
+  assert.equal(rolePermissionCalls(backend).length, 0);
 });
 
 test("local acceptance adds missing customer capabilities without replacing role selections", async () => {
@@ -1177,6 +1178,10 @@ test("local acceptance adds missing customer capabilities without replacing role
     );
   }
 
+  const finance = rolePermissionCalls(backend).find(({ params }) => params.role_key === "finance");
+  for (const key of ["production.fact.read", "finance.cost.confirm"]) {
+    assert.ok(finance.params.permission_keys.includes(key), key);
+  }
   const roleWrites = rolePermissionCalls(backend).length;
   const second = await withConfirmation(() =>
     applyManualAcceptanceAccountScenarios(localPlan(), {
@@ -1248,7 +1253,7 @@ test("acceptance warehouse scope rejects missing or duplicate canonical warehous
     coreWarehouseScopeOptions().slice(0, 3),
     [
       ...coreWarehouseScopeOptions(),
-      { id: 99, code: "YS9-CK-04", name: "重复核心仓" },
+      { id: 99, code: "YS10-CK-04", name: "重复核心仓" },
     ],
   ]) {
     const backend = createBackend({ warehouseScopeOptions });
@@ -1471,8 +1476,8 @@ test("CLI help points only to the dedicated current local acceptance database", 
     help.text,
     /--database-name plush_erp_acceptance_20260728_delivery_dev/u,
   );
-  assert.match(help.text, /--data-version 2026\.11\.07-v9/u);
-  assert.match(help.text, /--run-id 20261107-V9/u);
+  assert.match(help.text, /--data-version 2026\.12\.29-v10/u);
+  assert.match(help.text, /--run-id 20261229-V10/u);
   assert.match(help.text, /--formal-accounts-only/u);
   assert.doesNotMatch(help.text, /127\.0\.0\.1:8300/u);
 });

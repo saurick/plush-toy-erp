@@ -33,6 +33,8 @@ import {
   manualAcceptanceLocalBusinessAccounts,
   resolveManualAcceptanceRoleCredential,
 } from "./manual-acceptance-account-identities.mjs";
+import { CommandError } from "../lib/cli.mjs";
+import { rpcURL } from "./lib/manual-acceptance-rpc.mjs";
 
 const DEFAULT_BACKEND_URL = "http://127.0.0.1:8300";
 const DEFAULT_OUT_DIR = "output/qa/manual-acceptance/task-data";
@@ -606,13 +608,7 @@ run; a same-batch resume must reuse that exact anchor. Apply writes
 The independent runtime super admin is used only for debug.capabilities; task reads,
 creates, and actions continue to use the corresponding demo role accounts.`;
 
-export class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+export class CliError extends CommandError {}
 
 function optionalText(value) {
   const normalized = String(value ?? "").trim();
@@ -861,22 +857,6 @@ export function getManualAcceptanceTaskGroupCount(roleKey, taskGroup) {
   return Object.values(
     getManualAcceptanceTaskGroupScenarioCounts(roleKey, taskGroup),
   ).reduce((total, count) => total + count, 0);
-}
-
-export function getManualAcceptanceTaskGroupStatusCounts(roleKey, taskGroup) {
-  getManualAcceptanceTaskGroupScenarioCounts(roleKey, taskGroup);
-  const counts = Object.fromEntries(
-    TASK_STATUS_KEYS.map((status) => [status, 0]),
-  );
-  for (let index = 1; index <= TASKS_PER_ROLE; index += 1) {
-    const scenarioKey = getManualAcceptanceTaskScenario(roleKey, index);
-    if (getManualAcceptanceTaskGroup(roleKey, scenarioKey) === taskGroup) {
-      counts[targetStatusAt(roleKey, index)] += 1;
-    }
-  }
-  return Object.fromEntries(
-    Object.entries(counts).filter(([, count]) => count > 0),
-  );
 }
 
 export function buildManualAcceptanceTaskSchedule(anchorUnix) {
@@ -1784,10 +1764,6 @@ export function parseArgs(argv) {
   options.dataVersion = targetPolicy.dataVersion;
   options.databaseName = targetPolicy.databaseName;
   return options;
-}
-
-function rpcURL(backendURL, domain) {
-  return new URL(`/rpc/${domain}`, `${backendURL}/`).toString();
 }
 
 async function rpcCall({

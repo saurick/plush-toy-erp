@@ -277,7 +277,7 @@ func NewData(c *conf.Data, logger log.Logger) (*Data, func(), error) {
 	db, err := otelsql.Open(
 		postgresDriverName,
 		c.Postgres.Dsn,
-		otelsql.WithSpanOptions(postgresSQLSpanOptions()),
+		postgresTraceOptions()...,
 	)
 	if err != nil {
 		l.Errorf("failed to open postgres connection: %v", err)

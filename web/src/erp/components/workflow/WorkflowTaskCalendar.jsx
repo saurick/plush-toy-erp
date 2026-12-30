@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
 import { DownOutlined, LeftOutlined, RightOutlined, ReloadOutlined } from '@ant-design/icons'
+import WorkflowTaskRouteTag from './WorkflowTaskRouteTag.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import { WorkflowTaskStatus } from '../../../common/consts/statuses.generated.mjs'
@@ -26,6 +27,8 @@ import WorkflowTaskIdentity from './WorkflowTaskIdentity.jsx'
 import WorkflowTaskTiming from './WorkflowTaskTiming.jsx'
 import WorkflowTaskReason from './WorkflowTaskReason.jsx'
 import { WorkflowTaskSource } from './WorkflowTaskCopy.jsx'
+import { message } from '@/common/utils/antdApp'
+import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { usePageLoadFeedback } from '../PageLoadFeedback.jsx'
 import './workflowTaskCalendar.css'
 
@@ -160,6 +163,14 @@ export function WorkflowTaskCalendarContent({
   active = true,
 }) {
   const { calendar, monthCalendar, items, hasMore, loading, appending, appendError, load, handleRefresh } = data
+  const { registerPageRefresh } = useBusinessPageContext() || {}
+  const latestRefresh = useRef(handleRefresh)
+  useLayoutEffect(() => {
+    latestRefresh.current = handleRefresh
+  }, [handleRefresh])
+  useLayoutEffect(() => {
+    if (!mobile && active) return registerPageRefresh?.(() => latestRefresh.current())
+  }, [mobile, active, registerPageRefresh])
   const error = data.error || (!mobile ? appendError : '')
   const mode = taskCalendarSelectionMode(state.selection)
   const selectionCount =
@@ -236,18 +247,20 @@ export function WorkflowTaskCalendarContent({
             {dayTitle}
             {selectionCount !== undefined ? ` · ${selectionCount} 项` : ''}
           </strong>
-          <Button
-            aria-label="刷新待办日历"
-            aria-busy={loading}
-            icon={<ReloadOutlined />}
-            onClick={handleRefresh}
-            disabled={loading}
-            loading={
-              loading && Boolean(calendar) && !appending
-                ? { delay: 180 }
-                : false
-            }
-          />
+          {mobile && (
+            <Button
+              aria-label="刷新待办日历"
+              aria-busy={loading}
+              icon={<ReloadOutlined />}
+              onClick={async () => {
+                if (await handleRefresh()) {
+                  message.success({ key: 'workflow-task-calendar-refresh', content: '待办日历已刷新' })
+                }
+              }}
+              disabled={loading}
+              loading={loading && Boolean(calendar) && !appending ? { delay: 180 } : false}
+            />
+          )}
         </div>
         {loadFeedback.visible && error && (
           <Alert
@@ -287,7 +300,7 @@ export function WorkflowTaskCalendarContent({
                     layout="card"
                     copyable={false}
                     showTaskName
-                    status={<span>{task.task_status_key === WorkflowTaskStatus.BLOCKED ? '受阻' : '待处理'}</span>}
+                    status={<><WorkflowTaskRouteTag task={task} /><span>{task.task_status_key === WorkflowTaskStatus.BLOCKED ? '受阻' : '待处理'}</span></>}
                     source={<WorkflowTaskSource task={task} copyable={false} showUnavailable={false} />}
                   />
                   {!mobile && getWorkflowTaskReason(task) ? <div className="workflow-task-calendar__reason">{getWorkflowTaskReason(task)}</div> : null}

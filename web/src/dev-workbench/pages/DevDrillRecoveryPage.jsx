@@ -1,6 +1,5 @@
 import './delivery/delivery-workflow.css'
 import { useState } from 'react'
-import { SafetyCertificateOutlined } from '@ant-design/icons'
 import { Alert, Space, Tag, Typography } from 'antd'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { useDrillRecovery } from './delivery/recovery/useDrillRecovery.jsx'
@@ -8,16 +7,16 @@ import { DrillDrawer } from './delivery/recovery/DrillDrawer.jsx'
 import { DrillsPanel } from './delivery/recovery/DrillsPanel.jsx'
 import BackupRetentionPanel from './delivery/recovery/BackupRetentionPanel.jsx'
 import { SecurityPanel } from './delivery/recovery/SecurityPanel.jsx'
-import { DrillDetail, RECOVERY_VIEWS, RestoreEvidence } from './delivery/recovery/shared.jsx'
+import { DrillDetail, RestoreEvidence } from './delivery/recovery/shared.jsx'
 import DevCustomerScopeSelector from '../components/DevCustomerScopeSelector.jsx'
 import DevPageHeader, { DevPageRefresh } from '../components/DevPageHeader.jsx'
 import DevEvidenceTaskDraft from '../components/DevEvidenceTaskDraft.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
-import DevTaskNav from '../components/DevTaskNav.jsx'
 import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
-import { useWorkbenchPanelFocus, WorkbenchFacts, WorkbenchNotice, WorkbenchSection } from '../components/WorkbenchPattern.jsx'
+import { useWorkbenchPanelFocus, WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import {
   DEV_DELIVERY_TARGETS,
+  deliveryViewIssues,
   shortGitSha,
 } from '../config/devDelivery.mjs'
 
@@ -51,6 +50,11 @@ export default function DevDrillRecoveryPage() {
   const [requestedTarget, ...otherTargets] = searchParams.getAll('target')
   const receiptView = activeView === 'drills' && requestedDrill === 'backup-restore-isolated' && otherDrills.length === 0
   const receiptTarget = otherTargets.length === 0 && DEV_DELIVERY_TARGETS.find(({ key }) => key === requestedTarget)
+  const issues = deliveryViewIssues(
+    summary,
+    receiptView ? 'receipt' : activeView,
+    receiptView ? receiptTarget?.key : overview.target.key
+  )
   const matchingDrill = receiptView && receiptTarget && overview.target.key === receiptTarget.key &&
     overview.target.customer === customerScope.customerKey
     ? overview.drills.find(({ key }) => key === requestedDrill)
@@ -65,6 +69,9 @@ export default function DevDrillRecoveryPage() {
         '分别列出数据库、附件、业务读取的已核验项和缺项。只整理证据，不执行恢复或切回。',
       ].join(' ')
     : null
+  const backupTarget = backup && DEV_DELIVERY_TARGETS.find(({ key }) => RETENTION_ENVIRONMENTS[key] === backup.environment)
+  const backupIssue = backupTarget && deliveryViewIssues(summary, 'receipt', backupTarget.key)
+    .map(({ message }) => message).join('；')
   const backupMatched = backup && receipt && backup.name === receipt.backupId &&
     backup.environment === RETENTION_ENVIRONMENTS[overview.target.key] &&
     receipt.target === overview.target.key && receipt.customer === overview.target.customer &&
@@ -75,6 +82,23 @@ export default function DevDrillRecoveryPage() {
     setBackup(backupRow)
     setSelectedDrillKey(key)
   }
+  const scope = (
+    <section
+      className="erp-dev-workbench-scope"
+      aria-label="安全与恢复范围"
+    >
+      <DevCustomerScopeSelector
+        compact
+        label="客户"
+        note=""
+        scope={customerScope}
+        onChange={customerScope.selectCustomer}
+        invalidDescription="当前甲方没有登记交付目标，暂时无法读取演练状态。"
+      />
+      <Tag>只读核验</Tag>
+      <Text type="secondary" role="status" aria-live="polite">{statusText}</Text>
+    </section>
+  )
   return (
     <div className="erp-dev-hub-page erp-dev-workspace-page erp-dev-tool-page erp-dev-recovery-page erp-dev-delivery-workspace">
       <DevPageNav />
@@ -82,45 +106,14 @@ export default function DevDrillRecoveryPage() {
         className="erp-dev-hub-header"
         title={
           <div className="erp-dev-hub-header__copy">
-            <span className="erp-dev-hub-header__icon">
-              <SafetyCertificateOutlined aria-hidden="true" />
-            </span>
             <Title level={1} className="erp-dev-hub-title">
               安全与恢复
             </Title>
           </div>
         }
-        primaryNavigation
-        navigation={
-          <DevTaskNav
-            compact
-            level="primary"
-            className="erp-dev-delivery-taskbar"
-            idPrefix="dev-recovery"
-            ariaLabel="安全与恢复视图"
-            items={RECOVERY_VIEWS}
-            value={activeView}
-            onChange={selectView}
-          />
-        }
       >
         <DevPageRefresh label="核验目标" loading={loading || refreshing} disabled={!customerReady} onClick={refresh} />
-        <Tag>只读核验</Tag>
-        <Text type="secondary" role="status" aria-live="polite">{statusText}</Text>
         <DevReadingReturn />
-        <section
-          className="erp-dev-workbench-header-context"
-          aria-label="安全与恢复范围"
-        >
-          <DevCustomerScopeSelector
-            compact
-            label="客户"
-            note=""
-            scope={customerScope}
-            onChange={customerScope.selectCustomer}
-            invalidDescription="当前甲方没有登记交付目标，暂时无法读取演练状态。"
-          />
-        </section>
       </DevPageHeader>
 
       <main className="erp-workbench-stack">
@@ -136,18 +129,18 @@ export default function DevDrillRecoveryPage() {
             }
           />
         ) : null}
-        {summary?.issues?.length > 0 ? (
+        {issues.length > 0 ? (
           <Alert
             type="warning"
             showIcon
-            message="部分交付证据未能取得"
-            description={summary.issues
+            message={stale ? '上次核验发现的问题' : '部分核验证据未能取得'}
+            description={issues
               .map((issue) => issue.message)
               .join('；')}
           />
         ) : null}
 
-        <SecurityPanel activeView={activeView} selectView={selectView} customerKey={customerScope.customerKey} overview={overview} stale={stale} summary={summary}>
+        <SecurityPanel scope={activeView === 'security' && scope} activeView={activeView} selectView={selectView} customerKey={customerScope.customerKey} overview={overview} stale={stale} summary={summary}>
           {summary && activeView === 'security' ? (
             <WorkbenchSection
               flat
@@ -198,13 +191,14 @@ export default function DevDrillRecoveryPage() {
         {receiptView ? (
           <WorkbenchSection
             separate
-            title="隔离恢复回执"
-            description={receiptTarget?.label}
-            tools={(
-              <Space wrap>
+            aria-label="隔离恢复回执"
+            controls={(
+              <WorkbenchToolbar>
+                {scope}
+                <span>{receiptTarget?.label}</span>
                 <ToolbarButton onClick={() => selectView('drills')}>查看演练清单</ToolbarButton>
                 {draft ? <DevEvidenceTaskDraft key={receiptTarget.key} task="补证" text={draft} /> : null}
-              </Space>
+              </WorkbenchToolbar>
             )}
           >
             {matchingDrill ? (
@@ -222,8 +216,10 @@ export default function DevDrillRecoveryPage() {
           </WorkbenchSection>
         ) : (
           <DrillsPanel
+            scope={activeView === 'drills' && scope}
             activeView={activeView}
             hasSummary={Boolean(summary)}
+            reading={loading || refreshing}
             overview={overview}
             onOpenDrill={openDrill}
             stale={stale}
@@ -235,7 +231,7 @@ export default function DevDrillRecoveryPage() {
           role="tabpanel"
           aria-labelledby="dev-recovery-tab-backups"
         >
-          <BackupRetentionPanel selectedKey={selectedDrillKey ? backup?.id : undefined} retention={summary?.retention} stale={stale} onOpenBackup={(row, trigger) => openDrill('backup-restore-isolated', trigger, row)} />
+          <BackupRetentionPanel scope={activeView === 'backups' && scope} selectedKey={selectedDrillKey ? backup?.id : undefined} retention={summary?.retention} stale={stale} onOpenBackup={(row, trigger) => openDrill('backup-restore-isolated', trigger, row)} />
         </section>
       </main>
       <DrillDrawer
@@ -247,6 +243,7 @@ export default function DevDrillRecoveryPage() {
         selectedDrillKey={selectedDrillKey}
         backup={backup}
         backupMatched={backupMatched}
+        backupIssue={backupIssue}
         onClose={() => { drawer.close(); setSelectedDrillKey('') }}
         onAfterOpen={drawer.afterOpenChange}
         stale={stale}

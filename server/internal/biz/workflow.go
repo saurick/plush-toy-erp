@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"go.opentelemetry.io/otel/attribute"
 )
 
 const WorkflowTaskEventPageMaxLimit = 100
@@ -72,7 +74,9 @@ func (uc *WorkflowUsecase) CreateTask(ctx context.Context, in *WorkflowTaskCreat
 	return uc.repo.CreateWorkflowTask(ctx, &normalized, actorID)
 }
 
-func (uc *WorkflowUsecase) UpdateTaskStatus(ctx context.Context, in *WorkflowTaskStatusUpdate, actorID int, actorRoleKey string) (*WorkflowTask, error) {
+func (uc *WorkflowUsecase) UpdateTaskStatus(ctx context.Context, in *WorkflowTaskStatusUpdate, actorID int, actorRoleKey string) (_ *WorkflowTask, err error) {
+	ctx, span := startBusinessTrace(ctx, "workflow.update_task_status")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || in == nil {
 		return nil, ErrBadParam
 	}
@@ -80,6 +84,9 @@ func (uc *WorkflowUsecase) UpdateTaskStatus(ctx context.Context, in *WorkflowTas
 		return nil, err
 	}
 	if replayed, found, err := uc.repo.ResolveWorkflowTaskMutation(ctx, in.ID, in.IdempotencyKey, in.IntentHash, in.CommandKey, actorID); err != nil || found {
+		if found && err == nil {
+			span.SetAttributes(attribute.Bool("workflow.replayed", true))
+		}
 		return replayed, err
 	}
 	current, err := uc.repo.GetWorkflowTask(ctx, in.ID)

@@ -122,6 +122,10 @@ export const CONTROL_USAGE_LOCATIONS = {
     列与行标识: inVariant('selection', at(`${part('table-surface')} ${columnHeaders}`, part('example-row-id'))),
     布局与读取反馈: inVariant('selection', preview('table-loading', part('table-surface'), part('table-loading'))),
     '排序、选行与分页': inVariant('selection', preview('table-actions', '.ant-table-column-sorters', '.ant-table-thead .ant-checkbox', ':is(.ant-pagination-item-active, .ant-pagination-simple-pager)', named('表格已选记录'))),
+    行列标题: inVariant('read', at(`${named('材料对照示例')} th`)),
+    完整查阅: inVariant('read', at(named('材料对照示例'))),
+    交叉核对: inVariant('matrix', at(`${named('场景核对示例')} th`)),
+    逐格查阅: inVariant('matrix', at(`${named('场景核对示例')} button`)),
     复制单项: inVariant('copy', at(`${part('copy-table')} tr[data-row-key="2"] .erp-business-copy-field`)),
     复制整组: inVariant('copy', at(`${part('copy-table')} ${named('复制收货信息')}`)),
     保留选中行: inVariant('copy', at(`${part('copy-table')} .ant-table-row-selected .ant-radio`, named('当前选中出货单'))),
@@ -129,6 +133,7 @@ export const CONTROL_USAGE_LOCATIONS = {
   pagination: {
     '当前页、总数与读取': preview('pagination-ready', part('pager-summary'), pagination),
     页码与记录范围: preview('pagination-placement', pagination, part('pager-summary')),
+    'pagination-adjacent': preview('pagination-adjacent', named('示例上下页')),
     每页条数: preview('pagination-size', `${named('每页示例条数')} .ant-select-selector`),
     加载与失败: preview('pagination-error', named('分页读取状态'), part('pager-error')),
   },
@@ -182,8 +187,8 @@ export const CONTROL_USAGE_LOCATIONS = {
     单行主导航: at(named('进度视图样例'), '.erp-dev-view-switch__topic'),
   },
   'task-steps': {
-    步骤与正文对应: at(`${named('任务处理步骤')} ${currentTab}`, '[role="tabpanel"]:not([hidden])'),
-    回执开放条件: at(`${named('任务处理步骤')} :is([data-step-key="confirm"], [data-step-key="result"])`),
+    页签与正文对应: at(`${named('任务处理步骤')} ${currentTab}`, '[role="tabpanel"]:not([hidden])'),
+    原位置顶回执: at('[data-part="task-receipt"]'),
   },
   segmented: {
     互斥选项与当前值: at(named('登录工作入口样例')),
@@ -208,9 +213,12 @@ export const CONTROL_USAGE_LOCATIONS = {
   help: {
     帮助对象与正文: preview('help-body', `${part('field-help')} .erp-business-help-label`, `.ant-popover-inner:has(${part('field-help-text')})`),
     打开与收起: preview('help-toggle', `${part('field-help')} button`, part('field-help-close')),
-    流程顺序: preview('help-flow', `${part('route-help')} button`, '.erp-supplemental-help-popover .erp-business-page-help__flow'),
-    计算口径: preview('help-formula', `${part('formula-help')} button`, '.erp-supplemental-help-popover .erp-business-help-explanation'),
+    流程顺序: preview('help-flow', `${part('route-help')} button`, '.erp-supplemental-help-popover .ant-popover-inner:has(.erp-business-page-help__flow)'),
+    计算口径: preview('help-formula', `${part('formula-help')} button`, '.erp-supplemental-help-popover .ant-popover-inner:has(.erp-business-help-explanation)'),
     效果示意: preview('help-density', `${part('density-help')} button`, '.erp-appearance-help-popover:not(.ant-popover-hidden) .ant-popover-inner'),
+    操作卡数据来源: at(part('lineage-bar')),
+    来源与空状态: at(part('lineage-flow'), part('lineage-empty')),
+    来源单据: at(part('source-link'), part('source-text')),
     页面帮助与警告: at(part('page-help'), part('help-warning')),
   },
   actions: {
@@ -269,9 +277,9 @@ export const CONTROL_USAGE_LOCATIONS = {
   'business-form': {
     整页编辑: inVariant('form', preview('form-editor', `${form} [data-form-section="基本信息"]`, `${form} .erp-business-form-page__footer`)),
     草稿明细: inVariant('form', preview('form-lines', part('form-add-line'), part('form-line-actions'))),
-    明细补充区: inVariant('adaptive-details', preview('adaptive-details', '.erp-line-item-details__fields[data-field-layout="adaptive"]')),
+    明细补充区: inVariant('adaptive-details', preview('adaptive-details', ':is(.erp-line-item-table__more, .erp-task-line-card .erp-line-item-details):has(.erp-line-item-details__fields[data-field-layout="adaptive"])')),
     多列明细: inVariant('wide-lines', preview('wide-lines', '.erp-select-value-example__more', `.erp-select-value-example :is(thead th:last-child, .erp-task-line-card__field:has(${named('第 1 行备注')}) .erp-task-line-card__label)`)),
-    明细表头: inVariant('form', preview('form-headers', `${form} ${formFieldHeadings}`, narrowFormFieldHeadings, named('明细表结构'))),
+    明细表头: inVariant('form', preview('form-headers', `${form} ${formFieldHeadings}, ${narrowFormFieldHeadings}`, named('明细表结构'))),
     行操作: inVariant('form', preview('form-line-actions', part('form-line-actions'))),
     备注: inVariant('form', {
       ...preview('form-note', `${form} [data-form-section="备注"] .ant-input-textarea-affix-wrapper`),
@@ -306,6 +314,9 @@ export const CONTROL_USAGE_LOCATIONS = {
     窄窗与收起: at(workspaceTitle),
   },
   'workbench-layout': {
+    组合选择: at(part('composition-mode')),
+    打开时机: at(part('composition-note')),
+    增长与返回: at(part('composition-result'), part('composition-mode')),
     页头: at('.erp-workbench-layout-example [data-workbench-area="title"]'),
     操作区: at('.erp-workbench-layout-example [data-workbench-area="operations"]'),
     内容区: at('.erp-workbench-layout-example [data-workbench-area="content"]'),
@@ -315,6 +326,9 @@ export const CONTROL_USAGE_LOCATIONS = {
     内容分类: preview('toolbar-categories', `${named('采购对照查询视角')} ${currentTab}`, `${toolbarPart('content')} .erp-dev-toolbar-example__classification`),
     同范围展示: preview('toolbar-view', toolbarPart('view')),
     '查询、工具与主动作': preview('toolbar-actions', toolbarPart('query'), toolbarPart('tools'), toolbarPart('primary'), toolbarPart('record')),
+    'toolbar-record': preview('toolbar-record', `${activeToolbar} .erp-business-selection-action-bar`, `${activeToolbar} .erp-record-action-summary`),
+    'toolbar-icons': preview('toolbar-icons', `${activeToolbar} .erp-business-selection-action-bar__compact-visible button:has(.anticon)`),
+    'toolbar-width': preview('toolbar-width', `${activeToolbar} .erp-business-selection-action-bar__compact-more`, `${activeToolbar} button[aria-label*="操作说明"]`),
     分类或选项增长: preview('toolbar-growth', '.erp-dev-toolbar-example__scenario', part('toolbar-growth-result')),
   },
   'input-fields': {
@@ -334,6 +348,7 @@ export const CONTROL_USAGE_LOCATIONS = {
   },
   empty: {
     页面状态: preview('page-states', `.ant-select${named('页面状态')} .ant-select-selector`, phoneLoading),
+    'first-screen': preview('first-screen', part('receipt-review')),
     首次读取与切页: preview('page-loading', named('页面状态设备'), phoneLoading),
     同一查询刷新: preview('page-refresh', part('page-refresh'), `${part('page-visible-record')} > :first-child`),
     暂无记录或未命中: preview('page-empty', '[data-empty-state]', part('page-conditions')),

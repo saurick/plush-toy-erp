@@ -1,9 +1,12 @@
 import React, { useRef, useState } from 'react'
-import { ArrowRightOutlined } from '@ant-design/icons'
+import { InfoCircleOutlined } from '@ant-design/icons'
 import { Button, Tag, Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import TableScrollRegion from '@/common/components/table/TableScrollRegion.jsx'
+import BusinessLink from '../business-list/BusinessLink.jsx'
 import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
+import { BusinessLineageFlow } from './BusinessLineage.jsx'
 import PurchaseReceiptPageGuide from './PurchaseReceiptPageGuide.jsx'
 import {
   BUSINESS_HELP_TYPE_PRESENTATION,
@@ -13,6 +16,28 @@ import {
 } from '../../config/businessUsabilityCatalog.mjs'
 
 const { Text, Title } = Typography
+
+export { BusinessLineageBar, BusinessLineageFlow, BusinessLineageEmptyState } from './BusinessLineage.jsx'
+
+// 只展示调用方已核准的去向。未提供去向时，单号保留为可读文本。
+export function BusinessSourceDocument({ label, number, to, onClick }) {
+  return (
+    <>
+      {label && <Tag>{label}</Tag>}
+      {to ? (
+        <BusinessLink
+          className="erp-source-document-link"
+          to={to}
+          onClick={(event) => {
+          event.stopPropagation()
+          onClick?.(event)
+        }}
+        >{number}
+        </BusinessLink>
+      ) : number}
+    </>
+  )
+}
 
 function ExplanationDetails({ item, showHeading = true }) {
   if (!item) return null
@@ -59,7 +84,7 @@ function GuideTable({ title, columns, rows }) {
     <section className="erp-business-page-help__table">
       <Title level={5}>{title}</Title>
       <TableScrollRegion>
-        <table data-table-lines="appearance" aria-label={title}>
+        <AppReadTable aria-label={title}>
           <thead>
             <tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>
           </thead>
@@ -71,7 +96,7 @@ function GuideTable({ title, columns, rows }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </AppReadTable>
       </TableScrollRegion>
     </section>
   )
@@ -148,43 +173,29 @@ function PageGuideContent({ entry }) {
   )
 }
 
-export function BusinessPageHelpTrigger({ pageKey = '', viewKey = '' }) {
+export function BusinessPageHelpTrigger({ pageKey = '', viewKey = '', onParent }) {
   const [open, setOpen] = useState(false)
-  const returnToHint = useRef(null)
-  const entry = getBusinessUsabilityEntry(pageKey)
-
+  const trigger = useRef(null)
+  const leaving = useRef(false)
+  const entry = getBusinessUsabilityEntry(pageKey, viewKey)
   if (!entry?.hasPageHelp) return null
-
-  const restoreTrigger = () => {
-    // 由气泡恢复焦点，避免键盘返回图标时再次展开说明。
-    returnToHint.current?.()
-    returnToHint.current = null
-  }
 
   return (
     <>
-      <BusinessHelpLabel
-        key={entry.key}
-        label={`${entry.title}页面`}
-        iconOnly
-        width={360}
-        renderContent={(closeHint) => (
-          <div className="erp-business-page-help-preview">
-            <p>{entry.task}</p>
-            <Button
-              type="link"
-              size="small"
-              aria-haspopup="dialog"
-              onClick={() => {
-                closeHint({ restoreFocus: false })
-                returnToHint.current = closeHint
-                setOpen(true)
-              }}
-            >
-              这页怎么用 <ArrowRightOutlined aria-hidden="true" />
-            </Button>
-          </div>
-        )}
+      <Button
+        ref={trigger}
+        type="text"
+        size="small"
+        className="erp-supplemental-help-trigger"
+        icon={<InfoCircleOutlined aria-hidden="true" />}
+        title={`查看${entry.viewTitle || entry.title}使用说明与数据来源`}
+        aria-label={`查看${entry.title}页面说明`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => {
+          leaving.current = false
+          setOpen(true)
+        }}
       />
       <BusinessModal
         centered
@@ -197,15 +208,24 @@ export function BusinessPageHelpTrigger({ pageKey = '', viewKey = '' }) {
         open={open}
         title={`${entry.title}怎么用`}
         onCancel={() => setOpen(false)}
-        afterClose={restoreTrigger}
+        afterClose={() => { if (!leaving.current) trigger.current?.focus({ preventScroll: true }) }}
         footer={[
           <Button key="done" type="primary" onClick={() => setOpen(false)}>
             我知道了
           </Button>,
         ]}
       >
+        <BusinessLineageFlow
+          entry={entry}
+          onParent={onParent}
+          onNavigate={() => {
+            leaving.current = true
+            setOpen(false)
+          }}
+        />
+        {entry.sourceHint && <p>数据来源：{entry.sourceHint}</p>}
         {entry.key === 'inbound' && viewKey === 'purchase'
-          ? <PurchaseReceiptPageGuide />
+          ? <><p>{entry.task}</p><PurchaseReceiptPageGuide /><p>{entry.boundary}</p></>
           : <PageGuideContent entry={entry} />}
       </BusinessModal>
     </>

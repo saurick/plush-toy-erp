@@ -5,11 +5,12 @@ import { ERP_LIGHT_PALETTE } from '../../common/theme/erpThemePalette.mjs'
 import { CHAIN_ARROW_SIZE, businessChainNodeOutline, businessChainDataOutlinePath } from './devBusinessChainDesignView.mjs'
 import { businessChainLegend, chainArrowKey, chainArrowTypes, readBusinessChainDiagram } from './devBusinessChainLegend.mjs'
 
-export const CHAIN_CANVAS_OPERATIONS = '拖空白平移 · Ctrl / ⌘ + 滚轮缩放。全流程地图和阶段排布可切换横竖方向。'
+export const CHAIN_CANVAS_OPERATIONS = '放大后在图内滚动查看 · Ctrl / ⌘ + 滚轮缩放'
 
 const font = 'system-ui, "PingFang SC", "Microsoft YaHei", sans-serif'
 const ink = '#24302b'
 const muted = '#526259'
+const exceptionColor = ERP_LIGHT_PALETTE[CONNECTIONS.exception.tone]
 const escape = (value) => String(value).replace(/[&<>"']/gu, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char])
 const number = (value) => Math.round(value * 1000) / 1000
 const relationStyle = (kind, notation, meaning = kind) => {
@@ -25,7 +26,7 @@ const arrowDefs = (edges) => [...chainArrowTypes(edges)].map(([kind, type]) => {
   return `<marker id="export-arrow-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="${CHAIN_ARROW_SIZE}" markerHeight="${CHAIN_ARROW_SIZE}" orient="auto-start-reverse">${path}</marker>`
 }).join('')
 const conditionMarker = `<marker id="export-conditional" viewBox="0 0 14 14" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" refX="0" refY="7" orient="auto"><path d="M0 7L6 3L12 7L6 11Z" fill="white" stroke="${muted}" stroke-width="1.5"/></marker>`
-const tint = (hex, amount = 0.16) => `#${hex.slice(1).match(/../gu).map((part) => Math.round(parseInt(part, 16) * amount + 255 * (1 - amount)).toString(16).padStart(2, '0')).join('')}`
+const tint = (hex, amount) => `#${hex.slice(1).match(/../gu).map((part) => Math.round(parseInt(part, 16) * amount + 255 * (1 - amount)).toString(16).padStart(2, '0')).join('')}`
 const exportLabelPaint = (kind) => {
   const accent = CONNECTIONS[kind].tone === 'textMuted' ? null : relationStyle(kind).color
   return { fill: accent ? tint(accent, 0.08) : 'white', border: accent || ERP_LIGHT_PALETTE.border, color: accent || ink }
@@ -182,17 +183,22 @@ export function captureBusinessChainExport(surface, scale) {
 const rectSvg = (box, attributes = '') => `<rect x="${number(box.x)}" y="${number(box.y)}" width="${number(box.width)}" height="${number(box.height)}" ${attributes}/>`
 const textSvg = (run) => `<text x="${number(run.x)}" y="${number(run.y)}" font-size="${run.size}" font-weight="${escape(run.weight || '400')}" fill="${run.color || ink}" dominant-baseline="text-before-edge"${run.width > 0 ? ` textLength="${number(run.width)}" lengthAdjust="spacingAndGlyphs"` : ''}>${escape(run.text)}</text>`
 
-function iconSvg({ x, y, width, height, viewBox, paths, mark: kind }) {
+function iconSvg({ x, y, width, height, viewBox, paths, mark: kind }, { domain, exception } = {}) {
   const mark = notationMarks[kind]
+  const color = exception && kind === 'end' ? exceptionColor : muted
+  const accent = DIAGRAM_DOMAINS[domain]?.color
+  const backdrop = mark && accent
+    ? `<rect width="20" height="20" rx="${kind === 'end' ? 10 : 4}" fill="${tint(accent, 0.26)}" stroke="none"/>`
+    : ''
   const style = mark
-    ? `data-notation-mark="${escape(kind)}" fill="none" stroke="${muted}" stroke-width="${mark.width ?? 1.5}" stroke-linejoin="round" stroke-dasharray="${mark.dash || 'none'}"`
+    ? `data-notation-mark="${escape(kind)}" fill="none" stroke="${color}" stroke-width="${mark.width ?? 1.5}" stroke-linejoin="round" stroke-dasharray="${mark.dash || 'none'}"`
     : `fill="${muted}"`
   const body = (mark ? [mark.d] : paths).map((d) => `<path d="${escape(d)}"/>`).join('')
-  return `<svg x="${number(x)}" y="${number(y)}" width="${number(width)}" height="${number(height)}" viewBox="${escape(viewBox)}" ${style}>${body}</svg>`
+  return `<svg x="${number(x)}" y="${number(y)}" width="${number(width)}" height="${number(height)}" viewBox="${escape(viewBox)}" ${style}>${backdrop}${body}</svg>`
 }
 
 function nodeFrameSvg(box, { outline, fill, color, exception, cornerRadius = 4 }) {
-  const border = `stroke="${exception ? ERP_LIGHT_PALETTE.warning : color}"`
+  const border = `stroke="${exception ? exceptionColor : color}"`
   if (outline === 'object' || outline === 'store') {
     return `<path d="${businessChainDataOutlinePath(outline, box, 1.5)}" fill="${fill}" ${border} stroke-width="1.65" stroke-linejoin="round"/>`
   }
@@ -248,11 +254,9 @@ function exportGraph(snapshot) {
     graph.push('</g>')
   }
   for (const node of snapshot.nodes) {
-    const color = DIAGRAM_DOMAINS[node.domain]?.color || muted
-    const fill = tint(color)
     graph.push(`<g data-export-node="${escape(node.id)}">`)
-    graph.push(nodeFrameSvg(node, { outline: businessChainNodeOutline(node.type, node.terminal), fill, color, exception: node.exception, terminal: node.terminal }))
-    for (const icon of node.icons) graph.push(iconSvg(icon))
+    graph.push(nodeFrameSvg(node, { outline: businessChainNodeOutline(node.type, node.terminal), fill: ERP_LIGHT_PALETTE.surface, color: ERP_LIGHT_PALETTE.fieldBorder, exception: node.exception }))
+    for (const icon of node.icons) graph.push(iconSvg(icon, node))
     graph.push(...node.texts.map(textSvg), '</g>')
   }
   return graph.join('')
@@ -322,7 +326,7 @@ export function renderBusinessChainExport(snapshot, { title, context, exportedAt
       const box = { x: padding, y: cursor + 1, width: 42, height: 16 }
       blocks.push(`<g data-export-legend-outline="${outline}">${nodeFrameSvg(box, { outline, fill: 'none', color: muted, exception, cornerRadius: 1 })}`)
       if (mark) {
-        blocks.push(iconSvg({ x: box.x + 15, y: box.y + 2, width: 12, height: 12, viewBox: '0 0 20 20', mark }))
+        blocks.push(iconSvg({ x: box.x + 15, y: box.y + 2, width: 12, height: 12, viewBox: '0 0 20 20', mark }, { exception }))
       }
       blocks.push('</g>')
       paragraph(`${label} · ${name}`, 13, '400', muted, 62)
@@ -358,7 +362,7 @@ export function renderBusinessChainExport(snapshot, { title, context, exportedAt
   if (includeOperations) {
     paragraph('操作说明（在流程探索页面使用）', 16, '600', ink)
     paragraph('点击节点或连线查看说明。可展开分支或切换展示粒度。', 13)
-    paragraph(CHAIN_CANVAS_OPERATIONS, 13)
+    paragraph(`${CHAIN_CANVAS_OPERATIONS}。全流程地图和阶段排布可切换横竖方向。`, 13)
     paragraph('适应全图可查看当前范围；跨链查看后，使用浏览器后退恢复原有选择和画布位置。', 13)
   }
   const height = Math.ceil(cursor + padding)

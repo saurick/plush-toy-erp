@@ -61,7 +61,8 @@
   --erp-sidebar-width: 206px;
   --erp-topbar-height: 48px;
   --erp-page-padding: 12px;
-  --erp-page-gap: 9px;
+  --erp-separated-page-gap: 9px;
+  --erp-page-gap: var(--erp-separated-page-gap);
   --erp-form-section-gap: 12px;
   --erp-work-item-padding: 12px;
   --erp-work-item-gap: 8px;
@@ -99,6 +100,10 @@
     --erp-touch-field-height: 46px;
     --erp-touch-target: 44px;
   }
+}
+
+.erp-business-toolbar-workspace--separated {
+  --erp-page-gap: var(--erp-separated-page-gap);
 }
 
 [data-erp-density='compact'] {

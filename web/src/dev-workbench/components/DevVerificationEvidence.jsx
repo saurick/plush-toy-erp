@@ -1,12 +1,10 @@
 import { Tag } from 'antd'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { DevPageRefresh } from './DevPageHeader.jsx'
-import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 
 import DevTestingDetails from './DevTestingDetails.jsx'
 import { WorkbenchNotice, WorkbenchSection } from './WorkbenchPattern.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
-import DevDeploymentTopology from './DevDeploymentTopology.jsx'
 import { useDevVerificationEvidence } from '../hooks/useDevVerificationEvidence.mjs'
 import {
   DEV_DELIVERY_TARGETS,
@@ -152,7 +150,9 @@ function TargetRow({ target, loading, failed }) {
               : target.current
                 ? '与当前工作区版本一致'
                 : target.passed
-                  ? '已验证运行版本 · 与当前工作区版本不同'
+                  ? target.workspaceComparable
+                    ? '已验证运行版本 · 与当前工作区版本不同'
+                    : '已验证运行版本 · 工作区版本待核对'
                   : '运行版本待核实'}
         </div>
       </td>
@@ -171,59 +171,36 @@ function TargetRow({ target, loading, failed }) {
   )
 }
 
-export default function DevVerificationEvidence({ targetsOnly = false, navigation, local = false }) {
-  const [params, setParams] = useSearchParams()
-  const location = useLocation()
+export default function DevVerificationEvidence({ targetsOnly = false }) {
   const { state, loading, failed, refresh: reload } = useDevVerificationEvidence()
   const targets = (state?.targets || DEV_DELIVERY_TARGETS).map((target) => ({
     target,
     loading: loading && (!state || state.pending?.targets.includes(target.key)),
     failed: failed || state?.failed?.targets.includes(target.key),
   }))
-  const topology = targets.find(({ target }) => target.key === params.get('target')) || targets[0]
-  const selectTopology = (key) => {
-    const next = new URLSearchParams(params)
-    if (key) next.set('target', key)
-    else next.delete('target')
-    setParams(next, { state: location.state, preventScrollReset: true })
-  }
-  const refresh = <DevPageRefresh local={local} label="重新核对服务器" loading={loading} onClick={reload} />
+  const refresh = <DevPageRefresh label="重新核对服务器" loading={loading} onClick={reload} />
   const readTime = <DevTimestamp value={state?.readAt} action="读取于" missing="尚未取得读取时间" />
   const details = (
     <WorkbenchSection flat title={targetsOnly ? '目标环境证据' : undefined}>
       <div className="erp-dev-tool-table-wrap">
-        <table className="erp-dev-tool-table erp-dev-verification-evidence__table" data-table-lines="appearance" aria-label="目标服务器验证结果">
+        <AppReadTable className="erp-dev-tool-table erp-dev-verification-evidence__table" aria-label="目标服务器验证结果">
           <thead><tr><th scope="col">来源</th><th scope="col">版本</th><th scope="col">结果</th><th scope="col">详情</th></tr></thead>
           <tbody>
             {targets.map((props) => <TargetRow key={props.target.key} {...props} />)}
           </tbody>
-        </table>
+        </AppReadTable>
       </div>
     </WorkbenchSection>
   )
-  const targetPicker = targetsOnly ? (
-    <FixedFilterPicker
-      label="查看目标环境"
-      value={topology.target.key}
-      options={targets.map(({ target }) => ({ value: target.key, label: target.shortLabel }))}
-      onChange={selectTopology}
-    />
-  ) : null
   return (
     <WorkbenchSection
-      separate={targetsOnly}
+      flat={targetsOnly}
       description={targetsOnly && readTime}
       className="erp-dev-verification-evidence"
       title={targetsOnly ? '环境读回' : '服务器测试与交付证据'}
       aria-label="服务器测试与交付证据"
       aria-busy={loading}
-      tools={targetsOnly ? (
-        <>
-          {targetPicker}
-          {navigation}
-          {refresh}
-        </>
-      ) : refresh}
+      tools={refresh}
     >
       {!targetsOnly && <p className="erp-dev-verification-evidence__source">{readTime}</p>}
       {failed ? (
@@ -249,16 +226,6 @@ export default function DevVerificationEvidence({ targetsOnly = false, navigatio
         />
       ) : null}
       {details}
-      {targetsOnly ? (
-        <DevDeploymentTopology
-          target={topology.target}
-          runtime={topology.target.runtime}
-          publicEntry={topology.target.publicEntry}
-          verification={topology.target.verification}
-          operation={topology.target.operation}
-          stale={Boolean(topology.target.runtimeSha && (topology.loading || topology.failed))}
-        />
-      ) : null}
     </WorkbenchSection>
   )
 }

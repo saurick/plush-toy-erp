@@ -3,11 +3,9 @@ import {
   lstatSync,
   readFileSync,
   realpathSync,
-  statSync,
 } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 
 import {
   createOrReuseDeliveryOperation,
@@ -39,6 +37,8 @@ import {
 import { runTargetInitializationPreflight } from "./target-initialization-preflight.mjs";
 import { classifyGitAncestryRelation } from "./git-ancestry-relation.mjs";
 import { readPromotionServiceScope } from "./promotion-service-scope.mjs";
+import { isMainModule } from "../lib/cli.mjs";
+import { parseDeploymentArgs } from "./deployment-args.mjs";
 
 const MAX_MANIFEST_BYTES = 512 * 1024;
 const SHA_PATTERN = /^[0-9a-f]{40}$/u;
@@ -369,71 +369,12 @@ export async function preparePromotion(
 }
 
 export function parsePromotionControllerArgs(argv) {
-  const options = {
-    releaseManifest: "",
-    target: "",
-    idempotencyKey: "",
-    retryOfOperationId: null,
-    json: false,
-    help: false,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === "--json") {
-      options.json = true;
-      continue;
-    }
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (
-      [
-        "--release-manifest",
-        "--target",
-        "--idempotency-key",
-        "--retry-of-operation-id",
-      ].includes(token)
-    ) {
-      const value = argv[index + 1];
-      if (!value || value.startsWith("--")) {
-        throw new Error(`${token} requires a value`);
-      }
-      options[
-        token === "--release-manifest"
-          ? "releaseManifest"
-          : token
-              .slice(2)
-              .replace(/-([a-z])/gu, (_match, letter) => letter.toUpperCase())
-      ] = value;
-      index += 1;
-      continue;
-    }
-    throw new Error(`unsupported argument: ${token}`);
-  }
-  if (
-    !options.help &&
-    (!options.releaseManifest || !options.target || !options.idempotencyKey)
-  ) {
-    throw new Error(
-      "--release-manifest, --target and --idempotency-key are required",
-    );
-  }
-  return options;
+  return parseDeploymentArgs(argv, [
+    "--release-manifest", "--target", "--idempotency-key",
+  ], ["--retry-of-operation-id"]);
 }
 
-function isMainModule() {
-  try {
-    return (
-      realpathSync(fileURLToPath(import.meta.url)) ===
-      realpathSync(process.argv[1])
-    );
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   try {
     const options = parsePromotionControllerArgs(process.argv.slice(2));
     if (options.help) {

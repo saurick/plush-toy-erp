@@ -42,6 +42,107 @@ export async function assertCompactBusinessFilter(trigger) {
   )
 }
 
+export async function assertBusinessTableEmptyState(page, { scenarioName, emptyText, staleText }) {
+  await page
+    .waitForFunction(
+      ({ expectedEmptyText }) => {
+        const tableCard = document.querySelector(
+          '.erp-business-module-table-card'
+        )
+        const placeholder = tableCard?.querySelector('.ant-table-placeholder')
+        const dataRows = Array.from(
+          tableCard?.querySelectorAll(
+            '.ant-table-tbody > tr.ant-table-row'
+          ) || []
+        ).filter((row) => !row.classList.contains('ant-table-placeholder'))
+        return (
+          placeholder?.textContent?.includes(expectedEmptyText) &&
+          dataRows.length === 0
+        )
+      },
+      { expectedEmptyText: emptyText },
+      { timeout: 10_000 }
+    )
+    .catch((error) => {
+      throw new Error(
+        `${scenarioName} 等待表格空态“${emptyText}”超时: ${error.message}`
+      )
+    })
+
+  const metrics = await page.evaluate(
+    ({ expectedEmptyText, previousText }) => {
+      const actionBar = document.querySelector(
+        '.erp-business-module-current-action:not([hidden])'
+      )
+      const tableCard = document.querySelector(
+        '.erp-business-module-table-card'
+      )
+      const placeholder = tableCard?.querySelector('.ant-table-placeholder')
+      const dataRows = Array.from(
+        tableCard?.querySelectorAll('.ant-table-tbody > tr.ant-table-row') ||
+          []
+      ).filter((row) => !row.classList.contains('ant-table-placeholder'))
+      const actionBarRect = actionBar?.getBoundingClientRect()
+      const tableRect = tableCard?.getBoundingClientRect()
+      return {
+        actionText: actionBar?.textContent?.replace(/\s+/g, ' ').trim() || '',
+        actionHasEmptyClass:
+          actionBar?.classList.contains(
+            'erp-business-selection-action-bar--empty'
+          ) || false,
+        actionHasActiveClass:
+          actionBar?.classList.contains(
+            'erp-business-selection-action-bar--active'
+          ) || false,
+        placeholderText:
+          placeholder?.textContent?.replace(/\s+/g, ' ').trim() || '',
+        dataRowCount: dataRows.length,
+        staleTextInAction:
+          actionBar?.textContent?.includes(previousText) || false,
+        staleTextInTable:
+          tableCard?.textContent?.includes(previousText) || false,
+        documentOverflow:
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+        actionBottom: actionBarRect?.bottom || 0,
+        tableTop: tableRect?.top || 0,
+        expectedEmptyText,
+      }
+    },
+    { expectedEmptyText: emptyText, previousText: staleText }
+  )
+
+  assert(
+    metrics.placeholderText.includes(emptyText),
+    `${scenarioName} 表格空态文案异常: ${JSON.stringify(metrics)}`
+  )
+  assert.equal(
+    metrics.dataRowCount,
+    0,
+    `${scenarioName} 空结果时不应保留数据行: ${JSON.stringify(metrics)}`
+  )
+  assert(
+    !metrics.actionText && !metrics.actionHasActiveClass,
+    `${scenarioName} 空结果后应收起记录操作条: ${JSON.stringify(metrics)}`
+  )
+  assert.equal(
+    metrics.staleTextInAction,
+    false,
+    `${scenarioName} 空结果后当前操作条不应保留旧选中记录: ${JSON.stringify(metrics)}`
+  )
+  assert.equal(
+    metrics.staleTextInTable,
+    false,
+    `${scenarioName} 空结果表格不应保留旧记录文本: ${JSON.stringify(metrics)}`
+  )
+  assert.equal(
+    metrics.documentOverflow,
+    0,
+    `${scenarioName} 空态不应造成页面级横向溢出: ${JSON.stringify(metrics)}`
+  )
+  return metrics
+}
+
 export function createBusinessListAssertions({ outputDir }) {
   async function assertOrderLifecycleActionsConsolidated(
     page,
@@ -300,103 +401,7 @@ export function createBusinessListAssertions({ outputDir }) {
     await searchInput.fill(`NO-MATCH-${scenarioName}`)
     await searchInput.press('Enter')
     await page.keyboard.press('Enter')
-    await page
-      .waitForFunction(
-        ({ expectedEmptyText }) => {
-          const tableCard = document.querySelector(
-            '.erp-business-module-table-card'
-          )
-          const placeholder = tableCard?.querySelector('.ant-table-placeholder')
-          const dataRows = Array.from(
-            tableCard?.querySelectorAll(
-              '.ant-table-tbody > tr.ant-table-row'
-            ) || []
-          ).filter((row) => !row.classList.contains('ant-table-placeholder'))
-          return (
-            placeholder?.textContent?.includes(expectedEmptyText) &&
-            dataRows.length === 0
-          )
-        },
-        { expectedEmptyText: emptyText },
-        { timeout: 10_000 }
-      )
-      .catch((error) => {
-        throw new Error(
-          `${scenarioName} 等待表格空态“${emptyText}”超时: ${error.message}`
-        )
-      })
-
-    const metrics = await page.evaluate(
-      ({ expectedEmptyText, previousText }) => {
-        const actionBar = document.querySelector(
-          '.erp-business-module-current-action:not([hidden])'
-        )
-        const tableCard = document.querySelector(
-          '.erp-business-module-table-card'
-        )
-        const placeholder = tableCard?.querySelector('.ant-table-placeholder')
-        const dataRows = Array.from(
-          tableCard?.querySelectorAll('.ant-table-tbody > tr.ant-table-row') ||
-            []
-        ).filter((row) => !row.classList.contains('ant-table-placeholder'))
-        const actionBarRect = actionBar?.getBoundingClientRect()
-        const tableRect = tableCard?.getBoundingClientRect()
-        return {
-          actionText: actionBar?.textContent?.replace(/\s+/g, ' ').trim() || '',
-          actionHasEmptyClass:
-            actionBar?.classList.contains(
-              'erp-business-selection-action-bar--empty'
-            ) || false,
-          actionHasActiveClass:
-            actionBar?.classList.contains(
-              'erp-business-selection-action-bar--active'
-            ) || false,
-          placeholderText:
-            placeholder?.textContent?.replace(/\s+/g, ' ').trim() || '',
-          dataRowCount: dataRows.length,
-          staleTextInAction:
-            actionBar?.textContent?.includes(previousText) || false,
-          staleTextInTable:
-            tableCard?.textContent?.includes(previousText) || false,
-          documentOverflow:
-            document.documentElement.scrollWidth -
-            document.documentElement.clientWidth,
-          actionBottom: actionBarRect?.bottom || 0,
-          tableTop: tableRect?.top || 0,
-          expectedEmptyText,
-        }
-      },
-      { expectedEmptyText: emptyText, previousText: staleText }
-    )
-
-    assert(
-      metrics.placeholderText.includes(emptyText),
-      `${scenarioName} 表格空态文案异常: ${JSON.stringify(metrics)}`
-    )
-    assert.equal(
-      metrics.dataRowCount,
-      0,
-      `${scenarioName} 搜索空结果时不应保留数据行: ${JSON.stringify(metrics)}`
-    )
-    assert(
-      !metrics.actionText && !metrics.actionHasActiveClass,
-      `${scenarioName} 搜索空结果后应收起记录操作条: ${JSON.stringify(metrics)}`
-    )
-    assert.equal(
-      metrics.staleTextInAction,
-      false,
-      `${scenarioName} 搜索空结果后当前操作条不应保留旧选中记录: ${JSON.stringify(metrics)}`
-    )
-    assert.equal(
-      metrics.staleTextInTable,
-      false,
-      `${scenarioName} 搜索空结果表格不应保留旧记录文本: ${JSON.stringify(metrics)}`
-    )
-    assert.equal(
-      metrics.documentOverflow,
-      0,
-      `${scenarioName} 空态不应造成页面级横向溢出: ${JSON.stringify(metrics)}`
-    )
+    const metrics = await assertBusinessTableEmptyState(page, { scenarioName, emptyText, staleText })
     assert(
       metrics.tableTop > metrics.actionBottom,
       `${scenarioName} 空态表格不应覆盖当前操作条: ${JSON.stringify(metrics)}`

@@ -307,17 +307,3 @@ export function dateInputToUnix(value) {
   const timestamp = Date.parse(`${text}T00:00:00Z`)
   return Number.isFinite(timestamp) ? Math.floor(timestamp / 1000) : null
 }
-
-export function productionOrderReadableItem(item = {}) {
-  return {
-    ...item,
-    product_label:
-      [item.product_code_snapshot, item.product_name_snapshot]
-        .filter(Boolean)
-        .join(' · ') || '产品信息待核对',
-    sku_label: item.sku_code_snapshot || '未指定规格',
-    unit_label: item.unit_name_snapshot || '单位信息待核对',
-    sales_source_label: item.sales_order_item_label || '未关联销售订单',
-    bom_label: item.bom_version_snapshot || '未关联 BOM',
-  }
-}

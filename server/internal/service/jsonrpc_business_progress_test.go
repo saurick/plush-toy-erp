@@ -10,10 +10,11 @@ import (
 )
 
 type progressAPIRepo struct {
-	query biz.BusinessProgressQuery
-	calls int
-	err   error
-	tasks []biz.BusinessProgressRecord
+	scoped bool
+	query  biz.BusinessProgressQuery
+	calls  int
+	err    error
+	tasks  []biz.BusinessProgressRecord
 }
 
 func (r *progressAPIRepo) GetSalesDeliveryProgress(_ context.Context, q biz.BusinessProgressQuery) (*biz.SalesDeliveryProgress, error) {
@@ -61,7 +62,8 @@ func (r *progressAPIRepo) ListBusinessProgressTasks(_ context.Context, q biz.Bus
 	r.query, r.calls = q, r.calls+1
 	return &biz.BusinessProgressTaskPage{Rows: r.tasks, Total: len(r.tasks)}, r.err
 }
-func (r *progressAPIRepo) GetBusinessProgress(_ context.Context, q biz.BusinessProgressQuery) (*biz.BusinessProgressDetail, error) {
+func (r *progressAPIRepo) GetBusinessProgress(ctx context.Context, q biz.BusinessProgressQuery) (*biz.BusinessProgressDetail, error) {
+	_, r.scoped = biz.WarehouseDataScopeFromContext(ctx)
 	r.query, r.calls = q, r.calls+1
 	return nil, biz.ErrSalesOrderNotFound
 }
@@ -242,6 +244,38 @@ func TestBusinessProgressManagementReadPermissions(t *testing.T) {
 				if err != nil || res.Code != errcode.OK.Code || !r.query.Access.Sales || !r.query.Access.Production || !r.query.Access.WIP || !r.query.Access.Tasks || r.query.TaskVisibility == nil || r.query.DueStatus != "overdue" || !r.query.BlockedOnly || r.query.UnlinkedOnly != (view == "production") {
 					t.Fatalf("%s result=%+v query=%+v err=%v", role.Key, res, r.query, err)
 				}
+			}
+		})
+	}
+}
+
+func TestBusinessProgressLineageUsesEffectivePermissions(t *testing.T) {
+	t.Setenv("ERP_CUSTOMER_KEY", biz.DefaultCustomerKey)
+	for _, tc := range []struct {
+		name     string
+		extra    []string
+		expected biz.BusinessLineageAccess
+	}{
+		{"orders only", nil, biz.BusinessLineageAccess{}},
+		{"warehouse scope", []string{biz.PermissionPurchaseOrderRead, biz.PermissionPurchaseReceiptRead}, biz.BusinessLineageAccess{Purchase: true, Receipt: true}},
+		{"purchase without prices", []string{biz.PermissionPurchaseOrderRead}, biz.BusinessLineageAccess{Purchase: true}},
+		{"invoice only", []string{biz.PermissionFinanceInvoiceRead}, biz.BusinessLineageAccess{Invoice: true}},
+		{"settlement", []string{biz.PermissionFinanceReceivableRead, biz.PermissionFinancePaymentRead, biz.PermissionFieldFinanceSettlementRead}, biz.BusinessLineageAccess{Receivable: true, Payment: true, Settlement: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			keys := append([]string{biz.PermissionERPBusinessDashboardRead, biz.PermissionSalesOrderRead, biz.PermissionSalesOrderItemRead}, tc.extra...)
+			d, _, _, _ := newProductionOrderJSONRPCTestData(t, keys...)
+			d.adminManageUC = newAllWarehouseScopeAdminUsecase()
+			d.adminReader = stubAdminAccountReader{admin: workflowJSONRPCAdmin([]string{biz.BossRoleKey, biz.PurchaseRoleKey, biz.FinanceRoleKey}, keys...)}
+			r := &progressAPIRepo{}
+			d.businessProgressUC = biz.NewBusinessProgressUsecase(r)
+			_, res, err := d.handleBusiness(workflowJSONRPCAdminContext(), "get_progress", "trace", newDataStruct(map[string]any{"view": "orders", "id": 1}))
+			if err != nil || r.calls != 1 || r.query.Lineage != tc.expected || r.scoped != tc.expected.Receipt {
+				t.Fatalf("projection=%+v, result=%v err=%v", r.query.Lineage, res, err)
+			}
+			_, _, _ = d.handleBusiness(workflowJSONRPCAdminContext(), "list_progress", "board", newDataStruct(map[string]any{"view": "orders"}))
+			if r.calls != 2 || r.query.Lineage != (biz.BusinessLineageAccess{}) {
+				t.Fatal("list must not load detail lineage")
 			}
 		})
 	}

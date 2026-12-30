@@ -75,9 +75,12 @@ func (uc *PurchaseOrderUsecase) ListPurchaseFollowups(ctx context.Context, q Pur
 		return nil, ErrBadParam
 	}
 	switch q.Kind {
-	case "all", "overdue", "due_soon", "unscheduled", "scheduled", "period", "date", "pending_inspection", "rejected", "ready_inbound", "missing_price", "unsettled":
+	case "all", "po_stage", "pr_stage", "overdue", "due_soon", "unscheduled", "scheduled", "period", "date", "pending_inspection", "rejected", "ready_inbound", "missing_price", "unsettled":
 	default:
 		return nil, ErrBadParam
+	}
+	if q.Kind == "pr_stage" && !q.Access.Quality && !q.Access.Finance {
+		return nil, ErrForbidden
 	}
 	if (q.Kind == "pending_inspection" || q.Kind == "rejected" || q.Kind == "ready_inbound") && !q.Access.Quality {
 		return nil, ErrForbidden

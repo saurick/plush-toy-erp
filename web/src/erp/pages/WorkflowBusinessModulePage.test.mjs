@@ -54,8 +54,6 @@ test('production navigation is owned by the persistent module header with no nes
   assert.match(layout, /productionRecordsWorkspace:\s*true/u)
   assert.doesNotMatch(layout, /ProductionRecordsNavigation|PageHeaderCard/u)
   assert.match(layout, /<Suspense[\s\S]*<Outlet/u)
-  assert.doesNotMatch(source, /resolveProductionExceptionTab|productionExceptionTabKeys/u)
-  assert.match(source, /const isWorkflowTaskWorkspaceActive = !isProductionExceptionPage/u)
   assert.doesNotMatch(productionExceptionPanel, /tableHeader/u)
   assert.doesNotMatch(operationalFactsPage, /setHeaderStats/u)
 })
@@ -66,20 +64,6 @@ test('ordinary workflow pages keep the module title without persistent helper ta
     /title=\{moduleItem\.title\}/u
   )
   assert.doesNotMatch(source, /业务处理分开完成/u)
-})
-
-test('production exception disposition tabs refresh only the active workspace', () => {
-  assert.match(source, /异常处理申请已刷新/u)
-  assert.match(source, /productionExceptionRefreshRef\.current/u)
-  assert.doesNotMatch(source, /setHeaderStats|onSummaryChange/u)
-  assert.match(
-    source,
-    /if \(!isWorkflowTaskWorkspaceActive\) \{[\s\S]*request\.finish\(\)[\s\S]*return false/u
-  )
-  assert.match(
-    source,
-    /selectedTask && canReadWorkflowTasks && isWorkflowTaskWorkspaceActive/u
-  )
 })
 
 test('workflow business page delegates filters and pagination to list_tasks', () => {
@@ -187,13 +171,11 @@ test('production exception decision reads expose only real decision-list permiss
     productionExceptionPanel,
     /if \(!canRead\) \{[\s\S]*setRows\(\[\]\)[\s\S]*return \[\][\s\S]*listProductionExceptions/u
   )
-  assert.match(productionExceptionPanel, /if \(!canRead\) return null/u)
   assert.match(
     productionExceptionPanel,
     /listProductionExceptions\([\s\S]*signal: request\.signal/u
   )
   assert.match(productionExceptionPanel, /isRpcAbortError/u)
-  assert.match(productionExceptionPanel, /onRefreshReady\?\.\(load\)/u)
 })
 
 test('production exception applications use server-backed filters and a selected-record action bar', () => {
@@ -246,4 +228,39 @@ test('production exception tabs keep column order controls without exposing data
     /<BusinessListToolbarActions[\s\S]{0,180}showExport=\{false\}[\s\S]{0,240}onOpenColumnOrder=\{openColumnOrder\}/u
   )
   assert.doesNotMatch(source, /exportDisabledReason=/u)
+})
+
+test('异常入口无权不读取，授权后仅刷新处置记录，保留原查询', async (t) => {
+  const { createReactTestHarness } = await import('../../../scripts/test/reactRuntime.mjs')
+  const ui = await createReactTestHarness(t)
+  const { createElement: h } = await import('react')
+  const { MemoryRouter } = await import('react-router-dom')
+  const { BusinessPageContext } = await import('../hooks/useBusinessPageContext.js')
+  const { default: Page } = await import('./ProductionExceptionsPage.jsx')
+  const { JsonRpc } = await import('../../common/utils/jsonRpc.js')
+  const calls = []
+  t.mock.method(JsonRpc.prototype, 'call', async (method) => {
+    calls.push(method)
+    return { code: 0, data: { production_exceptions: [], total: 0 } }
+  })
+  let refresh
+  const registerPageRefresh = (fn) => {
+    refresh = fn
+    return () => { refresh = null }
+  }
+  const render = (permissions) => {
+    const adminProfile = { id: 7, permissions, effective_session: { actions: permissions } }
+    const content = h(BusinessPageContext.Provider, { value: { adminProfile, registerPageRefresh } }, h(Page))
+    return ui.render(h(MemoryRouter, { initialEntries: ['/erp/production/exceptions'] }, content))
+  }
+  await render([])
+  assert.match(ui.container.textContent, /前往任务管理/u)
+  assert.deepEqual(calls, [])
+  await render(['production.exception.submit'])
+  await ui.flush()
+  assert.deepEqual(calls, ['list_production_exceptions'])
+  await ui.act(async () => { assert.equal(await refresh(), true) })
+  assert.deepEqual(calls, ['list_production_exceptions', 'list_production_exceptions'])
+  await render([])
+  assert.equal(refresh, null)
 })

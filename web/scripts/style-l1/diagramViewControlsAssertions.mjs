@@ -1,5 +1,23 @@
 import { expect } from 'playwright/test'
+import { measureDiagramFit } from './diagramFitMeasurements.mjs'
 import { diagramNotations } from '../../src/common/components/diagram/diagramNotation.mjs'
+
+// 在任何主动缩放之前核对模式、实际图元边界和小字阅读入口。
+export async function assertReadingView(button) {
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  const viewer = button.locator('xpath=ancestor::*[@data-diagram-mode][1]')
+  await expect(viewer).toHaveAttribute('data-diagram-mode', 'fit-all')
+  await expect.poll(async () => {
+    const results = await button.evaluate(measureDiagramFit)
+    return results.some((item) => item.layer.endsWith('/content') && item.count > 0) ? results.filter((item) => item.error) : results.concat('未测到全图内容')
+  }, { message: '默认视图须完整居中，小字可主动放大' }).toEqual([])
+}
+
+export async function chooseDiagramOverview(button) {
+  await assertReadingView(button)
+  await button.click()
+  await assertReadingView(button)
+}
 
 // Check the rendered order, including the percentage and controls hidden by local CSS.
 export async function assertCompleteDiagramTools(page, name) {
@@ -19,6 +37,7 @@ export async function assertCompleteDiagramTools(page, name) {
     for (const graph of document.querySelectorAll('.erp-infra-graph')) {
       if (visible(graph) && !graph.closest('.erp-dev-visualization__figure')) failures.push(graph.ariaLabel)
     }
+    const legends = new Map()
     for (const bar of document.querySelectorAll('.erp-diagram-view-controls')) {
       if (!visible(bar)) continue
       const heading = bar.querySelector(':scope > .erp-diagram-view-controls__heading')
@@ -45,22 +64,52 @@ export async function assertCompleteDiagramTools(page, name) {
         if (data.diagramZoomLabel !== undefined && /^\d+(?:\.\d+)?%$/u.test(node.textContent)) return 'percent'
         if (!node.ariaLabel) return 'unnamed'
         if (node.closest('[data-diagram-notation]') && node.ariaLabel === '查看图形规范') return 'notation'
+        if (data.diagramReadingAction === 'read' && node.ariaLabel.startsWith('放大阅读')) return 'read'
         return data.diagramZoomAction || data.diagramLayoutAction || data.diagramLegendAction || data.diagramExportAction || data.diagramFullscreenAction
       })
       const expectedExport = bar.closest('.erp-chain-design__canvas-actions') ? 'options' : 'svg'
       const expectedFullscreen = bar.dataset.fullscreen === 'true' ? 'close' : 'open'
       const host = bar.closest('.erp-markdown-mermaid, .erp-dev-relations-plot, .erp-integration-diagram, .erp-scene__drawing, .erp-dev-visualization__figure')
-      const targets = host?.querySelectorAll('[data-diagram-legend-target]')
-      const hasLegend = expectedExport === 'options' || targets?.length
-      if (targets?.length) {
-        const toggle = bar.querySelector('[data-diagram-legend-action]')
-        if (targets.length !== 1 || !targets[0].id || toggle?.getAttribute('aria-controls') !== targets[0].id ||
-            (toggle.getAttribute('aria-pressed') === 'true') !== visible(targets[0])) {
-          failures.push({ label: bar.ariaLabel, error: '图例开关必须对应本图唯一图例及其可见状态' })
-        }
+      const toggle = bar.querySelector('[data-diagram-legend-action]')
+      const target = document.getElementById(toggle?.getAttribute('aria-controls'))
+      const content = target?.textContent.trim()
+      if (!target?.matches('.erp-connections > aside.erp-connections__legend[data-diagram-legend-target]') ||
+          bar.contains(target) || !content || ['图例', '图例无', '无'].includes(content) ||
+          (host && (host.querySelectorAll('[data-diagram-legend-target]').length !== 1 || !host.contains(target))) ||
+          (toggle.getAttribute('aria-pressed') === 'true') !== visible(target)) {
+        failures.push({ label: bar.ariaLabel, error: '图例开关必须对应本图唯一的非空图例及其可见状态' })
       }
-      const expected = ['notation', 'toggle', 'fit-all', 'fit', 'zoom-out', 'percent', 'zoom-in', 'reset', ...(hasLegend ? ['legend'] : []), expectedExport, expectedFullscreen]
+      if (target && visible(target)) {
+        const layout = target.parentElement
+        if (legends.has(layout)) failures.push({ label: bar.ariaLabel, error: '同一图例分栏绑定了多个开关' })
+        legends.set(layout, { bar, target })
+      }
+      const reading = bar.querySelector('[data-diagram-reading-action]')
+      const expected = ['notation', ...(reading ? ['read'] : []), 'toggle', 'fit-all', 'fit', 'zoom-out', 'percent', 'zoom-in', 'reset', 'legend', expectedExport, expectedFullscreen]
       if (actual.join() !== expected.join()) failures.push({ label: bar.ariaLabel, actual, expected })
+    }
+    // 详情可以在主图的分栏里再开一张图。按最近的画布和实际开关认领每个可见分类，游离分类也要报错。
+    for (const group of document.querySelectorAll('.erp-connections__keys')) {
+      if (!visible(group)) continue
+      const layout = group.closest('.erp-connections')
+      const owner = legends.get(layout)
+      const title = group.querySelector(':scope > strong')
+      const first = group.querySelector(':scope > .erp-connections__key')
+      if (!owner?.target.contains(group) || group.closest('.erp-diagram-view-controls') ||
+          !title || !first || !visible(title) || !visible(first)) {
+        failures.push({ label: owner?.bar.ariaLabel, group: group.ariaLabel, error: '可见图例分类和选项须位于本图的图例区' })
+        continue
+      }
+      const { target, bar } = owner
+      const style = getComputedStyle(target)
+      const width = target.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      if (layout.dataset.splitLayout !== 'stack' || width < 360) continue
+      const headingBox = title.getBoundingClientRect()
+      const keyBox = first.getBoundingClientRect()
+      if (headingBox.right > keyBox.left + 1 || headingBox.bottom <= keyBox.top ||
+          headingBox.top >= keyBox.bottom || target.scrollWidth > target.clientWidth + 1) {
+        failures.push({ label: bar.ariaLabel, group: group.ariaLabel, error: '下置图例应在同一行显示分类和首项，且不横向溢出' })
+      }
     }
     return failures
   }, diagramNotations)
@@ -81,14 +130,16 @@ export async function verifyDiagramControlTooltips(page, controls, layoutTooltip
     ['data-diagram-zoom-action', 'zoom-out', '缩小'],
     ['data-diagram-zoom-action', 'zoom-in', '放大'],
     ['data-diagram-zoom-action', 'reset', '重置 100%'],
-    ...(exportOptions || await controls.locator('[data-diagram-legend-action]').count()
-      ? [['data-diagram-legend-action', 'legend', '隐藏图例']] : []),
+    ['data-diagram-legend-action', 'legend', '隐藏图例'],
     exportOptions
       ? ['data-diagram-export-action', 'options', '导出当前范围']
       : ['data-diagram-export-action', 'svg', '导出 SVG'],
     ['data-diagram-fullscreen-action', 'open', '进入全屏'],
   ]
-  await expect(controls.getByRole('button')).toHaveCount(actions.length + 1)
+  const reading = controls.locator('[data-diagram-reading-action="read"]')
+  const hasReading = await reading.count() > 0
+  if (hasReading) await expect(reading).toHaveAccessibleName(/^放大阅读/u)
+  await expect(controls.getByRole('button')).toHaveCount(actions.length + 1 + Number(hasReading))
   await expect(controls.getByRole('button', { name: '查看图形规范', exact: true })).toBeVisible()
   const buttons = controls.locator('button.erp-diagram-view-controls__button')
   await expect(buttons).toHaveCount(actions.length)

@@ -1,6 +1,8 @@
 import { MANUAL_ACCEPTANCE_PAYMENT_SCENARIOS } from "./manual-acceptance-finance-scenarios.mjs";
-import { prepareFormCoverageTaskPhotos } from "./manual-acceptance-form-coverage.mjs";
+import { prepareFormCoverageShipment, prepareFormCoverageTaskPhotos, verifyFormCoverageWarehouseWork } from "./manual-acceptance-form-coverage.mjs";
 import { manualAcceptanceFollowupCode } from "./manual-acceptance-followup-identity.mjs";
+import { MANUAL_ACCEPTANCE_CORE_CONTRACT } from "./manual-acceptance-core-contract.mjs";
+import { costReviews, deliveryChanges, invoiceChecks, planAdjustment, sourceAdjustments, verifyPostedReceiptPrices } from "./manual-acceptance-business-samples.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -26,6 +28,8 @@ import {
   transitionManualAcceptanceFinancePayment,
   applyManualAcceptanceFactPlan,
   buildManualAcceptanceFactPlan,
+  receiptSourcePurchaseOrderParams,
+  coverageProductionStockRPC,
   ensureManualAcceptanceProductionExceptionApproval,
   ensureReceiptQualities,
   ensureFinanceCreditNoteSpecimens,
@@ -43,6 +47,7 @@ import {
   sourceDrivenPhaseIdentitySpecs,
   validatePurchaseCorrectionRecord,
   validateProductionPhasePartialRecords,
+  validateProductionPhaseRecords,
   validateSalesPhaseRecords,
   validateSalesPhasePartialRecords,
   verifyReceiptQualities,
@@ -52,6 +57,7 @@ import { MANUAL_ACCEPTANCE_CORE_WAREHOUSE_CODES } from "./manual-acceptance-sour
 import { requireWorkflowTaskMutationParams } from "../../web/src/erp/utils/workflowTaskMutation.mjs";
 import {
   buildSourceDrivenFactPlan,
+  executeProductionWIPAction,
   manualAcceptanceBusinessNo,
 } from "./manual-acceptance-source-driven-facts.mjs";
 import { evaluateManualAcceptanceOutsourcingInventoryCoverage } from "./manual-acceptance-fact-report-contract.mjs";
@@ -61,6 +67,7 @@ import {
   CUSTOMER_TRIAL_133_DATABASE,
   manualAcceptanceTargetConfirmation,
 } from "./manual-acceptance-target-policy.mjs";
+import { runtimeIdentityResponse } from "./test-fixtures/runtime-identity.mjs";
 
 const DATA_VERSION = CURRENT_MANUAL_ACCEPTANCE_DATA_VERSION;
 const RUN_ID = CURRENT_MANUAL_ACCEPTANCE_RUN_ID;
@@ -69,13 +76,13 @@ const LOCAL_BACKEND_URL = "http://127.0.0.1:8310";
 const LOCAL_DATABASE_NAME = "plush_erp_acceptance_local_fixture_dev";
 
 test("sales photo follow-ups check creator, stable task code and instructions before changing state", async () => {
-  const runId = "20261107-V9";
-  const orderNo = "YS9-FM-007";
+  const runId = "20261229-V10";
+  const orderNo = "YS10-FM-007";
   const actorIDs = { pmc: 5, sales: 6 };
   const roleUsers = { pmc: "demo_pmc", sales: "demo_sales" };
   const photoBytes = Buffer.from("synthetic image");
   const imageHash = createHash("sha256").update(photoBytes).digest("hex");
-  const photo = { key: "primary", productId: 30, code: "YS9-FM-CP-2", image: { id: 71, sha256: imageHash },
+  const photo = { key: "primary", productId: 30, code: "YS10-FM-CP-2", image: { id: 71, sha256: imageHash },
     photos: [{ slotKey: "primary", attachmentId: 71, sha256: imageHash }], task: "核对主图" };
   const ownedCode = (key) => manualAcceptanceFollowupCode(actorIDs.pmc, `manual-acceptance:${runId}:${key}`);
   const task = {
@@ -110,7 +117,7 @@ test("sales photo follow-ups check creator, stable task code and instructions be
   };
   await assert.rejects(
     prepareFormCoverageTaskPhotos({
-      plan: { runId, roleUsers, anchorDate: "2026-11-07" }, rpc, apply: true,
+      plan: { runId, roleUsers, anchorDate: "2026-12-29" }, rpc, apply: true,
       sources: [{ mediaCase: "primary", salesOrder: { id: 31, orderNo }, lines: [{ productId: 30 }] }], media: [photo],
     }),
     /确认包装文字与交货要求 task instructions differ/u,
@@ -229,6 +236,60 @@ test("runtime admin guard consumes the formal top-level auth.me profile", () => 
       /enabled local super admin/u,
     );
   }
+});
+
+test("alternateWarehouseLine uses admin only for warehouse stock work and keeps CK841 with sales", async () => {
+  const plan = { productWarehouse: { id: 4 }, anchorDate: "2026-12-01", prefix: "YS10", runId: "form" };
+  const scopedWarehouses = new Set([1, 2, 3, 4]);
+  const alternateWarehouseLine = 1;
+  const stock = [1, 2, 3].map((lineNo) => ({
+    checkpoint: "ready", warehouseId: lineNo === alternateWarehouseLine ? 5 : plan.productWarehouse.id,
+    salesOrderItemId: lineNo, productId: 10, productSkuId: 20 + lineNo, unitId: 1, lotId: 30 + lineNo, quantity: "1",
+  }));
+  const roles = [];
+  const rpc = async ({ actor, domain, method, params }) => {
+    const role = actor || manualAcceptanceFactRole(domain, method, params);
+    if (role === "warehouse" && !scopedWarehouses.has(stock[0].warehouseId)) throw new Error("40304");
+    roles.push(role);
+    return {};
+  };
+  assert.equal(coverageProductionStockRPC(rpc, plan, stock[1].warehouseId), rpc);
+  const cross = coverageProductionStockRPC(rpc, plan, stock[0].warehouseId);
+  const transfer = { action: "TRANSFER_TO_NEXT_OPERATION", finished_goods_receipt_id: 11 };
+  await assert.rejects(executeProductionWIPAction(rpc, transfer, "HANDWORK"), /40304/u);
+  await executeProductionWIPAction(cross, transfer, "HANDWORK");
+  await executeProductionWIPAction(cross, { action: "CONFIRM_PACKAGING_MATERIAL" }, "PACKAGING");
+  for (const action of ["ASSIGN_EXECUTION", "START_OPERATION", "COMPLETE_OPERATION"]) {
+    await executeProductionWIPAction(cross, { action }, "PACKAGING");
+  }
+  assert.deepEqual(roles, ["admin", "sales", "admin", "admin", "admin"]);
+  roles.length = 0;
+  for (const method of ["list_inventory_lots", "list_inventory_balances", "list_inventory_txns"]) {
+    await cross({ domain: "inventory", method });
+  }
+  await cross({ actor: "warehouse", domain: "operational_fact", method: "confirm_production_rework_handover" });
+  await cross({ domain: "quality", method: "pass_quality_inspection" });
+  await executeProductionWIPAction(cross, { action: "ASSIGN_EXECUTION" }, "HANDWORK");
+  assert.deepEqual(roles, ["admin", "admin", "admin", "admin", "quality", "production"]);
+
+  const orders = [{ id: 7, orderNo: "SO", customerId: 8, deliverySnapshot: { address: "园区" }, stock }];
+  assert.deepEqual(await verifyFormCoverageWarehouseWork({ orders, rpc }), []);
+  let shipment;
+  const draft = await prepareFormCoverageShipment({
+    plan, orders, apply: true, businessNo: (_, code, sequence) => code + sequence,
+    rpc: async ({ actor, method, params }) => {
+      assert.equal(actor, "sales");
+      if (method === "list_shipments") return { shipments: [] };
+      if (method === "create_shipment_with_items") shipment = {
+        ...params, id: 9, status: "DRAFT",
+        items: params.items.map((item, index) => ({ ...item, id: index + 1 })),
+      };
+      else assert.equal(method, "get_shipment");
+      return { shipment };
+    },
+  });
+  assert.equal(draft.shipmentNo, "CK841");
+  assert.deepEqual(draft.warehouseIds, [5, 4]);
 });
 
 test("routed WIP writes use production, warehouse and sales roles and keep customer_key out of the strict WIP contract", () => {
@@ -1262,6 +1323,7 @@ test("CLI supports mutually exclusive apply/verify and staged execution", () => 
 });
 
 test("strict RPC params follow endpoint allowlists without broad customer injection", () => {
+  assert.deepEqual(manualAcceptanceFactRPCParams("attachment", "list_product_image_references", { product_ids: [31] }), { product_ids: [31] });
   assert.deepEqual(
     manualAcceptanceFactRPCParams(
       "production_order",
@@ -2011,12 +2073,12 @@ test("authoritative lifecycle records win over stale source readback", () => {
 
 test("final finance evidence reads the settled facts after payments and rejects identity drift", async () => {
   const plan = { dataVersion: CURRENT_MANUAL_ACCEPTANCE_DATA_VERSION };
-  const old = { id: 21, fact_no: "TEST-YS-261107V9-YS014", fact_type: "RECEIVABLE", status: "POSTED" };
+  const old = { id: 21, fact_no: "TEST-YS-261229V10-YS014", fact_type: "RECEIVABLE", status: "POSTED" };
   const settled = { ...old, status: "SETTLED", outstanding_amount: "0" };
   const read = async (request) => {
     assert.equal(request.method, "list_finance_facts");
     assert.equal(request.actor, "finance");
-    assert.equal(request.params.keyword, "TEST-YS-261107V9-");
+    assert.equal(request.params.keyword, "TEST-YS-261229V10-");
     return { finance_facts: [settled], total: 1 };
   };
   assert.deepEqual(await readFinalManualAcceptanceFinanceFacts(read, plan, [old]), [settled]);
@@ -2174,7 +2236,7 @@ test("verified contiguous partial phase resumes and reaches an exact complete re
   assert.equal(reads, 1);
 });
 
-function productionResumeFixture() {
+function productionResumeFixture(checkpoint) {
   const report = sourceReport();
   const candidate =
     buildManualAcceptanceFactPlan(report).productionCandidates[0];
@@ -2208,6 +2270,7 @@ function productionResumeFixture() {
         warehouseId: 302,
         newLotNo: "YS-V5-CP-RESUME",
         quantity: "3",
+        checkpoint,
       },
     },
   });
@@ -2299,6 +2362,74 @@ function productionResumeFixture() {
     },
   };
 }
+
+test("production phase identities and counts exclude receipts before handwork release", async () => {
+  for (const checkpoint of ["pending-return", "pending-inspection", "draft-receipt", "pending-packaging", undefined]) {
+    const { sourcePlan, records, specs, detail } = productionResumeFixture(checkpoint);
+    const receipt = records.at(-1);
+    const beforeRelease = ["pending-return", "pending-inspection"].includes(checkpoint);
+    const expected = beforeRelease ? records.slice(0, -1) : records;
+    assert.deepEqual(specs.map((spec) => spec.businessNo), expected.map((row) => row.order_no || row.fact_no));
+    if (beforeRelease) {
+      await assert.rejects(validateProductionPhasePartialRecords(async () => detail, sourcePlan, records), /record prefix/u);
+    } else {
+      receipt.status = checkpoint === "draft-receipt" ? "DRAFT" : "POSTED";
+      assert.deepEqual([...specs.at(-1).statuses], [receipt.status]);
+    }
+    await validateProductionPhaseRecords(async () => detail, sourcePlan, expected);
+  }
+});
+
+test("SC844 verifies the pending handwork gate and quality task photo without warehouse stock", async () => {
+  const line = { checkpoint: "pending-inspection", productionOrderId: 10, productionOrderNo: "SC844",
+    salesOrderItemId: 21, productId: 31, productSkuId: 32, unitId: 33, quantity: "18", receiptId: null };
+  const sourceReport = { referenceRecords: { products: [{ id: 31, code: "P" }], skus: [{ id: 32, code: "S" }] } };
+  const gate = { id: 51, production_wip_batch_id: 43, gate_code: "FINISHED_GOODS", status: "DRAFT" };
+  const route = {
+    production_order: { id: 10, order_no: "SC844" },
+    production_order_items: [{ id: 41, sales_order_item_id: 21, product_id: 31, product_sku_id: 32, unit_id: 33 }],
+    production_order_operations: [{ id: 42, production_order_item_id: 41, operation_code: "HANDWORK" }],
+    production_wip_batches: [{ id: 43, production_order_item_id: 41, production_order_operation_id: 42,
+      flow_type: "NORMAL", status: "WAITING_QUALITY", quantity: "18" }],
+    finished_goods_receipts: [], quality_inspections: [gate],
+  };
+  const photo = { kind: "product", product_id: 31, image_attachment_id: 61 };
+  const scope = { source_type: "quality_inspection", source_id: 51, task_group: "handoff_production_quality" };
+  const rpc = async ({ actor, domain, method, params }) => {
+    assert.equal(actor, domain === "production_wip" ? "production" : "quality");
+    switch (`${domain}.${method}`) {
+      case "production_wip.get_production_wip":
+        assert.deepEqual(params, { production_order_id: 10 });
+        return route;
+      case "quality.get_quality_inspection":
+        assert.deepEqual(params, { id: 51 });
+        return { quality_inspection: { ...gate, inspection_no: "WIP-43-FINISHED_GOODS",
+          source_type: "PRODUCTION_WIP", source_id: 43, subject_type: "WIP", subject_id: 43 } };
+      case "attachment.list_product_image_references":
+        assert.deepEqual(params, { product_ids: [31] });
+        return { images: [{ product_id: 31, image_attachment_id: 61 }] };
+      case "workflow.list_tasks":
+        assert.deepEqual(params, { ...scope, limit: 20 });
+        return { tasks: [{ ...scope, id: 71, task_code: "Q71", owner_role_key: "quality", task_status_key: "ready",
+          display_context: { available: true, items: [photo] } }] };
+      default:
+        assert.fail(`unexpected call ${domain}.${method}`);
+    }
+  };
+  const verify = () => verifyFormCoverageWarehouseWork({ rpc, orders: [{ stock: [line] }], sourceReport });
+  const [work] = await verify();
+  assert.deepEqual([work.kind, work.stage, work.orderNo, work.receiptNo, work.workId, work.taskCode, work.imageId],
+    ["QUALITY", "AWAITING_QUALITY", "SC844", null, 51, "Q71", 61]);
+  gate.gate_code = "SAMPLING";
+  await assert.rejects(verify, /gate_code differs/u);
+  gate.gate_code = "FINISHED_GOODS";
+  gate.status = "PASSED";
+  await assert.rejects(verify, /SC844 is missing/u);
+  gate.status = "SUBMITTED";
+  await verify();
+  photo.image_attachment_id = 62;
+  await assert.rejects(verify, /no ready task with its product photo/u);
+});
 
 test("fact plans ceil fractional BOM demand by persisted unit precision before writes", () => {
   for (const [precision, expected] of [
@@ -3558,21 +3689,6 @@ function attestation() {
   };
 }
 
-function runtimeIdentityResponse() {
-  return {
-    ok: true,
-    status: 200,
-    redirected: false,
-    headers: {
-      get: (name) =>
-        name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-    },
-    async text() {
-      return "runtime identity matched";
-    },
-  };
-}
-
 test("remote apply rejects missing target confirmation and attestation before execution", async () => {
   const report = sourceReport({ remote: true });
   const plan = buildManualAcceptanceFactPlan(report);
@@ -3961,7 +4077,7 @@ test("incoming quality replay reads superseded originals without losing the corr
   const corrected = {
     ...original,
     id: 102,
-    inspection_no: "YS9-ZJ-2001",
+    inspection_no: "YS10-ZJ-2001",
     status: "REJECTED",
     superseded_at: null,
     correction_of_inspection_id: 101,
@@ -3982,4 +4098,216 @@ test("incoming quality replay reads superseded originals without losing the corr
     result.inspections.find((row) => row.id === 102).status,
     "REJECTED",
   );
+});
+
+test("receipt sources carry stable CNY prices, totals and dated terms from the contract", () => {
+  const report = sourceReport();
+  delete report.anchorDate;
+  const plan = buildManualAcceptanceFactPlan(report);
+  assert.equal(plan.anchorDate, MANUAL_ACCEPTANCE_CORE_CONTRACT.anchorDateUtc.slice(0, 10));
+  for (const receipt of plan.receipts.filter((row) => !row.linkedPurchaseOrder)) {
+    const params = receiptSourcePurchaseOrderParams(receipt, plan);
+    assert.deepEqual(receiptSourcePurchaseOrderParams(receipt, plan), params);
+    assert.equal(params.currency, "CNY");
+    assert.equal(params.purchase_purpose, "stock");
+    assert.equal(params.purchase_date, "2026-12-22");
+    assert.equal(params.expected_arrival_date, plan.anchorDate);
+    assert.ok(params.purchase_date < params.expected_arrival_date);
+    for (const item of params.items) {
+      assert.equal(item.expected_arrival_date, plan.anchorDate);
+      assert.ok(Number(item.unit_price) > 0);
+      assert.equal(Number(item.amount), Number(item.purchased_quantity) * Number(item.unit_price));
+    }
+  }
+});
+
+test("cost checks use Shanghai release month, finance identity, fresh basis and read-only replay", async () => {
+  const orders = Array.from({ length: 6 }, (_, i) => ({
+    id: i + 1, order_no: "SC" + i, released_at: Date.parse("2026-11-30T16:01:00Z") / 1000,
+  }));
+  const saved = new Map();
+  let writes = 0;
+  const rpc = async ({ actor, method, params }) => {
+    assert.equal(actor, "finance");
+    assert.equal(params.period, "2026-12");
+    const id = params.production_order_id;
+    const previous = saved.get(id);
+    if (method === "list_production_cost_reviews") return { reviews: previous ? [previous] : [] };
+    const entry = {
+      order_no: orders[id - 1].order_no, period: params.period, production_order_id: id,
+      input: params.input, basis: "a".repeat(64), revision: previous?.revision ?? 0,
+      outsourced: "2", variance: "7", problems: params.input.overhead === "" ? ["待核"] : [],
+      rows: [{ key: "a", price: "8" }], products: [{ quantity: id === 6 ? "2" : "3" }],
+    };
+    if (method === "save_production_cost_review") {
+      assert.equal(params.expected_revision, 0);
+      assert.equal(params.basis, entry.basis);
+      writes++;
+      saved.set(id, { ...entry, saved_at: 1, cursor: id, revision: 1, actor });
+    } else assert.equal(method, "get_production_cost_basis");
+    return { reviews: [entry] };
+  };
+  const args = { rpc, plan: { runId: "test" }, orders };
+  const result = await costReviews({ ...args, apply: true });
+  assert.equal(result[5].closing, "16");
+  assert.deepEqual(await costReviews({ ...args, apply: false }), result);
+  assert.deepEqual(await costReviews({ ...args, apply: true }), result);
+  assert.equal(writes, 6);
+  saved.get(1).input.labor = "999";
+  await assert.rejects(costReviews({ ...args, apply: true }));
+  assert.equal(writes, 6);
+});
+
+test("delivery change uses the current line remainder and a second actor", async () => {
+  const plan = { anchorDate: "2026-12-29", runId: "test", productionCandidates: [1, 2, 3].map((id) =>
+    ({ salesOrder: { id, orderNo: "XD" + id }, item: { id: 10 + id } })) };
+  const changes = new Map();
+  const rpc = async ({ actor, method, params }) => {
+    const id = params.sales_order_item_id;
+    const line = { id, sales_order_id: params.sales_order_id, current_delivery_date: "2027-01-04",
+      delivery_change_can_request: true, delivery_change_outcome: "confirmed", unshipped_quantity: "7" };
+    if (method === "list_delivery_changes") return { line, changes: changes.has(id) ? [changes.get(id)] : [] };
+    assert.equal(params.expected_remaining_quantity, "7");
+    if (method === "request_delivery_change") {
+      assert.equal(actor, "sales");
+      changes.set(id, { ...params, id, requested_by: 1, status: "pending" });
+    } else {
+      assert.equal(method, "confirm_delivery_change");
+      assert.equal(actor, "boss");
+      Object.assign(changes.get(id), { reviewed_by: 2, status: "confirmed" });
+    }
+    return { line, change: changes.get(id) };
+  };
+  const result = await deliveryChanges({ plan, rpc, apply: true });
+  assert.deepEqual(result.map((row) => row.status), ["pending", "confirmed", "confirmed"]);
+  changes.get(12).reviewed_by = 1;
+  await assert.rejects(deliveryChanges({ plan, rpc, apply: false }));
+});
+
+test("invoice checks isolate four distinct outcomes and reject a missing receipt price", async () => {
+  const purchase = { purchaseReceipts: Array.from({ length: 6 }, (_, id) => ({ id, receipt_no: "PR" + id, status: "POSTED" })) };
+  const saved = new Map();
+  const rpc = async ({ actor, method, params }) => {
+    const id = params.receipt_id;
+    assert.equal(actor, "finance");
+    if (method === "save_purchase_invoice_check") {
+      assert.equal(params.expected_revision, 0);
+      assert.ok(!saved.has(id));
+      saved.set(id, params.items);
+    }
+    return { receipt_no: "PR" + id, revision: saved.has(id) ? 1 : 0, items: saved.get(id) || [],
+      supplier_name: "布行", currency: "CNY", differences: [],
+      lines: [{ receipt_item_id: id, receipt_price: "2", received: "3",
+        differences: [[], ["开票量与净入库量"], ["发票与入库单价"], ["票面数量、单价与金额"]][id - 2] }] };
+  };
+  const rows = await invoiceChecks({ purchase, rpc, apply: true });
+  assert.deepEqual(rows.map((row) => row.kind), ["matched", "quantity", "price", "amount"]);
+  assert.deepEqual([...saved.values()].map(([row]) => row.amount), ["6", "8", "6.3", "6.01"]);
+  assert.deepEqual(await invoiceChecks({ purchase, rpc, apply: false }), rows);
+  await assert.rejects(invoiceChecks({ purchase, apply: true, rpc: async (req) => {
+    const data = await rpc(req);
+    data.lines[0].receipt_price = null;
+    return data;
+  } }));
+});
+
+test("finance verifies every posted receipt price without leaking it to the warehouse readback", async () => {
+  const receipt = { id: 1, receipt_no: "PR1", status: "POSTED", items: [2, 3].map((id) =>
+    ({ id, posted: true, purchase_order_item_id: id + 10, quantity: "3.25" })) };
+  const items = receipt.items.map((item) => ({ ...item, unit_price: "2.1", amount: "6.825" })).reverse();
+  const rpc = async ({ actor, method, params }) => {
+    assert.equal(actor, "finance");
+    assert.equal(method, "get_purchase_receipt");
+    assert.equal(params.id, receipt.id);
+    return { purchase_receipt: { ...receipt, items } };
+  };
+  await verifyPostedReceiptPrices(rpc, receipt);
+  assert.ok(receipt.items.every((row) => !("unit_price" in row)));
+  items[1].amount = "6.82";
+  await assert.rejects(verifyPostedReceiptPrices(rpc, receipt), /金额不符/u);
+  items[1].unit_price = null;
+  await assert.rejects(verifyPostedReceiptPrices(rpc, receipt), /缺少原始单价/u);
+});
+
+test("source adjustments are posted after payable and decrease before increase", async () => {
+  const plan = buildManualAcceptanceFactPlan(sourceReport());
+  const receipt = { id: 92, receipt_no: "PR92", status: "POSTED", items: [{ id: 17, lot_id: 4, unit_price: "6" }] };
+  const purchase = { purchaseReceipts: [receipt, { status: "POSTED" }] };
+  const rows = { finance_facts: [], purchase_receipt_adjustments: [], credit_notes: [] };
+  const rpc = async ({ method, params }) => {
+    if (method.startsWith("list_")) {
+      const key = method === "list_finance_credit_notes" ? "credit_notes" : method.slice(5);
+      return { [key]: rows[key], total: rows[key].length };
+    }
+    if (method === "create_payable_from_purchase_receipt") {
+      rows.finance_facts.push({ ...params, id: 1, version: 1, source_id: receipt.id, source_type: "PURCHASE_RECEIPT", status: "DRAFT" });
+      return { finance_fact: rows.finance_facts[0] };
+    }
+    if (method === "post_finance_fact") rows.finance_facts[0].status = "POSTED";
+    if (method.endsWith("_finance_fact")) return { finance_fact: rows.finance_facts[0] };
+    assert.equal(rows.finance_facts[0].status, "POSTED");
+    if (method === "create_purchase_receipt_adjustment_from_receipt") {
+      const item = { ...params, id: 20 + rows.purchase_receipt_adjustments.length, status: "DRAFT" };
+      rows.purchase_receipt_adjustments.push(item);
+      return { purchase_receipt_adjustment: item };
+    }
+    if (method === "post_purchase_receipt_adjustment") {
+      const item = rows.purchase_receipt_adjustments.at(-1);
+      item.status = "POSTED";
+      return { purchase_receipt_adjustment: item };
+    }
+    assert.equal(method, "create_finance_source_adjustment");
+    assert.equal(params.source_id, rows.purchase_receipt_adjustments.at(-1).id);
+    assert.equal(params.amount, undefined);
+    rows.credit_notes.push({ ...params, finance_fact_id: 1, status: "POSTED",
+      balance_direction: rows.purchase_receipt_adjustments.at(-1).items[0].adjust_type.slice(9) });
+    return {};
+  };
+  const notes = await sourceAdjustments({ plan, rpc, purchase, apply: true });
+  assert.deepEqual(notes.map((row) => row.balance_direction), ["DECREASE", "INCREASE"]);
+  assert.deepEqual(await sourceAdjustments({ plan, rpc, purchase, apply: false }), notes);
+});
+
+test("plan change replaces only a compatible material before issue and submits the next change for review", async () => {
+  const plan = buildManualAcceptanceFactPlan(sourceReport());
+  const data = {
+    production_order: { id: 51, version: 1 }, production_order_items: [{ id: 61, planned_quantity: "1" }],
+    production_material_requirements: [{ id: 71, material_id: 1, unit_id: 8 }, { id: 72, material_id: 2, unit_id: 9, planned_quantity: "2" }],
+  };
+  const materials = [1, 2, 3, 4].map((id) => ({ id, unitId: id === 2 ? 9 : 8, stockCategory: id === 3 ? "PACKAGING" : "MAIN" }));
+  let issue;
+  const writes = [];
+  const rpc = async ({ actor, method, params }) => {
+    if (method === "get_production_order") return structuredClone(data);
+    if (method === "list_production_facts") return { production_facts: issue ? [issue] : [], total: issue ? 1 : 0 };
+    writes.push(method);
+    if (method === "adjust_production_order_plan") {
+      assert.equal(actor, "pmc");
+      assert.equal(params.expected_version, data.production_order.version++);
+      if (params.review_action) {
+        assert.equal(params.review_action, "submit");
+        assert.equal(issue.status, "POSTED");
+        data.production_order.plan_review = { item_id: 61, target_quantity: params.planned_quantity };
+      } else {
+        assert.equal(params.replacement_material_id, 4);
+        data.production_order_items[0].planned_quantity = params.planned_quantity;
+        Object.assign(data.production_material_requirements[0], { material_id: 4, original_material_id: 1, original_planned_quantity: "1" });
+      }
+      return data;
+    }
+    assert.equal(actor, "warehouse");
+    if (method === "create_production_material_issue_from_order") {
+      issue = { id: 81, version: 1, fact_no: params.fact_no, status: "DRAFT", source_id: params.production_order_id,
+        source_line_id: params.production_order_material_requirement_id, lot_id: params.lot_id };
+    } else {
+      assert.equal(method, "post_production_fact");
+      issue.status = "POSTED";
+    }
+    return { production_fact: issue };
+  };
+  const args = { plan, rpc, sourceReport: { referenceRecords: { materials } }, order: { id: 51 },
+    purchase: { materialStock: new Map([["2:9", { warehouseId: 3, lotId: 11 }]]) } };
+  const example = await planAdjustment({ ...args, apply: true });
+  assert.deepEqual(await planAdjustment({ ...args, apply: false }), example);
+  assert.equal(writes.length, 4);
 });

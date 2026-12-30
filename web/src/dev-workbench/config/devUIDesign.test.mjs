@@ -5,8 +5,9 @@ import test from 'node:test'
 import { erpDesignPreviewLocation } from './devERPDesignPreview.mjs'
 import { DEV_DOCS_ROUTE, DEV_UI_DESIGN_ROUTE } from './devRoutes.mjs'
 import {
+  designSourceSearch,
   designRuleGuides,
-  designScopeOptions,
+  getUIDesignDirectory,
   searchUIDesign,
   filterUIDesignRules,
   filterUIDesignTopics,
@@ -19,6 +20,12 @@ import {
   TASK_FILTER_QUESTIONS,
   TASK_FULFILLMENT_CHAPTER,
 } from './devUIDesignReading.mjs'
+
+test('分栏阅读设计规范时只合并同一路径的新查询', () => {
+  const source = { pathname: '/__dev/ui-design', search: '?view=specification' }
+  assert.equal(designSourceSearch(source, { pathname: '/__dev/docs', search: '?path=other' }), source.search)
+  assert.equal(designSourceSearch(source, { ...source, search: '?view=rationale' }), '?view=rationale')
+})
 
 const root = path.resolve(import.meta.dirname, '../../../..')
 const read = (file) => readFileSync(path.join(root, file), 'utf8')
@@ -191,15 +198,41 @@ test('设计搜索同列标题、图解和两份原文，按首项打开并保�
   }
   for (const view of Object.keys(documents)) {
     const search = (query) => searchUIDesign(documents, view, query)
-    const topicsByScope = designScopeOptions(documents[view].topics).map(({ value, label }) => {
-      const result = search(value)
-      assert.equal(result.rules.length, 0)
-      assert(result.first && result.topics.every((topic) => topic.use.scope === label))
-      return result.topics.map(({ key }) => key)
-    })
-    assert.deepEqual(topicsByScope.map((keys) => keys.length), [14, 10, 1])
-    assert.equal(new Set(topicsByScope.flat()).size, documents[view].topics.length)
-    for (const phrase of ['进度看板 明细交齐', '手机顶部 进度数字', '讲解示意 待交']) {
+    const { topics: allTopics, chapters } = documents[view]
+    const directory = (scope, results) => getUIDesignDirectory(allTopics, results, scope)
+    const rows = (listing) => listing.groups.flatMap(({ entries }) => entries)
+    const { options } = directory('')
+    assert.deepEqual(options.map(({ label, count }) => [label, count]),
+      [['全部', 18], ['通用原则', 14], ['ERP 业务', 3], ['控制台专用', 1]])
+    assert.equal(directory('未知范围').scope, '')
+    const topicsByScope = []
+    for (const { value, count } of options) {
+      const listing = directory(value)
+      assert.equal(rows(listing).length, count)
+      assert.equal(listing.groups.every(({ label, entries }) => entries.length && entries.every((t) => t.group === label)), true)
+      if (!value) continue
+      assert(listing.topics.every((topic) => topic.use.scope === value))
+      topicsByScope.push(...listing.topics)
+      const outside = allTopics.find((topic) => topic.use.scope !== value)
+      const params = new URLSearchParams({ scope: value, topic: outside.key })
+      assert.equal(resolveUIDesignReading(chapters, listing.topics, params, '', view).topic, listing.first)
+    }
+    assert.equal(new Set(topicsByScope).size, allTopics.length)
+    assert.equal(directory('ERP 业务').topics.filter((topic) => topic.workCenter).length, 8)
+    assert.equal(rows(directory('ERP 业务')).filter((topic) => topic.workCenter).length, 1)
+    for (const keyword of ['分栏', '工作中心', '交付进度 明细交齐', '不存在的规范QX331']) {
+      const results = search(keyword)
+      for (const { value, count } of directory('', results).options) {
+        const listing = directory(value, results)
+        const expected = rows(results).filter((entry) => !value || (entry.resultId
+          ? allTopics.find((topic) => topic.key === entry.guide)?.use.scope : entry.use.scope) === value)
+        assert.deepEqual(rows(listing), expected)
+        assert.equal(listing.first, expected[0])
+        assert.equal(count, expected.length)
+        assert.equal(count, listing.topics.length + listing.rules.length)
+      }
+    }
+    for (const phrase of ['交付进度 明细交齐', '手机顶部 进度数字', '讲解示意 待交']) {
       assert(search(phrase).topics.some(({ key }) => key === 'work-progress'), phrase)
     }
     for (const query of ['图', '图片', '参考图', '模拟图片', '模拟图片 参考图', '模拟图片与参考图规范']) {
@@ -225,6 +258,12 @@ test('设计搜索同列标题、图解和两份原文，按首项打开并保�
       Object.values(documents).flatMap(({ chapters }) => filterUIDesignRules(chapters, '分栏')).length)
     assert.equal(search('返回与底栏').first.guide, 'work-tracking')
     assert.equal(search('控制台页面组合').first.guide, 'workbench')
+    const layout = search('页面布局硬约束').rules.find(({ rule }) =>
+      rule === findUIDesignRule(documents.specification.chapters, 'workbench-patterns'))
+    assert.equal(layout?.guide, 'workbench')
+    assert.match(layout.rule.excerpt, /一个任务视图只显示一个主内容区/u)
+    assert.match(layout.rule.excerpt, /整页结果的按钮做成正文统计卡片/u)
+    assert.match(layout.rule.excerpt, /版本对比.*六类验证矩阵/u)
     const grouping = search('操作区分组').first
     const rationale = search('短竖线').first
     assert.equal(grouping.guide, 'workbench')
@@ -334,9 +373,9 @@ test('mobile progress design groups business details without desktop source jump
   const specification = read(specificationPath)
   const rationale = read(rationalePath)
   const mobileRule = specification.split('\n').find((line) => line.startsWith('| 手机完整进度 |')) || ''
-  assert.match(mobileRule, /总览、产品、生产和任务/u)
+  assert.match(mobileRule, /业务追溯、本单任务和本单流程/u)
   assert.match(mobileRule, /长内容滚动仍能切换分类/u)
-  assert.ok(rationale.includes('总览、产品、生产和任务分类固定'), '设计依据说明手机进度详情的固定分类')
+  assert.ok(rationale.includes('业务追溯、本单任务和本单流程分类固定'), '设计依据说明手机进度详情的固定分类')
 })
 
 test('UI design modal backdrops follow the shared dismissal contract', () => {
@@ -370,5 +409,4 @@ test('design keeps the registered workbench route', () => {
   assert.match(routes, /path="ui-design"/)
   assert.match(routes, /DevUIDesignPage/)
   assert.doesNotMatch(routes, /path="prototypes"/)
-  assert.match(read('web/src/dev-workbench/config/devHub.mjs'), /交互设计/)
 })

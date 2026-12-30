@@ -84,3 +84,24 @@ export function buildDesktopWorkflowTaskActionParams({
     },
   })
 }
+
+const reasonMessages = {
+  block: { success: '阻塞原因已记录', failure: '标记阻塞失败' },
+  reject: { success: '退回原因已记录', failure: '退回任务失败' },
+  resume: { success: '任务已解除阻塞', failure: '解除任务阻塞失败' },
+}
+
+export function buildTaskReasonMutation(task, operation, reason, payload) {
+  if (!Object.hasOwn(reasonMessages, operation)) invalidDesktopTaskAction()
+  return {
+    scope: `${task.id}:${operation}`,
+    params: {
+      task_id: task.id,
+      expected_version: task.version,
+      action_key: operation,
+      reason,
+      payload,
+    },
+    ...reasonMessages[operation],
+  }
+}

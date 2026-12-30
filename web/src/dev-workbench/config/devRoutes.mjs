@@ -15,7 +15,6 @@ export const DEV_DELIVERY_ROUTE = '/__dev/delivery'
 export const DEV_DOCS_ROUTE = '/__dev/docs'
 export const DEV_PROJECT_SKILLS_ROUTE = '/__dev/project-skills'
 export const DEV_VISUALIZATION_ROUTE = '/__dev/visualization'
-export const DEV_STATUS_FLOWS_ROUTE = '/__dev/status-flows'
 export const DEV_FLOW_EXPLORER_ROUTE = '/__dev/flow-explorer'
 export const DEV_FLOW_DEFAULT_SCENE = 'production_to_inventory'
 export const DEV_BUSINESS_RULES_ROUTE = '/__dev/business-rules'
@@ -137,12 +136,6 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
     label: '需求变更',
   }),
   Object.freeze({
-    key: 'status-flows',
-    areaKey: DEV_WORKBENCH_AREA_KEYS.productEngineering,
-    route: DEV_STATUS_FLOWS_ROUTE,
-    label: '业务链路',
-  }),
-  Object.freeze({
     key: 'flow-explorer',
     areaKey: DEV_WORKBENCH_AREA_KEYS.productEngineering,
     route: DEV_FLOW_EXPLORER_ROUTE,
@@ -168,7 +161,7 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
   }),
   Object.freeze({
     key: 'ui-design',
-    areaKey: DEV_WORKBENCH_AREA_KEYS.productEngineering,
+    areaKey: DEV_WORKBENCH_AREA_KEYS.developmentResources,
     route: DEV_UI_DESIGN_ROUTE,
     label: '交互设计',
   }),
@@ -194,7 +187,7 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
     key: 'project-skills',
     areaKey: DEV_WORKBENCH_AREA_KEYS.developmentResources,
     route: DEV_PROJECT_SKILLS_ROUTE,
-    label: '项目 Skill',
+    label: 'Agent 规范与约束',
   }),
   Object.freeze({
     key: 'visualization',

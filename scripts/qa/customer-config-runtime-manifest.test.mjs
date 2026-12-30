@@ -15,6 +15,7 @@ import { yoyoosunMenuConfig } from "../../config/customers/yoyoosun/menuConfig.m
 import { customerPackageFieldGuide } from "../../config/schemas/customerPackageFieldGuide.mjs";
 import { customerPackageFieldTrace, customerPackageObjectTrace } from "../../config/schemas/customerPackageFieldTrace.mjs";
 import { getNavigationSections } from "../../web/src/erp/config/seedData.mjs";
+import { canReviewCosts } from "../../web/src/erp/utils/productionCost.mjs";
 import {
   LOCAL_TEST_APPLY_PURPOSE,
   RUNTIME_PAGE_KEYS,
@@ -503,11 +504,25 @@ test("customer-config-runtime-manifest: visible menu pages and module states com
     "production-progress",
     "production-monthly-cost",
   ]);
-  for (const key of ["production-monthly-cost", "finance-month-end-check"]) {
-    const roles = Object.entries(manifest.compiled_snapshot.rolePageProjections)
-      .filter(([, pageKeys]) => pageKeys.includes(key))
-      .map(([roleKey]) => roleKey);
-    assert.deepEqual(roles, ["finance"], key);
+  for (const candidate of [manifest, buildLocalTestApplyRuntimeManifest(yoyoosunCustomerPackage)]) {
+    const pages = candidate.compiled_snapshot.rolePageProjections;
+    const owners = (key) => Object.keys(pages).filter((role) => pages[role].includes(key)).sort();
+    assert.deepEqual(owners("production-monthly-cost"), ["boss", "finance"]);
+    assert.deepEqual(owners("finance-month-end-check"), ["finance"]);
+    assert(pages.warehouse.includes("production-progress"));
+    const enabled = candidate.access_entitlements.filter((entry) => entry.enabled);
+    for (const role of ["finance", "boss", "warehouse"]) {
+      const actions = enabled.filter((e) => e.role_key === role).map((e) => e.capability_key);
+      assert.equal(canReviewCosts({ permissions: actions, effective_session: { actions } }), role !== "warehouse", role);
+      assert.equal(actions.includes("bom.read"), role === "boss", role);
+      assert.equal(actions.includes("finance.cost.confirm"), role === "finance", role);
+    }
+    assert(enabled.some((entry) => entry.role_key === "finance" && entry.capability_key === "production.fact.read"));
+    assert.deepEqual(
+      enabled.filter((entry) => entry.capability_key === "finance.cost.confirm").map((entry) => entry.role_key),
+      ["finance"],
+    );
+    assert(!enabled.some((entry) => entry.role_key === "finance" && entry.capability_key === "production.fact.post"));
   }
   for (const key of [
     "business-dashboard",

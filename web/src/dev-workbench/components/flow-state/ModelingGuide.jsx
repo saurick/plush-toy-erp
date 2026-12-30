@@ -4,6 +4,8 @@ import { readModelingGuide } from '../../config/devModeling.mjs'
 import { WorkbenchFacts, WorkbenchNotice, WorkbenchReading, WorkbenchSection, WorkbenchSurface } from '../WorkbenchPattern.jsx'
 import { DevDocumentReferenceLink, DevReferenceLink } from '../DevReadingNavigation.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import { DEV_VISUALIZATION_ROUTE } from '../../config/devRoutes.mjs'
+import { TaskRouteGuide } from './BusinessChainLegend.jsx'
 import BpmnLegend from './BpmnLegend.jsx'
 import '../../styles/dev-modeling.css'
 
@@ -13,11 +15,13 @@ export default function ModelingGuide({ topic, onSelect }) {
   const current = topics.find(({ value }) => value === (topic ?? 'dmn'))
   if (!current) {
     return (
-      <WorkbenchNotice
-        tone="error"
-        title={topics.length ? '找不到所选建模规范' : '建模分工表不完整，请核对流程建模边界评审。'}
-        action={topics.length ? <ToolbarButton onClick={() => onSelect(null)}>重新选择</ToolbarButton> : null}
-      />
+      <WorkbenchSurface>
+        <WorkbenchNotice
+          tone="error"
+          title={topics.length ? '找不到所选建模规范' : '建模分工表不完整，请核对流程建模边界评审。'}
+          action={topics.length ? <ToolbarButton onClick={() => onSelect(null)}>重新选择</ToolbarButton> : null}
+        />
+      </WorkbenchSurface>
     )
   }
   return (
@@ -37,7 +41,13 @@ export default function ModelingGuide({ topic, onSelect }) {
             <DevDocumentReferenceLink path="docs/architecture/各类流程建模边界评审.md" headingId="modeling-responsibilities">建模分工</DevDocumentReferenceLink>
             {current.value === 'dmn' && <DevDocumentReferenceLink path="docs/design/可视化表达规范.md" headingId="decision-notation">决策表读法</DevDocumentReferenceLink>}
           </div>
-          {current.value === 'bpmn' && <BpmnLegend />}
+          {current.value === 'bpmn' && (
+            <>
+              <TaskRouteGuide />
+              <DevReferenceLink to={`${DEV_VISUALIZATION_ROUTE}?view=semantics&legend=symbols`}>图例与交互 · 链路标记</DevReferenceLink>
+              <BpmnLegend />
+            </>
+          )}
         </WorkbenchSection>
       </WorkbenchReading>
     </WorkbenchSurface>

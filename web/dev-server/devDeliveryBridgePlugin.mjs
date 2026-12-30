@@ -56,12 +56,14 @@ import {
   SUPPORTED_DEPLOYMENT_TARGET_KEYS,
   getDeploymentTarget,
 } from '../../scripts/deploy/deployment-targets.mjs'
-import { readRepositoryIdentity } from '../../scripts/qa/lib/repository-identity.mjs'
+import { readRepositoryIdentity, RepositoryIdentityError } from '../../scripts/qa/lib/repository-identity.mjs'
 import {
   isDevWorkbenchRequest,
+  sendJson,
 } from './devServerSecurity.mjs'
 import { readLatestBackupRestoreEvidence } from './devRecoveryEvidence.mjs'
 import {
+  DELIVERY_ISSUE,
   filterDevOperationHistory,
   deliveryOperationRetryPolicy,
   resolveDevOperationHistoryFilters,
@@ -728,9 +730,24 @@ function releaseControlDirectory(root, gitSha) {
   return path.join(root, 'output', 'dev-workbench', 'release-controls', gitSha)
 }
 
-function providerIssue(message, provider = 'gitlab') {
+const repositoryFailures = Object.freeze({
+  changed: '核对期间工作区持续变化，请在文件保存完成后刷新状态',
+  file_read: '无法读取未跟踪文件，请检查文件权限后刷新状态',
+  git_read: '无法读取本机 Git 版本，请检查仓库和 Git 后刷新状态',
+  size_limit: '工作区变更或未跟踪文件超出核对上限，请检查文件大小后刷新状态',
+  unsupported_entry: '工作区包含无法核对的未跟踪文件，请检查符号链接、文件类型和路径后刷新状态',
+  unavailable: '无法确认当前代码版本，请检查本机工作区后刷新状态',
+})
+
+function repositoryFailureReason(error) {
+  return error instanceof RepositoryIdentityError &&
+    typeof error.reason === 'string' && Object.hasOwn(repositoryFailures, error.reason)
+    ? error.reason : 'unavailable'
+}
+
+function providerIssue(message) {
   return {
-    code: `${provider}_provider_unavailable`,
+    code: DELIVERY_ISSUE.versions,
     level: 'error',
     message,
   }
@@ -1030,8 +1047,7 @@ export function createDevDeliveryService({
             message: `${providerName} release pipeline reached a failed terminal state`,
             issues: [
               providerIssue(
-                `${providerName} 发布失败；请查看固定流水线运行记录`,
-                providerKey
+                `${providerName} 发布失败；请查看固定流水线运行记录`
               ),
             ],
             now: now(),
@@ -1088,6 +1104,29 @@ export function createDevDeliveryService({
     )
   }
 
+  // Only repeat the local snapshot when its two reads disagreed. Never
+  // repeat a preflight, dispatch, or the identity check used for a write.
+  async function readSummaryRepository(requestId) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await readRepositoryState(root)
+      } catch (error) {
+        const reason = repositoryFailureReason(error)
+        const retry = reason === 'changed' && attempt === 1
+        onDiagnostic({
+          event: 'delivery_repository_identity',
+          requestId,
+          at: now(),
+          code: DELIVERY_ISSUE.repository,
+          reason,
+          attempt,
+          outcome: retry ? 'retry' : 'error',
+        })
+        if (!retry) throw error
+      }
+    }
+  }
+
   async function getSummary({
     forcePreflight = false,
     requestId = randomUUID(),
@@ -1098,7 +1137,7 @@ export function createDevDeliveryService({
       .catch(() => null)
     const [repositoryResult, versionsResult, ...targetResults] =
       await Promise.allSettled([
-        readRepositoryState(root),
+        readSummaryRepository(requestId),
         Promise.resolve(readDeliveryProvider.listVersions({ limit: 100 })),
         ...DELIVERY_TARGET_KEYS.map((targetKey) =>
           readTargetPreflight(targetKey, { force: forcePreflight })
@@ -1128,9 +1167,9 @@ export function createDevDeliveryService({
     let releaseVersionPolicy = null
     if (repositoryResult.status === 'rejected') {
       issues.push({
-        code: 'repository_identity_unavailable',
+        code: DELIVERY_ISSUE.repository,
         level: 'error',
-        message: '当前仓库身份不可用，禁止创建发布',
+        message: `无法创建新发布。${repositoryFailures[repositoryFailureReason(repositoryResult.reason)]}。`,
       })
     }
     if (versionsResult.status === 'rejected') {
@@ -1138,8 +1177,7 @@ export function createDevDeliveryService({
         providerIssue(
           !readCredentialConfigured
             ? '当前服务未登记 GitLab 只读凭据，版本尚未读取'
-            : `${providerName} 版本读取失败，请检查服务端凭据和网络`,
-          providerKey
+            : `${providerName} 版本读取失败，请检查服务端凭据和网络`
         )
       )
     } else {
@@ -1150,7 +1188,7 @@ export function createDevDeliveryService({
         })
       } catch {
         issues.push({
-          code: 'release_version_catalog_invalid',
+          code: DELIVERY_ISSUE.catalog,
           level: 'error',
           message: '正式版本目录不一致，禁止创建新发布',
         })
@@ -1193,7 +1231,7 @@ export function createDevDeliveryService({
           at: generatedAt,
         })
         issues.push({
-          code: `target_preflight_unavailable_${targetKey.replaceAll('-', '_')}`,
+          code: DELIVERY_ISSUE.preflight(targetKey),
           level: 'error',
           message: `${targetKey} 只读预检${code === 'target_preflight_timeout' ? '超时' : '不可用'}；本次状态未确认，历史记录仍可查看`,
         })
@@ -1220,7 +1258,7 @@ export function createDevDeliveryService({
         )
       } catch {
         issues.push({
-          code: 'recovery_evidence_unavailable',
+          code: DELIVERY_ISSUE.recovery,
           level: 'warning',
           message: '隔离恢复回执暂不可用；不会把未校验文件显示为最近证据',
         })
@@ -1417,8 +1455,7 @@ export function createDevDeliveryService({
           providerIssue(
             dispatchAttempted
               ? `${providerName} 发布请求结果待核对，请先读取流水线状态`
-              : `${providerName} 发布预检未通过`,
-            providerKey
+              : `${providerName} 发布预检未通过`
           ),
         ],
         now: now(),
@@ -2514,18 +2551,6 @@ export function createDevDeliveryService({
       }
     },
   }
-}
-
-function sendJson(response, statusCode, payload, extraHeaders = {}) {
-  response.statusCode = statusCode
-  response.setHeader('cache-control', 'no-store')
-  response.setHeader('content-type', 'application/json; charset=utf-8')
-  response.setHeader('x-content-type-options', 'nosniff')
-  response.setHeader('referrer-policy', 'no-referrer')
-  for (const [name, value] of Object.entries(extraHeaders)) {
-    response.setHeader(name, value)
-  }
-  response.end(JSON.stringify(payload))
 }
 
 export function createDevDeliveryMiddleware({

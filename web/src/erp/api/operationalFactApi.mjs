@@ -1,3 +1,4 @@
+import { requireMonthReview } from '../utils/financeMonthReview.mjs'
 import {
   RpcDomain,
   RpcMethod,
@@ -797,4 +798,14 @@ export async function getFinanceStatement(params = {}, options = {}) {
 export async function createFinanceSourceAdjustment(params = {}) {
   const result = await operationalFactRpc.call(RpcMethod.operational_fact.CREATE_FINANCE_SOURCE_ADJUSTMENT, params)
   return dataOf(result)?.credit_note || null
+}
+
+export async function getFinanceMonthReview(params, options) {
+  const result = await operationalFactRpc.call(RpcMethod.operational_fact.GET_FINANCE_MONTH_REVIEW, params, options)
+  return requireMonthReview(dataOf(result)?.review, params)
+}
+
+export async function saveFinanceMonthReview(params) {
+  const result = await operationalFactRpc.call(RpcMethod.operational_fact.SAVE_FINANCE_MONTH_REVIEW, params)
+  return requireMonthReview(dataOf(result)?.review, params)
 }

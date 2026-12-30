@@ -35,7 +35,11 @@ import {
   assertManualAcceptancePageDataContract,
   buildManualAcceptancePageDataContract,
 } from "./manual-acceptance-page-data-contract.mjs";
-import { manualAcceptanceOutsourcingInventoryCoverageIsComplete } from "./manual-acceptance-fact-report-contract.mjs";
+import {
+  assertCostCoverage,
+  COST_REVIEW_RUN_OFFSETS,
+  manualAcceptanceOutsourcingInventoryCoverageIsComplete,
+} from "./manual-acceptance-fact-report-contract.mjs";
 import { inspectFinanceFieldContract } from "./manual-acceptance-finance-field-contract.mjs";
 import {
   TASK_CATALOG_SCENARIO_DIGEST,
@@ -68,6 +72,8 @@ import {
   parseManualAcceptanceTargetAttestation,
   resolveManualAcceptanceTarget,
 } from "./manual-acceptance-target-policy.mjs";
+import { CommandError } from "../lib/cli.mjs";
+import { rpcURL } from "./lib/manual-acceptance-rpc.mjs";
 
 const CUSTOMER_KEY = "yoyoosun";
 const DEFAULT_OUT_DIR = "output/qa/manual-acceptance/readiness";
@@ -548,13 +554,7 @@ const DATASET_BLUEPRINTS = Object.freeze({
   },
 });
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 function requiredText(value, name) {
   const text = String(value ?? "").trim();
@@ -1114,6 +1114,10 @@ function validateFactReport(report) {
   }
   try {
     assertManualAcceptanceExceptionChainCoverage(report.exceptionChains);
+    assertCostCoverage(report.businessSamples?.costReviews);
+    if (report.businessSamples.costReviews.some((review) => !normalizedReferenceRecords.productionOrders.some(
+      (order) => order.id === review.production_order_id && order.order_no === review.order_no,
+    ))) throw new Error("成本核对工单不属于本批");
   } catch (error) {
     throw new CliError(
       `业务记录报告缺少完整的异常业务链读回：${error.message}`,
@@ -2059,6 +2063,12 @@ function buildDatasetProbes(
   };
 }
 
+export function dailyTaskExpectation(item, report) {
+  if (!report?.dailyTaskBoard) return {};
+  const role = item.catalogGroup === "mobileRolePages" ? item.key : item.key === "task-board" ? "boss" : null;
+  return role ? { expectedMinimum: report.summary.byRole[role], expectedUnit: "岗位任务" } : {};
+}
+
 export function buildManualAcceptanceReadinessPlan(options = {}) {
   const catalog = options.catalog || buildManualAcceptanceCatalog();
   const pageDataContract = buildManualAcceptancePageDataContract({ catalog });
@@ -2082,8 +2092,10 @@ export function buildManualAcceptanceReadinessPlan(options = {}) {
   const accountProjections = accountProjectionsForTarget(accountTarget);
   const accountStateExpectations =
     accountStateExpectationsForTarget(accountTarget);
+  const daily = taskReport?.dailyTaskBoard;
   const allTargets = pageDataContract.targets.map((item) => ({
     ...item,
+    ...dailyTaskExpectation(item, taskReport),
     roleKeys: [...item.roleKeys],
     probeIds: [...item.probeIds],
     generatorStageKeys: [...item.generatorStageKeys],
@@ -2096,6 +2108,21 @@ export function buildManualAcceptanceReadinessPlan(options = {}) {
     accountProjections,
     accountStateExpectations,
   );
+  const reviews = factReport?.businessSamples.costReviews || [];
+  probes.push({
+    id: "production-cost-reviews", roleKey: "finance", domain: "production_order",
+    method: "list_production_cost_reviews", params: {}, includeCustomerKey: false, listKey: "reviews", readOnly: true,
+    expectedMinimum: COST_REVIEW_RUN_OFFSETS.length, expectedExact: COST_REVIEW_RUN_OFFSETS.length,
+    ...(factReport ? { batchEvidence: "exact_references" } : {
+      batchEvidence: "not_proven", notProvenReason: "缺少同批工单成本核对记录。",
+    }),
+    referenceQueries: reviews.map(({ production_order_id, period, order_no }) => ({
+      params: { production_order_id, period }, referenceKey: order_no,
+    })),
+    expectedReferences: reviews.map(({ cursor, order_no, period, production_order_id, revision, outsourced, variance, closing, problems }) => ({
+      id: cursor, key: order_no, expectedFields: { order_no, period, production_order_id, revision, outsourced, variance, closing, problems },
+    })),
+  });
   assertManualAcceptancePageDataContract(pageDataContract, {
     catalog,
     knownProbeIds: [
@@ -2117,8 +2144,8 @@ export function buildManualAcceptanceReadinessPlan(options = {}) {
     expected: {
       targets: MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT,
       mobileRolePages: 9,
-      mobileTasksPerRole: MOBILE_TASKS_PER_ROLE,
-      mobileTaskTotal: MOBILE_TASK_TOTAL,
+      mobileTasksPerRole: daily ? null : MOBILE_TASKS_PER_ROLE,
+      mobileTaskTotal: daily ? taskReport.summary.total : MOBILE_TASK_TOTAL,
     },
     pageDataContract: {
       contract: pageDataContract.contract,
@@ -2676,10 +2703,6 @@ export function evaluateBusinessDashboardProjection(probe, data) {
   };
 }
 
-function rpcURL(backendURL, domain) {
-  return new URL(`/rpc/${domain}`, `${backendURL}/`).toString();
-}
-
 let requestSequence = 0;
 
 async function rpcCall({
@@ -2843,7 +2866,11 @@ async function readProbeData({ backendURL, probe, token, fetchImpl }) {
         `${probe.domain}.${probe.method} 查询 ${query.referenceKey} 缺少 ${probe.listKey}`,
       );
     }
-    for (const item of items) {
+    if (probe.id === "production-cost-reviews" && items.length > 1)
+      throw new Error(`${query.referenceKey} 成本核对版本数量不符`);
+    for (const raw of items) {
+      const item = probe.id === "production-cost-reviews"
+        ? { ...raw, id: raw.cursor, closing: raw.input?.closing, problems: raw.problems?.length } : raw;
       if (Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0) {
         byID.set(Number(item.id), item);
       }

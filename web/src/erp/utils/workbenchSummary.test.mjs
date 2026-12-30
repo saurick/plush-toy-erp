@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createWorkCenterTablePagination } from './workCenterPagination.mjs'
 import {
+  desktopSummaryOptions,
   getWorkbenchSummaryOptions,
   postedPaymentRows,
   readPaymentSummaryPeriod,
@@ -142,6 +144,34 @@ test('switching summary filters preserves workbench and other summary state', ()
   )
 })
 
+test('工作概览分页按所选条数计算偏移，切换条数或筛选只重置当前汇总的页码', () => {
+  let params = new URLSearchParams('sales.page=2&sales.size=50&sales.layout=sheet&materials.page=3&materials.size=20')
+  const pager = createWorkCenterTablePagination({
+    current: 2,
+    pageSize: 50,
+    total: 215,
+    onChange: (page, size) => { params = updateSummarySearch(params, 'sales', { page, size }) },
+  })
+  assert.deepEqual(pager.pageSizeOptions, [20, 50, 100])
+  assert.equal(pager.showSizeChanger['aria-label'], '每页条数')
+  pager.onChange(3, 50)
+  assert.equal(readSalesSummaryFilters(params).offset, 100)
+  pager.onChange(2, 100)
+  assert.equal(readSalesSummaryFilters(params).limit, 100)
+  assert.equal(readSalesSummaryFilters(params).offset, 0)
+  assert.equal(params.get('sales.layout'), 'sheet')
+  assert.equal(params.get('materials.page'), '3')
+  assert.equal(params.get('materials.size'), '20')
+  const filtered = updateSummarySearch(params, 'sales', { q: '产品' })
+  assert.equal(filtered.has('sales.page'), false)
+  assert.equal(readSalesSummaryFilters(filtered).limit, 100)
+  for (const size of ['0', '5', '200', 'bad']) {
+    const filters = readSalesSummaryFilters(updateSummarySearch(params, 'sales', { size, page: 2 }))
+    assert.equal(filters.limit, 20)
+    assert.equal(filters.offset, 20)
+  }
+})
+
 test('URL paging and filters reject malformed values without inventing dates', () => {
   for (const value of ['1.2', '-1', '100001', 'Infinity', 'oops', null]) {
     assert.equal(summaryPage(value), 1)
@@ -198,4 +228,18 @@ test('按已入账原币核算收付净额，单向、净流出、零值和超�
   for (const item of [{ status: 'REVERSED' }, { status: 'APPROVED' }, { amount: null }, { amount: '0.0000001' }, { direction: 'UNKNOWN' }]) {
     assert.throws(() => postedPaymentRows({ totals: [{ ...receipt, ...item }], total: 1 }))
   }
+})
+
+test('统计独立于传统汇总授权，移动端不自动继承统计', () => {
+  const rights = ['erp.business_dashboard.read', 'finance.receivable.read', 'field.finance_settlement.read']
+  const options = (keys) => {
+    const account = profile(keys)
+    account.effective_session.actions = keys
+    account.effective_session.pages.push('receivables')
+    assert.deepEqual(getWorkbenchSummaryOptions(account), [])
+    assert.deepEqual(desktopSummaryOptions(account, []), [])
+    return desktopSummaryOptions(account, ['/erp/finance/receivables']).map(({ value }) => value)
+  }
+  assert.deepEqual(options(rights), ['statistics'])
+  for (const key of rights) assert.deepEqual(options(rights.filter((value) => value !== key)), [])
 })

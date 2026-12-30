@@ -89,6 +89,7 @@ export function selectFulfillmentException({ guideKey, planKey, originStage, ste
   const origins = catalog.fulfillment_flow.filter((item) => guide.entry_stages.includes(item.stage))
   const origin = origins.find((item) => item.stage === originStage) || (origins.length === 1 ? origins[0] : null)
   if (!plan) {
+    if (stepKey) return { invalid: '请先选择处理方案，再查看方案步骤' }
     // 多个出口交给 BPMN 投影生成排他网关。总览不预选方案或推定回接环节。
     const graph = {
       nodes: [
@@ -101,6 +102,8 @@ export function selectFulfillmentException({ guideKey, planKey, originStage, ste
   }
   const { steps } = fulfillmentExceptionPath(guide, plan.key)
   const graph = buildFulfillmentExceptionGraph(guide, { planKey: plan.key, originStage: origin?.stage, overview: true })
+  const selected = stepKey ? graph.nodes.find((item) => item.key === stepKey) : steps[0]
+  if (!selected) return { invalid: '该步骤不属于当前处理方案' }
   const { target } = plan.continuation
   const returnStage = graph?.returnStage || catalog.fulfillment_flow.find((item) => item.stage === target) || null
   const reentryStage = catalog.fulfillment_flow.find((item) => item.stage === plan.continuation.reentry?.stage) || null
@@ -113,7 +116,7 @@ export function selectFulfillmentException({ guideKey, planKey, originStage, ste
     steps,
     returnStage,
     reentryStage,
-    selected: graph.nodes.find((item) => item.key === stepKey) || steps[0],
+    selected,
   }
 }
 

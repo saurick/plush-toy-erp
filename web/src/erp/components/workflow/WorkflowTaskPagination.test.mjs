@@ -41,6 +41,9 @@ test('任务分页统一控件后保留翻页、加载锁定与原页位置恢�
   await click(container.querySelector('.ant-pagination-next button'))
   assert.deepEqual(changes, [[2, 20]], '加载中不能发出额外翻页请求')
   assert.equal(container.querySelector('[role="combobox"]').disabled, true)
+  await render({ pageSizeOptions: [20] })
+  assert.equal(container.querySelector('[role="combobox"]'), null)
+  assert.equal(container.querySelector('.ant-pagination-next button').disabled, false)
 
   await render({ current: 3, retainedPage: 3, total: 1, loading: true })
   const recovery = container.querySelector('button')

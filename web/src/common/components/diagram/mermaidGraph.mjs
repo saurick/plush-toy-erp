@@ -29,8 +29,8 @@ export const escapeBusinessGraphLabel = (value) =>
 const labelSegments = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' })
 
 // Wrap before escaping so entities and grapheme clusters remain intact.
-export function formatBusinessGraphLabel(value, maxLineWidth = 10) {
-  const lines = String(value ?? '').split('\n').flatMap((line) => {
+export function businessGraphLabelLines(value, maxLineWidth) {
+  return String(value ?? '').split('\n').flatMap((line) => {
     // 缩写能放进一行时整体换行，长标识仍按字素拆分。
     const segments = []
     for (const { segment } of labelSegments.segment(line)) {
@@ -61,7 +61,10 @@ export function formatBusinessGraphLabel(value, maxLineWidth = 10) {
     }
     return [...wrapped, text]
   })
-  return escapeBusinessGraphLabel(lines.join('\n'))
+}
+
+export function formatBusinessGraphLabel(value, maxLineWidth = 10) {
+  return escapeBusinessGraphLabel(businessGraphLabelLines(value, maxLineWidth).join('\n'))
 }
 
 export function businessFlowEdges(flow) {
@@ -92,51 +95,6 @@ export function warningDestinationKeys(edges, initialKeys = []) {
     else ordinary.add(edge.to)
   }
   return new Set([...warning].filter((key) => !ordinary.has(key)))
-}
-
-// Paper-sized subsets retain every relationship; repeated endpoints join the parts.
-export function splitBusinessFlowForPrint(flow, maxEdges = 3) {
-  if (!Number.isInteger(maxEdges) || maxEdges < 1)
-    { throw new RangeError('Print relationship limit must be positive') }
-  const edges = businessFlowEdges(flow)
-  const parts = []
-  const used = new Set()
-  let selected = []
-  const sources = new Set()
-  const targets = new Set()
-  const appendPart = () => {
-    if (!selected.length) return
-    const keys = new Set(selected.flatMap((edge) => [edge.from, edge.to]))
-    keys.forEach((key) => used.add(key))
-    parts.push({
-      ...flow,
-      direction: 'LR',
-      groups: undefined,
-      nodes: flow.nodes.filter((node) => keys.has(node.key)),
-      edges: selected,
-    })
-    selected = []
-    sources.clear()
-    targets.clear()
-  }
-  for (const edge of edges) {
-    // Forks and joins need separate diagrams to keep long conditions distinct.
-    if (selected.length === maxEdges || sources.has(edge.from) || targets.has(edge.to)) appendPart()
-    selected.push(edge)
-    sources.add(edge.from)
-    targets.add(edge.to)
-  }
-  appendPart()
-  const isolated = flow.nodes.filter((node) => !used.has(node.key))
-  for (let offset = 0; offset < isolated.length; offset += 6)
-    { parts.push({
-      ...flow,
-      direction: 'LR',
-      groups: undefined,
-      nodes: isolated.slice(offset, offset + 6),
-      edges: [],
-    }) }
-  return parts
 }
 
 export function buildBusinessFlowMermaid(

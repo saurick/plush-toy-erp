@@ -60,9 +60,9 @@ test("sample index preserves state/type representatives with only locating field
   const text = renderManualAcceptanceTestIndex({
     mode: "verify",
     target: "scenario-demo",
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
-    generatedAt: "2026-11-07T01:00:00.000Z",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
+    generatedAt: "2026-12-29T01:00:00.000Z",
     targets: [
       {
         key: "finance-payments",
@@ -78,7 +78,7 @@ test("sample index preserves state/type representatives with only locating field
   assert.match(text, /SK-1/u);
   assert.match(text, /finance/u);
   assert.match(text, /财务 \/ demo_finance/u);
-  assert.match(text, /2026.11.07-v9/u);
+  assert.match(text, /2026.12.29-v10/u);
   assert.match(text, /收款.*付款/u);
   assert.equal(text.includes("do not copy"), false);
 });
@@ -92,8 +92,8 @@ test("sample index refuses a plan without live readback", () => {
 
 test("index keeps product and SKU quantities separate and names the current-account entry", () => {
   const text = renderManualAcceptanceTestIndex({
-    mode: "verify", target: "scenario-demo", dataVersion: "2026.11.07-v9", runId: "20261107-V9",
-    generatedAt: "2026-11-07T01:00:00.000Z",
+    mode: "verify", target: "scenario-demo", dataVersion: "2026.12.29-v10", runId: "20261229-V10",
+    generatedAt: "2026-12-29T01:00:00.000Z",
     targets: [{ key: "products", title: "产品档案", route: "/erp/base/products", probeIds: ["products", "product-skus"], dataStatus: "pass", actual: 24 }],
     probes: [{ id: "products", actual: 8 }, { id: "product-skus", actual: 24 }],
   });

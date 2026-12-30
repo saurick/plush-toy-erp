@@ -119,7 +119,7 @@ export function createCustomerSessionScenarios({
     '仓储管理',
     '质检管理',
     '模板打印中心',
-    '历史记录中心',
+    '业务历史查询',
   ]
   const financeRoleItems = [
     '工作概览',
@@ -133,7 +133,7 @@ export function createCustomerSessionScenarios({
     '质检管理',
     '出货管理',
     '模板打印中心',
-    '历史记录中心',
+    '业务历史查询',
   ]
   const yoyoosunBrandHomeCustomerConfig = Object.freeze({
     ...roleGuidedCustomerConfig,
@@ -1080,10 +1080,10 @@ export function createCustomerSessionScenarios({
       },
       verify: async (page) => {
         await expectText(page, '当前账号暂无可用页面')
-        await assertTextAbsent(page, '历史记录中心')
+        await assertTextAbsent(page, '业务历史查询')
         await page.goto(new URL('/erp/history', page.url()).href)
         await expectText(page, '当前账号暂无可用页面')
-        assert.equal(await page.getByRole('menuitem', { name: '历史记录中心' }).count(), 0)
+        assert.equal(await page.getByRole('menuitem', { name: '业务历史查询' }).count(), 0)
         assert.equal(await page.getByRole('combobox', { name: '历史记录类型' }).count(), 0)
         assert.deepEqual(page.historyReads, [])
         await assertTextAbsent(page, '当前客户有效配置')
@@ -1349,13 +1349,9 @@ export function createCustomerSessionScenarios({
       beforeNavigate: async (page) => {
         permissionSafeProductionExceptionRequests = 0
         page.on('request', (request) => {
-          if (new URL(request.url()).pathname !== '/rpc/operational_fact') {
-            return
-          }
+          if (!request.url().includes('/rpc/')) return
           try {
-            if (
-              request.postDataJSON()?.method === 'list_production_exceptions'
-            ) {
+            if (['list_production_exceptions', 'list_tasks'].includes(request.postDataJSON()?.method)) {
               permissionSafeProductionExceptionRequests += 1
             }
           } catch {
@@ -1364,24 +1360,11 @@ export function createCustomerSessionScenarios({
         })
       },
       verify: async (page) => {
-        await expectHeading(page, '生产记录')
-        const taskTab = page.getByRole('tab', { name: '待审批' })
-        assert.equal(
-          await taskTab.count(),
-          0,
-          '只有待审批一个可访问工作区时直接展示内容，不保留单项页签'
-        )
-        assert.equal(
-          await page.getByRole('tab', { name: '异常处理' }).count(),
-          0,
-          '仅有任务读取权限时不得挂载不可读的异常处理页签'
-        )
-        await expectText(page, '暂无待审批的生产异常处置申请。')
-        assert.equal(
-          permissionSafeProductionExceptionRequests,
-          0,
-          '仅有质检读取权限时可使用复合页面，但不得读取全部生产异常决策'
-        )
+        await expectText(page, '当前账号可在任务管理处理获准的审批事项。')
+        await page.getByRole('button', { name: '前往任务管理' }).waitFor({ timeout: 5000 })
+        assert.equal(await page.getByRole('tab', { name: '待审批' }).count(), 0)
+        assert.equal(await page.getByLabel('搜索待办任务').count(), 0)
+        assert.equal(permissionSafeProductionExceptionRequests, 0, '无权不得读取处置记录或通用任务列表')
         await assertTextAbsent(page, '权限不足')
       },
     },
@@ -1638,7 +1621,7 @@ export function createCustomerSessionScenarios({
         assert.equal(page.url(), beforeTitleClickURL, '分组标题不能触发导航')
         await assertDirectRoleNavigation(menu, salesRoleItems)
         await menu
-          .getByRole('menuitem', { name: '历史记录中心', exact: true })
+          .getByRole('menuitem', { name: '业务历史查询', exact: true })
           .scrollIntoViewIfNeeded()
         await assertThemeReadable(page, {
           scenarioName: 'yoyoosun-sales-role-guided-navigation-mobile-dark',
@@ -1712,7 +1695,7 @@ export function createCustomerSessionScenarios({
           '出货管理',
           '财务管理',
           '模板打印中心',
-          '历史记录中心',
+          '业务历史查询',
         ]
         const metrics = await assertDirectRoleNavigation(menu, expectedItems)
         assert.deepEqual(metrics.groupTitles, [
@@ -1722,7 +1705,7 @@ export function createCustomerSessionScenarios({
           '工具与查询',
         ])
         await menu
-          .getByRole('menuitem', { name: '历史记录中心', exact: true })
+          .getByRole('menuitem', { name: '业务历史查询', exact: true })
           .scrollIntoViewIfNeeded()
         await page.screenshot({
           path: path.resolve(
@@ -1921,7 +1904,7 @@ export function createCustomerSessionScenarios({
             '采购管理',
             '委外管理',
             '权限管理',
-            '系统操作记录',
+            '操作审计日志',
           ]) {
             assert(
               menuText.includes(label),

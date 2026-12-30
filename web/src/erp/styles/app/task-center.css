@@ -446,6 +446,12 @@
   border-color: color-mix(in srgb, var(--erp-warning-text) 35%, var(--erp-border));
 }
 
+.erp-task-count-scope {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  white-space: nowrap;
+}
+
 .erp-task-action-drawer__guide {
   display: grid;
   min-width: 0;
@@ -456,7 +462,8 @@
 .erp-task-action-drawer__guide-steps {
   --erp-slider-radius: 8px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
 
 .erp-task-action-drawer__step {
@@ -487,19 +494,6 @@
   content: '';
 }
 
-.erp-task-action-drawer__step > span {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 23px;
-  height: 23px;
-  border: 1px solid var(--erp-border-strong);
-  border-radius: 999px;
-  color: inherit;
-  font-size: var(--erp-font-caption);
-  font-weight: 700;
-}
-
 .erp-task-action-drawer__step strong {
   display: block;
   min-width: 0;
@@ -523,17 +517,6 @@
 .erp-task-action-drawer__step--disabled {
   color: var(--erp-text-subtle);
   cursor: not-allowed;
-}
-
-.erp-task-action-drawer__step--disabled > span {
-  border-style: dashed;
-  opacity: 0.72;
-}
-
-.erp-task-action-drawer__step--active > span {
-  border-color: var(--erp-control-accent);
-  background: var(--erp-control-accent);
-  color: var(--erp-control-on-accent);
 }
 
 .erp-task-action-drawer__action-prompt span {

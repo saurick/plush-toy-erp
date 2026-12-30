@@ -6,6 +6,8 @@ import { Button, Dropdown, Input, Popconfirm, Tag } from 'antd'
 import { useLocation } from 'react-router-dom'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
+import { BusinessLineageEmptyState } from '../components/help/BusinessLineage.jsx'
+import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useWorkflowTaskBusinessBusy from '../hooks/useWorkflowTaskBusinessBusy.js'
 import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
@@ -43,6 +45,7 @@ import {
 } from '../utils/masterDataOrderView.mjs'
 
 import { createBusinessTablePagination } from '../utils/businessPagination.mjs'
+import { createVisualizationTablePagination, normalizeVisualizationPageSize } from '@/common/utils/pagination.mjs'
 import { applyBusinessColumnSorters } from '../utils/moduleTableColumns.mjs'
 import {
   BusinessActionTooltip,
@@ -82,7 +85,6 @@ import { createProductionOrderAttemptStore } from '../utils/productionOrderModel
 import { getProductionWip } from '../api/productionWipApi.mjs'
 import { routeWithQuery } from '../utils/routeQuery.mjs'
 import {
-  canOpenRelatedDocumentPath,
   relatedDocumentRoute,
 } from '../utils/relatedDocumentNavigation.mjs'
 import {
@@ -187,6 +189,7 @@ export function OperationalFactWorkspace({
     dateRangeByKey,
     setDateRangeByKey,
     loading,
+    listFailed,
     rowsByKey,
     setPaginationByKey,
     selectedByKey,
@@ -219,19 +222,7 @@ export function OperationalFactWorkspace({
     adminProfile,
   })
 
-  const allowedMenuPaths = useMemo(
-    () => outletContext?.allowedMenuPaths || [],
-    [outletContext?.allowedMenuPaths]
-  )
-  const canOpenRelatedPath = useCallback(
-    (path) =>
-      canOpenRelatedDocumentPath({
-        path,
-        adminProfile,
-        allowedMenuPaths,
-      }),
-    [adminProfile, allowedMenuPaths]
-  )
+  const canOpenRelatedPath = useRelatedDocumentAccess(adminProfile, outletContext?.allowedMenuPaths)
 
   const activeRows = useMemo(
     () => rowsByKey[currentActiveKey] || [],
@@ -333,8 +324,8 @@ export function OperationalFactWorkspace({
     return dueFilter === 'all' ? rows : rows.filter((row) => row.dueStatus.key === dueFilter)
   }, [dueModel, dueFilter])
   const duePage = useMemo(
-    () => paginateVisualizationRows(dueRows, visualViewState.finance?.page),
-    [dueRows, visualViewState.finance?.page]
+    () => paginateVisualizationRows(dueRows, visualViewState.finance?.page, normalizeVisualizationPageSize(visualViewState.finance?.pageSize)),
+    [dueRows, visualViewState.finance?.page, visualViewState.finance?.pageSize]
   )
   const dueCountsUnavailable = financeDueData.loading || Boolean(financeDueData.error)
   const dueOptions = dueModel ? financeDueFilterOptions(dueModel.counts).map((option) =>
@@ -582,10 +573,11 @@ export function OperationalFactWorkspace({
     }
   }
 
+  const columnFactType = classification === 'fact_type' ? recordFilter : activeFinanceFactType
   const columns = useMemo(() => {
-    const factColumns = applyBusinessColumnSorters(buildOperationalFactColumns(currentActiveKey, activeFinanceFactType))
+    const factColumns = applyBusinessColumnSorters(buildOperationalFactColumns(currentActiveKey, columnFactType))
     return showingFinanceDue ? financeDueColumns(factColumns) : factColumns
-  }, [currentActiveKey, activeFinanceFactType, showingFinanceDue])
+  }, [currentActiveKey, columnFactType, showingFinanceDue])
   const activeBoundaryText =
     activeConfig.selectionBoundaryText ||
     '当前操作由系统按业务规则校验和处理；不会直接修改其他业务页面的库存、出货、财务记录或待办任务。'
@@ -713,6 +705,9 @@ export function OperationalFactWorkspace({
   const postConfirmTitle = postPresentation?.title
   const cancelButtonLabel = cancelPresentation?.label || '取消'
   const recordKind = { production: '生产', outsourcing: '委外', finance: '财务' }[currentActiveKey]
+  const lineageView = toolbarModuleKey === 'outbound'
+    ? { production: 'material-issue', outsourcing: 'outsourcing-issue', reservations: 'reservations' }[currentActiveKey]
+    : toolbarModuleKey === 'inbound' ? 'outsourcing-return' : undefined
   const nodeHint = reworkDraft
     ? handoverNeeded ? '待仓库核对实物' : '仓库已核对 · 待生产确认'
     : activeSelectedRow?.status === OperationalFactStatus.DRAFT ? postButtonLabel : undefined
@@ -998,6 +993,13 @@ export function OperationalFactWorkspace({
     record: visibleDetailRecord,
     onClose: closeProductionDetail,
   } : null
+  const clearEmptyResult = () => {
+    clearFilters('')
+    setKeyword('')
+    setStatusFilter('')
+    if (!routeFactID && !routeSalesOrderID && (linkedKeyword || routeSourceID)) clearRouteContext()
+    if (showingFinanceDue) changeDueFilter('all')
+  }
   const renderTable = (onChange) => (
     <BusinessDataTable
       rowKey="id"
@@ -1024,15 +1026,21 @@ export function OperationalFactWorkspace({
         },
       })}
       onOpenRecord={showingFinanceDue ? undefined : openOperationalFactDetails}
-      emptyDescription={showingFinanceDue ? '当前筛选暂无数据' : '暂无业务记录'}
-      pagination={showingFinanceDue ? {
-        current: duePage.page,
-        pageSize: duePage.pageSize,
+      emptyDescription={!showingFinanceDue && listFailed ? '记录读取失败，请刷新重试' : (
+        <BusinessLineageEmptyState
+          pageKey={toolbarModuleKey}
+          viewKey={lineageView}
+          filtered={Boolean(activeFilterCount || statusFilter || keyword || linkedKeyword ||
+            routeSourceID || (showingFinanceDue && dueFilter !== 'all'))}
+          onClear={clearEmptyResult}
+        />
+      )}
+      pagination={showingFinanceDue ? createVisualizationTablePagination({
+        pagination: { current: duePage.page, pageSize: duePage.pageSize },
         total: duePage.total,
-        showSizeChanger: false,
-        onChange: (page) =>
-          setVisualViewState((current) => ({ ...current, finance: { ...current.finance, page } })),
-      } : createBusinessTablePagination({
+        onChange: (page, pageSize) =>
+          setVisualViewState((current) => ({ ...current, finance: { ...current.finance, page, pageSize } })),
+      }) : createBusinessTablePagination({
         pagination: activePagination,
         total: activeTotal,
         onChange: (current, pageSize) =>
@@ -1067,6 +1075,7 @@ export function OperationalFactWorkspace({
       )}
 
       <BusinessOperationPanel
+        lineage={{ pageKey: toolbarModuleKey, viewKey: lineageView }}
         inWorkspace
         hidden={contentView === 'process'}
         compact

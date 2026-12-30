@@ -174,20 +174,3 @@
     overscroll-behavior: contain;
   }
 }
-
-@media print {
-  .erp-state-split[data-split-layout],
-  .erp-state-split > section[hidden] {
-    display: block;
-  }
-
-  .erp-state-split > .app-split-divider,
-  .erp-state-command,
-  .erp-dev-rule-layout > .erp-sliding-tab-list {
-    display: none;
-  }
-
-  .erp-state-reading-panel[hidden] {
-    display: block;
-  }
-}

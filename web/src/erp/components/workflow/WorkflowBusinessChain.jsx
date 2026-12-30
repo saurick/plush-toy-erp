@@ -5,6 +5,7 @@ import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect.jsx'
 import WorkflowTaskIcon from './WorkflowTaskIcon.jsx'
+import WorkflowTaskRouteTag from './WorkflowTaskRouteTag.jsx'
 import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import {
   buildWorkflowTaskProgress,
@@ -110,6 +111,7 @@ function TaskRow({ item, anchor, source }) {
       <div className="workflow-task-progress-tree__task-heading">
         <span className="workflow-task-progress-tree__name">
           <span>{name}</span>
+          <WorkflowTaskRouteTag task={item} showCritical={false} />
           <span className="workflow-task-progress-tree__status">
             <WorkflowTaskIcon kind={item.task_status_key} />{item.statusLabel}
           </span>

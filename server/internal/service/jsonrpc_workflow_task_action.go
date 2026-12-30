@@ -11,6 +11,9 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func validateWorkflowTaskCreatePublicParams(pm map[string]any) *v1.JsonrpcResult {
@@ -218,6 +221,7 @@ func (d *jsonrpcDispatcher) handleWorkflowTaskStatusAction(
 	if replayedTask, replayed, replayErr := d.workflowUC.ResolveTaskStatusMutationReplay(ctx, statusUpdate, actorID); replayErr != nil {
 		return id, d.mapWorkflowError(ctx, replayErr), nil
 	} else if replayed {
+		trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("workflow.replayed", true))
 		if contract.StatusKey == "done" || contract.StatusKey == "rejected" {
 			if res := d.settleLinkedProcessNodeAfterTask(ctx, replayedTask, actorID); res != nil {
 				return id, res, nil

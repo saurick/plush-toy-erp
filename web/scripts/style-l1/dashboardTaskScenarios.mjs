@@ -11,8 +11,21 @@ import { createTaskTrackingScenarios } from './taskTrackingScenarios.mjs'
 import { createTaskTrackingFilterScenarios } from './taskTrackingFilterScenarios.mjs'
 import { workflowExceptionScenario } from './workflowExceptionScenario.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { assertInViewport } from './pageLayoutViewport.mjs'
 import { assertCompactBusinessFilter } from './businessListAssertions.mjs'
 import { dateFilterButton, openDateFilter } from './dateFilterActions.mjs'
+
+async function reviewTaskCompletion(drawer, assert) {
+  await drawer.getByRole('button', { name: '任务办理', exact: true }).click()
+  await drawer.getByRole('tab', { name: '任务办理', selected: true }).waitFor()
+  const result = drawer.getByRole('tab', { name: /^结果回执/ })
+  const check = drawer.getByRole('button', { name: '核对并确认', exact: true })
+  assert.equal(await result.isDisabled(), true, '提交前不能进入结果回执')
+  assert.equal(await check.isDisabled(), true)
+  await drawer.getByRole('radio', { name: /^完成任务/ }).click()
+  await check.click()
+  assert.equal(await result.isDisabled(), true, '提交前不能进入结果回执')
+}
 
 async function assertDocumentFilterLayout(page, filters, assert, change) {
   await waitForFiniteAnimations(page)
@@ -849,8 +862,9 @@ export function createDashboardTaskScenarios({
           await approvalReceipt.getByRole('heading', { name: '审批通过', exact: true }).waitFor()
           await expectText(approvalReceipt, '审批已通过，系统已按结果自动流转')
           await expectText(approvalReceipt, '已核对出货单与当前财务放行条件')
-          const progress = approvalDrawer.locator('[role="tabpanel"]:visible').getByRole('region', { name: '本次流程' })
-          await progress.getByRole('heading', { name: '任务进度', exact: true }).waitFor()
+          const progressPanel = approvalDrawer.locator('[role="tabpanel"]:visible').getByRole('region', { name: '任务进度', exact: true })
+          await progressPanel.getByRole('heading', { name: '任务进度', exact: true }).waitFor()
+          const progress = progressPanel.getByRole('region', { name: '本次流程', exact: true })
           await expectText(progress, '正常结束')
           assert.equal((await progress.innerText()).match(/正常结束/gu)?.length, 1)
           await approvalDrawer.getByRole('button', { name: '回看任务', exact: true }).click()
@@ -1221,8 +1235,8 @@ export function createDashboardTaskScenarios({
           await page
             .locator('.erp-task-board-lane--focused .ant-table-thead th')
             .allTextContents(),
-          ['任务与关联内容', '任务时间', '状态与说明', '负责岗位 / 处理人'],
-          '分类列表应独立展示负责岗位与处理人，无重复操作列'
+          ['任务与关联内容', '任务时间', '状态', '说明', '岗位与办理人'],
+          '分类列表应独立展示负责岗位与办理人，无重复操作列'
         )
         await assertTaskTitleFocusInteractions(page, focusedListRow)
         const sourceText = focusedListRow
@@ -1252,12 +1266,15 @@ export function createDashboardTaskScenarios({
         )
         await page.evaluate(() => window.getSelection().removeAllRanges())
         const partialRefreshAfter = await readTaskBoardRefreshMetrics()
+        // 全部可见跟随分类。已结束审批只计入未筛选总数，历史入口仍可查。
+        const actionableCount = paginationTasks.length + 1
+        assert.deepEqual(partialRefreshBefore.metricValues, [String(actionableCount + 1), String(actionableCount), '1'])
+        assert.deepEqual(partialRefreshAfter.metricValues, [String(actionableCount), String(actionableCount), '1'])
         assert(
           !partialRefreshAfter.outerLoading &&
             partialRefreshAfter.laneLoadingCount === 0 &&
             partialRefreshAfter.lanesBusy === 'false' &&
-            partialRefreshAfter.metricValues.join(',') ===
-              partialRefreshBefore.metricValues.join(',') &&
+            partialRefreshAfter.activeLabels.join(',') === '全部可见' &&
             Math.abs(
               partialRefreshAfter.summaryTop - partialRefreshDuring.summaryTop
             ) <= 1 &&
@@ -1494,39 +1511,44 @@ export function createDashboardTaskScenarios({
               ) === compact,
             width < 768
           )
-          const pagerLayout = await taskPager.evaluate((nav) => {
-            const rect = nav.getBoundingClientRect()
-            const content = document
-              .querySelector('.erp-admin-content')
-              .getBoundingClientRect()
-            return {
-              sharedCompact: Boolean(nav.querySelector('.app-pagination.ant-pagination-mini')),
-              visible: rect.top >= content.top && rect.bottom <= content.bottom,
-              overflow: nav.scrollWidth - nav.clientWidth,
-              buttons: [
-                ...nav.querySelectorAll(
-                  '.ant-pagination-prev button, .ant-pagination-next button'
-                ),
-              ].map((node) => ({
-                width: node.getBoundingClientRect().width,
-                height: node.getBoundingClientRect().height,
-              })),
-            }
-          })
+          await waitForFiniteAnimations(page)
+          const label = `${width}px 任务分页栏`
+          await assertInViewport(taskPager, label, { initial: true })
+          const pagerLayout = await taskPager.evaluate((nav) => ({
+            sharedCompact: Boolean(nav.querySelector('.app-pagination.ant-pagination-mini')),
+            overflow: nav.scrollWidth - nav.clientWidth,
+            buttons: [...nav.querySelectorAll('.ant-pagination-prev button, .ant-pagination-next button')]
+              .map((node) => {
+                const { width, height } = node.getBoundingClientRect()
+                return { width, height }
+              }),
+          }))
+          assert(pagerLayout.overflow <= 1, `${label}不应横向溢出`)
           assert(
-            pagerLayout.visible && pagerLayout.overflow <= 1,
-            `${width}px 分页栏应在视口内且不溢出: ${JSON.stringify(pagerLayout)}`
-          )
-          assert(
-            pagerLayout.sharedCompact && pagerLayout.buttons.length === 2 && pagerLayout.buttons.every(
-              (button) =>
-                button.width >= 24 && button.height >= 24
-            ),
-            `${width}px 翻页按钮应使用共享紧凑尺寸: ${JSON.stringify(pagerLayout)}`
+            pagerLayout.sharedCompact && pagerLayout.buttons.length === 2 &&
+              pagerLayout.buttons.every((button) => button.width >= 24 && button.height >= 24),
+            `${label}应使用共享紧凑尺寸: ${JSON.stringify(pagerLayout)}`
           )
           await page.screenshot({
             path: path.resolve(outputDir, `erp-task-pagination-${width}.png`),
           })
+          const scrollTo = async (fraction) => {
+            await taskPager.evaluate((nav, ratio) => {
+              const scroller = nav.closest('.erp-admin-content')
+              scroller.scrollTop = (scroller.scrollHeight - scroller.clientHeight) * ratio
+            }, fraction)
+            await waitForFiniteAnimations(page)
+          }
+          await scrollTo(0.5)
+          await assertInViewport(taskPager, `${label}滚动中`)
+          await scrollTo(1)
+          await assertInViewport(taskPager, `${label}表尾`)
+          const lastRow = page.locator('.erp-work-center-results tr[data-task-id]').last()
+          // 窄屏列可横向滚动，检查末行在纵向完整露出。
+          const [last, footer] = await Promise.all([lastRow.boundingBox(), taskPager.boundingBox()])
+          assert(last.height > 0 && last.y >= 0 && last.y + last.height <= footer.y + 1,
+            `${label}不能遮住末行: ${JSON.stringify({ last, footer })}`)
+          await scrollTo(0)
         }
         await page.setViewportSize({ width: 1440, height: 900 })
         await page.getByRole('button', { name: '清空筛选', exact: true }).click()
@@ -1738,26 +1760,7 @@ export function createDashboardTaskScenarios({
           expectedTaskText: '看板跳转测试任务',
           expectReasonInput: false,
         })
-        await taskDrawer.getByRole('button', { name: '选择处理方式', exact: true }).click()
-        const actionStep = taskDrawer.getByRole('tab', {
-          name: /选择处理/,
-        })
-        const confirmStep = taskDrawer.getByRole('tab', {
-          name: /确认与结果/,
-        })
-        assert.equal(
-          await confirmStep.getAttribute('aria-disabled'),
-          'true',
-          '未选择处理方式前确认步骤必须禁用'
-        )
-        await actionStep.click()
-        await taskDrawer.getByRole('radio', { name: /处理完成/ }).click()
-        assert.equal(
-          await confirmStep.getAttribute('aria-disabled'),
-          'false',
-          '选择处理方式后确认步骤应可直接点击'
-        )
-        await confirmStep.click()
+        await reviewTaskCompletion(taskDrawer, assert)
         await assertTaskActionDrawerLayout(page, {
           scenarioName: 'erp-task-board-desktop-complete-confirmation',
           expectedTaskText: '看板跳转测试任务',
@@ -1802,107 +1805,68 @@ export function createDashboardTaskScenarios({
           0,
           `准备任务版本冲突失败: ${JSON.stringify(conflictMutation)}`
         )
-        const refreshedTaskBoardResponse = page.waitForResponse((response) => {
-          try {
-            return (
-              response.request().postDataJSON()?.method === 'get_task_board'
-            )
-          } catch {
-            return false
-          }
-        })
         await taskDrawer.getByRole('button', { name: '确认完成' }).click()
-        await page
-          .getByText('任务已被其他人更新，请刷新后重试', { exact: true })
-          .waitFor({ state: 'visible', timeout: 10_000 })
-        await taskDrawer.waitFor({ state: 'hidden', timeout: 10_000 })
-        await refreshedTaskBoardResponse
-        await page
-          .locator('.erp-task-board-lanes[aria-busy="false"]')
-          .waitFor({ state: 'visible', timeout: 10_000 })
+        const failure = taskDrawer.getByTestId('workflow-task-action-receipt')
+        await failure.getByText('任务已被其他人更新，请刷新后重试', { exact: true }).waitFor({ timeout: 5000 })
+        await taskDrawer.getByRole('tab', { name: '结果回执', selected: true }).waitFor()
+        await taskDrawer.locator('.app-panel-close').click()
+        await taskDrawer.waitFor({ state: 'hidden', timeout: 5000 })
+        await Promise.all([
+          page.waitForResponse((response) => response.url().includes('/rpc/workflow') &&
+            response.request().postDataJSON()?.method === 'get_task_board'),
+          page.getByRole('button', { name: '刷新当前页' }).click(),
+        ])
+        await page.locator('.erp-task-board-lanes[aria-busy="false"]').waitFor({ timeout: 5000 })
         await navigationTaskCard.click()
         await assertTaskActionDrawerLayout(page, {
           scenarioName: 'erp-task-board-desktop-refreshed-context-drawer',
           expectedTaskText: '看板跳转测试任务',
           expectReasonInput: false,
         })
-        await taskDrawer.getByRole('button', { name: '选择处理方式', exact: true }).click()
-        await taskDrawer.getByRole('tab', { name: /选择处理/ }).click()
-        await taskDrawer.getByRole('radio', { name: /标记阻塞/ }).click()
-        await assertTaskActionDrawerLayout(page, {
-          scenarioName: 'erp-task-board-desktop-block-drawer',
-          expectedTaskText: '看板跳转测试任务',
-          expectedActionText: '标记阻塞',
-          expectReasonInput: true,
-        })
+        await taskDrawer.getByRole('tab', { name: '任务办理' }).click()
+        const collaboration = taskDrawer.getByRole('group', { name: '任务协作' })
+        await collaboration.getByRole('button', { name: '标记任务受阻' }).click()
+        const blockDialog = page.getByRole('dialog', { name: '标记任务受阻', exact: true })
+        await blockDialog.getByRole('radiogroup', { name: '受阻原因' }).waitFor()
+        await blockDialog.getByLabel('补充说明（选填）', { exact: true }).waitFor()
+        assert.equal(await blockDialog.getByRole('button', { name: '标记受阻', exact: true }).isDisabled(), true)
+        await assertNoHorizontalOverflow(page, 'erp-task-board-desktop-block-drawer')
+        await blockDialog.getByRole('button', { name: '关闭', exact: true }).last().click()
+        await blockDialog.waitFor({ state: 'hidden' })
+        await collaboration.getByRole('button', { name: '转交任务' }).click()
+        const transfer = page.getByRole('dialog', { name: '转交任务', exact: true })
+        await transfer.getByRole('combobox', { name: '转交去向' }).click()
+        const options = page.locator('.ant-select-dropdown:visible')
+        await options.getByText('交回仓库，由岗位人员处理', { exact: true }).waitFor({ timeout: 5000 })
+        await options.getByText('warehouse-backup · 仓库', { exact: true }).click()
+        const reviewTransfer = transfer.getByRole('button', { name: '核对并确认' })
+        assert.equal(await reviewTransfer.isDisabled(), true, '缺少转交原因时不能确认')
+        const reason = '原处理人请假，由同岗位人员接手'
+        await transfer.getByRole('textbox', { name: '转交原因', exact: true }).fill(reason)
+        await assertNoHorizontalOverflow(page, 'erp-task-board-desktop-assignment-drawer')
+        await page.screenshot({ path: path.resolve(outputDir, 'erp-task-board-desktop-assignment.png') })
+        await reviewTransfer.click()
+        await expectText(transfer, '提交后会发生什么')
+        await expectText(transfer, '确认后只改变办理人，负责岗位和流程保持不变。')
+        await expectText(transfer, 'warehouse-backup · 仓库')
+        const [assignment] = await Promise.all([
+          page.waitForResponse((response) => response.url().includes('/rpc/workflow') &&
+            response.request().postDataJSON()?.method === 'reassign_task'),
+          transfer.getByRole('button', { name: '确认转交' }).click(),
+        ])
+        const assigned = (await assignment.json()).result.data.task
+        assert.equal(assigned.owner_role_key, navigationTask.owner_role_key)
+        assert.equal(assigned.task_status_key, navigationTask.task_status_key)
+        assert.equal(assigned.assignee_id, 70000 + navigationTask.id % 10000)
+        const assignmentReceipt = taskDrawer.getByTestId('workflow-task-action-receipt')
+        await expectText(assignmentReceipt, '任务已转交')
+        await expectText(assignmentReceipt, reason)
+        await expectText(assignmentReceipt, '可执行')
+        await taskDrawer.getByRole('tab', { name: '结果回执', selected: true }).waitFor()
+        await assertTextAbsent(assignmentReceipt, '任务已被其他人更新，请刷新后重试')
+        await assertTextAbsent(assignmentReceipt, 'warehouse-backup')
         await taskDrawer
-          .getByRole('radio', { name: /转交任务/ })
-          .waitFor({ state: 'visible', timeout: 10_000 })
-        await taskDrawer.getByRole('radio', { name: /转交任务/ }).click()
-        const assignmentSelect = taskDrawer.getByRole('combobox', {
-          name: '转交去向',
-        })
-        await assignmentSelect.click()
-        await page
-          .getByText('交回仓库，由岗位人员处理', {
-            exact: true,
-          })
-          .waitFor({ state: 'visible', timeout: 10_000 })
-        await page
-          .locator('.ant-select-dropdown:visible .ant-select-item-option')
-          .filter({ hasText: 'warehouse-backup · 仓库' })
-          .click()
-        await taskDrawer.locator('.erp-task-action-drawer__action-head').click()
-        await taskDrawer
-          .getByPlaceholder('填写请假、人员调整等转交原因')
-          .fill('原处理人请假，由同岗位人员接手')
-        await assertTaskActionDrawerLayout(page, {
-          scenarioName: 'erp-task-board-desktop-assignment-drawer',
-          expectedTaskText: '看板跳转测试任务',
-          expectedActionText: '转交任务',
-          expectReasonInput: true,
-        })
-        await page
-          .getByText('任务已被其他人更新，请刷新后重试', { exact: true })
-          .waitFor({ state: 'hidden', timeout: 10_000 })
-        await taskDrawer
-          .locator('.erp-task-action-drawer__action-panel')
-          .scrollIntoViewIfNeeded()
-        await page.screenshot({
-          path: path.resolve(
-            outputDir,
-            'erp-task-board-desktop-assignment.png'
-          ),
-        })
-        await taskDrawer.getByRole('tab', { name: /确认与结果/ }).click()
-        await expectText(taskDrawer, '提交后会发生什么')
-        await expectText(
-          taskDrawer,
-          '确认后只改变处理人，负责岗位和流程保持不变。'
-        )
-        await expectText(taskDrawer, 'warehouse-backup · 仓库')
-        await taskDrawer.getByRole('button', { name: '确认转交' }).click()
-        await page
-          .getByText('任务已转交', { exact: true })
-          .waitFor({ state: 'visible', timeout: 10_000 })
-        const assignmentReceipt = taskDrawer.getByTestId(
-          'workflow-task-action-receipt'
-        )
-        await assignmentReceipt.waitFor({ state: 'visible', timeout: 10_000 })
-        await expectText(assignmentReceipt, '办理结果已确认')
-        await expectText(
-          assignmentReceipt,
-          '本次操作不触发流程流转，任务仍由当前负责岗位继续办理。'
-        )
-        assert.equal(
-          await taskDrawer
-            .locator('.erp-task-action-drawer__responsibility-person')
-            .count(),
-          0,
-          '成功回执只显示岗位责任，不显示具体处理人'
-        )
-        await taskDrawer
-          .getByRole('button', { name: '完成并关闭', exact: true })
+          .locator('.app-panel-footer').getByRole('button', { name: '返回列表', exact: true })
           .click()
         await taskDrawer.waitFor({ state: 'hidden', timeout: 10_000 })
         const restoredKeyword = await page
@@ -1944,7 +1908,9 @@ export function createDashboardTaskScenarios({
         await taskBoardSearch.fill('')
         await taskBoardSearch.press('Enter')
         await page.waitForFunction(() => !new URLSearchParams(location.search).has('q'))
+        await taskBoardSearch.blur()
         await taskBoardSearch.focus()
+        await waitForFiniteAnimations(page)
         const taskBoardSearchControl = page.locator(
           '.erp-task-board-filters .erp-business-filter-control--search.ant-input-affix-wrapper'
         )
@@ -1997,7 +1963,8 @@ export function createDashboardTaskScenarios({
               prefixCount: prefix ? 1 : 0,
               placeholder: input.getAttribute('placeholder') || '',
               ariaLabel: input.getAttribute('aria-label') || '',
-              title: input.getAttribute('title') || '',
+              title: input.getAttribute('title'),
+              hint: document.getElementById(input.getAttribute('aria-describedby'))?.innerText,
               afterContent: afterStyle?.content || '',
               affixBorderColor: affixStyle?.borderColor || '',
               affixBoxShadow: affixStyle?.boxShadow || '',
@@ -2056,12 +2023,11 @@ export function createDashboardTaskScenarios({
             !emptySearchFocusMetrics.hasInputSearchAncestor &&
             emptySearchFocusMetrics.searchButtonCount === 1 &&
             emptySearchFocusMetrics.prefixCount === 1 &&
-            emptySearchFocusMetrics.placeholder ===
-              '订单 / 产品 / 物料 / 款号' &&
+            emptySearchFocusMetrics.placeholder === '搜单号、产品、物料' &&
             emptySearchFocusMetrics.ariaLabel ===
               '可搜索：任务编号、任务、单号、产品、款号、物料、处理原因' &&
-            emptySearchFocusMetrics.title ===
-              '可搜索：任务编号、任务、单号、产品、款号、物料、处理原因' &&
+            emptySearchFocusMetrics.title === null &&
+            emptySearchFocusMetrics.hint === emptySearchFocusMetrics.ariaLabel &&
             ['none', 'normal', ''].includes(
               emptySearchFocusMetrics.afterContent
             ) &&
@@ -2816,9 +2782,10 @@ payload: {},
         await assertDashboardTaskBoardLayout(page, {
           scenarioName: 'erp-task-board-dark-wide-desktop',
         })
-        await page
-          .getByPlaceholder('搜单号、产品、物料')
-          .fill('OUT-DASH-WIDE-LAYOUT')
+        const wideSearch = page.getByPlaceholder('搜单号、产品、物料')
+        await wideSearch.fill('OUT-DASH-WIDE-LAYOUT')
+        await wideSearch.press('Enter')
+        await page.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'OUT-DASH-WIDE-LAYOUT')
         await expectText(page, '宽屏重叠回归任务')
         await assertTextAbsent(page, '当前选中任务')
         await page
@@ -2834,7 +2801,8 @@ payload: {},
         })
         const wideTaskDrawer = page.locator('.erp-task-action-drawer')
         const responsibilityEmphasis = await wideTaskDrawer
-          .locator('.workflow-task-current__responsibility')
+          .locator('.workflow-task-current--facts .workflow-task-info-facts > div')
+          .filter({ hasText: '负责岗位' }).locator('dd')
           .evaluate((node) => {
             const role = node.querySelector(
               'strong'
@@ -2860,26 +2828,11 @@ payload: {},
               responsibilityEmphasis.personSize &&
             responsibilityEmphasis.roleColor !==
               responsibilityEmphasis.personColor,
-          `负责人岗位必须以可感知的字号、字重和中性色区别于处理人: ${JSON.stringify(
+          `负责人岗位必须以可感知的字号、字重和中性色区别于办理人: ${JSON.stringify(
             responsibilityEmphasis
           )}`
         )
-        await page.locator('.erp-task-action-drawer').getByRole('button', { name: '选择处理方式', exact: true }).click()
-        await page
-          .locator('.erp-task-action-drawer')
-          .getByRole('tab', { name: /选择处理/ })
-          .click()
-        await page
-          .locator('.erp-task-action-drawer')
-          .getByRole('radio', { name: /处理完成/ })
-          .click()
-        await assertTaskActionDrawerLayout(page, {
-          scenarioName: 'erp-task-board-dark-wide-complete-action',
-          expectedTaskText: '宽屏重叠回归任务',
-          expectedActionText: '提交后任务会进入已完成',
-          expectReasonInput: false,
-        })
-        await wideTaskDrawer.getByRole('tab', { name: /确认与结果/ }).click()
+        await reviewTaskCompletion(wideTaskDrawer, assert)
         await expectText(wideTaskDrawer, '提交后会发生什么')
         await expectText(
           wideTaskDrawer,

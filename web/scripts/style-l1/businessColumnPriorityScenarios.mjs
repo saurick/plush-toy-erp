@@ -162,7 +162,7 @@ export function createBusinessColumnPriorityScenarios({
           ],
           [
             '/erp/production/quality-inspections',
-            ['质检单号', '状态', '判定', '产品 / 材料 / 在制品（WIP）'],
+            ['质检单号', '状态', '判定', '记录效力', '检验对象'],
           ],
           [
             '/erp/warehouse/inbound',
@@ -174,20 +174,20 @@ export function createBusinessColumnPriorityScenarios({
           ],
           [
             '/erp/warehouse/inventory?view=balances',
-            ['材料 / 产品', '产品规格（SKU）', '仓库', '可用量'],
+            ['存货', '产品规格（SKU）', '仓库', '未预留数量'],
             ['单位'],
           ],
           [
             '/erp/warehouse/inventory?view=lots',
-            ['批次号', '状态', '材料 / 产品'],
+            ['批次号', '状态', '存货'],
           ],
           [
             '/erp/warehouse/inventory?view=txns',
-            ['发生时间', '材料 / 产品', '产品规格（SKU）', '方向'],
+            ['发生时间', '存货', '产品规格（SKU）', '方向'],
           ],
           [
             '/erp/warehouse/outbound',
-            ['单号', '状态', '产品 / 规格', '预留数量'],
+            ['单号', '状态', '产品与规格', '预留数量'],
           ],
           [
             '/erp/finance/receivables',

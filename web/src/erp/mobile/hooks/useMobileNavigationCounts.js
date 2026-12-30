@@ -12,9 +12,10 @@ export default function useMobileNavigationCounts({
   adminProfile,
   roleKey,
   refreshRevision,
+  canReadTasks,
 }) {
   const enabled = Boolean(
-    roleKey && adminProfile?.id && canMountCustomerRuntime(adminProfile)
+    canReadTasks && roleKey && adminProfile?.id && canMountCustomerRuntime(adminProfile)
   )
   const scope = `${roleKey}|${adminAccessRequestIdentity(adminProfile)}|${enabled}`
   const currentScope = useRef(scope)

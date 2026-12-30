@@ -1,8 +1,9 @@
 import path from 'node:path'
-import { readListWorkbook } from './businessTableTools.mjs'
+import { readListWorkbook, selectVisualizationPageSize } from './businessTableTools.mjs'
 import { currentBusinessDate } from '../../src/erp/utils/businessDate.mjs'
 import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { assertInViewport } from './pageLayoutViewport.mjs'
 import { purchaseFollowupFixture } from './purchaseFollowupFixtures.mjs'
 
 async function respond(route, payload, data) {
@@ -17,27 +18,59 @@ async function respond(route, payload, data) {
 
 async function measureFollowupToolbar(panel) {
   return panel.evaluate((root) => {
-    const toolbar = root.querySelector('.erp-arrival-calendar__followup-toolbar')
-    const group = toolbar.querySelector('[role="group"]')
-    const actions = toolbar.querySelector('.erp-arrival-calendar__followup-actions')
+    const card = root.querySelector('.erp-business-operation-panel')
+    const table = root.querySelector('[data-business-view-panel="followup"] .erp-business-data-table-card')
+    const toolbar = card.querySelector('.erp-arrival-calendar__followup-toolbar')
     const toolbarBounds = toolbar.getBoundingClientRect()
-    const tableHeader = root.querySelector('.ant-table-thead').getBoundingClientRect()
-    const calendar = root.querySelector('[aria-label="到货日历"]').getBoundingClientRect()
-    const chips = Array.from(group.querySelectorAll('button'), (button) =>
-      button.getBoundingClientRect()
-    )
-    const controls = [...chips, ...Array.from(actions.querySelectorAll('button'), (button) =>
-      button.getBoundingClientRect()
-    )]
+    const cardBounds = card.getBoundingClientRect()
+    const tableHeader = table.querySelector('.ant-table-thead').getBoundingClientRect()
+    const calendar = card.querySelector('[aria-label="到货日历"]')?.getBoundingClientRect()
+    const days = card.querySelector('.erp-arrival-calendar__days')
+    const dayButtons = Array.from(days?.querySelectorAll('button') || [])
+    const dates = dayButtons.map((day) => day.querySelector('.erp-arrival-calendar__day-number'))
+    const chips = Array.from(toolbar.querySelectorAll('.erp-filter-chip-group button'), (button) => button.getBoundingClientRect())
+    const controls = Array.from(toolbar.querySelectorAll('.erp-filter-chip-group button, :scope > button'), (button) => button.getBoundingClientRect())
+    const firstRow = table.querySelector('tr[data-row-key]')
+    const source = firstRow.querySelector('td:first-child a')
+    const next = firstRow.querySelector('.erp-arrival-calendar__next a')
+    const tableViewport = firstRow.closest('.ant-table-content, .ant-table-body')
+    const bounds = tableViewport.getBoundingClientRect()
+    const linkFits = (link) => {
+      if (!link) return false
+      const cell = link.closest('td').getBoundingClientRect()
+      const rect = link.getBoundingClientRect()
+      return rect.width > 0 && rect.height > 0 &&
+        rect.left >= Math.max(bounds.left, cell.left) - 1 &&
+        rect.right <= Math.min(bounds.right, cell.right) + 1 &&
+        rect.top >= cell.top - 1 && rect.bottom <= cell.bottom + 1
+    }
     return {
       viewport: [window.innerWidth, window.innerHeight],
       devicePixelRatio: window.devicePixelRatio,
-      toolbarHeight: toolbarBounds.bottom - root.getBoundingClientRect().top,
-      calendarHeight: calendar.height,
-      calendarFits: calendar.top >= toolbarBounds.bottom - 1 && calendar.bottom <= tableHeader.top + 1,
+      toolbarHeight: toolbarBounds.height,
+      cardGap: table.getBoundingClientRect().top - cardBounds.bottom,
+      separate: !card.contains(table) && [card, table].every((item) =>
+        parseFloat(getComputedStyle(item).borderTopWidth) > 0 && parseFloat(getComputedStyle(item).borderRadius) > 0),
+      lineageHeight: card.querySelector('.erp-lineage-bar').getBoundingClientRect().height,
+      exportAligned: Math.abs(card.querySelector('.erp-business-operation-panel__actions').getBoundingClientRect().top -
+        card.querySelector('.erp-business-operation-panel__search').getBoundingClientRect().top) < 6,
+      chipRows: new Set(chips.map(({ top }) => Math.round(top))).size,
+      sourceDistinct: Boolean(source && getComputedStyle(source).color !== getComputedStyle(source.closest('td')).color),
+      documentLinksFit: linkFits(source) && linkFits(next),
+      calendarHeight: calendar?.height || 0,
+      tableTop: tableHeader.top,
+      visibleRows: [...table.querySelectorAll('tr[data-row-key]')].filter((row) =>
+        row.getBoundingClientRect().bottom <= Math.min(window.innerHeight, root.closest('.erp-admin-content')?.getBoundingClientRect().bottom ?? window.innerHeight)
+      ).length,
+      dayRows: new Set(dayButtons.map((day) => day.getBoundingClientRect().top)).size,
+      dateRows: new Set(dates.map((date) => Math.round(date.getBoundingClientRect().top))).size,
+      dayHeight: Math.min(...dayButtons.map((day) => day.getBoundingClientRect().height)),
+      daysFit: days && days.scrollWidth <= days.parentElement.clientWidth + 1 &&
+        dayButtons.every((day) => day.scrollWidth <= day.clientWidth + 1) &&
+        dates.every((date) => date.offsetHeight <= parseFloat(getComputedStyle(date).lineHeight) + 1),
+      calendarFits: calendar && calendar.top >= toolbarBounds.bottom - 1 && calendar.bottom <= cardBounds.bottom + 1,
       firstChipTop: chips[0].top,
       lastChipTop: chips.at(-1).top,
-      firstActionTop: controls[chips.length].top,
       controlCount: controls.length,
       minHeight: Math.min(...controls.map(({ height }) => height)),
       fits: controls.every(({ left, right, top, bottom }) =>
@@ -544,28 +577,47 @@ export function createPurchaseFollowupScenarios({
           name: '导出当前结果',
           exact: true,
         })
-        await panel.getByRole('button', { name: /^全部\s*51/u }).waitFor()
+        await panel.getByRole('button', { name: /^全部待办\s*51/u }).waitFor()
         assert.equal(
-          await panel.locator('.ant-table-tbody > tr[data-row-key]').count(),
+          await panel.locator('[data-business-view-panel="followup"] .ant-table-tbody > tr[data-row-key]').count(),
           25
         )
-        await panel.locator('.ant-pagination-next button').click()
+        await panel.locator('[data-business-view-panel="followup"] .ant-pagination-next button').click()
         await panel
           .getByText('MAT-26 · 待到货面料 26', { exact: true })
           .waitFor()
         assert.equal(boardCalls.at(-1).offset, 25)
         const calendar = panel.locator('.erp-arrival-calendar__calendar')
         const pageTwoQuery = { ...boardCalls.at(-1) }
-        assert.equal(await panel.getByRole('button', { name: '收起日历' }).count(), 0)
+        assert.equal(await calendar.count(), 0)
+        assert.equal(await panel.getByRole('button', { name: /收货后卡点/ }).count(), 0)
+        await panel.getByRole('button', { name: '14天到货日历' }).click()
         await calendar.waitFor({ state: 'visible' })
         assert.equal(await calendar.getByRole('button').count(), 14)
         assert.equal(await calendar.isVisible(), true)
         await panel.getByText('MAT-26 · 待到货面料 26', { exact: true }).waitFor()
         assert.deepEqual(boardCalls.at(-1), pageTwoQuery)
-        const [download] = await Promise.all([
+        await selectVisualizationPageSize(page, panel.locator('[data-business-view-panel="followup"] .ant-pagination'), 50)
+        await panel.getByText('第 1-50 条 / 共 51 条').waitFor()
+        assert.equal(boardCalls.at(-1).limit, 50)
+        assert.equal(boardCalls.at(-1).offset, 0)
+        await panel.locator('[data-business-view-panel="followup"] .ant-pagination-next button').click()
+        await panel.getByText('第 51-51 条 / 共 51 条').waitFor()
+        assert.equal(boardCalls.at(-1).offset, 50)
+        const [download, registration] = await Promise.all([
           page.waitForEvent('download'),
+          page.waitForResponse((response) => response.url().endsWith('/rpc/admin') &&
+            response.request().method() === 'POST' &&
+            response.request().postDataJSON().method === 'record_list_export'),
           exportButton.click(),
         ])
+        assert.deepEqual(registration.request().postDataJSON().params, {
+          export_key: 'purchase-followups-export',
+          filename: `采购跟进_${today}`,
+          row_count: 51,
+          column_count: 7,
+        })
+        assert.equal((await registration.json()).result.data.recorded, true)
         assert.equal(
           (await readListWorkbook(download)).length,
           52
@@ -575,18 +627,21 @@ export function createPurchaseFollowupScenarios({
         })
         await search.fill('MAT-3')
         await search.press('Enter')
-        await panel.getByRole('button', { name: /^全部\s*1\s/u }).waitFor()
+        await panel.getByRole('button', { name: /^全部待办\s*1\s/u }).waitFor()
         assert.equal(boardCalls.at(-1).offset, 0)
         assert.equal(boardCalls.at(-1).keyword, 'MAT-3')
+        assert.equal(boardCalls.at(-1).limit, 50)
         await page
           .getByRole('button', { name: '清除搜索', exact: true })
           .click()
-        await panel.getByRole('button', { name: /^全部\s*51/u }).waitFor()
+        await panel.getByRole('button', { name: /^全部待办\s*51/u }).waitFor()
         await waitForFiniteAnimations(page)
         await page.screenshot({
           path: path.join(outputDir, 'purchase-followups-4k.png'),
         })
         failBoard = true
+        const beforeRefresh = boardCalls.length
+        const activeQuery = boardCalls.at(-1)
         await page
           .getByRole('button', { name: '刷新当前页', exact: true })
           .click()
@@ -594,16 +649,25 @@ export function createPurchaseFollowupScenarios({
           .getByRole('button', { name: '重新加载', exact: true })
           .waitFor()
         assert.equal(
-          await panel.locator('.ant-table-tbody > tr[data-row-key]').count(),
+          await panel.locator('[data-business-view-panel="followup"] .ant-table-tbody > tr[data-row-key]').count(),
           0
         )
         assert.equal(await exportButton.isDisabled(), true)
+        await waitForFiniteAnimations(page)
+        assert.equal(boardCalls.length, beforeRefresh + 1)
+        assert.deepEqual(boardCalls.at(-1), activeQuery)
+        assert.equal(await page.getByText('当前页面数据已刷新', { exact: true }).count(), 0)
         failBoard = false
         await panel
           .getByRole('button', { name: '重新加载', exact: true })
           .click()
-        await panel.getByRole('button', { name: /^全部\s*51/u }).waitFor()
+        await panel.getByRole('button', { name: /^全部待办\s*51/u }).waitFor()
         assert.equal(await exportButton.isEnabled(), true)
+        const success = page.getByText('当前页面数据已刷新', { exact: true })
+        await page.getByRole('button', { name: '刷新当前页', exact: true }).click()
+        await success.waitFor()
+        assert.equal(await success.count(), 1)
+        assert.deepEqual(boardCalls.at(-1), activeQuery)
         assert.equal(
           await page.getByText('到货计划', { exact: true }).count(),
           0
@@ -612,6 +676,9 @@ export function createPurchaseFollowupScenarios({
           await page.getByText('异常汇总', { exact: true }).count(),
           0
         )
+        await panel.getByRole('button', { name: /交期与缺价/ }).click()
+        await panel.getByRole('button', { name: /^全部 PO.*51/u }).waitFor()
+        assert.equal(boardCalls.at(-1).kind, 'po_stage')
         for (const label of ['缺少单价', '待核对应付', '拒收待处理', '待质检', '待入库']) {
           assert.equal(
             await panel
@@ -663,6 +730,7 @@ export function createPurchaseFollowupScenarios({
             source_type: 'purchase_receipt',
             source_id: 93002,
             source_no: 'PR-FOLLOWUP',
+            date_source: '',
             due_date: '',
             material_code: 'MAT-REJECT',
             material_name: '拒收材料',
@@ -686,7 +754,7 @@ export function createPurchaseFollowupScenarios({
           exact: true,
         })
         const kinds = panel.getByRole('group', { name: '跟进类别', exact: true })
-        const all = kinds.getByRole('button', { name: /^全部\s*54/u })
+        const all = kinds.getByRole('button', { name: /^全部待办\s*54/u })
         const resultScope = panel.getByRole('status').filter({ hasText: / · \d+ 项$/u })
         const exportButton = panel.getByRole('button', {
           name: '导出当前结果',
@@ -694,22 +762,24 @@ export function createPurchaseFollowupScenarios({
         })
         await all.waitFor()
         assert.equal(await all.getAttribute('aria-pressed'), 'true')
-        assert.equal(await resultScope.count(), 0, '默认只显示分类上的结果数量')
-        assert.equal(
-          await panel.locator('.erp-arrival-calendar__day').count(),
-          14,
-          '跟进直接显示两周日历与清单'
-        )
-        assert.equal(
-          await panel.getByRole('button', { name: /^已逾期\s*51/u }).count(),
-          1,
-          '合并后逾期只出现一次'
-        )
-        await kinds.getByRole('button', { name: /^未排交期\s*0/u }).click()
-        await panel.getByText('当前范围没有需要跟进的事项', { exact: true }).waitFor()
+        assert.equal(await resultScope.count(), 0)
+        const calendarToggle = panel.getByRole('button', { name: '14天到货日历', exact: true })
+        const closeCalendar = panel.getByRole('button', { name: '收起日历', exact: true })
+        assert.equal(await kinds.getByRole('button').count(), 3)
+        assert.equal(await panel.locator('.erp-arrival-calendar__day').count(), 0)
+        assert.equal(await panel.getByRole('button', { name: /^已逾期/u }).count(), 0)
+        await kinds.getByRole('button', { name: /交期与缺价\s*53/u }).click()
+        await panel.getByRole('button', { name: /^全部 PO\s*53/u, pressed: true }).waitFor()
+        assert.equal(boardCalls.at(-1).kind, 'po_stage')
+        assert.equal(await panel.getByRole('button', { name: /^已逾期\s*51/u }).count(), 1)
+        assert.equal(await panel.getByRole('button', { name: /^拒收待处理/u }).count(), 0)
+        await panel.getByRole('button', { name: /^未排交期\s*0/u }).click()
+        await panel.getByText('当前筛选条件下无匹配记录', { exact: true }).waitFor()
+        assert.equal(await panel.getByRole('region', { name: '到货日历' }).count(), 0)
+        assert.equal(await panel.getByRole('group', { name: '交期来源' }).count(), 0)
         assert.equal(await exportButton.isDisabled(), true)
         assert.equal(await resultScope.count(), 0)
-        await kinds.getByRole('button', { name: /^7 天内到货\s*1/u }).click()
+        await panel.getByRole('button', { name: /^7 天内到货\s*1/u }).click()
         await panel
           .getByText('MAT-SOON · 近期到货材料', { exact: true })
           .waitFor()
@@ -717,8 +787,12 @@ export function createPurchaseFollowupScenarios({
         await panel
           .getByText('MAT-PRICE · 待补价材料', { exact: true })
           .waitFor()
-        assert.equal(await panel.locator('tr[data-row-key]').count(), 1)
+        assert.equal(await panel.locator('[data-business-view-panel="followup"] tr[data-row-key]').count(), 1)
         assert.equal(boardCalls.at(-1).kind, 'missing_price')
+        assert.equal(await panel.getByRole('region', { name: '到货日历' }).count(), 0)
+        assert.equal(await calendarToggle.count(), 0)
+        await all.click()
+        await calendarToggle.click()
         await panel.getByRole('region', { name: '到货日历' }).waitFor()
         await panel
           .getByRole('button', {
@@ -736,17 +810,28 @@ export function createPurchaseFollowupScenarios({
           0,
           '日历不把同日缺价事项重复计作到货'
         )
+        await closeCalendar.click()
+        assert.equal(await resultScope.count(), 1)
+        await calendarToggle.click()
+        await kinds.getByRole('button', { name: /收货后卡点/ }).click()
+        await panel.getByRole('button', { name: /^全部 PR.*1/u, pressed: true }).waitFor()
+        assert.equal(boardCalls.at(-1).kind, 'pr_stage')
+        assert.equal(await calendarToggle.count(), 0)
+        assert.equal(await closeCalendar.count(), 0)
+        assert.equal(await panel.getByRole('button', { name: /^已逾期/u }).count(), 0)
         await panel.getByRole('button', { name: /^拒收待处理\s*1/u }).click()
         await panel
           .getByText('MAT-REJECT · 拒收材料', { exact: true })
           .waitFor()
         assert.equal(boardCalls.at(-1).confirmation, 'all')
         assert.equal(await resultScope.count(), 0)
-        assert.equal(
-          await panel.locator('.erp-arrival-calendar__day').count(),
-          14
-        )
-        await page.getByRole('tab', { name: '订单列表', exact: true }).click()
+        assert.equal(await panel.locator('.erp-arrival-calendar__day').count(), 0)
+        assert.equal(await panel.getByRole('group', { name: '交期来源' }).count(), 0)
+        assert.match(await panel.getByRole('link', { name: 'PR-FOLLOWUP' }).getAttribute('href'), /receipt_id=93002/u)
+        assert.match(await panel.getByRole('link', { name: '去入库办理' }).getAttribute('href'), /receipt_id=93002/u)
+        await panel.getByRole('group', { name: '数据来源', exact: true }).getByRole('button', { name: '订单列表' }).click()
+        await page.getByRole('tab', { name: '订单列表', selected: true, exact: true }).waitFor()
+        await page.locator('.erp-arrival-calendar__followup-toolbar').waitFor({ state: 'detached' })
         await page.getByRole('tab', { name: '采购跟进', exact: true }).click()
         await panel
           .getByText('MAT-REJECT · 拒收材料', { exact: true })
@@ -763,6 +848,10 @@ export function createPurchaseFollowupScenarios({
         await panel.getByText('PR-FOLLOWUP', { exact: true }).waitFor()
         assert.equal(await panel.getByRole('button', { name: /^拒收待处理/u }).getAttribute('aria-pressed'), 'true')
         assert.equal(page.url(), beforeReview)
+        assert.equal(await panel.getByRole('region', { name: '到货日历' }).count(), 0)
+        assert.equal(await calendarToggle.count(), 0)
+        await all.click()
+        await calendarToggle.click()
         await panel.getByRole('region', { name: '到货日历' }).waitFor()
         await panel.getByRole('button', { name: '今天', exact: true }).click()
         await panel
@@ -772,39 +861,91 @@ export function createPurchaseFollowupScenarios({
         assert.equal(boardCalls.at(-1).kind, 'all', '重置到货筛选清除日期条件，日历继续可见')
         assert.equal(boardCalls.at(-1).selected_date, '')
         assert.equal(boardCalls.at(-1).confirmation, 'all')
+        await closeCalendar.click()
+        await panel.getByRole('button', { name: '筛选', exact: true }).click()
+        const filters = page.getByRole('dialog', { name: '筛选条件' })
+        await filters.getByLabel('跳转到货日期').waitFor()
+        await filters.getByRole('button', { name: '明细或整单预计' }).click()
+        await filters.getByRole('button', { name: '收起' }).click()
+        await kinds.getByRole('button', { name: /^全部待办.*52/u }).waitFor()
+        assert.equal(boardCalls.at(-1).confirmation, 'unconfirmed')
+        await panel.getByRole('button', { name: '清空筛选', exact: true }).click()
+        await all.waitFor()
         await waitForFiniteAnimations(page)
         await page.screenshot({
           path: path.join(outputDir, 'purchase-followup-unified-4k.png'),
         })
         const heightBudgets = new Map([
-          [3840, 55], [1920, 55], [1440, 100], [1280, 100],
+          [3840, 55], [1920, 55], [1440, 40], [1280, 100],
           [1024, 145], [768, 145], [390, 325],
         ])
         for (const [width, budget] of heightBudgets) {
-          await page.setViewportSize({ width, height: width === 3840 ? 2160 : 1000 })
+          await page.setViewportSize({ width, height: width === 3840 ? 2160 : width === 1920 ? 873 : width === 1440 ? 900 : 1000 })
           await page.evaluate(() => document.fonts.ready.then(() => {
             window.scrollTo(0, 0)
             document.querySelector('.erp-admin-content')?.scrollTo(0, 0)
           }))
+          await waitForFiniteAnimations(page)
           const geometry = await measureFollowupToolbar(panel)
           console.log(`[style:l1:purchase-followup-geometry] ${JSON.stringify(geometry)}`)
-          assert.equal(geometry.controlCount, 11)
-          assert(geometry.calendarFits && geometry.calendarHeight > 0, '日历独占工具栏与列表之间的空间')
+          assert.equal(geometry.controlCount, 4)
+          assert.ok(geometry.separate && geometry.cardGap >= 8, '操作和结果必须是两张独立圆角卡')
+          assert.equal(geometry.calendarHeight, 0)
           assert.equal(geometry.fits, true)
           assert.equal(geometry.viewportOverflow, 0)
           assert.ok(geometry.minHeight >= (width <= 767 ? 44 : 32))
           assert.ok(geometry.toolbarHeight <= budget, `${width}px 跟进工具栏占高超出 ${budget}px`)
-          if (width >= 1920) {
-            assert.equal(geometry.lastChipTop, geometry.firstChipTop)
-            assert.ok(Math.abs(geometry.firstActionTop - geometry.firstChipTop) <= 1)
+          if (width === 1024) {
+            assert.ok(geometry.chipRows <= 3)
+            assert.ok(geometry.toolbarHeight <= 130)
           }
-          if (width === 1440 || width === 390) {
+          if (width >= 1024) {
+            assert.ok(geometry.documentLinksFit && geometry.sourceDistinct)
+          }
+          if (width >= 1200) {
+            assert.ok(geometry.lineageHeight >= 26 && geometry.lineageHeight <= 32)
+            assert.ok(geometry.exportAligned)
+            assert.equal(geometry.lastChipTop, geometry.firstChipTop)
+          }
+          if (width === 1920 || width === 1440) {
+            assert.ok(geometry.tableTop < 250, '默认表头应高于旧版常显日历')
+            await assertInViewport(panel.locator('[data-business-view-panel="followup"] tr[data-row-key]').nth(10), '第 11 条跟进事项')
+          }
+          await calendarToggle.click()
+          await waitForFiniteAnimations(page)
+          const expanded = await measureFollowupToolbar(panel)
+          assert.equal(await panel.locator('.erp-arrival-calendar__day').count(), 14)
+          assert.ok(expanded.calendarFits && expanded.calendarHeight > 0)
+          if (width === 1440) assert.ok(expanded.toolbarHeight <= 40, '收起日历按钮应与阶段和来源同排')
+          if (width === 1920 || width === 1440) {
+            assert.ok(geometry.visibleRows > expanded.visibleRows, '默认收起排程后首屏显示更多完整事项')
+          }
+          assert.ok(expanded.daysFit && expanded.dayHeight >= 44)
+          assert.equal(expanded.dayRows, width >= 1280 ? 1 : 2)
+          assert.equal(expanded.dateRows, expanded.dayRows)
+          if (width >= 1280) assert.ok(expanded.calendarHeight <= 105)
+          await closeCalendar.click()
+          if (width === 1920 || width === 1440 || width === 390) {
             await page.screenshot({
               path: path.join(outputDir, `purchase-followup-unified-${width}.png`),
               animations: 'disabled',
             })
           }
         }
+        await page.setViewportSize({ width: 1920, height: 873 })
+        await page.getByRole('button', { name: '分栏', exact: true }).click()
+        const closeSplit = page.getByRole('button', { name: '收起分栏', exact: true }).first()
+        await closeSplit.waitFor()
+        await waitForFiniteAnimations(page)
+        await all.waitFor()
+        await calendarToggle.click()
+        const split = await measureFollowupToolbar(panel)
+        assert.ok(split.daysFit && split.dayRows === 2, '分栏后按栏宽切换为两周')
+        await closeSplit.click()
+        await page.getByRole('button', { name: '分栏', exact: true }).waitFor()
+        await waitForFiniteAnimations(page)
+        await all.waitFor()
+        assert.equal((await measureFollowupToolbar(panel)).dayRows, 1, '退出分栏恢复单行日历')
         await page.setViewportSize({ width: 1440, height: 1000 })
         await page.goto(new URL('/erp/production/progress', page.url()).href)
         const productionNavigation = page.getByLabel('生产管理页面', { exact: true })

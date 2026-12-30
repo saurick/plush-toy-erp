@@ -718,9 +718,11 @@ export async function verifyDevDocsCardNavigation(page, assert) {
 
     await openDocument('docs/design/菜单与正式入口合同.md')
     const chapters = page.getByRole('navigation', { name: '文档章节' })
+    const readingMode = page.getByRole('radiogroup', { name: '阅读模式' })
     const table = page.locator('.erp-dev-docs-markdown [data-docs-overview="table"]')
     await table.waitFor()
-    assert.equal(await chapters.locator('.erp-dev-docs-toc').isVisible(), true)
+    await page.locator('.erp-dev-docs-contract').waitFor()
+    assert.equal(await chapters.count(), 0, '可视化图谱模式隐藏左侧章节栏以释放画布宽度')
     assert.match(await table.textContent(), /页面可见.*菜单可点.*动作可执行/su)
     assert((await table.boundingBox()).y < 844, '窄屏正文先显示实际判断规则')
     assert.equal(await table.getByRole('cell', { name: '动作可执行', exact: true }).evaluate((label) => {
@@ -728,6 +730,9 @@ export async function verifyDevDocsCardNavigation(page, assert) {
       text.selectNodeContents(label)
       return text.getClientRects().length
     }), 1, '窄屏首列标签完整显示在一行')
+    await readingMode.getByText('原文底稿', { exact: true }).click()
+    await chapters.locator('.erp-dev-docs-toc').waitFor()
+    assert.equal(await chapters.locator('.erp-dev-docs-toc').isVisible(), true)
     await chapters.getByRole('button', { name: '运行时真源', exact: true }).press('Enter')
     await page.waitForURL((url) => decodeURIComponent(url.hash) === '#运行时真源')
     assert.equal(await chapters.locator('.erp-dev-docs-toc').isVisible(), true)
@@ -1137,8 +1142,8 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
   await page.getByRole('button', { name: '文档首页', exact: true }).click()
   const home = page.locator('.erp-dev-docs-markdown').getByRole('heading', { name: '文档入口与治理', exact: true })
   await home.waitFor()
-  await navigation.waitFor()
-  assert.equal(await collapseAll.count() + await expandAll.count(), 0, '一级目录直接展示主章跳转')
+  await page.locator('.erp-dev-docs-contract').waitFor()
+  assert.equal(await navigation.count(), 0, '文档首页默认进入可视化图谱并隐藏左侧章节栏')
   assert.equal(await page.getByRole('textbox', { name: '搜索项目文档' }).inputValue(), '')
   assert.equal(new URL(page.url()).searchParams.get('path'), 'docs/README.md')
   await page.reload()
@@ -1156,6 +1161,11 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
   await page.setViewportSize({ width: 3840, height: 2160 })
   await waitForFiniteAnimations(page)
   await assertDevDocsDirectorySpace(page, assert)
+  const atlasWidth = await page.locator('.erp-dev-docs-document').evaluate((el) => el.getBoundingClientRect().width)
+  assert(atlasWidth > 960, `4K 下可视化图谱突破 56rem 限制，实测 ${atlasWidth}px`)
+  await page.getByRole('radiogroup', { name: '阅读模式' }).getByText('原文底稿', { exact: true }).click()
+  await navigation.waitFor()
+  assert.equal(await collapseAll.count() + await expandAll.count(), 0, '一级目录直接展示主章跳转')
   const prose = await page.locator('.erp-dev-docs-document > p').first().evaluate((element) => ({
     width: element.getBoundingClientRect().width,
     font: parseFloat(getComputedStyle(element).fontSize),
@@ -1203,6 +1213,7 @@ async function verifyDevDocsSectionAnchors(page, assert) {
   const auditURL = new URL('/__dev/docs', page.url())
   auditURL.searchParams.set('path', 'docs/engineering/observability/日志链路追踪与审计.md')
   await page.goto(auditURL.href)
+  await page.getByRole('radiogroup', { name: '阅读模式' }).getByText('原文底稿', { exact: true }).click()
   await page.getByRole('radiogroup', { name: '阅读范围' }).getByText('全文', { exact: true }).click()
 
   const article = page.locator('.erp-dev-docs-markdown')

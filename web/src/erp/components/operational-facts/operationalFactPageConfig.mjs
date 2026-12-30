@@ -1,4 +1,5 @@
 import React from 'react'
+import BusinessSourceDocument from '../business-list/BusinessSourceDocument.jsx'
 import { getBusinessDocumentTitle } from '../../config/businessModules.mjs'
 import { OperationalFactStatus, ShipmentStatus, StockReservationStatus } from '../../../common/consts/statuses.generated.mjs'
 import {
@@ -109,6 +110,8 @@ const FACT_TYPE_LABELS = Object.freeze({
 })
 
 const SOURCE_TYPE_LABELS = Object.freeze({
+  FINANCE_FACT: '财务记录',
+  PRODUCTION_ORDER: getBusinessDocumentTitle('production_order'),
   OUTSOURCING_ORDER: '工序委外合同',
   SHIPMENT: getBusinessDocumentTitle('shipment'),
   PRODUCTION_FACT: getBusinessDocumentTitle('production_fact'),
@@ -259,7 +262,6 @@ function stockContextParts(record = {}, options = {}) {
   return [
     namedBusinessReference(record.warehouse_name, record.warehouse_code, safeRefText('仓库', record.warehouse_id, options)),
     normalizeText(record.lot_no) || safeRefText('批次', record.lot_id, options),
-    normalizeText(record.unit_name) || safeRefText('单位', record.unit_id, options),
   ]
 }
 
@@ -436,7 +438,10 @@ export function buildOperationalFactViewConfigs() {
   }
 }
 
-export function buildOperationalFactColumns(activeKey, financeFactType = '') {
+export function buildOperationalFactColumns(activeKey, factType = '') {
+  const subjectTitle = activeKey === 'outsourcing' ? '加工对象'
+    : ['MATERIAL_ISSUE', 'MATERIAL_RETURN'].includes(factType) ? '材料'
+      : ['FINISHED_GOODS_RECEIPT', 'REWORK'].includes(factType) ? '产品' : '作业对象'
   const baseColumns = [
     {
       defaultPriority: 10,
@@ -464,17 +469,27 @@ export function buildOperationalFactColumns(activeKey, financeFactType = '') {
     },
   ]
 
+  // 来源和日期沿用原位置生成个人列键，单位追加在末尾，用优先级排在数量之后。
+  const unitColumn = {
+    key: 'unit',
+    defaultPriority: 55,
+    title: '单位',
+    width: 90,
+    sortValue: reservationUnitText,
+    render: (_, record) => reservationUnitText(record),
+    exportValue: (record) => reservationUnitText(record, { emptyText: '' }),
+  }
   const quantityColumns = [
     {
       align: 'left',
       defaultPriority: 40,
-      title: '产品 / 材料',
-      exportTitle: '产品 / 材料',
+      title: subjectTitle,
+      exportTitle: subjectTitle,
       width: 260,
       className: 'erp-product-identity-cell',
       sortValue: subjectColumnText,
       render: (_, record) => renderOperationalFactSubject(activeKey, record),
-      detailLabel: (record) => businessSubjectLabel(record?.subject_type, '业务对象'),
+      detailLabel: (record) => businessSubjectLabel(record?.subject_type, subjectTitle),
       detailValue: (record) => renderOperationalFactSubject(activeKey, record, { detail: true }),
       taskDetailValue: (record, _task, overviewTask) => renderOperationalFactSubject(activeKey, record, { detail: true, overviewTask }),
       exportValue: (record) => subjectColumnText(record, { emptyText: '' }),
@@ -482,15 +497,15 @@ export function buildOperationalFactColumns(activeKey, financeFactType = '') {
     {
       align: 'left',
       defaultPriority: 60,
-      title: '仓库 / 批次 / 单位',
-      exportTitle: '仓库 / 批次 / 单位',
+      title: '仓库与批次',
+      exportTitle: '仓库与批次',
       width: 220,
       sortValue: stockContextText,
       render: (_, record) => {
-        const [warehouse, lot, unit] = stockContextParts(record)
+        const [warehouse, lot] = stockContextParts(record, { emptyText: '' })
         return React.createElement(BusinessCellStack, {
-          primary: warehouse === '-' ? '' : warehouse,
-          secondary: [lot, unit].filter((value) => value && value !== '-').join(' '),
+          primary: warehouse,
+          secondary: lot,
         })
       },
       exportValue: (record) => stockContextText(record, { emptyText: '' }),
@@ -517,7 +532,14 @@ export function buildOperationalFactColumns(activeKey, financeFactType = '') {
       exportTitle: '来源',
       width: 240,
       sortValue: sourceColumnText,
-      render: (_, record) => sourceColumnText(record) || '-',
+      render: (_, record) => record.source_type ? React.createElement(BusinessSourceDocument, {
+        type: record.source_type,
+        id: record.source_id,
+        label: sourceTypeLabel(record.source_type),
+        number: record.source_no || record.source_document_no,
+        fallback: sourceDocumentRef(record),
+        source: activeKey === 'finance' ? 'finance-fact' : 'operational-fact',
+      }) : '-',
       exportValue: sourceColumnText,
     },
     {
@@ -548,7 +570,7 @@ export function buildOperationalFactColumns(activeKey, financeFactType = '') {
     },
   ]
 
-  const normalizedFinanceFactType = normalizeFinanceFactType(financeFactType)
+  const normalizedFinanceFactType = normalizeFinanceFactType(factType)
   const isReceivableOrPayable = ['RECEIVABLE', 'PAYABLE'].includes(normalizedFinanceFactType)
   const amountTitle = isReceivableOrPayable ? '原金额' : '金额'
   const financeColumnByKey = {
@@ -695,6 +717,7 @@ export function buildOperationalFactColumns(activeKey, financeFactType = '') {
       },
       ...quantityColumns,
       ...sourceColumns,
+      unitColumn,
     ],
     outsourcing: [
       ...baseColumns,
@@ -718,6 +741,7 @@ export function buildOperationalFactColumns(activeKey, financeFactType = '') {
       },
       ...quantityColumns,
       ...sourceColumns,
+      unitColumn,
     ],
     shipments: [
       ...baseColumns,
@@ -771,7 +795,7 @@ export function buildOperationalFactColumns(activeKey, financeFactType = '') {
       {
         align: 'left',
         defaultPriority: 40,
-        title: '产品 / 规格',
+        title: '产品与规格',
         width: 300,
         sortValue: reservationProductText,
         className: 'erp-product-identity-cell',
@@ -795,7 +819,7 @@ export function buildOperationalFactColumns(activeKey, financeFactType = '') {
       {
         align: 'left',
         defaultPriority: 65,
-        title: '仓库 / 批次',
+        title: '仓库与批次',
         width: 240,
         sortValue: reservationWarehouseLotText,
         render: (_, record) => {

@@ -13,6 +13,8 @@
   align-items: center;
 }
 .erp-connections {
+  --erp-diagram-muted-wire-opacity: 0.35;
+  --erp-diagram-muted-node-opacity: 0.53;
   min-height: 0;
   flex: 1 1 auto;
   align-items: start;
@@ -30,6 +32,42 @@
   font-size: var(--erp-font-small);
   min-width: 0;
 }
+.erp-connections__items {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--erp-text);
+  font-size: var(--erp-font-small);
+  line-height: 1.6;
+}
+
+.erp-connections__items > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.erp-connections[data-split-layout='right'] > .erp-connections__legend > .erp-connections__items > div {
+  flex-direction: column;
+}
+
+.erp-connections__items span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.erp-connections__items :is(i, svg) {
+  flex: none;
+}
+
+.erp-connections__items i {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+
 .erp-connections__head {
   display: flex;
   align-items: center;
@@ -166,10 +204,10 @@ g[data-connection-action]:focus-visible {
   outline: none;
 }
 .erp-connections__plot [data-connection-focus='muted'] {
-  opacity: 0.35;
+  opacity: var(--erp-diagram-muted-wire-opacity);
 }
 .erp-connections__plot [data-graph-node][data-connection-focus='muted'] {
-  opacity: 0.53;
+  opacity: var(--erp-diagram-muted-node-opacity);
 }
 .erp-connections__plot [data-graph-node][data-connection-focus='lit'] {
   opacity: 1;
@@ -204,6 +242,7 @@ g[data-connection-action]:focus-visible {
   grid-template-rows: minmax(0, 1fr) auto;
 }
 .erp-markdown-mermaid--fullscreen .erp-connections,
+.erp-dev-visualization__figure:is([data-layout='bounded'], :fullscreen) .erp-connections,
 .erp-scene__drawing:fullscreen .erp-connections {
   align-items: stretch;
   height: 100%;
@@ -212,7 +251,14 @@ g[data-connection-action]:focus-visible {
   display: flex;
   flex-direction: column;
 }
+/* 全屏高度从画布传到分栏内的滚动区，不能让原图反过来撑高分栏。 */
+.erp-dev-visualization__figure:is([data-layout='bounded'], :fullscreen) .erp-connections__plot {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
 .erp-markdown-mermaid--fullscreen .erp-connections__legend,
+.erp-dev-visualization__figure:is([data-layout='bounded'], :fullscreen) .erp-connections__legend,
 .erp-scene__drawing:fullscreen .erp-connections__legend {
   overflow: auto;
 }
@@ -225,12 +271,44 @@ g[data-connection-action]:focus-visible {
     gap: 5px;
   }
 }
-.erp-connections:not([data-split-layout='right']) .erp-connections__legend {
-  border-top: 1px solid var(--erp-border);
-  padding: 6px 0;
+.erp-connections:not([data-split-layout='right']) > .erp-connections__legend {
+  border: 1px solid var(--erp-border);
+  border-radius: 6px;
+  padding: 6px 10px 10px;
+  background: var(--erp-surface-bg);
 }
-.erp-connections:not([data-split-layout='right']) .erp-connections__keys {
-  grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+.erp-dev-visualization__figure:fullscreen .erp-connections[data-split-layout='stack'] .erp-connections__legend {
+  max-height: 30dvh;
+}
+.erp-dev-visualization__figure[data-layout='bounded']:not(:fullscreen) .erp-connections__frame {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+/* 矮画布先保留图形空间。下置图例可滚到，选线说明变长不改变取景。 */
+.erp-dev-visualization__figure[data-layout='bounded']:not(:fullscreen) .erp-connections[data-split-layout='stack'] {
+  grid-template-rows: minmax(min(100%, 212px), 1fr) 122px;
+}
+.erp-connections:not([data-split-layout='right']) > .erp-connections__legend .erp-connections__keys {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr));
+}
+/* 下置图例由可用栏宽决定换行。分类与第一项同排，短组选项不拉伸成空列。 */
+@container diagram-legend (min-width: 360px) {
+  .erp-connections[data-split-layout='stack'] > .erp-connections__legend .erp-connections__keys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+  }
+  .erp-connections[data-split-layout='stack'] > .erp-connections__legend .erp-connections__keys > strong {
+    flex: 0 0 5.5em;
+    margin-block-start: 0;
+  }
+  .erp-connections[data-split-layout='stack'] > .erp-connections__legend .erp-connections__key {
+    min-width: 0;
+    max-width: 100%;
+    gap: 5px;
+    padding-inline: 6px;
+  }
 }
 .erp-connections:not([data-split-layout='right']) .erp-connections__key[data-path-meaning] svg {
   width: 26px;

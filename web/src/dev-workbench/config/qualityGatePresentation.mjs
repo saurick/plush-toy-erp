@@ -1,4 +1,3 @@
-import { DEV_DOCS_ROUTE } from './devDocs.mjs'
 import {
   DEV_QUALITY_GATE_ACTIVE_STATUSES,
   formatQualityGateDuration,
@@ -7,8 +6,6 @@ import {
 } from './devQualityGates.mjs'
 
 export const SOURCE_PATH = 'scripts/qa/README.md'
-
-export const SECURITY_GUIDE_HREF = `${DEV_DOCS_ROUTE}?path=${encodeURIComponent('docs/engineering/security/应用安全与验证边界.md')}`
 
 const PROFILE_LABELS = Object.freeze({
   full: '本机完整诊断',

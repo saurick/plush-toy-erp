@@ -216,33 +216,7 @@ func TestProcessRuntimeUsecaseReconcilePendingLinkedWorkflowTasksUsesOriginalAct
 		UpdatedBy:             &actorID,
 		Payload:               map[string]any{"outcome": "APPROVED"},
 	}
-	processRepo := &memProcessRuntimeRepo{
-		process: &ProcessInstance{
-			ID:              processID,
-			Status:          ProcessStatusActive,
-			BusinessRefType: "sales_order",
-			BusinessRefID:   1001,
-			ConfigRevision:  "yoyoosun-rev-1",
-		},
-		nodes: []*ProcessNodeInstance{
-			{
-				ID:                nodeID,
-				ProcessInstanceID: processID,
-				NodeKey:           "engineering_release_approval",
-				NodeType:          ProcessNodeTypeApproval,
-				Status:            ProcessNodeStatusActive,
-				Version:           3,
-			},
-			{
-				ID:                endNodeID,
-				ProcessInstanceID: processID,
-				NodeKey:           "engineering_release_end",
-				NodeType:          ProcessNodeTypeEnd,
-				Status:            ProcessNodeStatusWaiting,
-				Version:           1,
-			},
-		},
-	}
+	processRepo := approvalToEndRepo(processID, nodeID, endNodeID)
 	workflowRepo := &processSettlementWorkflowRepo{
 		stubWorkflowRepo: stubWorkflowRepo{currentTask: task},
 		candidates:       []*WorkflowTask{nil, task},
@@ -330,5 +304,50 @@ func TestApplyProcessLinkedBusinessRefRejectsMetadataDrift(t *testing.T) {
 		if out != nil || !errors.Is(err, ErrProcessDomainCommandRecoveryRequired) {
 			t.Fatalf("malformed prior link must not be replaced: type=%T out=%v err=%v", malformed, out, err)
 		}
+	}
+}
+
+func activeSalesOrderProcess(processID int) *ProcessInstance {
+	return &ProcessInstance{
+		ID:              processID,
+		Status:          ProcessStatusActive,
+		BusinessRefType: "sales_order",
+		BusinessRefID:   1001,
+		ConfigRevision:  "yoyoosun-rev-1",
+	}
+}
+
+func approvalToEndRepo(processID, nodeID, endNodeID int) *memProcessRuntimeRepo {
+	return &memProcessRuntimeRepo{
+		process: activeSalesOrderProcess(processID),
+		nodes: []*ProcessNodeInstance{
+			{
+				ID:                nodeID,
+				ProcessInstanceID: processID,
+				NodeKey:           "engineering_release_approval",
+				NodeType:          ProcessNodeTypeApproval,
+				Status:            ProcessNodeStatusActive,
+				Version:           3,
+			},
+			{
+				ID:                endNodeID,
+				ProcessInstanceID: processID,
+				NodeKey:           "engineering_release_end",
+				NodeType:          ProcessNodeTypeEnd,
+				Status:            ProcessNodeStatusWaiting,
+				Version:           1,
+			},
+		},
+	}
+}
+
+func completedWorkflowTaskRepo(processID, nodeID *int) *stubWorkflowRepo {
+	return &stubWorkflowRepo{
+		currentTask: &WorkflowTask{
+			ID:                    99,
+			TaskStatusKey:         "done",
+			ProcessInstanceID:     processID,
+			ProcessNodeInstanceID: nodeID,
+		},
 	}
 }

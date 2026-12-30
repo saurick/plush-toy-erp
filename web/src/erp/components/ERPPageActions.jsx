@@ -24,7 +24,8 @@ export default function ERPPageActions({ showRefresh = true }) {
           <Button
             icon={<ReloadOutlined />}
             loading={actions.refreshing}
-            disabled={actions.switching}
+            aria-busy={Boolean(actions.refreshing)}
+            disabled={actions.switching || actions.refreshing}
             onClick={actions.onRefresh}
             aria-label="刷新当前页"
           >

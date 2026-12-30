@@ -151,6 +151,17 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'string',
       }), Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "focus")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
+        expression: 'getString(pm, "focus")',
+        name: 'focus',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_dispatch_admin.go',
+          symbol: 'jsonrpcDispatcher.handleAdmin',
+        }),
+        type: 'string',
+      }), Object.freeze({
         description: '解析器 `getString`；调用 `getString(pm, "keyword")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
         expression: 'getString(pm, "keyword")',
         name: 'keyword',
@@ -837,6 +848,78 @@ export const RpcInspection = Object.freeze({
           target: 'MasterDataUsecase.ListWarehouses',
         })]),
         checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
+    }),
+    record_list_export: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_dispatch_admin.go',
+        symbol: 'jsonrpcDispatcher.handleAdmin',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "column_count")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!validKey || !validName || !validRows || !validColumns || (pm["scope"] != nil && !validScope)”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "column_count")',
+        name: 'column_count',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_audit.go',
+          symbol: 'jsonrpcDispatcher.recordListExport',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!validKey || !validName || !validRows || !validColumns || (pm["scope"] != nil && !validScope)”。',
+        expression: 'pm["export_key"].(string)',
+        name: 'export_key',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_audit.go',
+          symbol: 'jsonrpcDispatcher.recordListExport',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!validKey || !validName || !validRows || !validColumns || (pm["scope"] != nil && !validScope)”。',
+        expression: 'pm["filename"].(string)',
+        name: 'filename',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_audit.go',
+          symbol: 'jsonrpcDispatcher.recordListExport',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "row_count")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!validKey || !validName || !validRows || !validColumns || (pm["scope"] != nil && !validScope)”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "row_count")',
+        name: 'row_count',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_audit.go',
+          symbol: 'jsonrpcDispatcher.recordListExport',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!validKey || !validName || !validRows || !validColumns || (pm["scope"] != nil && !validScope)”。',
+        expression: 'pm["scope"].(string)',
+        name: 'scope',
+        required: '条件必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_audit.go',
+          symbol: 'jsonrpcDispatcher.recordListExport',
+        }),
+        type: 'string',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.RecordRuntimeAuditEvent']),
+          target: 'AdminManageUsecase.RecordSensitiveRead',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
         result: 'object',
       }),
     }),
@@ -3620,6 +3703,8 @@ export const RpcInspection = Object.freeze({
           access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
           target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
         }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
           access: Object.freeze(['BusinessProgressRepo.GetBusinessProgress']),
           target: 'BusinessProgressUsecase.Detail',
         })]),
@@ -4944,7 +5029,7 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
         }), Object.freeze({
-          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          access: Object.freeze(['ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
           target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
         })]),
         checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
@@ -5051,7 +5136,7 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
         }), Object.freeze({
-          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          access: Object.freeze(['ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
           target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
         })]),
         checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
@@ -5158,7 +5243,7 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
         }), Object.freeze({
-          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          access: Object.freeze(['ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
           target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
         })]),
         checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
@@ -5265,7 +5350,7 @@ export const RpcInspection = Object.freeze({
       })]),
       sequence: Object.freeze({
         calls: Object.freeze([Object.freeze({
-          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          access: Object.freeze(['ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
           target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
         }), Object.freeze({
           access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
@@ -5385,7 +5470,7 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
         }), Object.freeze({
-          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          access: Object.freeze(['ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
           target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
         })]),
         checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
@@ -5488,7 +5573,7 @@ export const RpcInspection = Object.freeze({
       })]),
       sequence: Object.freeze({
         calls: Object.freeze([Object.freeze({
-          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          access: Object.freeze(['ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
           target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
         }), Object.freeze({
           access: Object.freeze(['ProcessRuntimeRepo.ListProcessNodeInstances']),
@@ -5726,7 +5811,7 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
         }), Object.freeze({
-          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          access: Object.freeze(['ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
           target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
         })]),
         checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
@@ -5790,7 +5875,7 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
         }), Object.freeze({
-          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          access: Object.freeze(['ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
           target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
         })]),
         checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
@@ -5923,7 +6008,7 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
         }), Object.freeze({
-          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          access: Object.freeze(['ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
           target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
         })]),
         checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
@@ -7300,7 +7385,7 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
         }), Object.freeze({
-          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          access: Object.freeze(['ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
           target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
         })]),
         checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
@@ -7520,7 +7605,7 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
         }), Object.freeze({
-          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          access: Object.freeze(['ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
           target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
         })]),
         checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
@@ -7746,7 +7831,7 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           target: 'ProcessRuntimeUsecase.GetProcessInstanceByBusinessRef',
         }), Object.freeze({
-          access: Object.freeze(['ProcessRuntimeRepo.GetProcessInstance', 'ProcessRuntimeRepo.GetProcessNodeInstance', 'ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
+          access: Object.freeze(['ProcessRuntimeRepo.ClaimProcessNodeDomainCommand', 'ProcessRuntimeRepo.RecordProcessNodeDomainCommandResult', 'ProcessRuntimeRepo.GetProcessNodeDomainCommandResult']),
           target: 'ProcessRuntimeUsecase.ExecuteDomainCommandNode',
         })]),
         checks: Object.freeze(['requireAdmin', 'requireSourceActionRBACReadPermissions', 'RequireAdminAnyPermission', 'requireExceptionProcessSourceRead', 'requireCustomerConfigProcessDomainCommandAllowed']),
@@ -18035,6 +18120,48 @@ export const RpcInspection = Object.freeze({
         result: 'object',
       }),
     }),
+    get_finance_month_review: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_operational_fact.go',
+        symbol: 'jsonrpcDispatcher.handleOperationalFact',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: ' 拒绝条件：“!ok || !biz.MonthItemValid(item)”。',
+        expression: 'pm["item"].(string)',
+        name: 'item',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_finance_month_review.go',
+          symbol: 'jsonrpcDispatcher.handleFinanceMonthReview',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '由后端实际解析读取；嵌套字段和数组按所属解析器校验。',
+        expression: 'pm["period"].(string)',
+        name: 'period',
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_finance_month_review.go',
+          symbol: 'jsonrpcDispatcher.handleFinanceMonthReview',
+        }),
+        type: 'string',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.MonthReview',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.RecordRuntimeAuditEvent']),
+          target: 'AdminManageUsecase.RecordSensitiveRead',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCostRead', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
+    }),
     get_finance_payment: Object.freeze({
       emptyData: false,
       emptyParameters: false,
@@ -20862,6 +20989,109 @@ export const RpcInspection = Object.freeze({
           target: 'ProductionFactUsecase.ReverseProductionException',
         })]),
         checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
+    }),
+    save_finance_month_review: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_operational_fact.go',
+        symbol: 'jsonrpcDispatcher.handleOperationalFact',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '由后端实际解析读取；嵌套字段和数组按所属解析器校验。',
+        expression: 'pm["action"].(string)',
+        name: 'action',
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_finance_month_review.go',
+          symbol: 'jsonrpcDispatcher.handleFinanceMonthReview',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '由后端实际解析读取；嵌套字段和数组按所属解析器校验。',
+        expression: 'pm["basis"].(string)',
+        name: 'basis',
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_finance_month_review.go',
+          symbol: 'jsonrpcDispatcher.handleFinanceMonthReview',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCNonNegativeInt`；调用 `getOptionalJSONRPCNonNegativeInt(pm, "expected_revision")`。',
+        expression: 'getOptionalJSONRPCNonNegativeInt(pm, "expected_revision")',
+        name: 'expected_revision',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_finance_month_review.go',
+          symbol: 'jsonrpcDispatcher.handleFinanceMonthReview',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '由后端实际解析读取；嵌套字段和数组按所属解析器校验。',
+        expression: 'pm["idempotency_key"].(string)',
+        name: 'idempotency_key',
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_finance_month_review.go',
+          symbol: 'jsonrpcDispatcher.handleFinanceMonthReview',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '由后端实际解析读取；嵌套字段和数组按所属解析器校验。',
+        expression: 'pm["input"].(map[string]any)',
+        name: 'input',
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_finance_month_review.go',
+          symbol: 'jsonrpcDispatcher.handleFinanceMonthReview',
+        }),
+        type: 'object',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!ok || !biz.MonthItemValid(item)”。',
+        expression: 'pm["item"].(string)',
+        name: 'item',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_finance_month_review.go',
+          symbol: 'jsonrpcDispatcher.handleFinanceMonthReview',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '由后端实际解析读取；嵌套字段和数组按所属解析器校验。',
+        expression: 'pm["note"].(string)',
+        name: 'note',
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_finance_month_review.go',
+          symbol: 'jsonrpcDispatcher.handleFinanceMonthReview',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '由后端实际解析读取；嵌套字段和数组按所属解析器校验。',
+        expression: 'pm["period"].(string)',
+        name: 'period',
+        required: '按业务条件',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_finance_month_review.go',
+          symbol: 'jsonrpcDispatcher.handleFinanceMonthReview',
+        }),
+        type: 'string',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'FinanceFactUsecase.MonthReview',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.RecordRuntimeAuditEvent']),
+          target: 'AdminManageUsecase.RecordSensitiveRead',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCostRead', 'requireCustomerConfigModulesReadable', 'requireCustomerConfigModulesEnabled']),
         result: 'object',
       }),
     }),
@@ -24050,6 +24280,105 @@ export const RpcInspection = Object.freeze({
         result: 'object',
       }),
     }),
+    get_production_bom_impact: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_production_order.go',
+        symbol: 'jsonrpcDispatcher.handleProductionOrder',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "from_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "from_id")',
+        name: 'from_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionBOMImpact',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "production_order_item_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "production_order_item_id")',
+        name: 'production_order_item_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionBOMImpact',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "to_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "to_id")',
+        name: 'to_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionBOMImpact',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ProductionOrderUsecase.BOMImpact',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
+    }),
+    get_production_cost_basis: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_production_order.go',
+        symbol: 'jsonrpcDispatcher.handleProductionOrder',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getOptionalJSONRPCMap`；调用 `getOptionalJSONRPCMap(pm, "input")`。',
+        expression: 'getOptionalJSONRPCMap(pm, "input")',
+        name: 'input',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionCosts',
+        }),
+        type: 'object',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCString`；调用 `getOptionalJSONRPCString(pm, "period")`。',
+        expression: 'getOptionalJSONRPCString(pm, "period")',
+        name: 'period',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionCosts',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "production_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "production_order_id")',
+        name: 'production_order_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionCosts',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ProductionOrderUsecase.Costs',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.RecordRuntimeAuditEvent']),
+          target: 'AdminManageUsecase.RecordSensitiveRead',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCostRead', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
+    }),
     get_production_order: Object.freeze({
       emptyData: false,
       emptyParameters: false,
@@ -24119,6 +24448,59 @@ export const RpcInspection = Object.freeze({
           target: 'ProductionOrderUsecase.GetProductionOrderPreparation',
         })]),
         checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
+    }),
+    list_production_cost_reviews: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_production_order.go',
+        symbol: 'jsonrpcDispatcher.handleProductionOrder',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getOptionalJSONRPCPositiveInt`；调用 `getOptionalJSONRPCPositiveInt(pm, "before")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。',
+        expression: 'getOptionalJSONRPCPositiveInt(pm, "before")',
+        name: 'before',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionCosts',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCString`；调用 `getOptionalJSONRPCString(pm, "period")`。',
+        expression: 'getOptionalJSONRPCString(pm, "period")',
+        name: 'period',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionCosts',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCPositiveInt`；调用 `getOptionalJSONRPCPositiveInt(pm, "production_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。',
+        expression: 'getOptionalJSONRPCPositiveInt(pm, "production_order_id")',
+        name: 'production_order_id',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionCosts',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ProductionOrderUsecase.Costs',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.RecordRuntimeAuditEvent']),
+          target: 'AdminManageUsecase.RecordSensitiveRead',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCostRead', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
         result: 'object',
       }),
     }),
@@ -24439,6 +24821,91 @@ export const RpcInspection = Object.freeze({
           target: 'ProductionOrderUsecase.Release',
         })]),
         checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled', 'requireSourceActionReadPermissions']),
+        result: 'object',
+      }),
+    }),
+    save_production_cost_review: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_production_order.go',
+        symbol: 'jsonrpcDispatcher.handleProductionOrder',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getOptionalJSONRPCString`；调用 `getOptionalJSONRPCString(pm, "basis")`。',
+        expression: 'getOptionalJSONRPCString(pm, "basis")',
+        name: 'basis',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionCosts',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCNonNegativeInt`；调用 `getOptionalJSONRPCNonNegativeInt(pm, "expected_revision")`。',
+        expression: 'getOptionalJSONRPCNonNegativeInt(pm, "expected_revision")',
+        name: 'expected_revision',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionCosts',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCString`；调用 `getOptionalJSONRPCString(pm, "idempotency_key")`。',
+        expression: 'getOptionalJSONRPCString(pm, "idempotency_key")',
+        name: 'idempotency_key',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionCosts',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCMap`；调用 `getOptionalJSONRPCMap(pm, "input")`。',
+        expression: 'getOptionalJSONRPCMap(pm, "input")',
+        name: 'input',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionCosts',
+        }),
+        type: 'object',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCString`；调用 `getOptionalJSONRPCString(pm, "period")`。',
+        expression: 'getOptionalJSONRPCString(pm, "period")',
+        name: 'period',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionCosts',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "production_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "production_order_id")',
+        name: 'production_order_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_cost.go',
+          symbol: 'jsonrpcDispatcher.productionCosts',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'ProductionOrderUsecase.Costs',
+        }), Object.freeze({
+          access: Object.freeze(['AdminManageRepo.RecordRuntimeAuditEvent']),
+          target: 'AdminManageUsecase.RecordSensitiveRead',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'requireCostRead', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
         result: 'object',
       }),
     }),
@@ -34285,6 +34752,16 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'string',
       }), Object.freeze({
+        description: '解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, key, 64)`。',
+        expression: 'getOptionalWorkflowTaskBoardString(pm, key, 64)',
+        name: 'route_role',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_workflow_task_role_view.go',
+          symbol: 'getWorkflowTaskDiscoveryFilter',
+        }),
+        type: 'string',
+      }), Object.freeze({
         description: '解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "sort", 32)`。',
         expression: 'getOptionalWorkflowTaskBoardString(pm, "sort", 32)',
         name: 'sort',
@@ -34794,6 +35271,16 @@ export const RpcInspection = Object.freeze({
         description: '解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "queue_key", 32)`。',
         expression: 'getOptionalWorkflowTaskBoardString(pm, "queue_key", 32)',
         name: 'queue_key',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_workflow_task_board.go',
+          symbol: 'getWorkflowWorkbenchQuery',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "route_role", 64)`。',
+        expression: 'getOptionalWorkflowTaskBoardString(pm, "route_role", 64)',
+        name: 'route_role',
         required: '可选',
         source: Object.freeze({
           path: 'server/internal/service/jsonrpc_workflow_task_board.go',
@@ -35434,6 +35921,16 @@ export const RpcInspection = Object.freeze({
         source: Object.freeze({
           path: 'server/internal/service/jsonrpc_workflow_task_role_view.go',
           symbol: 'parseWorkflowRoleTaskViewRequest',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, key, 64)`。',
+        expression: 'getOptionalWorkflowTaskBoardString(pm, key, 64)',
+        name: 'route_role',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_workflow_task_role_view.go',
+          symbol: 'getWorkflowTaskDiscoveryFilter',
         }),
         type: 'string',
       }), Object.freeze({
@@ -36118,6 +36615,16 @@ export const RpcInspection = Object.freeze({
         source: Object.freeze({
           path: 'server/internal/service/jsonrpc_workflow_task_role_view.go',
           symbol: 'parseWorkflowRoleTaskViewRequest',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, key, 64)`。',
+        expression: 'getOptionalWorkflowTaskBoardString(pm, key, 64)',
+        name: 'route_role',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_workflow_task_role_view.go',
+          symbol: 'getWorkflowTaskDiscoveryFilter',
         }),
         type: 'string',
       }), Object.freeze({

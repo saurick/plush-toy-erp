@@ -13,8 +13,6 @@ export default function WorkflowTaskStepNavigation({
   busy = false,
   panelPrefix,
   mobileStepKeys,
-  actionUnavailableLabel = '当前不可办理',
-  resultUnavailableLabel = '办理后开放',
   hidden = false,
 }) {
   const mobile = Boolean(mobileStepKeys)
@@ -25,13 +23,11 @@ export default function WorkflowTaskStepNavigation({
       data-testid={mobile ? 'mobile-task-flow-steps' : undefined}
       hidden={hidden}
     >
-      {Object.entries(WORKFLOW_TASK_ACTION_STEPS).map(([step, title], index) => {
+      {Object.entries(WORKFLOW_TASK_ACTION_STEPS).filter(([step]) => availability[step]).map(([step, title]) => {
         const current = step === value
-        const available = availability[step]
-        const disabled = busy || !available
+        const disabled = busy
         const panelId = panelPrefix ? workflowTaskStepPanelId(panelPrefix, step) : undefined
-        const unavailable = step === 'confirm' ? resultUnavailableLabel : actionUnavailableLabel
-        const state = current ? 'current' : available ? 'available' : 'locked'
+        const state = current ? 'current' : 'available'
         return (
           <button
             key={step}
@@ -39,13 +35,12 @@ export default function WorkflowTaskStepNavigation({
             id={panelId ? `${panelId}-tab` : undefined}
             role="tab"
             aria-selected={current}
-            aria-current={current ? 'step' : undefined}
             aria-controls={panelId}
-            aria-label={current && mobile ? `${title}，当前步骤` : !available ? `${title}，${unavailable}` : title}
+            aria-label={title}
             disabled={disabled}
             data-state={state}
             data-step-key={mobileStepKeys?.[step] ?? step}
-            title={busy ? '正在提交，请稍候' : !available ? unavailable : undefined}
+            title={busy ? '正在提交，请稍候' : undefined}
             className={mobile ? 'mobile-task-flow-step' : [
               'erp-task-action-drawer__step',
               current && 'erp-task-action-drawer__step--active',
@@ -53,7 +48,6 @@ export default function WorkflowTaskStepNavigation({
             ].filter(Boolean).join(' ')}
             onClick={() => onChange(step)}
           >
-            <span aria-hidden="true" className={mobile ? 'mobile-task-flow-step__number' : undefined}>{index + 1}</span>
             {mobile ? <span className="mobile-task-flow-step__copy"><span className="mobile-task-flow-step__title">{title}</span></span> : <strong>{title}</strong>}
           </button>
         )

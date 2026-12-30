@@ -76,7 +76,7 @@ function SymbolShape({ kind }) {
   }
 }
 
-export default function BpmnLegend({ references = true, examples, selected, onPick }) {
+export default function BpmnLegend({ references = true, buttonProps }) {
   return (
     <section className="erp-bpmn-legend" aria-label="BPMN 标准图例">
       <header>
@@ -102,8 +102,8 @@ export default function BpmnLegend({ references = true, examples, selected, onPi
                       <svg viewBox="-23 -15 46 30" role="img" aria-label={appearance} data-bpmn={kind} fill="none" stroke="currentColor" strokeWidth="1.5">
                         <SymbolShape kind={kind} />
                       </svg>
-                      {onPick && Object.hasOwn(examples, kind) ? (
-                        <button type="button" data-legend-key={kind} aria-pressed={selected === kind} onClick={() => onPick(kind)}>{name}</button>
+                      {buttonProps ? (
+                        <button type="button" data-legend-key={kind} {...buttonProps(kind)}>{name}</button>
                       ) : name}
                     </dt>
                     <dd>{meaning}</dd>

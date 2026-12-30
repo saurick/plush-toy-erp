@@ -198,7 +198,7 @@ const filterOptions = [
       <div className="erp-permission-help">
         <span>只显示与已保存设置不同的功能。改回原值后，该项就会移出列表。</span>
         <span><strong>变更核对</strong> → 查看全部增减、联动原因和仓库范围，核对后再确认保存。</span>
-        <span><strong>已保存</strong> → 系统操作记录 → 岗位设置变更</span>
+        <span><strong>已保存</strong> → 操作审计日志 → 岗位设置变更</span>
       </div>
     ),
   },
@@ -467,7 +467,7 @@ export function PermissionChecklist({
                 <Empty
                   description={
                     filters.changed && !changes.size
-                      ? '暂无未保存的功能变更。已保存的调整请到「系统操作记录」查看。'
+                      ? '暂无未保存的功能变更。已保存的调整请到「操作审计日志」查看。'
                       : filtered
                         ? '没有匹配的功能，请调整搜索或筛选条件'
                         : '暂无可配置功能'

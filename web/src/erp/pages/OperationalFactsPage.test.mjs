@@ -139,7 +139,12 @@ test('finance page derives projection, permission and settlement from the filter
   )
   assert.match(
     source,
-    /buildOperationalFactColumns\(currentActiveKey, activeFinanceFactType\)/u
+    /const columnFactType = classification === 'fact_type' \? recordFilter : activeFinanceFactType/u
+  )
+  assert.match(source, /canConfirmFinanceFact\(adminProfile, activeFinanceFactType\)/u)
+  assert.match(
+    source,
+    /buildOperationalFactColumns\(currentActiveKey, columnFactType\)/u
   )
   assert.match(source, /financeSettlementActionFor\(/u)
   assert.match(source, /financeSettlementAction\.confirmTitle/u)

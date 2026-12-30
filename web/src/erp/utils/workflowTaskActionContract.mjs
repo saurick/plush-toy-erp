@@ -48,8 +48,6 @@ export function workflowTaskAllowsApprovedQuantity(task = {}) {
   )
 }
 
-export const isWorkflowBossOrderApprovalTask = isWorkflowApprovalTask
-
 export function getWorkflowTaskActionPermission(actionMode = '', task = {}) {
   if (actionMode === 'complete') {
     return isWorkflowApprovalTask(task)

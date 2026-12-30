@@ -1,6 +1,6 @@
 import { Remarkable } from 'remarkable'
 import { connectionLegendSections, LINEAGE_LINKS } from '../../common/components/diagram/diagramConnections.mjs'
-import { resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
+import { devWorkspaceRedirect, resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
 
 export const legendTitle = (notation) => connectionLegendSections(['main'], notation)[0].label
 
@@ -14,7 +14,7 @@ export const legendTopics = [
   { value: 'sequence', convention: '消息配色', label: legendTitle('sequence'), hint: '按时间顺序区分发出的调用和返回的消息。' },
   { value: 'entities', convention: '关联线型', label: legendTitle('entities'), hint: '看实体如何关联，以及每一端允许关联多少条记录。' },
   { value: 'system', convention: '连线分类', label: '架构与拓扑', hint: '按用途区分系统调用、网络路径、部署与依赖。' },
-  { value: 'symbols', convention: '领域与节点', label: '链路标记', hint: '看业务领域和节点类型，对照标准符号与项目标记。' },
+  { value: 'symbols', convention: '任务路线、领域与节点', label: '链路标记', hint: '用领域底色辨认分工，悬停预览任务路线和节点类型，点击锁定，再点取消。' },
 ]
 
 const CHOICES_HEADING = '选择表达 / Choosing A View'
@@ -129,7 +129,12 @@ export function readVisualizationEntries(source) {
     const [question, task, label, destinations, interaction, note, rules, presentationLink] = cells
     if (cells.length !== 8 || !question || !task || !label || !destinations || !interaction || !note || !rules) return []
     if (entries.some((entry) => entry.question === question || entry.label === label)) return []
-    const links = [...destinations.matchAll(MARKDOWN_LINK)].map(([, name, to]) => ({ name, to }))
+    const links = [...destinations.matchAll(MARKDOWN_LINK)].map(([, name, to]) => {
+      if (!WORKBENCH_LINK.test(to)) return { name, to }
+      const url = new URL(to, 'https://workbench.local')
+      const target = devWorkspaceRedirect(url.pathname, url.search)
+      return { name, to: target ? target.pathname + target.search + url.hash : to }
+    })
     if (!WORKBENCH_LINK.test(links[0]?.to || '') ||
       links.some(({ to }) => !WORKBENCH_LINK.test(to) && !RELATIVE_DOCUMENT.test(to))) return []
     const { pathname, search, hash } = new URL(links[0].to, 'https://workbench.local')

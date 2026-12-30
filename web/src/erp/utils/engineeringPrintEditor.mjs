@@ -26,7 +26,6 @@ export const ENGINEERING_PRINT_LIMITS = Object.freeze({
   colorBlocks: 24,
   colorBlockLines: 80,
   instructionRows: 80,
-  instructionSectionRows: 20,
   instructionRowImages: 8,
 })
 
@@ -335,27 +334,6 @@ function createBlankInstructionRowFromNeighbor(no, rows = [], insertIndex = 0) {
     ...createBlankInstructionRow(no),
     heightMm: layout?.heightMm ?? WORK_INSTRUCTION_DEFAULT_ROW_HEIGHT_MM,
     fontSizePt: layout?.fontSizePt ?? null,
-  }
-}
-
-export function createBlankInstructionSectionRow() {
-  return {
-    text: '',
-    heightMm: null,
-    images: [],
-  }
-}
-
-function createBlankInstructionSectionRowFromNeighbor(
-  rows = [],
-  insertIndex = 0
-) {
-  const previousLayout = getInstructionTextRowLayout(rows[insertIndex - 1])
-  const nextLayout = getInstructionTextRowLayout(rows[insertIndex])
-  const layout = previousLayout || nextLayout
-  return {
-    ...createBlankInstructionSectionRow(),
-    heightMm: layout?.heightMm ?? null,
   }
 }
 
@@ -888,107 +866,5 @@ export function removeContinuationInstructionRow(
     },
     selectedIndex: result.selectedIndex,
     message: '已移除当前续页作业行。',
-  }
-}
-
-export function insertInstructionSectionRow(
-  draft,
-  sectionKey,
-  selectedIndex,
-  position = 'after'
-) {
-  const rows = Array.isArray(draft?.[sectionKey]) ? draft[sectionKey] : []
-  if (rows.length >= ENGINEERING_PRINT_LIMITS.instructionSectionRows) {
-    return {
-      ok: false,
-      message: `当前段落最多支持 ${ENGINEERING_PRINT_LIMITS.instructionSectionRows} 行。`,
-    }
-  }
-  const insertIndex = clampInsertIndex(rows.length, selectedIndex, position)
-  const nextRows = [...rows]
-  nextRows.splice(
-    insertIndex,
-    0,
-    createBlankInstructionSectionRowFromNeighbor(rows, insertIndex)
-  )
-  return {
-    ok: true,
-    draft: { ...draft, [sectionKey]: nextRows },
-    selectedIndex: insertIndex,
-    message: `已在段落第 ${insertIndex + 1} 行插入空白行。`,
-  }
-}
-
-export function removeInstructionSectionRow(draft, sectionKey, selectedIndex) {
-  const result = removeAtLeastOne(draft?.[sectionKey], selectedIndex)
-  if (!result.ok) return result
-  return {
-    ok: true,
-    draft: { ...draft, [sectionKey]: result.items },
-    selectedIndex: result.selectedIndex,
-    message: '已移除当前段落行。',
-  }
-}
-
-export function addInstructionRowImage(draft, rowIndex) {
-  const rows = Array.isArray(draft?.rows) ? draft.rows : []
-  const row = rows[rowIndex]
-  if (!row) {
-    return { ok: false, message: '请先选择行。' }
-  }
-  if (row.type && row.type !== WORK_INSTRUCTION_ROW_TYPES.step) {
-    return { ok: false, message: '图片只能添加到编号行。' }
-  }
-  const images = Array.isArray(row.images) ? row.images : []
-  if (images.length >= ENGINEERING_PRINT_LIMITS.instructionRowImages) {
-    return {
-      ok: false,
-      message: `每个作业行最多支持 ${ENGINEERING_PRINT_LIMITS.instructionRowImages} 张图片。`,
-    }
-  }
-  return {
-    ok: true,
-    draft: {
-      ...draft,
-      rows: rows.map((item, index) =>
-        index === rowIndex
-          ? { ...item, images: [...images, createEmptyEngineeringImageSlot()] }
-          : item
-      ),
-    },
-    message: '已添加作业行图片槽。',
-  }
-}
-
-export function removeInstructionRowImageSlot(draft, rowIndex, imageIndex) {
-  const rows = Array.isArray(draft?.rows) ? draft.rows : []
-  const row = rows[rowIndex]
-  if (!row) {
-    return { ok: false, message: '请先选择行。' }
-  }
-  const images = Array.isArray(row.images) ? row.images : []
-  if (
-    !Number.isInteger(imageIndex) ||
-    imageIndex < 0 ||
-    imageIndex >= images.length
-  ) {
-    return { ok: false, message: '请先选择要移除的图片槽。' }
-  }
-  return {
-    ok: true,
-    draft: {
-      ...draft,
-      rows: rows.map((item, index) =>
-        index === rowIndex
-          ? {
-              ...item,
-              images: images.filter(
-                (_, currentIndex) => currentIndex !== imageIndex
-              ),
-            }
-          : item
-      ),
-    },
-    message: '已移除当前行图片槽。',
   }
 }

@@ -1,7 +1,8 @@
 import { createPortal } from 'react-dom'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Button, Typography } from 'antd'
-import { useWorkbenchPagination } from '@/dev-workbench/config/devPagination.mjs'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
+import { useWorkbenchTablePage } from '@/dev-workbench/config/devPagination.mjs'
 import SearchInput from '@/common/components/SearchInput'
 import AppPagination from '@/common/components/pagination/AppPagination'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker'
@@ -12,8 +13,40 @@ import { useCustomerConfigCompactTable } from './useCustomerConfigCompactTable.m
 
 const { Text } = Typography
 
+function DeclarationRow({ row }) {
+  // 长数组按一项声明计数，原值整行展示，避免挤在窄列里换行数十次。
+  const wide = row.itemCount > 0 && row.value.length > 100
+  const value = <code className="erp-dev-customer-field-value">{row.value}</code>
+  return (
+    <>
+      <tr role="row">
+        <th role="rowheader" scope="row">
+          {row.label ? <span>{row.label}</span> : null}
+          <code className={row.label ? 'erp-dev-customer-field-value erp-dev-customer-field-ref' : undefined}>{row.path}</code>
+        </th>
+        <td data-customer-value-label="记录条件">
+          {row.conditions.length ? row.conditions.map((condition) => (
+            <code className="erp-dev-customer-field-value" key={condition}>{condition}</code>
+          )) : '—'}
+        </td>
+        <td data-customer-value-label="声明值">
+          {wide ? `${row.itemCount} 项，详见下行` : value}
+        </td>
+        <td className="erp-dev-customer-declaration-description" data-customer-value-label="字段含义">
+          {row.description || (row.trace ? null : '—')}
+          {row.trace && <CustomerConfigTrace trace={row.trace} />}
+        </td>
+      </tr>
+      {wide && (
+        <tr role="row" className="erp-dev-customer-declaration-values">
+          <td colSpan={4} aria-label={`${row.path} 完整声明值`}>{value}</td>
+        </tr>
+      )}
+    </>
+  )
+}
+
 export default function CustomerConfigDeclarationTable({ sources, rows, controlsHost }) {
-  const tableStart = useRef(null)
   const [keyword, setKeyword] = useState('')
   const [sourcePath, setSourcePath] = useState('')
   const compact = useCustomerConfigCompactTable()
@@ -28,9 +61,7 @@ export default function CustomerConfigDeclarationTable({ sources, rows, controls
       return terms.every((term) => searchable.includes(term))
     })
   }, [rows, keyword, sourcePath])
-  const pagination = useWorkbenchPagination(filtered.length, JSON.stringify([keyword, sourcePath]))
-  const { current, pageSize } = pagination
-  const pageRows = filtered.slice((current - 1) * pageSize, current * pageSize)
+  const { pagination, pageRows, scrollRef } = useWorkbenchTablePage(filtered, [keyword, sourcePath])
   const groups = sources
     .map((path) => ({ path, rows: pageRows.filter((row) => row.sourcePath === path) }))
     .filter((group) => group.rows.length > 0)
@@ -66,11 +97,10 @@ export default function CustomerConfigDeclarationTable({ sources, rows, controls
 
       {groups.length ? (
         <>
-          <div ref={tableStart} className="erp-dev-tool-table-wrap">
-            <table
+          <div ref={scrollRef} className="erp-dev-tool-table-wrap erp-dev-tool-table-wrap--paged">
+            <AppReadTable
               role="table"
               className="erp-dev-tool-table erp-dev-customer-review-table erp-dev-customer-declaration-table"
-              data-table-lines="appearance"
               data-layout={compact ? 'compact' : undefined}
               aria-label="客户包声明"
             >
@@ -88,38 +118,12 @@ export default function CustomerConfigDeclarationTable({ sources, rows, controls
                   <tr role="row" className="erp-dev-customer-declaration-source-row">
                     <th scope="rowgroup" colSpan={4}>{mapSourcePathLabel(group.path)}</th>
                   </tr>
-                  {group.rows.map((row) => (
-                    <tr role="row" key={row.path}>
-                      <th role="rowheader" scope="row">
-                        {row.label ? <span>{row.label}</span> : null}
-                        <code className={row.label ? 'erp-dev-customer-field-value erp-dev-customer-field-ref' : undefined}>{row.path}</code>
-                      </th>
-                      <td data-customer-value-label="记录条件">
-                        {row.conditions.length ? row.conditions.map((condition) => (
-                          <code className="erp-dev-customer-field-value" key={condition}>{condition}</code>
-                        )) : '—'}
-                      </td>
-                      <td data-customer-value-label="声明值">
-                        <code className="erp-dev-customer-field-value">{row.value}</code>
-                      </td>
-                      <td className="erp-dev-customer-declaration-description" data-customer-value-label="字段含义">
-                        {row.description || (row.trace ? null : '—')}
-                        {row.trace && <CustomerConfigTrace trace={row.trace} />}
-                      </td>
-                    </tr>
-                  ))}
+                  {group.rows.map((row) => <DeclarationRow key={row.path} row={row} />)}
                 </tbody>
               ))}
-            </table>
+            </AppReadTable>
           </div>
-          <AppPagination
-            aria-label="声明表格分页"
-            {...pagination}
-            onChange={(nextPage, size) => {
-              pagination.onChange(nextPage, size)
-              tableStart.current?.scrollIntoView({ block: 'start' })
-            }}
-          />
+          <AppPagination aria-label="声明表格分页" {...pagination} />
         </>
       ) : (
         <WorkbenchEmpty

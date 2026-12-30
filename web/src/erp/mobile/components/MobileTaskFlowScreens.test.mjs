@@ -11,7 +11,7 @@ const actionScreenSource = readFileSync(
   'utf8'
 )
 
-test('mobile detail always exposes three steps and keeps gated receipt navigation available', async (t) => {
+test('手机详情按办理权限与关联能力显示单排页签', async (t) => {
   const dom = installTestDOM()
   registerJSXTestLoader()
   const [{ createRoot }, { default: Header }] = await Promise.all([import('react-dom/client'), import('./MobileTaskFlowHeader.jsx')])
@@ -22,19 +22,19 @@ test('mobile detail always exposes three steps and keeps gated receipt navigatio
   const render = (props) => act(async () => root.render(createElement(Header, props)))
   await render({ currentStep: 'detail', canOpenProcess: true })
   const tabs = Array.from(container.querySelectorAll('[role="tab"]'))
-  assert.deepEqual(tabs.map((tab) => tab.textContent.replace(/^\d/u, '')), ['任务信息', '任务办理', '结果回执'])
-  assert.equal(tabs[0].getAttribute('aria-current'), 'step')
+  assert.deepEqual(tabs.map((tab) => tab.textContent), ['任务办理', '任务资料', '处理记录'])
+  assert.equal(tabs[1].getAttribute('aria-selected'), 'true')
   await render({ currentStep: 'process', busy: true, panelPrefix: 'mobile-task' })
   assert.equal(container.querySelector('[data-step-key="process"]').getAttribute('aria-controls'), 'mobile-task-action')
   assert.equal(Array.from(container.querySelectorAll('[role="tab"]')).every((tab) => tab.disabled), true)
   await render({ currentStep: 'process' })
   assert.equal(container.querySelectorAll('[data-step-key]').length, 3)
-  assert.equal(container.querySelector('[data-step-key="result"]').disabled, true)
-  await render({ currentStep: 'detail', canOpenReceipt: true, onOpenReceipt: () => {} })
-  assert.equal(container.querySelector('[data-step-key="result"]').disabled, false)
+  assert.equal(container.querySelector('[data-step-key="result"]'), null)
+  await render({ currentStep: 'detail', canRelate: true })
+  assert.deepEqual([...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ['任务资料', '同单关联', '处理记录'])
 })
 
-test('历史回执可返回办理资料，保留终态、提交重试和无入口边界', async (t) => {
+test('历史任务不开放编辑页签，保留未确认提交的恢复入口', async (t) => {
   const dom = installTestDOM()
   registerJSXTestLoader()
   const [{ createRoot }, { MemoryRouter }, { default: Receipt }, { JsonRpc }] = await Promise.all([
@@ -56,29 +56,28 @@ test('历史回执可返回办理资料，保留终态、提交重试和无入�
   const render = (props) => act(async () => root.render(createElement(MemoryRouter, null, createElement(Receipt, { task, ...props }))))
   const processStep = () => container.querySelector('[data-step-key="process"]')
   await render({ outcome: 'recorded', onOpenTaskForm })
-  assert.equal(processStep().disabled, false)
-  await act(async () => processStep().click())
-  assert.equal(formOpens, 1)
+  assert.equal(processStep(), null)
+  assert.equal(formOpens, 0)
   assert.doesNotMatch(container.textContent, /继续填写办理表单/u, '历史回看不提示继续提交')
   assert.ok(container.querySelector('[data-outcome="recorded"]'))
   await render({ outcome: 'recorded' })
-  assert.equal(processStep().disabled, true, '没有办理入口时不能启用空跳转')
+  assert.equal(processStep(), null, '没有办理入口时不能启用空跳转')
   await render({ outcome: 'recorded', onOpenTaskForm, busy: true })
-  assert.equal(processStep().disabled, true)
+  assert.equal(processStep(), null)
   await render({ outcome: 'confirmed', onOpenTaskForm })
-  assert.equal(processStep().disabled, false)
+  assert.equal(processStep(), null)
   assert.doesNotMatch(container.textContent, /继续办理/u, '已结束任务不能继续提交')
   await render({ outcome: 'confirmed', task: { ...task, task_status_key: 'ready' }, onOpenTaskForm })
   assert.match(container.textContent, /继续办理/u)
   for (const outcome of ['failed', 'unknown']) {
     await render({ outcome, onOpenTaskForm })
-    assert.equal(processStep().disabled, true, '待确认或失败沿用提交恢复入口')
+    assert.equal(processStep(), null, '待确认或失败沿用提交恢复入口')
   }
-  await render({ outcome: 'unknown', onOpenTaskForm, onOpenProcess: () => { retryOpens += 1 } })
+  await render({ outcome: 'unknown', task: { ...task, task_status_key: 'ready' }, onOpenTaskForm, onOpenProcess: () => { retryOpens += 1 } })
   assert.equal(processStep().disabled, false)
   await act(async () => processStep().click())
   assert.equal(retryOpens, 1)
-  assert.equal(formOpens, 1, '重试入口不误跳业务表单')
+  assert.equal(formOpens, 0, '重试入口不误跳业务表单')
 })
 
 test('手机确认回执和历史回执共用任务进度，未确认及失败回执不展示交接结果', async (t) => {
@@ -109,23 +108,25 @@ test('手机确认回执和历史回执共用任务进度，未确认及失败�
   const [{ MemoryRouter }, { default: Receipt }] = await Promise.all([
     import('react-router-dom'), import('./MobileTaskReceiptScreen.jsx'),
   ])
+  const { MobileTaskHeaderContext } = await import('./MobileTaskFlowHeader.jsx')
+  const history = (props) => createElement(MemoryRouter, null, createElement(MobileTaskHeaderContext.Provider, { value: { reading: 'history' } }, createElement(Receipt, props)))
   for (const outcome of ['confirmed', 'unknown', 'recorded', 'failed']) {
-    await ui.render(createElement(MemoryRouter, null, createElement(Receipt, { task, outcome })))
+    await ui.render(history({ task, outcome }))
     const progress = document.querySelector('[data-testid="mobile-task-receipt-handoff"]')
     if (['confirmed', 'recorded'].includes(outcome)) {
       assert.equal(progress.querySelector('h3').textContent, '任务进度')
       assert.match(progress.textContent, /收付款审批 · 正常结束.*收付款执行交接/u)
       assert.equal(progress.querySelector('[aria-label="查看流程详情"]'), null)
-      assert.match(progress.querySelector('[aria-label="相关工作"]').textContent, /此类任务无相关工作/u)
+      assert.equal(progress.querySelector('[aria-label="相关工作"]'), null)
     } else {
       assert.equal(progress, null)
     }
   }
   const independent = { id: 8, version: 2, task_name: '核对账单', task_status_key: 'done' }
-  await ui.render(createElement(MemoryRouter, null, createElement(Receipt, { task: independent, outcome: 'recorded' })))
+  await ui.render(history({ task: independent, outcome: 'recorded' }))
   const progress = document.querySelector('[data-testid="mobile-task-receipt-handoff"]')
   assert.match(progress.querySelector('[aria-label="本次流程"]').textContent, /独立任务，无跨岗位流程/u)
-  assert.match(progress.querySelector('[aria-label="相关工作"]').textContent, /此类任务无相关工作/u)
+  assert.equal(progress.querySelector('[aria-label="相关工作"]'), null)
   assert.equal(reads, 2)
 })
 
@@ -283,7 +284,7 @@ test('mobile task action screen loads authoritative approval form and fails clos
   assert.match(actionScreenSource, /showDisabledSubmit/u)
 })
 
-test('mobile task flow exposes one shared three-step navigation contract', () => {
+test('mobile task flow exposes one shared tab navigation contract', () => {
   for (const source of [
     detailScreenSource,
     actionScreenSource,
@@ -303,10 +304,8 @@ test('mobile task flow exposes one shared three-step navigation contract', () =>
   assert.doesNotMatch(flowHeaderSource, /mobile-task-flow-step__subtitle/u)
   assert.doesNotMatch(flowHeaderSource, /subtitle:/u)
   assert.match(detailScreenSource, /data-testid="mobile-task-detail-screen"/u)
-  assert.match(
-    detailScreenSource,
-    /selectedCanUrge && !selectedCanOperate[\s\S]*?\? '催办任务'[\s\S]*?: '选择处理方式'/u
-  )
+  assert.match(detailScreenSource, /!terminal && !desktopHandling && !processingComplete/u)
+  assert.match(detailScreenSource, /selectedCanUrge && !selectedCanOperate \? 'urge'/u)
   assert.doesNotMatch(
     detailScreenSource,
     />\s*发起催办\s*</u,
@@ -389,10 +388,9 @@ test('mobile task list keeps approval in the primary filter row and gates it by 
   assert.doesNotMatch(roleTaskPageSource, /isMobileTaskMine/u)
   assert.doesNotMatch(roleTaskPageSource, /label: '我负责'/u)
   assert.doesNotMatch(filterKeySource, /\bMINE:\s*'mine'/u)
-  assert.equal(
-    (listScreenSource.match(/MOBILE_MAIN_TAB_ITEMS/u) || []).length > 0,
-    true
-  )
+  assert.match(listScreenSource, /canReadTasks \? .*label: '待办'[\s\S]*?progressAccess\?\.enabled \? .*label: '进度'[\s\S]*?summaryOptions\.length \? .*label: '汇总'[\s\S]*?label: '我的'/u)
+  assert.match(roleTaskPageSource, /defaultMainTabKey = canReadTasks \? MOBILE_MAIN_TAB_KEYS\.TODO/u)
+  assert.match(listScreenSource, /key === 'tasks' \? MOBILE_MAIN_TAB_KEYS\.TODO/u)
   assert.doesNotMatch(
     listScreenSource,
     /MOBILE_MAIN_TAB_KEYS\.APPROVAL/u,

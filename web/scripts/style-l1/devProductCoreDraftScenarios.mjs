@@ -94,7 +94,7 @@ export function createProductChangeDraftScenario() {
       const picker = page.locator('.erp-business-date-picker-dropdown:not(.ant-picker-dropdown-hidden)')
       const park = dialog.getByRole('button', { name: '暂存草稿', exact: true })
       const save = dialog.getByRole('button', { name: '保存记录', exact: true })
-      const heading = page.locator('.erp-dev-product-core-page > header h1')
+      const heading = page.locator('.erp-dev-product-core-page > .erp-dev-page-header h1')
       const changesSearch = page.getByRole('textbox', { name: '搜索需求变更', exact: true })
 
       await page.reload()
@@ -107,9 +107,11 @@ export function createProductChangeDraftScenario() {
       assert(await distribution.evaluate((node) => Boolean(node.closest('.erp-business-operation-panel'))))
       for (const name of [/^采购 2 · 100%/u, /^规则变更 2 · 100%/u]) {
         const bucket = distribution.getByRole('button', { name })
+        await expect(bucket).toHaveCSS('height', '36px')
         await expect(bucket.locator('svg rect').last()).toHaveAttribute('width', '100%')
         await bucket.click()
         await expect(bucket).toHaveAttribute('aria-pressed', 'true')
+        await expect(bucket).toHaveCSS('height', '36px')
         await bucket.click()
         await expect(bucket).toHaveAttribute('aria-pressed', 'false')
       }

@@ -144,10 +144,31 @@
   background-color: #ffe596;
   color: #422e05;
 }
-.erp-design-guide-kind {
-  margin-inline-start: auto;
+.erp-design-topic-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.erp-design-guide-kind,
+.erp-design-scope-tag {
+  flex: none;
   white-space: nowrap;
   color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  font-weight: 400;
+}
+.erp-design-scope-tag {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 11%, var(--erp-surface-bg));
+}
+.erp-design-scope-tag[data-scope='ERP 业务'] {
+  color: var(--erp-visual-success-text);
+}
+.erp-design-scope-tag[data-scope='控制台专用'] {
+  color: var(--erp-visual-info-text);
 }
 .erp-design-reading-result {
   display: grid;
@@ -160,30 +181,10 @@
   outline: 2px solid var(--erp-primary);
   outline-offset: -2px;
 }
-.erp-design-reader-tools,
-.erp-design-reader-query,
-.erp-design-reader-context {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--erp-page-gap) var(--erp-layout-panel-inline);
-  min-width: 0;
-  color: var(--erp-text-muted);
-}
 .erp-design-reader-search {
-  flex: 0 1 300px;
+  flex: 1 1 auto;
+  width: 240px;
   min-width: 0;
-}
-.erp-design-reader-context {
-  flex: 1 1 400px;
-}
-.erp-design-reader-context > span {
-  margin-inline-end: auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.erp-design-reader-context strong {
-  color: var(--erp-text);
 }
 .erp-design-document-content {
   min-width: 0;

@@ -6,14 +6,14 @@ import {
   getCustomerPackageSourcePath,
   listCustomerPackageKeys,
 } from '../../../../config/customers/index.mjs'
-import { DEV_STATUS_FLOWS_ROUTE } from './devRoutes.mjs'
+import { DEV_BUSINESS_RULES_ROUTE } from './devRoutes.mjs'
 import { RuntimeProcessTopology } from './runtimeProcessTopology.generated.mjs'
 import { BUSINESS_STATUS_OPTIONS } from '../../erp/config/workflowStatus.mjs'
 import { buildDevBusinessChainCatalog, groupBusinessChainOptions } from './devBusinessChainCatalog.mjs'
 import { buildDevFactLedgerCatalog } from './devFactLedgerCatalog.mjs'
 import { getDevFlowActionRules, DEV_FLOW_MASTER_LIFECYCLE_RULES } from './devFlowActionRules.mjs'
 
-export const DEV_FLOW_STATE_ROUTE = DEV_STATUS_FLOWS_ROUTE
+export const DEV_FLOW_STATE_ROUTE = DEV_BUSINESS_RULES_ROUTE
 const STATUS_BOUNDARY_DOC = 'docs/architecture/状态工作流事实边界.md'
 const STATUS_INDEX_DOC = 'docs/business/状态字典与生命周期索引.md'
 export const DEV_FLOW_PATH_KINDS = Object.freeze([
@@ -3082,43 +3082,6 @@ function normalizeProcessDefinition(definition) {
 
 export const processDefinitions = Object.freeze(RuntimeProcessTopology.map(normalizeProcessDefinition))
 
-export function customerProcessPreviewDefinition(definition, checked) {
-  const compiled = checked?.processContracts?.[definition.key]
-  if (!compiled || compiled.processKey !== definition.processKey ||
-    compiled.processVersion !== definition.processVersion || compiled.variantKey !== definition.variantKey ||
-    compiled.businessRefType !== definition.businessRefType || compiled.nodes?.length !== definition.nodes.length) return null
-  const baseNodes = new Map(definition.nodes.map((node) => [node.key, node]))
-  const nodes = compiled.nodes.map((value) => {
-    const node = baseNodes.get(value.nodeKey)
-    if (!node || node.type !== value.nodeType || !value.ports?.input || !Array.isArray(value.ports?.outputs)) return null
-    baseNodes.delete(value.nodeKey)
-    return {
-      ...node,
-      ownerPool: value.ownerPoolKey || null,
-      permission: freezeStrings(value.requiredCapabilities || (value.requiredCapabilityKey ? [value.requiredCapabilityKey] : [])),
-      candidateRoleKeys: freezeStrings(value.candidateRoleKeys),
-      sourceReadRequiredAny: freezeStrings(value.sourceReadRequiredAny),
-      commandKey: value.commandKey,
-      ports: {
-        businessRefType: compiled.businessRefType,
-        input: value.ports.input,
-        outputs: value.ports.outputs.map(({ to, evidence, branchPolicy }) => ({
-          to,
-          evidence,
-          ...(branchPolicy && { branchPolicy }),
-        })),
-      },
-    }
-  })
-  if (nodes.some((node) => node === null)) return null
-  const handoffs = compiled.nodes.flatMap(({ ports }) => ports.outputs)
-  return {
-    ...definition,
-    nodes,
-    edges: processDisplayEdges({ ...definition, nodes }, handoffs),
-  }
-}
-
 const CUSTOMER_PACKAGE_REGISTRY = Object.freeze(
   listCustomerPackageKeys().map((customerKey) =>
     Object.freeze({
@@ -3669,13 +3632,6 @@ export function filterDevFlowStateCatalog(
     flows: Object.freeze(flows),
     overlays: Object.freeze(overlays),
   })
-}
-
-export function searchDevFlowStateCatalog(
-  query = '',
-  catalog = DEV_FLOW_STATE_CATALOG
-) {
-  return filterDevFlowStateCatalog({ query }, catalog)
 }
 
 function escapeMermaidLabel(value) {

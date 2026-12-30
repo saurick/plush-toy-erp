@@ -12,7 +12,7 @@ import {
   getBusinessPageLineage,
 } from './businessPageLineage.mjs'
 import { businessModuleDefinitions } from './businessModules.mjs'
-import { RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
+import { RpcMethod, RpcRecordChanges } from '../../common/consts/rpcMethods.generated.mjs'
 
 const formalModuleKeys = businessModuleDefinitions
   .filter((moduleItem) => moduleItem.pageKind === 'formal')
@@ -70,6 +70,8 @@ const NON_LINEAGE_READ_ACTIONS = Object.freeze([
   'get_process_recovery_context',
   'get_product',
   'get_product_sku',
+  'get_production_bom_impact',
+  'get_production_cost_basis',
   'get_production_order',
   'get_production_order_preparation',
   'get_production_wip',
@@ -78,6 +80,7 @@ const NON_LINEAGE_READ_ACTIONS = Object.freeze([
   'get_purchase_receipt_adjustment',
   'get_purchase_return',
   'get_finance_fact',
+  'get_finance_month_review',
   'get_finance_payment',
   'get_finance_credit_note',
   'get_inventory_distribution',
@@ -109,6 +112,7 @@ const NON_LINEAGE_READ_ACTIONS = Object.freeze([
   'list_outsourcing_order_summary',
   'list_processes',
   'list_product_skus',
+  'list_production_cost_reviews',
   'list_production_facts',
   'list_production_exceptions',
   'list_production_orders',
@@ -768,6 +772,23 @@ test('business page lineage: real source and lifecycle service actions are class
       `unregistered customer-config process runtime action: ${processRuntimeAction}`
     )
     assert.equal(excludedActions.has(processRuntimeAction), false)
+  }
+  const cost = getBusinessPageLineage('production-monthly-cost')
+  const save = RpcMethod.production_order.SAVE_PRODUCTION_COST_REVIEW
+  assert.deepEqual(cost.producerActions, [save])
+  assert.deepEqual(
+    businessPageFlowDefinitions.filter(({ action }) => action === save).map(({ flowType, fromPageKey, toPageKey }) => [flowType, fromPageKey, toPageKey]),
+    [[BUSINESS_FLOW_TYPES.LIFECYCLE_TRANSITION, cost.pageKey, cost.pageKey]]
+  )
+  assert.ok(RpcRecordChanges.includes(`production_order.${save}`))
+  assert.equal(excludedActions.has(save), false)
+  for (const read of [
+    RpcMethod.production_order.GET_PRODUCTION_BOM_IMPACT,
+    RpcMethod.production_order.GET_PRODUCTION_COST_BASIS,
+    RpcMethod.production_order.LIST_PRODUCTION_COST_REVIEWS,
+  ]) {
+    assert.ok(NON_LINEAGE_READ_ACTIONS.includes(read), read)
+    assert.equal(RpcRecordChanges.includes(`production_order.${read}`), false, read)
   }
   const unclassifiedActions = [...discoveredActions]
     .filter(

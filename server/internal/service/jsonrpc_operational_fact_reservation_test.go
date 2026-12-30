@@ -124,10 +124,6 @@ func (r *stockReservationModuleGateOperationalFactRepo) WarehouseIsActive(contex
 	return true, nil
 }
 
-func (r *stockReservationModuleGateOperationalFactRepo) CreateStockReservation(_ context.Context, in *biz.StockReservationCreate) (*biz.StockReservation, error) {
-	return nil, biz.ErrBadParam
-}
-
 func (r *stockReservationModuleGateOperationalFactRepo) CreateStockReservationFromSalesOrder(_ context.Context, in *biz.StockReservationFromSalesOrderCreate) (*biz.StockReservation, error) {
 	r.createStockReservationCalls++
 	copy := *in

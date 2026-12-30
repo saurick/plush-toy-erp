@@ -10,6 +10,8 @@ import (
 	"server/internal/biz"
 	"server/internal/data/model/ent"
 
+	"entgo.io/ent/dialect"
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/go-kratos/kratos/v2/log"
 	"github.com/shopspring/decimal"
 )
@@ -406,6 +408,32 @@ func TestFinancePaymentRequiresExactDirectionPartyAndFullAllocation(t *testing.T
 	}
 }
 
+func TestFinanceCreditNoteLocksOnlyParent(t *testing.T) {
+	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT f.id FROM finance_facts f WHERE f.id = (SELECT finance_fact_id FROM finance_credit_notes WHERE id = $1) FOR UPDATE OF f").
+		WithArgs(42).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(7))
+	mock.ExpectRollback()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := lockCreditNoteFinanceFact(t.Context(), &inventoryDBTx{dialect: dialect.Postgres, sqlTx: tx}, 42)
+	if err != nil || id != 7 {
+		t.Fatalf("locked parent=%d err=%v", id, err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFinanceCreditNoteAndReversalPreserveOriginal(t *testing.T) {
 	ctx := context.Background()
 	data, client := openInventoryRepoTestData(t, "finance_credit_note")
@@ -430,6 +458,23 @@ func TestFinanceCreditNoteAndReversalPreserveOriginal(t *testing.T) {
 	reverseReplay, err := uc.ReverseFinanceCreditNote(ctx, &biz.FinanceCreditNoteReverse{CreditNoteID: credit.ID, CreditNoteNo: "CN-1-R", Reason: "红冲撤销", IdempotencyKey: "CN-1-R"}, reverser.ID)
 	if err != nil || reverseReplay.ID != reverse.ID {
 		t.Fatalf("reverse replay=%#v err=%v", reverseReplay, err)
+	}
+	for _, tc := range []struct {
+		id   int
+		key  string
+		want error
+	}{
+		{credit.ID, "CN-1-R", biz.ErrIdempotencyConflict},
+		{credit.ID, "CN-1-OTHER", biz.ErrIdempotencyConflict},
+		{reverse.ID, "CN-1-NESTED", biz.ErrBadParam},
+		{credit.ID + 1000, "CN-1-MISSING", biz.ErrBadParam},
+	} {
+		_, err := uc.ReverseFinanceCreditNote(ctx, &biz.FinanceCreditNoteReverse{
+			CreditNoteID: tc.id, CreditNoteNo: tc.key, Reason: "另一冲正意图", IdempotencyKey: tc.key,
+		}, reverser.ID)
+		if !errors.Is(err, tc.want) {
+			t.Fatalf("%s got %v, want %v", tc.key, err, tc.want)
+		}
 	}
 	if client.FinanceCreditNote.GetX(ctx, credit.ID).Status != "POSTED" {
 		t.Fatal("original credit note must remain immutable")

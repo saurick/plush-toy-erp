@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildRuntimeManifest } from "../qa/customer-config-runtime-manifest.mjs";
 import { writeBaseReleaseEvidenceTestFixture } from "./base-release-evidence-test-fixture.mjs";
 import { validateCustomerConfigActivationGate } from "./customer-config-activation-gate.mjs";
 import {
-  releaseReadyYoyoosunCustomerPackage,
+  writeRuntimeManifest,
   releaseReadyYoyoosunRevision,
 } from "./customer-config-test-fixtures.mjs";
 import {
@@ -20,23 +18,6 @@ import {
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const evidenceCli = path.join(testDir, "customer-config-manifest-evidence.mjs");
-
-function writeRuntimeManifest(root) {
-  const manifestPath = path.join(
-    root,
-    "output/customers/yoyoosun/customer-config-runtime-manifest.json",
-  );
-  fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
-  fs.writeFileSync(
-    manifestPath,
-    JSON.stringify(
-      buildRuntimeManifest(releaseReadyYoyoosunCustomerPackage),
-      null,
-      2,
-    ),
-  );
-  return "output/customers/yoyoosun/customer-config-runtime-manifest.json";
-}
 
 function writeReleaseEvidence(dir) {
   return writeBaseReleaseEvidenceTestFixture(dir, {

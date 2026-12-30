@@ -115,10 +115,23 @@ test('档案的查阅入口限于登记的控制台目的地', () => {
 
 test('建模工具只接受所属范围与已登记的选择，和旧设计入口隔离', () => {
   const resolve = (query) => resolveDevFlowExplorerEntry(new URLSearchParams(query), catalog)
-  assert.equal(resolve('workspace=compose&chain=purchase_to_inventory').scope, 'purchase_to_inventory')
-  assert.equal(resolve('workspace=directory').workspace, 'directory')
+  assert.equal(resolve('').workspace, 'atlas')
+  assert.equal(resolve('library=all').nodeDirectory, true)
+  for (const old of ['compose', 'drawing']) {
+    const landing = resolve(`workspace=${old}&chain=purchase_to_inventory`)
+    assert.equal(landing.scope, 'purchase_to_inventory')
+    assert.equal(landing.workspace, 'connections')
+  }
+  assert.deepEqual(resolve('workspace=directory'), resolve('library=all'))
   assert.equal(resolve('workspace=process').scope, 'purchase_to_inventory')
   assert.equal(resolve('workspace=atlas').workspace, 'atlas')
+  for (const { key } of catalog.businessChains) {
+    const handoffs = resolve(new URL(workspaceURL('handoffs', key), 'http://localhost').search)
+    assert.equal(handoffs.workspace, 'handoffs')
+    assert.equal(handoffs.scope, key)
+  }
+  assert.ok(resolve('workspace=handoffs&chain=unknown').error)
+  assert.ok(resolve('workspace=handoffs&chain=purchase_to_inventory&chain=production_to_inventory').error)
   assert.ok(resolve('workspace=process&chain=sales_to_production').error)
   for (const pane of ['inputs', 'conditions', 'states', 'facts', 'roles', 'exceptions', 'uses', 'technology']) {
     assert.ok(resolve(`library=all&pane=${pane}`).nodeDirectory)
@@ -236,4 +249,45 @@ test('每条登记动作定位到可见的办理节点，分组展开后保留�
       assert.deepEqual((action.splitInto || [action.id]).filter((key) => !next.map.visibleIds.includes(key)), [], nodeId)
     }
   }
+})
+
+test('旧总纲书签回到默认全景，混合参数仍需校验', () => {
+  const resolve = (query) => resolveDevFlowExplorerEntry(new URLSearchParams(query), catalog)
+  assert.equal(resolve('').workspace, 'atlas')
+  assert.deepEqual(resolve('workspace=guide'), resolve(''))
+  assert.equal(resolve('workspace=versions').workspace, 'versions')
+  assert.equal(resolve('workspace=directory').nodeDirectory, true)
+  assert.equal(resolve('scene=production_to_inventory').scene, true)
+  assert.ok(resolve('workspace=guide&workspace=guide').error)
+  assert.ok(resolve('workspace=guide&chain=all').error)
+})
+
+test('单链关系参数严格校验，定位驳回和单据自动扩展，旧定位仍打开局部', () => {
+  const library = buildBusinessChainDesignLibrary(catalog)
+  const chain = 'purchase_to_inventory'
+  const resolve = (extra) => resolveDevFlowExplorerEntry(new URLSearchParams(`chain=${chain}&${extra}`), catalog, library)
+  assert(resolve('layer=unknown').error)
+  assert(resolve('layer=all&layer=mainline').error)
+  const open = (extra) => applyDevFlowExplorerEntry(emptyBusinessChainDraft(), library, resolve(extra).entry)
+  for (const layer of ['mainline', 'exception', 'all']) assert.equal(open(`layer=${layer}`).presentation.relationLayer, layer)
+  assert.equal(open('node=purchase_order').map.scope, 'local')
+  for (const [node, expected] of [['purchase_rejected', 'exception'], ['purchase_order', 'all']]) {
+    const view = open(`node=${node}&layer=mainline`)
+    assert.equal(view.presentation.relationLayer, expected)
+    assert(view.map.visibleIds.includes(`node:${node}`))
+  }
+})
+
+test('履约异常面板只接受当前环节登记的专项路径和真实来源', () => {
+  const resolve = (query) => resolveDevFlowExplorerEntry(new URLSearchParams(query), catalog)
+  const stage = 'flow_stage=incoming_quality&flow_handling=1'
+  assert.equal(resolve(stage).workspace, 'atlas')
+  assert.equal(resolve(`${stage}&flow_exception=posted_purchase&flow_exception_origin=incoming_quality`).error, undefined)
+  for (const query of [
+    'flow_handling=1',
+    'flow_stage=incoming_quality&flow_handling=other',
+    `${stage}&flow_exception=production_quality`,
+    `${stage}&flow_exception=purchase_rejection&flow_exception_origin=purchasing`,
+    `${stage}&flow_decision=replacement`,
+  ]) assert.ok(resolve(query).error, query)
 })

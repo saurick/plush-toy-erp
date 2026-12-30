@@ -27,6 +27,8 @@ import {
   resolveManualAcceptanceRoleCredential,
 } from "./manual-acceptance-account-identities.mjs";
 import { yoyoosunRoleFlowMatrix } from "../../config/customers/yoyoosun/roleFlowMatrix.mjs";
+import { CommandError, optionalText } from "../lib/cli.mjs";
+import { rpcURL } from "./lib/manual-acceptance-rpc.mjs";
 
 const DEFAULT_BACKEND_URL = "http://127.0.0.1:8300";
 const CUSTOMER_KEY = "yoyoosun";
@@ -56,18 +58,7 @@ export const FORMAL_DEMO_ACCOUNT_PROFILES =
   LOCAL_DEMO_ACCOUNT_SET.formalProfiles;
 export const LOCAL_DEMO_ACCOUNT_SCENARIOS = LOCAL_DEMO_ACCOUNT_SET.scenarios;
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
-
-function optionalText(value) {
-  const text = String(value ?? "").trim();
-  return text || undefined;
-}
+class CliError extends CommandError {}
 
 function requiredText(value, name) {
   const text = optionalText(value);
@@ -730,10 +721,6 @@ export function buildManualAcceptanceAccountScenarioPlan({
   };
 }
 
-function rpcURL(backendURL, domain) {
-  return new URL(`/rpc/${domain}`, `${backendURL}/`).toString();
-}
-
 let requestSequence = 0;
 
 async function rpcCall({
@@ -1031,6 +1018,11 @@ function preflightRoleCapabilityBaseline(controlPlane, baseline) {
       throw new CliError(
         `岗位 ${expected.roleKey} 当前不是可维护的预设业务岗位`,
       );
+    }
+    // 成本核对必须可读全仓，不把受限账号静默扩权至全部仓库。
+    if (expected.capabilityKeys.includes("finance.cost.confirm") &&
+        !role.dataScopes.some((scope) => scope.resourceType === "warehouse" && scope.mode === "ALL")) {
+      throw new CliError(`岗位 ${role.roleKey} 缺少成本核对要求的全部仓库数据范围`, 2);
     }
     const desired = [
       ...new Set([...role.permissionKeys, ...expected.capabilityKeys]),

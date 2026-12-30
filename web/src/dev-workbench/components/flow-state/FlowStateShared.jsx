@@ -2,16 +2,9 @@ import React from 'react'
 import { ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Space, Spin, Typography } from 'antd'
 
-const { Paragraph, Text, Title } = Typography
+const { Text, Title } = Typography
 
 const VIEW_ITEMS = Object.freeze([
-  {
-    value: 'chain',
-    label: '业务结构',
-    englishLabel: 'Business Chain',
-    description:
-      '把基础资料、来源单据、人、路、业务动作、账、规则和计算结果串起来',
-  },
   {
     value: 'processes',
     label: '流程定义',
@@ -34,6 +27,7 @@ const VIEW_ITEMS = Object.freeze([
     englishLabel: 'State Machine',
     description: '对象有哪些状态、允许怎样转换',
   },
+  { value: 'formulas', label: '公式体系', description: '查业务计算、禁止推导边界、建模层级与节点切分' },
   {
     value: 'finance_records',
     label: '财务记录',
@@ -52,21 +46,6 @@ const VIEW_META = Object.freeze(
 
 function cleanText(value) {
   return typeof value === 'string' ? value.trim() : ''
-}
-
-function asArray(value) {
-  return Array.isArray(value) ? value : []
-}
-
-function KeyValue({ children, value, copyable = true }) {
-  return (
-    <Text
-      copyable={copyable ? { text: value } : undefined}
-      className="erp-dev-flow-key-copy"
-    >
-      <code>{children || value}</code>
-    </Text>
-  )
 }
 
 function CatalogState({ state, onRetry }) {
@@ -99,13 +78,10 @@ function CatalogState({ state, onRetry }) {
 }
 
 export {
-  Paragraph,
   Text,
   Title,
   VIEW_ITEMS,
   VIEW_META,
   cleanText,
-  asArray,
-  KeyValue,
   CatalogState,
 }

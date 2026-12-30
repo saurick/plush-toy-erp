@@ -807,7 +807,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
       resume: '采购来源已批准，供应商、合同和到货安排核对完成后登记实际到货。',
       task_stages: Object.freeze([]),
     }),
-    handoffs: Object.freeze(['采购核对供应商、合同与到货安排并跟进供应商。', '工程用料审批生成的采购单已经批准；独立人工采购单另行提交审批。', '采购通过“维护交期”独立安排日期，通过“补齐价格与交期”补缺价，批准数量不变；采购跟进统一查看剩余到货明细和需办理事项，按需展开到货日历并回到原单办理。缺价不阻止实物收货，财务生成应付前须有完整价格依据。']),
+    handoffs: Object.freeze(['采购核对供应商、合同与到货安排并跟进供应商。', '工程用料审批生成的采购单已经批准；独立人工采购单另行提交审批。', '采购通过“维护交期”独立安排日期，通过“补齐价格与交期”补缺价，批准数量不变；采购跟进统一查看剩余到货明细和需办理事项，可按日期筛选到货明细并回到原单办理。缺价不阻止实物收货，财务生成应付前须有完整价格依据。']),
     label: '采购',
     result: '按用料需求向供应商采购。',
     role: '采购',
@@ -1752,6 +1752,23 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'collaboration',
     label: '协同',
   })]),
+  route_roles: Object.freeze([Object.freeze({
+    groups: Object.freeze(['production_scheduling', 'shipment_release', 'warehouse_inbound', 'handoff_shipment_execute']),
+    key: 'mainline',
+    label: '主线推进',
+  }), Object.freeze({
+    groups: Object.freeze(['order_approval', 'order_review', 'purchase_order_approval', 'shipment_finance_approval', 'finance_payment_approval', 'engineering_material_boss_review', 'engineering_material_finance_review', 'handoff_purchase_price', 'handoff_outsourcing_contract']),
+    key: 'blocking_branch',
+    label: '阻塞支线',
+  }), Object.freeze({
+    groups: Object.freeze(['production_exception', 'handoff_production_exception', 'production_exception_decision_approval', 'production_exception_execution', 'warehouse_exception_execution', 'engineering_material_revision', 'outsource_rework', 'handoff_receipt_replacement', 'inventory_adjustment_approval']),
+    key: 'exception_route',
+    label: '异常回环与终结',
+  }), Object.freeze({
+    groups: Object.freeze(['business_followup']),
+    key: 'non_blocking_branch',
+    label: '非阻塞支线',
+  })]),
   stages: Object.freeze([Object.freeze({
     chain: 'fulfillment',
     group: '接单与用料',
@@ -1759,6 +1776,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'engineering_data',
     label: '工程资料与 BOM',
     module: 'engineering',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '成品收仓',
@@ -1766,6 +1784,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'finished_goods_qc',
     label: '成品检验',
     module: 'quality',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '成品收仓',
@@ -1773,6 +1792,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'finished_goods_inbound',
     label: '成品入库',
     module: 'warehouse',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '成品收仓',
@@ -1780,6 +1800,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'finished_goods_rework',
     label: '成品返工',
     module: 'production',
+    route_role: 'exception_route',
   }), Object.freeze({
     chain: 'finance',
     group: '财务结算',
@@ -1787,6 +1808,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'receivable_registration',
     label: '应收登记',
     module: 'finance',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'finance',
     group: '财务结算',
@@ -1794,6 +1816,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'invoice_registration',
     label: '开票登记',
     module: 'finance',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'finance',
     group: '财务结算',
@@ -1801,6 +1824,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'payable_registration',
     label: '应付登记',
     module: 'finance',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'finance',
     group: '财务结算',
@@ -1808,6 +1832,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'reconciliation',
     label: '采购与委外对账',
     module: 'finance',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '采购与来料',
@@ -1815,6 +1840,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'purchase_count',
     label: '到货点数',
     module: 'warehouse',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '采购与来料',
@@ -1823,6 +1849,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     keywords: Object.freeze(['来料质检', '来料IQC', '颜色质检']),
     label: '来料 IQC 检验',
     module: 'quality',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '采购与来料',
@@ -1830,6 +1857,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'material_inbound',
     label: '材料入库',
     module: 'warehouse',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '采购与来料',
@@ -1837,6 +1865,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'incoming_exception',
     label: '来料异常处置',
     module: 'purchase',
+    route_role: 'exception_route',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '成品入库',
@@ -1844,6 +1873,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'finished_inbound',
     label: '正式成品入库',
     module: 'warehouse',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '查货与包装',
@@ -1851,6 +1881,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'packaging_version',
     label: '包装版本确认',
     module: 'sales',
+    route_role: 'blocking_branch',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '查货与包装',
@@ -1858,6 +1889,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'packaging',
     label: '查货与包装',
     module: 'warehouse',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     gates: Object.freeze(['CUT_PIECE']),
@@ -1866,6 +1898,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     keywords: Object.freeze(['裁片质检', '裁片检验', '颜色尺寸质检']),
     label: '颜色与尺寸检验',
     module: 'quality',
+    route_role: 'mainline',
     sources: Object.freeze(['quality_inspection']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -1875,6 +1908,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     keywords: Object.freeze(['皮套质检', '车缝质检']),
     label: '皮套检验',
     module: 'quality',
+    route_role: 'mainline',
     sources: Object.freeze(['quality_inspection']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -1884,6 +1918,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     keywords: Object.freeze(['成品质检']),
     label: '成品检验',
     module: 'quality',
+    route_role: 'mainline',
     sources: Object.freeze(['quality_inspection']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -1892,6 +1927,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'sampling_quality',
     label: '抽检',
     module: 'quality',
+    route_role: 'mainline',
     sources: Object.freeze(['quality_inspection']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -1900,6 +1936,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'customer_quality',
     label: '验货',
     module: 'quality',
+    route_role: 'mainline',
     sources: Object.freeze(['quality_inspection']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -1909,6 +1946,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '回货点数',
     module: 'warehouse',
     operations: Object.freeze(['FABRIC_PROCESSING']),
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '裁片',
@@ -1917,6 +1955,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '异常处置',
     module: 'sales',
     operations: Object.freeze(['FABRIC_PROCESSING']),
+    route_role: 'exception_route',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '裁片',
@@ -1924,6 +1963,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '异常方案审批与执行',
     module: 'production',
     operations: Object.freeze(['FABRIC_PROCESSING']),
+    route_role: 'exception_route',
     sources: Object.freeze(['production_exception_decision']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -1933,6 +1973,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '发料外发',
     module: 'warehouse',
     operations: Object.freeze(['FABRIC_PROCESSING']),
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '裁片',
@@ -1941,6 +1982,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '安排与加工',
     module: 'production',
     operations: Object.freeze(['FABRIC_PROCESSING']),
+    route_role: 'mainline',
     sources: Object.freeze(['production_wip_batch']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -1950,6 +1992,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '回货点数',
     module: 'warehouse',
     operations: Object.freeze(['SEWING']),
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '车缝',
@@ -1958,6 +2001,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '异常处置',
     module: 'sales',
     operations: Object.freeze(['SEWING']),
+    route_role: 'exception_route',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '车缝',
@@ -1965,6 +2009,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '异常方案审批与执行',
     module: 'production',
     operations: Object.freeze(['SEWING']),
+    route_role: 'exception_route',
     sources: Object.freeze(['production_exception_decision']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -1974,6 +2019,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '加工发料',
     module: 'warehouse',
     operations: Object.freeze(['SEWING']),
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '车缝',
@@ -1981,6 +2027,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '安排与加工',
     module: 'production',
     operations: Object.freeze(['SEWING']),
+    route_role: 'mainline',
     sources: Object.freeze(['production_wip_batch']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -1990,6 +2037,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '回货点数',
     module: 'warehouse',
     operations: Object.freeze(['HANDWORK']),
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '手工',
@@ -1998,6 +2046,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '异常处置',
     module: 'sales',
     operations: Object.freeze(['HANDWORK']),
+    route_role: 'exception_route',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '手工',
@@ -2005,6 +2054,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '异常方案审批与执行',
     module: 'production',
     operations: Object.freeze(['HANDWORK']),
+    route_role: 'exception_route',
     sources: Object.freeze(['production_exception_decision']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2014,6 +2064,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '加工发料',
     module: 'warehouse',
     operations: Object.freeze(['HANDWORK']),
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '手工',
@@ -2021,6 +2072,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     label: '安排与加工',
     module: 'production',
     operations: Object.freeze(['HANDWORK']),
+    route_role: 'mainline',
     sources: Object.freeze(['production_wip_batch']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2028,6 +2080,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'outsourcing_contract',
     label: '加工合同确认',
     module: 'outsourcing',
+    route_role: 'blocking_branch',
     sources: Object.freeze(['outsourcing_order']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2036,12 +2089,14 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'outsourcing_quality_prepare',
     label: '发起加工回货质检',
     module: 'quality',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '委外供给',
     key: 'outsourcing_return',
     label: '加工收发',
     module: 'outsourcing',
+    route_role: 'mainline',
     sources: Object.freeze(['outsourcing_fact']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2050,12 +2105,14 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'shipment_quality',
     label: '客户出货验货',
     module: 'quality',
+    route_role: 'mainline',
   }), Object.freeze({
     chain: 'fulfillment',
     group: '质检',
     key: 'quality_other',
     label: '质量检验（环节待核对）',
     module: 'quality',
+    route_role: 'mainline',
     sources: Object.freeze(['quality_inspection']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2063,6 +2120,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'engineering',
     label: '工程资料与用料',
     module: 'engineering',
+    route_role: 'blocking_branch',
     sources: Object.freeze(['engineering_material_request']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2070,6 +2128,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'sales_order',
     label: '接单与订单审批',
     module: 'sales',
+    route_role: 'mainline',
     sources: Object.freeze(['sales_order']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2078,6 +2137,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'purchasing',
     label: '采购下单与审批',
     module: 'purchase',
+    route_role: 'blocking_branch',
     sources: Object.freeze(['purchase_order']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2085,6 +2145,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'purchase_receipt',
     label: '采购收货',
     module: 'warehouse',
+    route_role: 'mainline',
     sources: Object.freeze(['purchase_receipt']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2092,6 +2153,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'production_schedule',
     label: '生产排程',
     module: 'production',
+    route_role: 'mainline',
     sources: Object.freeze(['production_order', 'production-orders']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2099,6 +2161,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'production_fact',
     label: '生产记录',
     module: 'production',
+    route_role: 'mainline',
     sources: Object.freeze(['production_fact', 'production-progress']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2106,6 +2169,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'production_exception',
     label: '生产异常处置',
     module: 'production',
+    route_role: 'exception_route',
     sources: Object.freeze(['production_exception_decision']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2113,6 +2177,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'production_batch',
     label: '工序批次（环节待核对）',
     module: 'production',
+    route_role: 'mainline',
     sources: Object.freeze(['production_wip_batch']),
   }), Object.freeze({
     chain: 'fulfillment',
@@ -2120,6 +2185,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'shipment',
     label: '放行与实际发货',
     module: 'shipment',
+    route_role: 'mainline',
     sources: Object.freeze(['shipment', 'shipments']),
   }), Object.freeze({
     chain: 'finance',
@@ -2127,6 +2193,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'payment',
     label: '收付款与核销',
     module: 'finance',
+    route_role: 'mainline',
     sources: Object.freeze(['finance_payment']),
   }), Object.freeze({
     chain: 'inventory',
@@ -2134,6 +2201,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'inventory',
     label: '库存调整',
     module: 'inventory',
+    route_role: 'exception_route',
     sources: Object.freeze(['inventory_operation']),
   }), Object.freeze({
     chain: 'collaboration',
@@ -2142,11 +2210,13 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     key: 'followup',
     label: '跟进任务',
     module: 'collaboration',
+    route_role: 'non_blocking_branch',
   }), Object.freeze({
     chain: 'collaboration',
     group: '其他任务',
     key: 'unclassified',
     label: '环节待核对',
     module: 'collaboration',
+    route_role: 'non_blocking_branch',
   })]),
 })

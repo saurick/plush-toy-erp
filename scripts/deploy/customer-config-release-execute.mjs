@@ -4,9 +4,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { parseEvidenceArgs, requireOption, repoRelativePath } from "./release-evidence-args.mjs";
 import { validateRuntimeManifest } from "../qa/customer-config-runtime-manifest.mjs";
 import { validateCustomerConfigActivationGate } from "./customer-config-activation-gate.mjs";
+import { CommandError, runEvidenceCli } from "../lib/cli.mjs";
 
 const DEFAULT_CUSTOMER = "yoyoosun";
 const PUBLISH_CONFIRM_PHRASE = "PUBLISH_YOYOOSUN_CONFIG";
@@ -71,89 +72,35 @@ creates migrations, imports business data, or writes Workflow / Fact runtime
 state. It only calls the existing customer_config JSON-RPC usecase boundary when
 explicitly executed.`;
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 export function parseCliArgs(argv) {
-  const options = {
-    customer: DEFAULT_CUSTOMER,
-    execute: false,
-    activate: false,
-    activateOnly: false,
-    rollback: false,
-    printInputTemplate: false,
-    help: false,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (token === "--execute") {
-      options.execute = true;
-      continue;
-    }
-    if (token === "--activate") {
-      options.activate = true;
-      continue;
-    }
-    if (token === "--activate-only") {
-      options.activate = true;
-      options.activateOnly = true;
-      continue;
-    }
-    if (token === "--rollback") {
-      options.rollback = true;
-      continue;
-    }
-    if (token === "--print-input-template") {
-      options.printInputTemplate = true;
-      continue;
-    }
-    if (!token.startsWith("--")) {
-      throw new CliError(`Unexpected argument: ${token}`, 2);
-    }
-    const equalIndex = token.indexOf("=");
-    const key = token.slice(2, equalIndex === -1 ? undefined : equalIndex);
-    const inlineValue =
-      equalIndex === -1 ? undefined : token.slice(equalIndex + 1);
-    const value = inlineValue ?? argv[index + 1];
-    if (inlineValue === undefined) {
-      index += 1;
-    }
-    if (value === undefined || String(value).startsWith("--")) {
-      throw new CliError(`Missing value for --${key}`, 2);
-    }
-    switch (key) {
-      case "manifest":
-        options.manifest = value;
-        break;
-      case "out":
-        options.out = value;
-        break;
-      case "evidence-dir":
-        options.evidenceDir = value;
-        break;
-      case "deployment-target":
-        options.deploymentTarget = value;
-        break;
-      case "backend-url":
-        options.backendURL = value;
-        break;
-      case "customer":
-        options.customer = value;
-        break;
-      default:
-        throw new CliError(`Unknown option --${key}`, 2);
-    }
-  }
-  return options;
+  return parseEvidenceArgs(argv, CliError, {
+    defaults: {
+      customer: DEFAULT_CUSTOMER,
+      execute: false,
+      activate: false,
+      activateOnly: false,
+      rollback: false,
+      printInputTemplate: false,
+      help: false,
+    },
+    flags: {
+      "--execute": { execute: true },
+      "--activate": { activate: true },
+      "--activate-only": { activate: true, activateOnly: true },
+      "--rollback": { rollback: true },
+      "--print-input-template": { printInputTemplate: true },
+    },
+    values: {
+      manifest: "manifest",
+      out: "out",
+      "evidence-dir": "evidenceDir",
+      "deployment-target": "deploymentTarget",
+      "backend-url": "backendURL",
+      customer: "customer",
+    },
+  });
 }
 
 export function buildInputTemplate(customer = DEFAULT_CUSTOMER) {
@@ -201,15 +148,6 @@ export function buildInputTemplate(customer = DEFAULT_CUSTOMER) {
   };
 }
 
-function requireOption(options, key) {
-  if (!options[key]) {
-    throw new CliError(
-      `Missing required --${key.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)}`,
-      2,
-    );
-  }
-}
-
 async function readJson(filePath) {
   return JSON.parse(await readFile(filePath, "utf8"));
 }
@@ -223,18 +161,6 @@ function sha256File(filePath) {
     .createHash("sha256")
     .update(fs.readFileSync(filePath))
     .digest("hex");
-}
-
-function repoRelativePath(repoRoot, filePath, label) {
-  const relativePath = path.relative(repoRoot, filePath);
-  if (
-    !relativePath ||
-    relativePath.startsWith("..") ||
-    path.isAbsolute(relativePath)
-  ) {
-    throw new CliError(`${label} must stay inside repo root`);
-  }
-  return relativePath.split(path.sep).join("/");
 }
 
 function resolveOutputDir(repoRoot, raw) {
@@ -876,8 +802,8 @@ async function executeOperations({
 }
 
 async function loadAndValidateInputs(options, repoRoot) {
-  requireOption(options, "manifest");
-  requireOption(options, "out");
+  requireOption(CliError, options, "manifest");
+  requireOption(CliError, options, "out");
   options.out = resolveOutputDir(repoRoot, options.out);
   if (options.customer !== DEFAULT_CUSTOMER) {
     throw new CliError(
@@ -891,10 +817,10 @@ async function loadAndValidateInputs(options, repoRoot) {
     );
   }
   if (options.activate || options.rollback) {
-    requireOption(options, "evidenceDir");
+    requireOption(CliError, options, "evidenceDir");
   }
   if (options.evidenceDir) {
-    requireOption(options, "deploymentTarget");
+    requireOption(CliError, options, "deploymentTarget");
     if (
       !["demo-133", "customer-test-133", "production-133"].includes(
         options.deploymentTarget,
@@ -931,7 +857,7 @@ async function loadAndValidateInputs(options, repoRoot) {
 
   return {
     manifestPath,
-    manifestRef: repoRelativePath(repoRoot, manifestPath, "manifest"),
+    manifestRef: repoRelativePath(CliError, repoRoot, manifestPath, "manifest"),
     manifest,
     activationGate,
   };
@@ -1109,22 +1035,7 @@ async function runCli() {
   return 0;
 }
 
-const currentFile = fileURLToPath(import.meta.url);
-if (process.argv[1] && path.resolve(process.argv[1]) === currentFile) {
-  runCli()
-    .then((code) => {
-      process.exitCode = code;
-    })
-    .catch((error) => {
-      if (error instanceof CliError) {
-        console.error(error.message);
-        process.exitCode = error.exitCode;
-        return;
-      }
-      console.error(error);
-      process.exitCode = 1;
-    });
-}
+runEvidenceCli(import.meta.url, runCli, CliError);
 
 export {
   ACTIVATE_CONFIRM_PHRASE,

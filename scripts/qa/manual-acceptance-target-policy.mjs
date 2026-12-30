@@ -12,6 +12,7 @@ import {
   classifyDatabaseName,
 } from "./database-target.mjs";
 import { MANUAL_ACCEPTANCE_CORE_CONTRACT } from "./manual-acceptance-core-contract.mjs";
+import { optionalText } from "../lib/cli.mjs";
 
 const DEFAULT_LOCAL_BACKEND_URL = "http://127.0.0.1:8300";
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
@@ -147,11 +148,6 @@ function registeredScenarioDemoDatasetIdentity(dataVersion, runId) {
     );
   }
   return { dataVersion: normalizedDataVersion, runId: normalizedRunId };
-}
-
-function optionalText(value) {
-  const text = String(value ?? "").trim();
-  return text || undefined;
 }
 
 function requiredIdentity(value, name, pattern, description) {

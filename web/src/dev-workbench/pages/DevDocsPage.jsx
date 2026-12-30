@@ -25,6 +25,14 @@ import WorkbenchMarkdown from '../components/WorkbenchMarkdown.jsx'
 import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import { useDevWorkspaceNavigation } from '../components/DevPageNav.jsx'
 import DevDocsLayout from '../components/DevDocsLayout.jsx'
+import DevDocsContractBanner from '../components/DevDocsContractBanner.jsx'
+import { insertContractBanner, renderDevDocsAtlas } from '../components/DevDocsAtlas.jsx'
+import {
+  DEV_DOCS_VIEW_ATLAS,
+  DEV_DOCS_VIEW_SOURCE,
+  analyzeDevDocsVisualAssets,
+  resolveDevDocsReadingMode,
+} from '../components/devDocsAtlas.mjs'
 import { renderDevDocsGuide } from '../components/DevDocsGuide.jsx'
 import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import { DevProjectDocumentNav } from '../components/DevWorkspaceDocumentNav.jsx'
@@ -78,6 +86,12 @@ const SEARCH_SCOPE_OPTIONS = Object.freeze([
 const DIRECTORY_VIEW_OPTIONS = Object.freeze([
   { label: '目录结构', value: 'structure' },
   { label: '主题分类', value: 'topics' },
+  { label: '真源归属', value: 'ssot' },
+])
+
+const READING_MODE_OPTIONS = Object.freeze([
+  { label: '可视化图谱', value: DEV_DOCS_VIEW_ATLAS },
+  { label: '原文底稿', value: DEV_DOCS_VIEW_SOURCE },
 ])
 
 const LIBRARY_OPTIONS = Object.freeze([
@@ -88,6 +102,16 @@ const LIBRARY_OPTIONS = Object.freeze([
 const docs = buildDevDocsItems(currentMarkdownModules)
 const activeDocuments = docs.filter(({ bookmarks }) => !bookmarks)
 const syncOptions = documentSyncOptions(activeDocuments)
+
+function buildDocSummaryTooltip(item) {
+  const parts = [
+    getDevDocsDisplayTitle(item.title),
+    item.roleLabel,
+    item.ssotHost?.label ? `真源：${item.ssotHost.label}` : '',
+    item.probeCount > 0 ? `已登记 ${item.probeCount} 项源码探针` : '',
+  ].filter(Boolean)
+  return parts.join(' · ')
+}
 
 function documentSearch(search, doc) {
   const params = new URLSearchParams(search)
@@ -109,8 +133,11 @@ function DocumentLabel({ doc, compact = false }) {
   )
 }
 const groupsOf = (documents) => [...new Set(documents.map(({ group }) => group))].sort((left, right) => left.localeCompare(right, 'zh-Hans-CN'))
+const hostsOf = (documents) => [...new Set(documents.map(({ ssotHost }) => ssotHost?.label).filter(Boolean))].sort((left, right) => left.localeCompare(right, 'zh-Hans-CN'))
 const allMapGroups = groupsOf(activeDocuments)
 const coreMapGroups = groupsOf(activeDocuments.filter(({ core }) => core))
+const allMapHosts = hostsOf(activeDocuments)
+const coreMapHosts = hostsOf(activeDocuments.filter(({ core }) => core))
 
 function readSelectedPathFromSearch(search = '') {
   try {
@@ -269,9 +296,11 @@ function DevDocsTreeNode({
 
   const active = node.item.key === selectedDoc?.key
   const pinned = Boolean(node.item.pinned)
+  const probeCount = node.item.probeCount ?? 0
   return (
     <div
       data-dev-doc-key={node.item.key}
+      data-contract-role={node.item.contractRole || undefined}
       className={
         active
           ? 'erp-dev-docs-tree__doc-shell erp-dev-docs-tree__doc-shell--active'
@@ -280,14 +309,28 @@ function DevDocsTreeNode({
     >
       <DirectoryItem
         className="erp-dev-docs-tree__row erp-dev-docs-tree__doc"
-        title={getDevDocsDisplayTitle(node.item.title)}
+        title={buildDocSummaryTooltip(node.item)}
         aria-current={active ? 'true' : undefined}
         onClick={() => onSelectDoc(node.item.key)}
       >
         <FileMarkdownOutlined />
         <span className="erp-dev-docs-tree__doc-copy">
-          <span className="erp-dev-docs-tree__doc-title">
-            {getDevDocsDisplayTitle(node.item.title)}
+          <span className="erp-dev-docs-tree__doc-line">
+            <span className="erp-dev-docs-tree__doc-title">
+              {getDevDocsDisplayTitle(node.item.title)}
+            </span>
+            {node.item.contractRole ? (
+              <span
+                className="erp-dev-docs-tree__role-dot"
+                data-contract-role={node.item.contractRole}
+                aria-hidden="true"
+              />
+            ) : null}
+            {probeCount > 0 ? (
+              <span className="erp-dev-docs-tree__probe" aria-hidden="true">
+                {probeCount}
+              </span>
+            ) : null}
           </span>
           <DocumentLabel doc={node.item} compact />
         </span>
@@ -382,6 +425,7 @@ export default function DevDocsPage() {
   const requestedPath = readSelectedPathFromSearch(location.search)
   const querySelectedPath = normalizeDevDocsSelectedPath(requestedPath, docs)
   const requestedGroup = viewParams.get('group')
+  const requestedHost = viewParams.get('host')
   const requestedFolder = viewParams.get('folder')
   const requestedLibrary = viewParams.get('library')
   const referenceDocument = !mapOpen && activeDocuments.some(({ path, core }) => path === querySelectedPath && !core)
@@ -389,9 +433,13 @@ export default function DevDocsPage() {
   const defaultLibraryScope = referenceDocument || mapOpen || openedFromFullDirectory ? 'all' : 'core'
   const libraryScope = requestedLibrary === 'all' || requestedLibrary === 'core' ? requestedLibrary : defaultLibraryScope
   const mapGroups = libraryScope === 'all' ? allMapGroups : coreMapGroups
+  const mapHosts = libraryScope === 'all' ? allMapHosts : coreMapHosts
   const mapGroupOptions = [{ value: 'all', label: '全部分类' }, ...mapGroups.map((group) => ({ value: group, label: group }))]
-  const mapGroup = requestedGroup ? (mapGroups.includes(requestedGroup) ? requestedGroup : 'all') : null
-  const structureMap = mapOpen && mapGroup === null
+  const mapHostOptions = [{ value: 'all', label: '全部宿主' }, ...mapHosts.map((host) => ({ value: host, label: host }))]
+  const mapHost = requestedHost ? (mapHosts.includes(requestedHost) ? requestedHost : 'all') : null
+  const mapGroup = !mapHost && requestedGroup ? (mapGroups.includes(requestedGroup) ? requestedGroup : 'all') : null
+  const ssotMap = mapOpen && mapHost !== null
+  const structureMap = mapOpen && mapGroup === null && mapHost === null
   const navigateFilters = (params, { scope = searchScope, hash = location.hash } = {}) => {
     if (mapOpen) reading.remember(captureMap())
     navigate({ pathname: location.pathname, search: params.toString(), hash }, {
@@ -404,15 +452,29 @@ export default function DevDocsPage() {
     const next = new URLSearchParams(location.search)
     next.set('library', scope)
     if (scope === 'core' && mapGroup && !coreMapGroups.includes(mapGroup)) next.set('group', 'all')
+    if (scope === 'core' && mapHost && !coreMapHosts.includes(mapHost)) next.set('host', 'all')
     navigateFilters(next)
   }
   const selectMapGroup = (group) => {
     const next = new URLSearchParams(location.search)
     if (group === mapGroup) return
     next.set('group', group)
+    next.delete('host')
     const to = { pathname: location.pathname, search: next.toString(), hash: location.hash }
     if (mapGroup === 'all') {
       reading.open(to, 'directoryOverview', captureMap({ focusNode: `group:${group}` }), { keyword, scope: searchScope })
+      return
+    }
+    navigateFilters(next)
+  }
+  const selectMapHost = (hostLabel) => {
+    const next = new URLSearchParams(location.search)
+    if (hostLabel === mapHost) return
+    next.set('host', hostLabel)
+    next.delete('group')
+    const to = { pathname: location.pathname, search: next.toString(), hash: location.hash }
+    if (mapHost === 'all') {
+      reading.open(to, 'directoryOverview', captureMap({ focusNode: `host:${hostLabel}` }), { keyword, scope: searchScope })
       return
     }
     navigateFilters(next)
@@ -430,6 +492,7 @@ export default function DevDocsPage() {
       if (folder !== undefined) {
         params.set('folder', folder)
         params.delete('group')
+        params.delete('host')
         if (!selectedDoc?.core) params.set('library', 'all')
       }
     } else params.delete('directory')
@@ -495,8 +558,16 @@ export default function DevDocsPage() {
   })
   const changeMapView = (view) => {
     const params = new URLSearchParams(location.search)
-    if (view === 'topics') params.set('group', 'all')
-    else params.delete('group')
+    if (view === 'topics') {
+      params.set('group', 'all')
+      params.delete('host')
+    } else if (view === 'ssot') {
+      params.set('host', 'all')
+      params.delete('group')
+    } else {
+      params.delete('group')
+      params.delete('host')
+    }
     reading.remember(captureMap())
     navigate({ ...location, search: params.toString() }, {
       state: { documentReadingRestore: { search: { keyword, scope: searchScope } } },
@@ -537,8 +608,9 @@ export default function DevDocsPage() {
     const params = new URLSearchParams(location.search)
     params.delete('library')
     params.delete('sync')
-    // group 的存在表示正在看主题分类，清空具体分类仍保留这个视图。
+    // group / host 的存在表示正在看对应目录图视角，清空具体筛选项仍保留该视图。
     if (mapOpen && mapGroup) params.set('group', 'all')
+    if (mapOpen && mapHost) params.set('host', 'all')
     if (params.toString() === viewParams.toString()) setSearchScope(DEV_DOCS_SEARCH_SCOPE_ALL)
     else navigateFilters(params, { scope: DEV_DOCS_SEARCH_SCOPE_ALL })
   }
@@ -547,9 +619,11 @@ export default function DevDocsPage() {
     () => {
       if (sync) return docsWithPinnedState.filter((item) => matchesDocumentSync(item, sync))
       const candidates = isSearching ? docsWithPinnedState : directoryDocs
-      return mapOpen && mapGroup && mapGroup !== 'all' ? candidates.filter(({ group }) => group === mapGroup) : candidates
+      if (mapOpen && mapGroup && mapGroup !== 'all') return candidates.filter(({ group }) => group === mapGroup)
+      if (mapOpen && mapHost && mapHost !== 'all') return candidates.filter(({ ssotHost }) => ssotHost?.label === mapHost)
+      return candidates
     },
-    [directoryDocs, docsWithPinnedState, isSearching, mapGroup, mapOpen, sync]
+    [directoryDocs, docsWithPinnedState, isSearching, mapGroup, mapHost, mapOpen, sync]
   )
   const visibleDocs = useMemo(
     () =>
@@ -572,7 +646,8 @@ export default function DevDocsPage() {
     isTitleOnlySearch && '仅标题',
     syncOption?.label,
     !sync && libraryScope !== defaultLibraryScope && LIBRARY_OPTIONS.find(({ value }) => value === libraryScope).label,
-    mapOpen && mapGroup !== 'all' && mapGroup,
+    mapOpen && mapGroup && mapGroup !== 'all' && mapGroup,
+    mapOpen && mapHost && mapHost !== 'all' && mapHost,
   ].filter(Boolean)
   const emptySearchDescription = sync ? '当前核对范围没有匹配文档' : isTitleOnlySearch
     ? '标题中没有匹配文档，可切换到全文搜索查路径和正文'
@@ -598,11 +673,30 @@ export default function DevDocsPage() {
     selectedDocPath === DEV_DOCS_API_PATH && selectedDocSource ? buildDevDocsApiReading(selectedDocSource) : null
   ), [selectedDocPath, selectedDocSource])
   const apiSection = apiReading?.byAnchor.get(requestedHeadingId) ?? apiReading?.overview
+  const visualAssets = useMemo(
+    () => analyzeDevDocsVisualAssets(selectedDocSource),
+    [selectedDocSource]
+  )
+  const requestedView = viewParams.get('view') || ''
+  const requestedFocusParam = viewParams.get('focus') || ''
+  const { mode: readingMode, canSwitchMode } = resolveDevDocsReadingMode({
+    hasVisualAssets: visualAssets.hasVisualAssets,
+    requestedView,
+    requestedFocus: requestedFocusParam,
+    requestedHeadingId,
+    isApiDoc: Boolean(apiReading),
+    docPath: selectedDocPath,
+  })
+  const isAtlasMode = readingMode === DEV_DOCS_VIEW_ATLAS
   const headings = useMemo(
     () => apiReading?.headings ?? extractMarkdownHeadings(selectedDocSource || '', [1, 2, 3, 4, 5, 6], { includeSourceLine: true }),
     [apiReading, selectedDocSource]
   )
-  const focusSection = viewParams.get('focus') || 'auto'
+  const isKnownDocumentHeading = useCallback((headingId) => {
+    if (!headingId) return true
+    return headings.some((item) => item.id === headingId || item.aliases?.includes(headingId))
+  }, [headings])
+  const focusSection = requestedFocusParam || 'auto'
   const section = useMemo(() => (
     !apiReading && selectedDocSource
       ? focusDevDocsSection(selectedDocSource, headings, requestedHeadingId, focusSection) : null
@@ -710,6 +804,60 @@ export default function DevDocsPage() {
     }), { state: location.state })
   }, [jumpToHeading, location.pathname, location.search, location.state, navigate, requestedHeadingId, selectedDocPath])
 
+  const changeReadingMode = useCallback((nextMode) => {
+    if (!selectedDocPath || nextMode === readingMode) return
+    const params = new URLSearchParams(location.search)
+    if (nextMode === DEV_DOCS_VIEW_ATLAS) {
+      params.set('view', DEV_DOCS_VIEW_ATLAS)
+      params.delete('focus')
+      navigate(buildDevDocsLocation({
+        pathname: location.pathname,
+        search: params,
+        path: selectedDocPath,
+        headingId: '',
+      }), { state: location.state })
+      return
+    }
+    params.set('view', DEV_DOCS_VIEW_SOURCE)
+    navigate(buildDevDocsLocation({
+      pathname: location.pathname,
+      search: params,
+      path: selectedDocPath,
+      headingId: requestedHeadingId,
+    }), { state: location.state })
+  }, [location.pathname, location.search, location.state, navigate, readingMode, requestedHeadingId, selectedDocPath])
+
+  const { remember } = reading
+  const buildSourceLocation = useCallback((headingId = '') => {
+    const params = new URLSearchParams(location.search)
+    params.set('view', DEV_DOCS_VIEW_SOURCE)
+    if (!headingId) params.set('focus', 'full')
+    else params.delete('focus')
+    return buildDevDocsLocation({
+      pathname: location.pathname,
+      search: params,
+      path: selectedDocPath,
+      headingId,
+    })
+  }, [location.pathname, location.search, selectedDocPath])
+
+  const rememberCurrentReading = useCallback((event) => {
+    if (event && !isDocumentReadingClick(event)) return
+    if (!selectedDocPath) return
+    remember(captureDocumentReading(markdownRef.current, selectedDocPath))
+  }, [remember, selectedDocPath])
+
+  const openSourceHeading = useCallback((headingId = '') => {
+    if (!selectedDocPath) return
+    remember(captureDocumentReading(markdownRef.current, selectedDocPath))
+    navigate(buildSourceLocation(headingId), { state: location.state })
+  }, [buildSourceLocation, location.state, navigate, remember, selectedDocPath])
+
+  const jumpAtlasSection = useCallback((headingId) => {
+    if (!headingId) return
+    jumpToHeading(headingId)
+  }, [jumpToHeading])
+
   const openScanHeading = (id) => {
     openHeading(id)
     const anchor = id && markdownRef.current && findDevDocsMarkdownAnchor(markdownRef.current, id)
@@ -746,7 +894,17 @@ export default function DevDocsPage() {
       return
     }
     const located = jumpToHeading(requestedHeadingId)
-    setMissingHeading(located === false ? { path: selectedDocPath, heading: requestedHeadingId } : null)
+    if (located === false && isAtlasMode && requestedHeadingId && isKnownDocumentHeading(requestedHeadingId)) {
+      setMissingHeading(null)
+      navigate(buildSourceLocation(requestedHeadingId), {
+        replace: true,
+        state: location.state,
+        preventScrollReset: true,
+      })
+      return
+    }
+    const missing = located === false && !isKnownDocumentHeading(requestedHeadingId)
+    setMissingHeading(missing ? { path: selectedDocPath, heading: requestedHeadingId } : null)
     if (container && comesFromFigure) {
       const anchor = findDevDocsMarkdownAnchor(container, requestedHeadingId)
       const heading = anchor?.closest('[data-markdown-anchor="heading"]') ?? anchor
@@ -761,7 +919,8 @@ export default function DevDocsPage() {
         heading.focus({ preventScroll: true })
       }
     }
-  }, [comesFromDirectory, comesFromFigure, jumpToHeading, location.key, mapOpen, requestedHeadingId, savedDocumentFigure,
+  }, [buildSourceLocation, comesFromDirectory, comesFromFigure, isAtlasMode, isKnownDocumentHeading, jumpToHeading,
+    location.key, location.state, mapOpen, navigate, readingMode, requestedHeadingId, savedDocumentFigure,
     savedDocumentPageTop, savedDocumentTop, selectedDocPath, selectedDocSource])
 
   useEffect(() => {
@@ -847,7 +1006,7 @@ export default function DevDocsPage() {
       container.removeEventListener('keydown', releaseOnScrollKey)
       observer.disconnect()
     }
-  }, [headings, mapOpen, markReadingHeading, renderedSource])
+  }, [headings, mapOpen, markReadingHeading, readingMode, renderedSource])
 
   const revealDirectoryInTree = useCallback((folder) => {
     if (!folder) return
@@ -981,7 +1140,7 @@ export default function DevDocsPage() {
         buildDevDocsLocation({
           pathname: location.pathname,
           search: new URLSearchParams([...new URLSearchParams(location.search)].filter(([key]) =>
-            ['library', 'focus', 'sync'].includes(key))),
+            ['library', 'focus', 'sync', 'view'].includes(key))),
           path: selectedDoc.path,
         }),
         { replace: true, state: location.state }
@@ -1008,7 +1167,6 @@ export default function DevDocsPage() {
     scope: searchScope,
   }), [isSearching, keyword, searchScope, visibleDocs])
 
-  const { remember } = reading
   useEffect(() => {
     const container = markdownRef.current
     if (!container) return undefined
@@ -1022,7 +1180,12 @@ export default function DevDocsPage() {
       const href = anchor.getAttribute('href')
       if (href.startsWith('#')) {
         event.preventDefault()
-        openHeading(readHeadingIdFromHash(href))
+        const targetId = readHeadingIdFromHash(href)
+        if (isAtlasMode && targetId && !findDevDocsMarkdownAnchor(container, targetId)) {
+          openSourceHeading(targetId)
+          return
+        }
+        openHeading(targetId)
         return
       }
       if (!href.startsWith(`${DEV_DOCS_ROUTE}?`)) return
@@ -1034,6 +1197,10 @@ export default function DevDocsPage() {
       event.preventDefault()
       const headingId = readHeadingIdFromHash(link.hash)
       if (path === selectedDocPath) {
+        if (isAtlasMode && headingId && !findDevDocsMarkdownAnchor(container, headingId)) {
+          openSourceHeading(headingId)
+          return
+        }
         openHeading(headingId)
         return
       }
@@ -1041,6 +1208,7 @@ export default function DevDocsPage() {
       const doc = docs.find((item) => item.path === path)
       const targetSearch = documentSearch(location.search, doc)
       targetSearch.delete('focus')
+      targetSearch.delete('view')
       for (const [key, value] of link.searchParams) targetSearch.set(key, value)
       if (doc && !doc.core && !doc.bookmarks) targetSearch.set('library', 'all')
       remember(captureDocumentReading(container, selectedDocPath))
@@ -1054,7 +1222,7 @@ export default function DevDocsPage() {
 
     container.addEventListener('click', handleMarkdownLinkClick)
     return () => container.removeEventListener('click', handleMarkdownLinkClick)
-  }, [comesFromDirectory, location.search, location.state, mapOpen, navigate, openHeading, remember,
+  }, [comesFromDirectory, isAtlasMode, location.search, location.state, mapOpen, navigate, openHeading, openSourceHeading, remember,
     searchForDocument, selectedDocPath, selectedDocSource])
 
   const toggleDocPin = (doc) => {
@@ -1079,6 +1247,7 @@ export default function DevDocsPage() {
     const destinationSearch = source === 'home' ? { keyword: '', scope: searchScope } : searchForDocument(docKey)
     const targetSearch = documentSearch(location.search, source === 'home' ? null : doc)
     targetSearch.delete('directory')
+    targetSearch.delete('view')
     if (isSearching && source !== 'home') targetSearch.set('focus', 'full')
     else targetSearch.delete('focus')
     if (mapOpen || !doc.core) targetSearch.set('library', doc.core ? libraryScope : 'all')
@@ -1167,6 +1336,18 @@ export default function DevDocsPage() {
                 value={mapGroup}
                 options={mapGroupOptions}
                 onChange={(group) => selectMapGroup(group || 'all')}
+              />
+            )}
+            {mapOpen && mapHost && (
+              <FilterSelect
+                label="真源宿主"
+                labelPlacement="stacked"
+                showSearch
+                optionFilterProp="label"
+                allowClear={mapHost !== 'all'}
+                value={mapHost}
+                options={mapHostOptions}
+                onChange={(hostLabel) => selectMapHost(hostLabel || 'all')}
               />
             )}
           </BusinessFilterPopover>
@@ -1300,7 +1481,11 @@ export default function DevDocsPage() {
                           <span className="erp-dev-docs-list__tag">{item.group} · {documentSyncSummary(item.sync, item.path).label}</span>
                         ) : (
                           <>
-                            {isTitleOnlySearch ? null : <span className="erp-dev-docs-list__tag">{item.group}</span>}
+                            {isTitleOnlySearch ? null : (
+                              <span className="erp-dev-docs-list__tag">
+                                {[item.group, item.roleLabel, item.ssotHost?.label ? `真源：${item.ssotHost.label}` : ''].filter(Boolean).join(' · ')}
+                              </span>
+                            )}
                             <DocumentLabel doc={item} compact />
                           </>
                         )}
@@ -1410,7 +1595,16 @@ export default function DevDocsPage() {
                 <SupplementalHelp label="文档核对" content={`${[syncSummary.kind, syncSummary.label].filter(Boolean).join(' · ')}。${syncSummary.description}`} />
               )}
               <div className="erp-dev-docs-reader__actions">
-                {!apiReading && (section || locationByHeadingId.has(activeHeadingId)) && (
+                {canSwitchMode && (
+                  <Segmented
+                    aria-label="阅读模式"
+                    size="small"
+                    options={READING_MODE_OPTIONS}
+                    value={readingMode}
+                    onChange={changeReadingMode}
+                  />
+                )}
+                {!isAtlasMode && !apiReading && (section || locationByHeadingId.has(activeHeadingId)) && (
                   <Segmented
                     aria-label="阅读范围"
                     size="small"
@@ -1465,7 +1659,18 @@ export default function DevDocsPage() {
               tone={selectedDoc.sync.state === 'blocked' ? 'error' : 'warning'}
               title={syncSummary.description}
               action={syncSummary.anchor && selectedDocSource ? (
-                <ToolbarButton size="small" onClick={() => openHeading(syncSummary.anchor)}>定位章节</ToolbarButton>
+                <ToolbarButton
+                  size="small"
+                  onClick={() => {
+                    if (isAtlasMode && !findDevDocsMarkdownAnchor(markdownRef.current, syncSummary.anchor)) {
+                      openSourceHeading(syncSummary.anchor)
+                    } else {
+                      openHeading(syncSummary.anchor)
+                    }
+                  }}
+                >
+                  定位章节
+                </ToolbarButton>
               ) : null}
             />
           )}
@@ -1494,14 +1699,21 @@ export default function DevDocsPage() {
               entryKey={location.key}
               documents={mapDocuments}
               group={mapGroup}
+              host={mapHost}
               tree={docTree}
               directory={mapDirectory}
               navigation={<DevDocsPath path={mapDirectory.path} onDirectory={openMapFolder} />}
               viewControls={(
-                <FilterChipGroup aria-label="目录图视图" options={DIRECTORY_VIEW_OPTIONS} value={structureMap ? 'structure' : 'topics'} onChange={changeMapView} />
+                <FilterChipGroup
+                  aria-label="目录图视图"
+                  options={DIRECTORY_VIEW_OPTIONS}
+                  value={ssotMap ? 'ssot' : structureMap ? 'structure' : 'topics'}
+                  onChange={changeMapView}
+                />
               )}
               onOpenFolder={openMapFolder}
               onGroupSelect={selectMapGroup}
+              onHostSelect={selectMapHost}
               onDocSelect={(key) => selectDoc(key, 'graph')}
               selectedKey={reading.restored?.openedDoc ?? (structureMap ? undefined : selectedDoc?.key)}
               restoreKey={reading.restored?.focusNode}
@@ -1511,13 +1723,18 @@ export default function DevDocsPage() {
               search={mapSearch}
             />
           ) : (
-            <div className="erp-dev-docs-reader__body erp-workbench-surface erp-workbench-surface--flush">
-              <DevDocsChapterNavigation
-                key={selectedDocPath}
-                chapters={chapters}
-                activeLocation={activeLocation}
-                onOpenHeading={openHeading}
-              />
+            <div
+              className="erp-dev-docs-reader__body erp-workbench-surface erp-workbench-surface--flush"
+              data-reading-mode={readingMode}
+            >
+              {!isAtlasMode && (
+                <DevDocsChapterNavigation
+                  key={selectedDocPath}
+                  chapters={chapters}
+                  activeLocation={activeLocation}
+                  onOpenHeading={openHeading}
+                />
+              )}
 
               {documentUnavailable ? (
                 <div className="erp-dev-docs-markdown erp-dev-docs-reader-state">
@@ -1527,21 +1744,34 @@ export default function DevDocsPage() {
                   </Empty>
                 </div>
               ) : selectedDoc?.source ? (
-                <article className="erp-dev-docs-markdown" ref={markdownRef}>
-                  <div className="erp-dev-docs-document">
+                <article className="erp-dev-docs-markdown" ref={markdownRef} data-reading-mode={readingMode}>
+                  <div className="erp-dev-docs-document" data-reading-mode={readingMode}>
                     <WorkbenchMarkdown
-                      key={selectedDocPath}
-                      source={renderedSource}
-                      headings={apiSection?.headings ?? section?.headings ?? headings}
+                      key={`${selectedDocPath}:${readingMode}`}
+                      source={isAtlasMode ? selectedDocSource : renderedSource}
+                      headings={isAtlasMode ? headings : (apiSection?.headings ?? section?.headings ?? headings)}
                       renderHeading={renderChapterHeading}
                       resolveLinkHref={resolveMarkdownHref}
                       renderGuide={renderDevDocsGuide}
-                      renderBlocks={section ? undefined : (nodes) => renderDevDocsScan(nodes, openScanHeading, scanKind)}
+                      renderBlocks={(nodes) => {
+                        const contractBanner = <DevDocsContractBanner doc={selectedDoc} />
+                        if (isAtlasMode) {
+                          return renderDevDocsAtlas(nodes, {
+                            buildSourceLocation,
+                            onRememberReading: rememberCurrentReading,
+                            onJumpAtlas: jumpAtlasSection,
+                            contractBanner,
+                            linkState: location.state,
+                          })
+                        }
+                        const scanned = section ? nodes : renderDevDocsScan(nodes, openScanHeading, scanKind)
+                        return insertContractBanner(scanned, contractBanner)
+                      }}
                       cardLists
                       documentOverviews
                       hideSkillManifest={/^\.agents\/skills\/[^/]+\/SKILL\.md$/u.test(selectedDocPath)}
                     />
-                    {(apiSection || nextSection) && (
+                    {!isAtlasMode && (apiSection || nextSection) && (
                       <nav className="erp-dev-docs-api-adjacent" aria-label={apiSection ? '相邻接口文档章节' : '相邻文档章节'}>
                         {apiSection?.previous && <a href={`#${encodeURIComponent(apiSection.previous.id)}`}>上一节 · {apiSection.previous.title}</a>}
                         {nextSection && <a href={`#${encodeURIComponent(nextSection.id)}`}>下一节 · {nextSection.title}</a>}

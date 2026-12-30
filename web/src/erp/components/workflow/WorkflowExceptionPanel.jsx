@@ -27,6 +27,7 @@ import {
   taskDiscoveryRequest,
 } from '../../utils/workflowTaskDiscovery.mjs'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
+import { createWorkCenterTablePagination, normalizeWorkCenterPageSize, WORK_CENTER_DEFAULT_PAGE_SIZE } from '../../utils/workCenterPagination.mjs'
 import {
   getWorkflowTaskOwnerRoleLabel,
   getWorkflowTaskStatusMeta,
@@ -80,7 +81,8 @@ export default function WorkflowExceptionPanel({
   const detailID = React.useId()
   const desktop = !compact && !trackingRef
   const [page, setPage] = React.useState(initialQuery.page || 1)
-  const [loadedCount, setLoadedCount] = React.useState(initialQuery.loadedCount || 20)
+  const [pageSize, setPageSize] = React.useState(() => normalizeWorkCenterPageSize(initialQuery.pageSize))
+  const [loadedCount, setLoadedCount] = React.useState(initialQuery.loadedCount || WORK_CENTER_DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = React.useState(false)
   const [result, setResult] = React.useState(null)
   const [readingTask, setReadingTask] = React.useState(null)
@@ -106,13 +108,13 @@ export default function WorkflowExceptionPanel({
   const request = JSON.stringify({
     ...queryScope,
     ...(state ? { state } : {}),
-    limit: 20,
-    offset: compact ? 0 : (page - 1) * 20,
+    limit: compact ? WORK_CENTER_DEFAULT_PAGE_SIZE : pageSize,
+    offset: compact ? 0 : (page - 1) * pageSize,
   })
   const key = `${access}:${request}`
   React.useEffect(() => {
-    onQueryChange?.({ ...(compact ? {} : { filters, selectedKey }), keyword, state, page, loadedCount })
-  }, [compact, filters, keyword, state, selectedKey, page, loadedCount, onQueryChange])
+    onQueryChange?.({ ...(compact ? {} : { filters, selectedKey, pageSize }), keyword, state, page, loadedCount })
+  }, [compact, filters, keyword, state, selectedKey, page, pageSize, loadedCount, onQueryChange])
   React.useEffect(() => () => taskRead.current?.abort(), [key, refreshKey, selectedKey])
   const load = React.useCallback(async ({ append = false, showRefreshFeedback = false } = {}) => {
     const previous = resultRef.current?.key === key ? resultRef.current : null
@@ -143,7 +145,7 @@ export default function WorkflowExceptionPanel({
         hasMore,
         updatedAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
       })
-      if (compact) setLoadedCount(Math.max(20, offset))
+      if (compact) setLoadedCount(Math.max(WORK_CENTER_DEFAULT_PAGE_SIZE, offset))
       if (showRefreshFeedback) message.success({ key: 'mobile-exceptions-refresh', content: '异常跟踪已刷新' })
     } catch (error) {
       if (!read.isCurrent()) return
@@ -192,7 +194,7 @@ export default function WorkflowExceptionPanel({
   const resetPosition = () => {
     restoreScroll.current = null
     setPage(1)
-    setLoadedCount(20)
+    setLoadedCount(WORK_CENTER_DEFAULT_PAGE_SIZE)
     setSelectedKey('')
     scrollContainer()?.scrollTo?.({ top: 0 })
   }
@@ -319,18 +321,17 @@ export default function WorkflowExceptionPanel({
     Array.from(buttons).find((button) => button.dataset.exceptionRecord === returnRecord.current)?.focus()
     returnRecord.current = ''
   }, [selected])
-  const changePage = (next) => {
+  const changePage = (next, size) => {
     setSelectedKey('')
     setPage(next)
+    setPageSize(size)
     scrollContainer()?.scrollTo?.({ top: 0 })
   }
   const pagination = {
     current: page,
-    pageSize: 20,
+    pageSize,
     total: current?.data?.view_total ?? 0,
-    showSizeChanger: false,
     onChange: changePage,
-    hideOnSinglePage: true,
   }
   const stateOptions = workflowExceptionStateOptions(summaryData)
   const stateFilters = (
@@ -378,7 +379,7 @@ export default function WorkflowExceptionPanel({
             onOpen={() => setActionError('')}
             getItemKey={exceptionItemKey}
             loadPage={async ({ keyword, filters: { state }, cursor = 0, signal }) => {
-              const data = await listWorkflowExceptions({ ...queryScope, keyword, ...(state ? { state } : {}), limit: 20, offset: cursor }, { signal })
+              const data = await listWorkflowExceptions({ ...queryScope, keyword, ...(state ? { state } : {}), limit: WORK_CENTER_DEFAULT_PAGE_SIZE, offset: cursor }, { signal })
               const nextOffset = cursor + data.items.length
               return {
                 items: data.items,
@@ -471,7 +472,7 @@ export default function WorkflowExceptionPanel({
                 loading={loading && appendPending.current}
                 loaded={current.data.items.length}
                 total={current.data.view_total}
-                batchSize={pagination.pageSize}
+                batchSize={WORK_CENTER_DEFAULT_PAGE_SIZE}
                 hasMore={current.hasMore}
                 error={loadFeedback.visible && !current.refreshError && current.appendError ? `${current.appendError}，已加载记录仍保留。` : ''}
                 onMore={() => load({ append: true })}
@@ -482,7 +483,7 @@ export default function WorkflowExceptionPanel({
                 {current.data.items.length ? <span role="status">{current.hasMore ? `已显示 ${current.data.items.length} / 共 ${current.data.view_total} 条` : `已显示全部 ${current.data.view_total} 条`}</span> : null}
                 {current.appendError ? loadFeedback.visible && !current.refreshError ? <><p role="alert">{current.appendError}，已加载记录仍保留。</p><Button loading={loading || loadFeedback.retrying} onClick={loadFeedback.retry}>重新读取更多</Button></> : null : loading ? <Spin size="small" /> : current.hasMore ? <Button onClick={() => load({ append: true })}>加载更多</Button> : null}
               </div>
-            ) : !desktop ? <Pagination {...pagination} /> : null}
+            ) : !desktop ? <Pagination {...createWorkCenterTablePagination(pagination)} /> : null}
           </>
         )}
     </section>

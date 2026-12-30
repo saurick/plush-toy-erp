@@ -28,10 +28,10 @@ test('trial role task groups use岗位可读中文标签', () => {
 test('responsibility copy distinguishes pending work, approval and a named handler without implying every member must act', () => {
   assert.equal(formatWorkflowResponsibility({ roleKey: 'engineering', pending: true }), '岗位：工程 · 待处理')
   assert.equal(formatWorkflowResponsibility({ roleKey: 'boss', pending: true, approval: true }), '岗位：老板 · 待审批')
-  assert.equal(formatWorkflowResponsibility({ roleKey: 'engineering', assigneeName: '张三', pending: true }), '岗位：工程 · 处理人：张三 · 待处理')
-  assert.equal(formatWorkflowResponsibility({ roleKey: 'finance', assigneeName: '李四', pending: true, approval: true }), '岗位：财务 · 处理人：李四 · 待审批')
+  assert.equal(formatWorkflowResponsibility({ roleKey: 'engineering', assigneeName: '张三', pending: true }), '岗位：工程 · 办理人：张三 · 待处理')
+  assert.equal(formatWorkflowResponsibility({ roleKey: 'finance', assigneeName: '李四', pending: true, approval: true }), '岗位：财务 · 办理人：李四 · 待审批')
   assert.equal(formatWorkflowResponsibility({ roleKey: 'production', pending: true }), '岗位：生产经理 · 待处理')
   assert.equal(formatWorkflowResponsibility({ roleKey: 'engineering' }), '岗位：工程')
-  assert.equal(formatWorkflowResponsibility({ roleKey: 'engineering', assigneeName: '张三' }), '岗位：工程 · 处理人：张三')
+  assert.equal(formatWorkflowResponsibility({ roleKey: 'engineering', assigneeName: '张三' }), '岗位：工程 · 办理人：张三')
   assert.equal(formatWorkflowResponsibility({ roleKey: 'internal-unknown', pending: true }), '岗位：待确认')
 })

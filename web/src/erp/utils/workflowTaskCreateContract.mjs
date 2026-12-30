@@ -148,7 +148,7 @@ export function requireWorkflowTaskCreateParams(params = {}) {
     params.assignee_id !== null &&
     (!Number.isSafeInteger(params.assignee_id) || params.assignee_id <= 0)
   ) {
-    throw new TypeError('指定处理人无效，请重新选择')
+    throw new TypeError('指定办理人无效，请重新选择')
   }
 
   if (!Object.hasOwn(params, 'due_at') || params.due_at === null) {

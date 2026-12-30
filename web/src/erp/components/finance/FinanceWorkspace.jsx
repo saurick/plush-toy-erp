@@ -96,6 +96,8 @@ export default function FinanceWorkspace({ moduleKey, children }) {
             <FinanceCreditNotesPanel attemptsRef={attemptsRef} />
           ) : activeView === 'statement' ? (
             <FinanceStatementPanel
+              key={searchParams.get('month') || 'current'}
+              reviewMonth={searchParams.get('month')}
               inWorkspace
               canReadReceivables={can(PermissionCode.FINANCE_RECEIVABLE_READ)}
               canReadPayables={can(PermissionCode.FINANCE_PAYABLE_READ)}

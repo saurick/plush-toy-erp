@@ -572,14 +572,6 @@
   border-top: 1px solid var(--erp-border);
 }
 
-.erp-dev-relations__node-actions .ant-btn,
-.erp-dev-relations__catalog-meta .ant-btn,
-.erp-dev-relations__breadcrumb .ant-btn {
-  height: auto;
-  padding-inline: 0;
-  font-size: var(--erp-font-caption);
-}
-
 .erp-dev-relations__node-evidence {
   margin-top: 7px;
   font-size: var(--erp-font-small);

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import {
   ArrowsAltOutlined,
   ColumnWidthOutlined,
@@ -12,8 +12,10 @@ import {
   ZoomOutOutlined,
 } from '@ant-design/icons'
 import { Tooltip } from 'antd'
+import { useDiagramLegendVisibility } from './useDiagramLegend.mjs'
 import { DiagramHeading } from './DiagramNotationHelp.jsx'
-import { stepDiagramZoom } from './mermaidViewport.mjs'
+import { DEFAULT_DIAGRAM_ZOOM_MODE, DIAGRAM_READING_MODE, diagramReadingZoom, stepDiagramZoom } from './mermaidViewport.mjs'
+import { useDiagramFont } from './useDiagramReadingZoom.js'
 import './diagramCanvas.css'
 
 function DiagramControlButton({ tooltip, buttonRef, children, ...buttonProps }) {
@@ -47,7 +49,10 @@ export default function DiagramViewControls({
   notation,
   heading,
   zoom,
-  zoomMode,
+  zoomMode = DEFAULT_DIAGRAM_ZOOM_MODE,
+  readingCanvas,
+  readingViewport,
+  drawing,
   minZoom,
   maxZoom,
   onFit,
@@ -57,7 +62,6 @@ export default function DiagramViewControls({
   onZoom,
   proportionalZoom = false,
   onReset,
-  legend,
   exportAction,
   fullscreen,
   onFullscreen,
@@ -67,10 +71,48 @@ export default function DiagramViewControls({
   disabled = false,
   fitDisabled = false,
 }) {
+  const legend = useDiagramLegendVisibility()
+  const fitting = zoomMode === 'fit-all' || zoomMode === 'fit-width'
+  const { font } = useDiagramFont(readingCanvas, drawing, fitting && !disabled, zoom, fullscreen)
+  const readingZoom = diagramReadingZoom(font * zoom, zoom)
+  // 只有同一张图、同一方向和全屏状态下的滚动坐标可以复用。
+  const origin = useRef(null)
+  const fit = (mode) => {
+    const viewport = readingViewport.current
+    if (zoomMode === DIAGRAM_READING_MODE && viewport) {
+      origin.current = { drawing, fullscreen, nextLayoutDirection, left: viewport.scrollLeft, top: viewport.scrollTop }
+    }
+    onFit(mode)
+  }
+  const read = () => {
+    onFit(DIAGRAM_READING_MODE)
+    requestAnimationFrame(() => {
+      const viewport = readingViewport.current
+      if (!viewport) return
+      viewport.focus({ preventScroll: true })
+      const selected = viewport.querySelector(
+        '[data-design-node][data-selected], :is([data-graph-node], [data-map-node], [data-stage], [data-architecture-item], .node)[aria-pressed="true"]'
+      )
+      if (!selected) {
+        const saved = origin.current
+        if (saved && saved.drawing === drawing && saved.fullscreen === fullscreen && saved.nextLayoutDirection === nextLayoutDirection) {
+          viewport.scrollTo(saved.left, saved.top)
+        } else viewport.scrollTo(0, 0)
+        return
+      }
+      const node = selected.getBoundingClientRect()
+      const frame = viewport.getBoundingClientRect()
+      viewport.scrollBy(node.left + node.width / 2 - frame.left - frame.width / 2,
+        node.top + node.height / 2 - frame.top - frame.height / 2)
+    })
+  }
+  if (!readingCanvas || !readingViewport) {
+    throw new Error('图形工具栏需要用于测量字号的画布和放大阅读时的焦点目标。')
+  }
   if (!exportAction?.onClick || !(fixedLayoutReason || (nextLayoutDirection && onSwitchLayout))) {
     throw new Error('图形工具栏需要导出操作，以及方向切换操作或固定方向说明。')
   }
-  const legendVisible = legend?.visible
+  const legendVisible = legend.visible
   const legendLabel = legendVisible ? '隐藏图例' : '显示图例'
   const nextLayout = ['LR', 'RL'].includes(nextLayoutDirection) ? '横向' : '纵向'
   const changeZoom = (direction) => onZoom(stepDiagramZoom(zoom, direction, {
@@ -84,9 +126,28 @@ export default function DiagramViewControls({
       className="erp-diagram-view-controls"
       role="group"
       aria-label={`${label}视图操作`}
+      data-diagram-mode={zoomMode}
       data-fullscreen={fullscreen ? 'true' : 'false'}
     >
-      {notation && <DiagramHeading {...heading} title={heading?.title || label} notation={notation} />}
+      {notation && (
+        <DiagramHeading {...heading} title={heading?.title || label} notation={notation}>
+          {/* 放大后保留工具位置，避免旁边的记法帮助移到指针下方挡住画布。 */}
+          {!fitting && font && (
+            <span className="erp-diagram-view-controls__read" aria-hidden="true">放大阅读</span>
+          )}
+          {fitting && !disabled && readingZoom && zoom < maxZoom && (
+            <button
+              type="button"
+              className="erp-diagram-view-controls__read"
+              data-diagram-reading-action="read"
+              aria-label={`放大阅读${label}`}
+              onClick={read}
+            >
+              放大阅读
+            </button>
+          )}
+        </DiagramHeading>
+      )}
       <div className="erp-diagram-view-controls__actions">
         <div>
           <DiagramControlButton
@@ -104,7 +165,7 @@ export default function DiagramViewControls({
             aria-label={`适应${label}全图`}
             aria-pressed={zoomMode === 'fit-all'}
             disabled={disabled || fitDisabled}
-            onClick={() => onFit('fit-all')}
+            onClick={() => fit('fit-all')}
           >
             <FullscreenOutlined aria-hidden="true" />
           </DiagramControlButton>
@@ -114,7 +175,7 @@ export default function DiagramViewControls({
             aria-label={`适配${label}宽度`}
             aria-pressed={zoomMode === 'fit-width'}
             disabled={disabled || fitDisabled}
-            onClick={() => onFit('fit-width')}
+            onClick={() => fit('fit-width')}
           >
             <ColumnWidthOutlined aria-hidden="true" />
           </DiagramControlButton>
@@ -153,22 +214,21 @@ export default function DiagramViewControls({
           </DiagramControlButton>
         </div>
         <div>
-          {legend && (
-            <DiagramControlButton
-              tooltip={legendLabel}
-              aria-label={legendLabel}
-              aria-pressed={legendVisible}
-              data-diagram-legend-action="legend"
-              aria-controls={legend.id}
-              disabled={disabled}
-              onClick={() => {
-                legend.setVisible(!legend.visible)
-                onFit('fit-all')
-              }}
-            >
-              <UnorderedListOutlined aria-hidden="true" />
-            </DiagramControlButton>
-          )}
+          <DiagramControlButton
+            tooltip={legendLabel}
+            aria-label={legendLabel}
+            aria-pressed={legendVisible}
+            data-diagram-legend-action="legend"
+            buttonRef={legend.buttonRef}
+            aria-controls={legend.legendId}
+            disabled={disabled}
+            onClick={() => {
+              legend.setVisible(!legend.visible)
+              onFit(DEFAULT_DIAGRAM_ZOOM_MODE)
+            }}
+          >
+            <UnorderedListOutlined aria-hidden="true" />
+          </DiagramControlButton>
           <DiagramControlButton
             tooltip={exportLabel}
             buttonRef={exportAction.buttonRef}

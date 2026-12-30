@@ -15,7 +15,9 @@ type QualityInspectionCorrectionRepo interface {
 	CreateQualityInspectionCorrection(ctx context.Context, in *QualityInspectionCorrectionCreate, actorID int) (*QualityInspection, error)
 }
 
-func (uc *QualityInspectionUsecase) CorrectQualityInspectionResult(ctx context.Context, in *QualityInspectionCorrectionCreate, actorID int) (*QualityInspection, error) {
+func (uc *QualityInspectionUsecase) CorrectQualityInspectionResult(ctx context.Context, in *QualityInspectionCorrectionCreate, actorID int) (_ *QualityInspection, err error) {
+	ctx, span := startBusinessTrace(ctx, "quality.correct_inspection")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || in == nil || in.InspectionID <= 0 || actorID <= 0 {
 		return nil, ErrBadParam
 	}

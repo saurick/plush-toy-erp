@@ -16,7 +16,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { assertExactKeys } from "./lib/dev-operation-record.mjs";
+import { assertExactKeys, assertSafeText, validateRepository } from "./lib/dev-operation-record.mjs";
+import { UUID_PATTERN, operationFile } from "./lib/dev-operation-files.mjs";
 
 export const COVERAGE_OPERATION_SCHEMA =
   "plush.dev-qa-coverage-operation/v1";
@@ -46,11 +47,8 @@ export const COVERAGE_OPERATION_STAGES = Object.freeze([
   "finished",
 ]);
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const IDEMPOTENCY_PATTERN =
   /^coverage:collect:baseline:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const HASH_PATTERN = /^[0-9a-f]{64}$/u;
 const STATUS_TRANSITIONS = Object.freeze({
   queued: new Set(["running", "failed", "not_proven"]),
   running: new Set(["running", "completed", "failed", "not_proven"]),
@@ -62,39 +60,6 @@ const STAGE_INDEX = new Map(
   COVERAGE_OPERATION_STAGES.map((stage, index) => [stage, index]),
 );
 const MAX_RECORD_BYTES = 128 * 1024;
-
-function assertSafeText(value, field, max = 500) {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > max ||
-    /[\u0000-\u001f\u007f]/u.test(value) ||
-    /(?:password|secret|token|authorization|cookie|dsn)/iu.test(value) ||
-    /(?:^|[\s"'=])(?:[A-Za-z]:[\\/]|\\\\|\/(?:Users|home|private|var|tmp)\/)/u.test(
-      value,
-    ) ||
-    /(?:^|[\s"'=])[a-z][a-z0-9+.-]*:\/\//iu.test(value)
-  ) {
-    throw new Error(`${field} contains unsafe content`);
-  }
-  return value;
-}
-
-function validateRepository(repository) {
-  assertExactKeys(
-    repository,
-    ["commit", "dirty", "fingerprint"],
-    "coverage repository",
-  );
-  if (
-    !/^[0-9a-f]{40,64}$/u.test(repository.commit) ||
-    typeof repository.dirty !== "boolean" ||
-    !HASH_PATTERN.test(repository.fingerprint)
-  ) {
-    throw new Error("coverage repository is invalid");
-  }
-  return repository;
-}
 
 function validateEvent(event) {
   assertExactKeys(
@@ -152,7 +117,7 @@ export function validateCoverageOperation(operation) {
   ) {
     throw new Error("coverage operation is invalid");
   }
-  validateRepository(operation.repository);
+  validateRepository(operation.repository, "coverage");
   assertSafeText(operation.message, "coverage operation message");
   operation.events.forEach(validateEvent);
   const terminal = COVERAGE_OPERATION_TERMINAL_STATUSES.includes(
@@ -246,13 +211,6 @@ export function resolveCoverageOperationStore(repoRoot) {
   );
 }
 
-function operationFile(store, operationId) {
-  if (!UUID_PATTERN.test(String(operationId || ""))) {
-    throw new Error("coverage operation id is invalid");
-  }
-  return path.join(store, "operations", `${operationId}.json`);
-}
-
 function idempotencyFile(store, idempotencyKey) {
   if (!IDEMPOTENCY_PATTERN.test(String(idempotencyKey || ""))) {
     throw new Error("coverage idempotency key is invalid");
@@ -266,7 +224,7 @@ function idempotencyFile(store, idempotencyKey) {
 
 export function readCoverageOperation(store, operationId) {
   return validateCoverageOperation(
-    readPrivateJson(operationFile(store, operationId)),
+    readPrivateJson(operationFile(store, operationId, "coverage")),
   );
 }
 
@@ -349,7 +307,7 @@ export function createOrReuseCoverageOperation(
       },
     ],
   });
-  writePrivateJson(operationFile(store, operation.id), operation);
+  writePrivateJson(operationFile(store, operation.id, "coverage"), operation);
   try {
     writePrivateJson(idempotencyFile(store, idempotencyKey), {
       schemaVersion: "plush.dev-qa-coverage-idempotency/v1",
@@ -357,8 +315,8 @@ export function createOrReuseCoverageOperation(
       operationId: operation.id,
     });
   } catch (error) {
-    if (existsSync(operationFile(store, operation.id))) {
-      unlinkSync(operationFile(store, operation.id));
+    if (existsSync(operationFile(store, operation.id, "coverage"))) {
+      unlinkSync(operationFile(store, operation.id, "coverage"));
     }
     throw error;
   }
@@ -415,7 +373,7 @@ export function transitionCoverageOperation(
       },
     ],
   });
-  writePrivateJson(operationFile(store, operationId), next, {
+  writePrivateJson(operationFile(store, operationId, "coverage"), next, {
     overwrite: true,
   });
   return next;

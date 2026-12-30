@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   closeSync,
   existsSync,
@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { UUID_PATTERN, operationFile, idempotencyFile } from "./lib/dev-operation-files.mjs";
 
 export const DATABASE_MIGRATION_OPERATION_SCHEMA =
   "plush.dev-database-migration-operation/v1";
@@ -29,12 +30,6 @@ export const DATABASE_MIGRATION_OPERATION_STATUSES = Object.freeze([
   "not_proven",
 ]);
 
-const TERMINAL_STATUSES = new Set([
-  "passed",
-  "failed",
-  "blocked",
-  "not_proven",
-]);
 const EXECUTION_LOCK_PURPOSES = new Set([
   "database-operation",
   "workspace-runtime-restart",
@@ -65,8 +60,6 @@ const TRANSITIONS = Object.freeze({
   blocked: new Set(),
   not_proven: new Set(),
 });
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const IDEMPOTENCY_PATTERN =
   /^database-migration:(?:prepare|upgrade|restart):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 const MAX_RECORD_BYTES = 256 * 1024;
@@ -189,24 +182,6 @@ function validateOperation(operation) {
   return operation;
 }
 
-function operationFile(store, operationId) {
-  if (!UUID_PATTERN.test(String(operationId || ""))) {
-    throw new Error("operation id is invalid");
-  }
-  return path.join(store, "operations", `${operationId}.json`);
-}
-
-function idempotencyFile(store, idempotencyKey) {
-  if (!IDEMPOTENCY_PATTERN.test(String(idempotencyKey || ""))) {
-    throw new Error("idempotency key is invalid");
-  }
-  return path.join(
-    store,
-    "idempotency",
-    `${createHash("sha256").update(idempotencyKey).digest("hex")}.json`,
-  );
-}
-
 function executionLockFile(store) {
   return path.join(store, "execution.lock");
 }
@@ -302,7 +277,7 @@ export function createOrReuseDatabaseMigrationOperation(
   ) {
     throw new Error("initial database migration operation state is invalid");
   }
-  const indexFile = idempotencyFile(store, idempotencyKey);
+  const indexFile = idempotencyFile(store, idempotencyKey, IDEMPOTENCY_PATTERN);
   if (existsSync(indexFile)) {
     const index = readPrivateJSON(indexFile);
     if (
@@ -488,8 +463,4 @@ export function recoverInterruptedDatabaseMigrationOperations(
   }
   if (lock) unlinkSync(executionLockFile(store));
   return recovered;
-}
-
-export function isTerminalDatabaseMigrationStatus(status) {
-  return TERMINAL_STATUSES.has(status);
 }

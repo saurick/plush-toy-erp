@@ -1,3 +1,4 @@
+import { reworkReplayAssertion } from './lib/rework-replay-evidence.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -119,7 +120,7 @@ export function buildFulfillmentChainReport({ lifecycle, browser, postgresJSON, 
     const status = aggregateChainAuditStatus(steps);
     return { key, label: frozen.label, summary: catalog ? '查看该链路各环节在本次隔离业务批次中的实际结果。' : key === 'production_exception' ? '原不合格证据保留，返工子批次复检后继续交付和结清。' : '同一订单与其真实来源单据的连续业务验证。',
       status, statusLabel: CHAIN_AUDIT_STATES[status].label, stepCount: steps.length, steps,
-      scenarios: frozen.scenarios.map(row => ({ key: row.key, label: row.label || row.kind, result: catalog
+      scenarios: frozen.scenarios.map(row => ({ key: row.key, label: row.label || row.kind, ...reworkReplayAssertion(browser, frozen, row), result: catalog
         ? '实测范围见该链各环节及其关联案例。'
         : full ? '本批次覆盖该链已登记交接；只证明所列案例的实际参数、状态与守卫，不扩大为该场景的所有组合。' : '仅本报告列出的两条连续路径与守卫有本轮证据，其余场景未执行。' })),
       evidence: [{ path: 'execution.json', label: '连续案例与实际读回' }, { path: 'report.md', label: '实测报告' }] };

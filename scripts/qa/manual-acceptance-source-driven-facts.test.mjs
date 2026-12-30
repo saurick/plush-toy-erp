@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import {
+  readCompleteProductionPlan,
+  reuseOrApplyManualAcceptanceFactPhase,
+  sourceDrivenPhaseIdentitySpecs,
+} from "./manual-acceptance-fact-data.mjs";
+import { RpcInspection } from "../../web/src/dev-workbench/config/rpcInspection.generated.mjs";
 
 import {
   FORMAL_RPC_PARAM_ALLOWLIST,
@@ -161,6 +167,25 @@ function sourceReport({ includeFacts = true, includePurchase = true } = {}) {
   return report;
 }
 
+function productionMaterialIssue(params, requirement) {
+  return {
+    fact_no: params.fact_no,
+    idempotency_key: params.idempotency_key,
+    fact_type: "MATERIAL_ISSUE",
+    subject_type: "MATERIAL",
+    subject_id: requirement.material_id,
+    unit_id: requirement.unit_id,
+    warehouse_id: params.warehouse_id,
+    lot_id: params.lot_id,
+    quantity: params.quantity,
+    source_type: "PRODUCTION_ORDER",
+    source_id: params.production_order_id,
+    source_line_id: requirement.id,
+    production_order_id: null,
+    production_order_item_id: null,
+  };
+}
+
 function createRPC({
   available = "50",
   conflictMethod,
@@ -202,6 +227,11 @@ function createRPC({
   ]);
   const productionWIPBatches = [];
   const productionWIPQualities = new Map();
+  function assertReleasedHandwork(batchID) {
+    const batch = productionWIPBatches.find((row) => row.id === batchID);
+    assert.equal(batch?.production_order_operation_id, 703);
+    assert.equal(batch.status, "ACCEPTED", "finished goods receipt requires released handwork");
+  }
   const packagingConfirmation = {
     id: 720,
     production_order_id: 600,
@@ -324,6 +354,8 @@ function createRPC({
           production_material_requirements: [
             {
               id: 602,
+              production_order_id: 600,
+              production_order_item_id: 601,
               material_id: 201,
               unit_id: 105,
               effective_limit_quantity: "2",
@@ -368,7 +400,15 @@ function createRPC({
           packagingInterrupted = true;
           throw new Error("packaging interrupted after completion posted");
         }
-        if (params.action === "ASSIGN_EXECUTION") {
+        if (params.action === "SPLIT_BATCH") {
+          assert.equal(operation.operation_code, "HANDWORK");
+          assert.equal(batch.quantity, "3");
+          batch.status = "SPLIT";
+          for (const { quantity } of params.splits) {
+            productionWIPBatches.push({ ...batch, id: 711 + productionWIPBatches.length,
+              source_batch_id: batch.id, status: "PLANNED", quantity });
+          }
+        } else if (params.action === "ASSIGN_EXECUTION") {
           assert.equal(batch.status, "PLANNED");
           if (operation.operation_code === "FABRIC_PROCESSING") {
             assert.equal(params.execution_mode, "OUTSOURCED");
@@ -457,8 +497,13 @@ function createRPC({
         }
         return productionWIPAggregate();
       }
-      case "create_production_material_issue_from_order":
-        return createRecord("production_fact", {}, method);
+      case "create_production_material_issue_from_order": {
+        const requirement = releasedProduction.production_material_requirements.find(
+          (row) => row.id === params.production_order_material_requirement_id,
+        );
+        assert.ok(requirement);
+        return createRecord("production_fact", productionMaterialIssue(params, requirement), method);
+      }
       case "create_production_rework_from_completion":
         return createRecord("production_fact", { quantity: params.quantity, warehouse_id: 2, lot_id: 10 }, method);
       case "confirm_production_rework_handover": {
@@ -470,13 +515,7 @@ function createRPC({
         return { production_fact: item };
       }
       case "create_production_completion_from_order": {
-        if (params.production_wip_batch_id != null) {
-          const batch = productionWIPBatches.find(
-            (item) => item.id === params.production_wip_batch_id,
-          );
-          assert.equal(batch?.production_order_operation_id, 703);
-          assert.equal(batch.status, "WAITING_QUALITY");
-        }
+        assertReleasedHandwork(params.production_wip_batch_id);
         return createRecord(
           "production_fact",
           {
@@ -492,6 +531,9 @@ function createRPC({
       case "post_production_fact": {
         const record = records.get(params.id);
         assert.equal(record?.key, "production_fact");
+        if (record.item.fact_type === "FINISHED_GOODS_RECEIPT") {
+          assertReleasedHandwork(record.item.production_wip_batch_id);
+        }
         assert.equal(params.expected_version, record.item.version);
         record.item.status = "POSTED";
         record.item.version += 1;
@@ -563,13 +605,7 @@ function createRPC({
           );
           const gates = qualityGatesByOperation.get(operation.operation_code);
           if (operation.operation_code === "HANDWORK") {
-            assert.ok(
-              [...records.values()].some(
-                ({ item }) =>
-                  item.production_wip_batch_id === batch.id &&
-                  item.status === "POSTED",
-              ),
-            );
+            assert.ok(![...records.values()].some(({ item }) => item.production_wip_batch_id === batch.id));
           }
           const nextGate = gates[inspections.length];
           if (nextGate) {
@@ -877,6 +913,36 @@ function createRPC({
   };
 }
 
+test("handwork split keeps one unit pending and receipts only the two completed units", async () => {
+  const report = sourceReport();
+  const source = report.referenceRecords.sourceDrivenFacts.production;
+  delete source.rework;
+  source.plannedQuantity = "3";
+  source.completion.quantity = "2";
+  source.completion.handworkRemainder = "1";
+  const plan = buildSourceDrivenFactPlan(report, { enabledPhases: ["production"] });
+  const { rpc, calls } = createRPC();
+  const result = await applySourceDrivenFactPlan(plan, {
+    rpc, confirmation: sourceDrivenFactConfirmation(plan), targetConfirmation: manualAcceptanceTargetConfirmation(plan),
+  });
+  assert.equal(result.results.production.completion.quantity, "2");
+  assert.equal(calls.filter(({ params }) => params?.action === "SPLIT_BATCH").length, 1);
+  assert.equal(calls.find(({ method }) => method === "create_production_order").params.planned_start_at,
+    Date.parse(plan.anchorDate + "T08:00:00+08:00") / 1000);
+  for (const remainder of ["2", "3"]) {
+    source.completion.handworkRemainder = remainder;
+    const invalid = buildSourceDrivenFactPlan(report, { enabledPhases: ["production"] });
+    assert.equal(invalid.phases.production.status, "blocked");
+    assert.match(invalid.phases.production.reason, /handwork split does not conserve/u);
+    assert.equal(invalid.readyForPreflight, false);
+    const before = calls.length;
+    await assert.rejects(applySourceDrivenFactPlan(invalid, {
+      rpc, confirmation: sourceDrivenFactConfirmation(invalid), targetConfirmation: manualAcceptanceTargetConfirmation(invalid),
+    }));
+    assert.equal(calls.length, before);
+  }
+});
+
 test("plan is no-write and missing source-driven references are explicitly blocked", () => {
   const plan = buildSourceDrivenFactPlan(sourceReport({ includeFacts: false }));
 
@@ -891,6 +957,66 @@ test("plan is no-write and missing source-driven references are explicitly block
     ["production", "outsourcing", "sales"],
   );
   assert.match(plan.blocked[0].reason, /sourceDrivenFacts is missing/u);
+});
+
+test("readComplete refreshes posted stock after resuming the handwork to packaging transfer", async () => {
+  const report = sourceReport();
+  const base = buildSourceDrivenFactPlan(report, { enabledPhases: ["production"] });
+  const { rework: _rework, ...production } = base.phases.production.source;
+  const plan = buildSourceDrivenFactPlan(report, {
+    enabledPhases: ["production"],
+    production: { ...production, plannedQuantity: "15", completion: { ...production.completion, quantity: "15" } },
+  });
+  const fixture = createRPC();
+  await assert.rejects(applySourceDrivenFactPlan(plan, {
+    rpc: async (call) => {
+      if (call.params.finished_goods_receipt_id) throw new Error("transfer interrupted");
+      return fixture.rpc(call);
+    },
+    confirmation: sourceDrivenFactConfirmation(plan),
+    targetConfirmation: manualAcceptanceTargetConfirmation(plan),
+  }), /transfer interrupted/u);
+  const completion = fixture.getCompletion();
+  assert.equal(completion.status, "POSTED");
+  assert.equal(completion.quantity, "15");
+  const specs = sourceDrivenPhaseIdentitySpecs(plan, "production");
+  const lotNo = production.completion.newLotNo;
+  const snapshots = [];
+  const rpc = async (call) => {
+    const { method, params } = call;
+    const spec = specs.find((row) => row.method === method && row.businessNo === params.keyword);
+    if (spec) {
+      const record = method === "list_production_orders" ? { id: 600, status: "RELEASED" }
+        : spec.businessNo === plan.identities.production.completion.businessNo ? completion : { status: "POSTED" };
+      return { [spec.listKey]: [{ ...record, [spec.businessField]: spec.businessNo }] };
+    }
+    if (method === "list_inventory_lots") return { inventory_lots: [{ id: 99, lot_no: lotNo }] };
+    if (method === "list_inventory_txns") return { inventory_txns: [] };
+    if (method === "list_inventory_balances") {
+      const state = await fixture.rpc({ domain: "production_wip", method: "get_production_wip", params: { production_order_id: 600 } });
+      const packed = state.production_wip_batches.some((batch) =>
+        batch.production_order_operation_id === 704 && batch.status === "ACCEPTED");
+      const balance = {
+        pending_packaging_quantity: packed ? "0" : completion.quantity,
+        ready_to_ship_quantity: packed ? completion.quantity : "0",
+      };
+      snapshots.push(balance);
+      return { inventory_balances: [balance] };
+    }
+    return fixture.rpc(call);
+  };
+  const resume = () => reuseOrApplyManualAcceptanceFactPhase({
+    phase: "posted stock", apply: true, rpc, specs,
+    mutate: () => assert.fail("must not recreate posted facts"),
+    readComplete: () => readCompleteProductionPlan(rpc, plan, lotNo, true),
+  });
+  const ready = { pending_packaging_quantity: "0", ready_to_ship_quantity: completion.quantity };
+  assert.deepEqual((await resume()).balances, [ready]);
+  assert.deepEqual(snapshots, [{ pending_packaging_quantity: completion.quantity, ready_to_ship_quantity: "0" }, ready]);
+  const before = fixture.calls.length;
+  assert.deepEqual((await resume()).balances, [ready]);
+  assert.equal(snapshots.length, 3);
+  assert.ok(fixture.calls.slice(before).every(({ method }) => method.startsWith("get_")));
 });
 
 test("posted completion resumes unfinished packaging without recreating ledger facts", async () => {
@@ -959,7 +1085,7 @@ test("warehouse specimens stop at actionable points without prematurely writing 
   const checkpoints = [
     { checkpoint: "pending-return", receiptStatus: undefined, returnAction: false, packTransfer: false },
     { checkpoint: "draft-receipt", receiptStatus: "DRAFT", returnAction: true, packTransfer: false },
-    { checkpoint: "pending-inspection", receiptStatus: "POSTED", returnAction: true, packTransfer: false },
+    { checkpoint: "pending-inspection", receiptStatus: undefined, returnAction: true, packTransfer: false },
     { checkpoint: "pending-packaging", receiptStatus: "POSTED", returnAction: true, packTransfer: true },
   ];
   for (const { checkpoint, receiptStatus, returnAction, packTransfer } of checkpoints) {
@@ -975,12 +1101,63 @@ test("warehouse specimens stop at actionable points without prematurely writing 
       rpc: fixture.rpc, confirmation: sourceDrivenFactConfirmation(plan), targetConfirmation: manualAcceptanceTargetConfirmation(plan),
     });
     assert.equal(run.results.production.completion?.status, receiptStatus, checkpoint);
+    assert.equal(fixture.calls.some(({ method }) => method === "create_production_completion_from_order"), Boolean(receiptStatus), checkpoint);
+    const route = await fixture.rpc({ domain: "production_wip", method: "get_production_wip", params: { production_order_id: 600 } });
+    const handwork = route.production_wip_batches.find((batch) => batch.production_order_operation_id === 703);
+    const packaging = route.production_wip_batches.find((batch) => batch.production_order_operation_id === 704);
+    assert.equal(packaging?.status, packTransfer ? "PLANNED" : undefined, checkpoint);
+    if (checkpoint === "pending-inspection") {
+      assert.equal(handwork.status, "WAITING_QUALITY");
+      assert.deepEqual(route.quality_inspections.filter((row) => row.production_wip_batch_id === handwork.id)
+        .map((row) => [row.gate_code, row.status]), [["FINISHED_GOODS", "DRAFT"]]);
+    } else if (receiptStatus) {
+      assert.equal(handwork.status, "ACCEPTED");
+      assert.equal(run.results.production.completion.production_wip_batch_id, handwork.id);
+    }
     assert.equal(fixture.calls.some(({ params }) => params?.action === "RECEIVE_OUTSOURCING_RETURN"), returnAction, checkpoint);
     assert.equal(fixture.calls.some(({ params }) => Boolean(params?.finished_goods_receipt_id)), packTransfer, checkpoint);
     assert.ok(!fixture.calls.some(({ params }) => params?.action === "CONFIRM_PACKAGING_MATERIAL"), checkpoint);
     const before = fixture.calls.length;
-    await ensureSourceDrivenProductionRoute({ rpc: fixture.rpc, plan, order: run.results.production.order, completion: run.results.production.completion });
+    const args = { rpc: fixture.rpc, plan, order: run.results.production.order, completion: run.results.production.completion };
+    await ensureSourceDrivenProductionRoute(args);
+    if (receiptStatus) {
+      handwork.status = "WAITING_QUALITY";
+      route.production_wip_batches = route.production_wip_batches.filter((batch) => batch !== packaging);
+      await assert.rejects(ensureSourceDrivenProductionRoute({
+        ...args, apply: true, rpc: (request) => request.method === "get_production_wip" ? route : fixture.rpc(request),
+      }), /expected HANDWORK in ACCEPTED/u);
+    }
     assert.ok(fixture.calls.slice(before).every(({ method }) => /^(?:get_|list_)/u.test(method)), checkpoint);
+  }
+});
+
+test("released orders resume only to the pending inspection or packaging checkpoint", async () => {
+  for (const checkpoint of ["pending-inspection", "pending-packaging"]) {
+    const report = sourceReport();
+    const production = report.referenceRecords.sourceDrivenFacts.production;
+    delete production.rework;
+    production.completion.checkpoint = checkpoint;
+    const plan = buildSourceDrivenFactPlan(report, { enabledPhases: ["production"] });
+    const fixture = createRPC();
+    const target = checkpoint === "pending-inspection" ? 703 : 704;
+    await assert.rejects(applySourceDrivenFactPlan(plan, {
+      rpc: (request) => {
+        if (request.params.target_operation_id === target) throw new Error("transfer interrupted");
+        return fixture.rpc(request);
+      },
+      confirmation: sourceDrivenFactConfirmation(plan), targetConfirmation: manualAcceptanceTargetConfirmation(plan),
+    }), /transfer interrupted/u);
+    const args = { rpc: fixture.rpc, plan, order: { id: 600, status: "RELEASED" }, completion: fixture.getCompletion() };
+    const start = fixture.calls.length;
+    await assert.rejects(ensureSourceDrivenProductionRoute(args), /expected HANDWORK|packaging is incomplete/u);
+    await assert.rejects(ensureSourceDrivenProductionRoute({ ...args, apply: true, order: { id: 600, status: "CLOSED" } }));
+    assert.ok(fixture.calls.slice(start).every(({ method }) => /^(?:get_|list_)/u.test(method)));
+    await ensureSourceDrivenProductionRoute({ ...args, apply: true });
+    await ensureSourceDrivenProductionRoute(args);
+    assert.ok(!fixture.calls.slice(start).some(({ method }) => /^(?:create_|post_|pass_)/u.test(method)));
+    if (checkpoint === "pending-inspection") {
+      await assert.rejects(ensureSourceDrivenProductionRoute({ ...args, completion: { id: 42 } }), /already has a finished goods receipt/u);
+    }
   }
 });
 
@@ -1029,6 +1206,7 @@ test("source report and nested source references must use the exact dataset iden
 test("every allowlisted method is present in the current formal JSON-RPC dispatchers", async () => {
   const files = await Promise.all(
     [
+      "../../server/internal/service/jsonrpc_attachment.go",
       "../../server/internal/service/jsonrpc_sales_order_document.go",
       "../../server/internal/service/jsonrpc_purchase_order_document.go",
       "../../server/internal/service/jsonrpc_outsourcing_order_document.go",
@@ -1055,8 +1233,17 @@ test("every allowlisted method is present in the current formal JSON-RPC dispatc
   const exceptionProcessDispatcher = files.at(-1);
   assert.match(exceptionProcessDispatcher, /case contract\.startMethod:/u);
   assert.match(exceptionProcessDispatcher, /case contract\.getMethod:/u);
+  const examples = JSON.parse(await readFile(
+    new URL("../../server/cmd/public-contracts/testdata/rpc_examples.json", import.meta.url), "utf8",
+  ));
   for (const key of Object.keys(FORMAL_RPC_PARAM_ALLOWLIST)) {
-    const method = key.slice(key.indexOf(".") + 1);
+    assert.ok(Object.hasOwn(examples, key), `${key} must have a public RPC contract`);
+    const [domain, method] = key.split(".");
+    const parameters = RpcInspection[domain][method].parameters;
+    const names = new Set(parameters.map(({ name }) => name.split(/[.\[]/u)[0]));
+    for (const field of FORMAL_RPC_PARAM_ALLOWLIST[key]) {
+      assert.ok(names.has(field), `${key} does not declare ${field}`);
+    }
     const contractField = method.startsWith("start_")
       ? "startMethod"
       : method.startsWith("get_")
@@ -1118,6 +1305,56 @@ test("inventory preflight counts only outstanding writes and rejects a conflicti
   );
 });
 
+test("production replay excludes only posted direct issues and checks requirement ownership", async () => {
+  const report = sourceReport();
+  const production = report.referenceRecords.sourceDrivenFacts.production;
+  production.materialIssues.push({ ...production.materialIssues[0], materialId: 205, lotId: 206 });
+  const plan = buildSourceDrivenFactPlan(report, { enabledPhases: ["production"] });
+  const identity = plan.identities.production;
+  const requirements = production.materialIssues.map((row, index) => ({
+    id: 602 + index, production_order_id: 600, production_order_item_id: 601,
+    material_id: row.materialId, unit_id: row.unitId, effective_limit_quantity: row.quantity,
+  }));
+  const issue = {
+    id: 991, status: "POSTED",
+    ...productionMaterialIssue({
+      fact_no: identity.materialIssues[0].businessNo,
+      idempotency_key: identity.materialIssues[0].idempotencyKey,
+      production_order_id: 600, warehouse_id: 202, lot_id: 206, quantity: "2",
+    }, requirements[1]),
+  };
+  const { rpc } = createRPC();
+  const read = (request) => {
+    if (request.method === "list_production_facts") return { production_facts: [issue], total: 1 };
+    if (request.method === "get_production_order") return {
+      production_order: { id: 600, order_no: identity.order.businessNo, status: "RELEASED" },
+      production_order_items: [{ id: 601, route_code: production.route.code }],
+      production_material_requirements: requirements,
+      material_requirements_state: "READY",
+    };
+    return rpc(request);
+  };
+  const preflight = () => preflightSourceDrivenFactPlan(plan, { rpc: read });
+  const posted = await preflight();
+  assert.equal(posted.ok, true);
+  assert.deepEqual(posted.inventory.map((row) => row.subjectId), [201]);
+  issue.status = "DRAFT";
+  assert.deepEqual((await preflight()).inventory.map((row) => row.subjectId).sort(), [201, 205]);
+  issue.status = "POSTED";
+  for (const [row, field, conflict] of [
+    [issue, "source_line_id", 602],
+    [issue, "production_order_id", 600],
+    [issue, "production_order_item_id", 601],
+    [requirements[1], "production_order_id", 999],
+    [requirements[1], "production_order_item_id", 999],
+  ]) {
+    const original = row[field];
+    row[field] = conflict;
+    await assert.rejects(preflight(), new RegExp(`conflicts on ${field}$`, "u"));
+    row[field] = original;
+  }
+});
+
 test("sales resumes from the exact consumed reservation and shipped order with no stock left", async () => {
   const plan = buildSourceDrivenFactPlan(sourceReport(), { enabledPhases: ["sales"] });
   const { rpc, calls } = createRPC({ inventoryAfterShip: "0", interruptAfterShipping: true });
@@ -1127,6 +1364,7 @@ test("sales resumes from the exact consumed reservation and shipped order with n
     targetConfirmation: manualAcceptanceTargetConfirmation(plan),
   });
   await assert.rejects(apply, /interrupted after shipping/u);
+  assert.equal(calls.find(({ method }) => method === "create_shipment_with_items").params.planned_ship_at, plan.anchorDate);
   const previous = calls.length;
   const report = await apply();
   assert.equal(report.preflight.inventory.length, 0);
@@ -1313,6 +1551,7 @@ test("the full WIP walker records production planning before warehouse packaging
     method: "get_production_wip",
     params: { production_order_id: 600 },
   });
+  assert.equal(aggregate.production_wip_batches.find((batch) => batch.production_order_operation_id === 704).status, "ACCEPTED");
   const operations = new Map(
     aggregate.production_order_operations.map((operation) => [
       operation.id,
@@ -1724,6 +1963,11 @@ test("instance keys and enabled phases participate in deterministic identities",
 });
 
 test("visible fact numbers are short, deterministic, unique, and versioned", () => {
+  const longest = manualAcceptanceBusinessNo({
+    dataVersion: CURRENT_MANUAL_ACCEPTANCE_DATA_VERSION, code: "WWHG", sequence: 999999,
+  });
+  assert.equal(longest, "TEST-YS-261229V10-WWHG999999");
+  assert.equal(longest.length, 28);
   const report = sourceReport();
   const first = buildSourceDrivenFactPlan(report, {
     instanceKey: "ROW-01",

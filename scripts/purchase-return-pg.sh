@@ -14,6 +14,8 @@ if [ -z "$PURCHASE_RETURN_PG_DB_URL" ]; then
 fi
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/qa/critical-postgres-tests.sh
+source "$script_dir/qa/critical-postgres-tests.sh"
 postgres_target_helper="$script_dir/qa/postgres-target-contract.mjs"
 base_target_fields=()
 while IFS= read -r -d '' target_field; do
@@ -35,24 +37,12 @@ unset base_target_fields
 echo "purchase return target host=${PURCHASE_RETURN_PG_DB_HOST} db=${PURCHASE_RETURN_PG_DB_NAME}"
 echo "purchase return target dsn=${PURCHASE_RETURN_PG_DB_SAFE_URL}"
 
-run_verified_go_test() {
-  local required_prefix="$1"
-  shift
-  local report_file
-  report_file="$(mktemp)"
-  (
-    trap 'rm -f "$report_file"' EXIT
-    "$@" | tee "$report_file"
-    node ../scripts/qa/verify-go-test-json.mjs \
-      --report "$report_file" \
-      --require-prefix "$required_prefix"
-  )
-}
-
 case "$cmd" in
 createdb)
-  psql "$PURCHASE_RETURN_PG_ADMIN_DB_URL" -v ON_ERROR_STOP=1 -tc "SELECT 1 FROM pg_database WHERE datname = '${PURCHASE_RETURN_PG_DB_NAME}'" | grep -q 1 ||
+  database_exists="$(psql "$PURCHASE_RETURN_PG_ADMIN_DB_URL" -v ON_ERROR_STOP=1 -Atc "SELECT 1 FROM pg_database WHERE datname = '${PURCHASE_RETURN_PG_DB_NAME}'")"
+  if [[ -z "$database_exists" ]]; then
     psql "$PURCHASE_RETURN_PG_ADMIN_DB_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"${PURCHASE_RETURN_PG_DB_NAME}\""
+  fi
   ;;
 status)
   atlas migrate status --dir "file://internal/data/model/migrate" --url "$PURCHASE_RETURN_PG_DB_URL"

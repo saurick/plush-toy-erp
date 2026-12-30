@@ -5,12 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { buildRuntimeManifest } from "../qa/customer-config-runtime-manifest.mjs";
 import { writeBaseReleaseEvidenceTestFixture } from "./base-release-evidence-test-fixture.mjs";
 import { PRODUCTION_PREFLIGHT_CHECKS } from "./production-preflight-receipt.mjs";
 import { validateCustomerConfigActivationGate as validateCustomerConfigActivationGateImpl } from "./customer-config-activation-gate.mjs";
 import {
-  releaseReadyYoyoosunCustomerPackage,
+  manifestSha256, writeRuntimeManifest,
   releaseReadyYoyoosunRevision,
 } from "./customer-config-test-fixtures.mjs";
 
@@ -36,30 +35,6 @@ function validateCustomerConfigActivationGate(options) {
     deploymentTarget: "demo-133",
     ...options,
   });
-}
-
-function writeRuntimeManifest(root) {
-  const manifestPath = path.join(
-    root,
-    "output/customers/yoyoosun/customer-config-runtime-manifest.json",
-  );
-  fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
-  fs.writeFileSync(
-    manifestPath,
-    JSON.stringify(
-      buildRuntimeManifest(releaseReadyYoyoosunCustomerPackage),
-      null,
-      2,
-    ),
-  );
-  return "output/customers/yoyoosun/customer-config-runtime-manifest.json";
-}
-
-function manifestSha256(root, manifest) {
-  return crypto
-    .createHash("sha256")
-    .update(fs.readFileSync(path.join(root, manifest)))
-    .digest("hex");
 }
 
 function writeManifestEvidence(root, evidenceDir, manifest, overrides = {}) {

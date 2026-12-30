@@ -30,8 +30,20 @@ func TestPurchaseInvoiceCheckReceipt(t *testing.T) {
 	get := func(rev int, in *biz.PurchaseInvoiceInput) (*biz.PurchaseInvoiceCheck, error) {
 		return f.uc.CheckPurchaseInvoice(ctx, receipt.ID, scope, f.actorID, rev, in)
 	}
+	monthScope := func() *biz.FinanceMonthReview {
+		t.Helper()
+		v, err := biz.NewFinanceFactUsecase(&operationalFactRepo{data: f.data}).MonthReview(ctx, biz.MonthReviewQuery{Period: time.Now().In(time.FixedZone("CST", 28800)).Format("2006-01"), Item: biz.MonthSupply})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	missing := monthScope()
+	if missing.CanConfirm || len(missing.Lines) < 2 {
+		t.Fatal("unbilled receipt or missing invoice omitted", missing)
+	}
 	initial, err := get(0, nil)
-	if err != nil || initial.Revision != 0 || len(initial.Comparison.Differences) != 1 || len(initial.Comparison.Lines) != 1 {
+	if err != nil || initial.ReceiptID != receipt.ID || initial.Revision != 0 || len(initial.Comparison.Differences) != 1 || len(initial.Comparison.Lines) != 1 {
 		t.Fatalf("initial %+v %v", initial, err)
 	}
 	before := inventoryTxnCount(t, ctx, f.client)
@@ -42,10 +54,34 @@ func TestPurchaseInvoiceCheckReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.Revision != 1 || len(saved.Comparison.Differences) > 0 || len(saved.Comparison.Lines[0].Differences) > 0 {
+	if saved.ReceiptID != receipt.ID || saved.Revision != 1 || len(saved.Comparison.Differences) > 0 || len(saved.Comparison.Lines[0].Differences) > 0 {
 		t.Fatalf("partial delivery should match: %+v %+v", saved.Comparison, saved.Comparison.Lines[0])
 	}
-	if replay, err := get(0, in); err != nil || replay.Revision != 1 {
+	matched := monthScope()
+	limits := 0
+	for _, l := range matched.Lines {
+		if l.Kind == "difference" {
+			t.Fatal("false discrepancy", l)
+		}
+		if l.Kind == "invoice" {
+			limits++
+		}
+	}
+	if matched.Basis == missing.Basis || limits != 2 {
+		t.Fatal("invoice coverage did not change", matched)
+	}
+	checks := f.client.PurchaseInvoiceCheck
+	check := checks.Query().OnlyX(ctx)
+	if checks.UpdateOne(check).Exec(ctx) == nil || checks.Update().Exec(ctx) == nil {
+		t.Fatal("invoice revision accepted an update")
+	}
+	if checks.DeleteOne(check).Exec(ctx) == nil {
+		t.Fatal("invoice revision accepted deletion")
+	}
+	if _, err := checks.Delete().Exec(ctx); err == nil {
+		t.Fatal("invoice revisions accepted bulk deletion")
+	}
+	if replay, err := get(0, in); err != nil || replay.ReceiptID != receipt.ID || replay.Revision != 1 {
 		t.Fatalf("replay %v %v", replay, err)
 	}
 	in.Items[0].Amount = decimal.NewFromInt(18)

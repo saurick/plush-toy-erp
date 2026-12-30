@@ -39,7 +39,7 @@ async function verifyProgressMotion(page, assert, reduced) {
   const root = page.locator(selector)
   await root.getByRole('tab', { name: '订单交付', exact: true }).click()
   await root.getByRole('tab', { name: '订单交付', exact: true, selected: true }).waitFor()
-  const index = await root.getByRole('tab').evaluateAll((tabs) => tabs.findIndex((tab) => tab.textContent.trim() === '生产执行'))
+  const index = await root.getByRole('tab').evaluateAll((tabs) => tabs.findIndex((tab) => tab.textContent.trim() === '生产进度'))
   assert(index >= 0, '内容导航包含目标页签')
   await verifyMobileNavigationMotion(page, assert, selector, index, reduced)
 }
@@ -210,7 +210,7 @@ export function createBusinessProgressScenarios({
                   const [line] = data.sections.lines
                   data.sections.lines = [
                     { ...line, id: 101 },
-                    { ...line, id: 102, number: '2', label: '星星挂兔', quantity: '120', unit: '套', note: '已出货 0' },
+                    { ...line, id: 102, number: '2', label: '星星挂兔', quantity: '120', production_base: '126', unit: '套', note: '已出货 0' },
                   ]
                 }
               }
@@ -228,9 +228,9 @@ export function createBusinessProgressScenarios({
         })
       },
       verify: async (page) => {
-        const board = page.getByRole('region', { name: '进度看板', exact: true })
+        const board = page.getByRole('region', { name: '交付进度', exact: true })
         if (name === 'erp-business-dashboard-desktop') {
-          const entry = page.getByRole('menuitem', { name: '进度看板', exact: true })
+          const entry = page.getByRole('menuitem', { name: '交付进度', exact: true })
           assert.match(await entry.getAttribute('title'), /业务追溯/u)
           assert.match(await entry.getAttribute('aria-description'), /实际出货量/u)
         }
@@ -307,7 +307,7 @@ export function createBusinessProgressScenarios({
           assert(layout.grid && layout.tableHeight && layout.overflow <= 1, JSON.stringify(layout))
           assert.deepEqual(layout.heights, [layout.tableHeight], '窄屏网格应保留表格密度并按内容撑高')
         }
-        assert.deepEqual(await table.locator('th').allTextContents(), ['订单 / 产品', '订单状态', '交期', '交付进度 按待交量', '当前关注 / 处理人'])
+        assert.deepEqual(await table.locator('th').allTextContents(), ['订单与产品', '订单状态', '交期', '交付进度 按待交量', '当前事项与办理人'])
         const deliveryCell = (id) => table.locator(`tr[data-progress-order-id="${id}"] td[data-label="交付进度"]`)
         assert.match(await deliveryCell(1).textContent(), /订购 800 只.*已出 400 只.*待交 400 只/u)
         assert.match(await deliveryCell(3).textContent(), /已交齐 0 \/ 3 条明细.*查看逐款明细/u)
@@ -621,7 +621,7 @@ export function createBusinessProgressScenarios({
           await board.locator('.ant-pagination-prev button').click()
           await progressCard('SO-0001').waitFor()
           await board.getByRole('button', { name: /^筛选进度/ }).click()
-          const owner = page.getByRole('combobox', { name: '处理人或业务负责人' })
+          const owner = page.getByRole('combobox', { name: '办理人或业务负责人' })
           await owner.press('ArrowDown')
           await owner.fill('已结束订单')
           await page.locator('.ant-select-dropdown:visible .ant-select-item-option').getByText('已结束订单的业务员', { exact: true }).click()
@@ -820,7 +820,7 @@ export function createBusinessProgressScenarios({
         await verifyProgressMotion(page, assert, false)
         await progressCard('MO-0001').waitFor()
         const productionTable = board.locator('table[aria-label="生产执行紧凑总览"]')
-        assert.deepEqual(await productionTable.locator('th').allTextContents(), ['生产单 / 产品', '生产单状态', '计划结束', '当前工序', '有效完工 / 计划', '当前关注 / 处理人'])
+        assert.deepEqual(await productionTable.locator('th').allTextContents(), ['生产单与产品', '生产单状态', '计划结束', '当前工序', '有效完工 / 计划', '当前事项与办理人'])
         const productionCells = productionTable.locator('tbody tr').first().getByRole('cell')
         if (name === 'erp-business-dashboard-desktop') {
           await assertTaskCopy(page, productionCells.first().getByRole('button', { name: '复制生产单号', exact: true }), 'MO-0001')
@@ -847,7 +847,7 @@ export function createBusinessProgressScenarios({
         await page.getByRole('dialog').waitFor({ state: 'hidden' })
         await verifyProgressMotion(page, assert, true)
         await board.getByRole('button', { name: /^筛选进度/ }).click()
-        await page.getByRole('combobox', { name: '处理人或业务负责人', exact: true }).waitFor()
+        await page.getByRole('combobox', { name: '办理人或业务负责人', exact: true }).waitFor()
         await assertNoHorizontalOverflow(page, `${name}-filters-open`)
         if (narrow) {
           const dates = await openDateFilter(page, page.getByRole('dialog', { name: '筛选进度', exact: true }))
@@ -865,7 +865,7 @@ export function createBusinessProgressScenarios({
         await board.locator('[aria-label="进度查看方式"]').getByText('订单交付', { exact: true }).click()
         await progressCard('SO-0001').waitFor()
         assert.equal(new URL(page.url()).searchParams.has('unlinked_only'), false)
-        await board.locator('[aria-label="进度查看方式"]').getByText('生产执行', { exact: true }).click()
+        await board.locator('[aria-label="进度查看方式"]').getByText('生产进度', { exact: true }).click()
         await progressCard('MO-0003').waitFor()
         assert.equal(new URL(page.url()).searchParams.get('unlinked_only'), 'true')
         await board.locator('.erp-progress-row').filter({ hasText: 'MO-0003' }).getByRole('button', { name: '按明细查看', exact: true }).click()

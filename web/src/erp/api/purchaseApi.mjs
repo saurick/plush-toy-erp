@@ -5,6 +5,7 @@ import { ADMIN_BASE_PATH } from '@/common/utils/adminRpc'
 import { JsonRpc, requireRpcData as dataOf } from '@/common/utils/jsonRpc'
 import {
   requirePurchaseReceiptIdempotencyKey,
+  validatePurchaseInvoiceCheck,
   validatePurchaseReceiptDraft,
   validatePurchaseReceiptItem,
 } from '../utils/purchaseReceiptMutation.mjs'
@@ -232,10 +233,13 @@ export async function listPurchaseRejectionDispositions(
 }
 
 export async function getPurchaseInvoiceCheck(params, options = {}) {
-  return dataOf(await purchaseRpc.call(RpcMethod.purchase.GET_PURCHASE_INVOICE_CHECK, params, options))
+  const result = dataOf(await purchaseRpc.call(RpcMethod.purchase.GET_PURCHASE_INVOICE_CHECK, params, options))
+  return validatePurchaseInvoiceCheck(result, { receiptID: params.receipt_id, revision: params.revision })
 }
 
-export async function savePurchaseInvoiceCheck(params) {
+export async function savePurchaseInvoiceCheck(params, previous) {
   requirePurchaseReceiptIdempotencyKey(params.idempotency_key)
-  return dataOf(await purchaseRpc.call(RpcMethod.purchase.SAVE_PURCHASE_INVOICE_CHECK, params))
+  if (!previous?.receipt_id || previous.receipt_id !== params.receipt_id) throw new Error('入库单已变更，请重新读取核对记录。')
+  const result = dataOf(await purchaseRpc.call(RpcMethod.purchase.SAVE_PURCHASE_INVOICE_CHECK, params))
+  return validatePurchaseInvoiceCheck(result, { receiptID: params.receipt_id, previous, submitted: params })
 }

@@ -30,6 +30,7 @@ import {
   hasActionPermission,
   unixToDateInputValue,
 } from '../../utils/masterDataOrderView.mjs'
+import { createWorkCenterTablePagination } from '../../utils/workCenterPagination.mjs'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
 import {
   orderSheetColumns,
@@ -60,11 +61,10 @@ export default function SalesOrderSummaryPanel({
   const [params, setParams] = useSearchParams()
   const filters = useMemo(() => readSalesSummaryFilters(params), [params])
   const compare = params.get('sales.layout') === 'sheet'
-  const expanded = compare || params.get('sales.layout') === 'full' || filters.offset > 0
   const hasDateRange = Boolean(filters.date_from || filters.date_to)
   const requestFilters = hasDateRange ? filters : { ...filters, date_field: 'order_date' }
   const requestKey = JSON.stringify(requestFilters)
-  const [result, setResult] = useState({ items: [], total: 0 })
+  const [result, setResult] = useState({ items: [], total: 0, limit: filters.limit, offset: filters.offset })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -360,7 +360,7 @@ width: 120,
         }
         actions={
           <Space wrap>
-            <Button aria-pressed={compare} onClick={() => update({ layout: compare ? 'full' : 'sheet', page: params.get('sales.page') })}>
+            <Button aria-pressed={compare} onClick={() => update({ layout: compare ? '' : 'sheet', page: params.get('sales.page') })}>
               {compare ? '返回汇总' : '按原表核对'}
             </Button>
             {!compare && (
@@ -400,22 +400,16 @@ width: 120,
           onChange={(_pagination, _filters, sorter, extra) => {
             if (extra.action === 'sort') update(readBusinessServerTableSort(sorter, SALES_SUMMARY_SORT_FIELDS) || { sort_by: '', sort_direction: '' })
           }}
-          dataSource={expanded ? result.items : result.items.slice(0, 5)}
+          dataSource={result.items}
           loading={loading}
           emptyDescription="暂无符合条件的销售订单明细"
-          pagination={expanded && {
-            current: filters.offset / filters.limit + 1,
-            pageSize: filters.limit,
+          pagination={createWorkCenterTablePagination({
+            current: result.offset / result.limit + 1,
+            pageSize: result.limit,
             total: result.total,
-            showSizeChanger: false,
-            onChange: (page) => update({ page, layout: compare ? 'sheet' : 'full' }),
-          }}
+            onChange: (page, size) => update({ page, size }),
+          })}
         />
-      )}
-      {!compare && !error && result.total > 5 && (
-        <Button type="link" disabled={loading} onClick={() => update({ layout: expanded ? '' : 'full' })}>
-          {expanded ? '返回优先摘要' : `查看全部 ${result.total} 条明细`}
-        </Button>
       )}
       {columnOrderModal}
     </>

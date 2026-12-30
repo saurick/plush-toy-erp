@@ -1,11 +1,7 @@
-import { DEV_BUSINESS_RULES_ROUTE, DEV_STATUS_FLOWS_ROUTE } from '../config/devRoutes.mjs'
+import { DEV_BUSINESS_CHAIN_OVERVIEW_KEY } from '../config/devBusinessChainCatalog.mjs'
+import { DEV_BUSINESS_RULES_ROUTE } from '../config/devRoutes.mjs'
 
-export const DEV_BUSINESS_RULE_VIEWS = Object.freeze(['states', 'processes', 'decisions', 'facts', 'finance_rules'])
-
-export function resolveDevFlowViewRoute(view) {
-  if (view === 'finance_records' || DEV_BUSINESS_RULE_VIEWS.includes(view)) return DEV_BUSINESS_RULES_ROUTE
-  return DEV_STATUS_FLOWS_ROUTE
-}
+export const DEV_BUSINESS_RULE_VIEWS = Object.freeze(['states', 'processes', 'decisions', 'facts', 'finance_rules', 'formulas'])
 
 export const DEV_FLOW_STATE_QUERY_KEYS = Object.freeze({
   view: 'view',
@@ -17,6 +13,10 @@ export const DEV_FLOW_STATE_QUERY_KEYS = Object.freeze({
   ruleAction: 'rule_action',
   process: 'process',
   processNode: 'process_node',
+  formula: 'formula',
+  formulaDomain: 'formula_domain',
+  formulaLayer: 'formula_layer',
+  formulaSearch: 'formula_q',
   decision: 'decision',
   decisionDomain: 'decision_domain',
   decisionSearch: 'decision_search',
@@ -33,8 +33,8 @@ export const DEV_FLOW_STATE_QUERY_KEYS = Object.freeze({
   relationPermission: 'flow_permission',
   relationAction: 'flow_action',
   roleStage: 'flow_stage',
+  handling: 'flow_handling',
   roleSubstep: 'flow_substep',
-  roleTab: 'flow_tab',
   exception: 'flow_exception',
   exceptionDecision: 'flow_decision',
   exceptionStep: 'flow_exception_step',
@@ -50,6 +50,12 @@ export function approvalDefinitionURL(definition, nodeKey) {
 export function stateRuleURL(flowKey) {
   return `${DEV_BUSINESS_RULES_ROUTE}?${new URLSearchParams({ view: 'states', flow: flowKey })}`
 }
+
+const keys = DEV_FLOW_STATE_QUERY_KEYS
+export const ATLAS_QUERY_KEYS = Object.freeze([
+  keys.role, keys.relationMachine, keys.relationPermission, keys.relationAction,
+  keys.roleStage, keys.roleSubstep, keys.handling, keys.exception, keys.exceptionOrigin, keys.exceptionDecision, keys.exceptionStep,
+])
 
 export const DEV_FLOW_RELATION_FILTER_KEYS = Object.freeze({
   role: DEV_FLOW_STATE_QUERY_KEYS.role,
@@ -71,16 +77,16 @@ export function patchDevFlowRelationFilters(searchParams, patch) {
   return next
 }
 
-export const DEV_FLOW_STATE_DEFAULT_VIEW = 'chain'
-export const DEV_FLOW_STATE_OVERVIEW_CHAIN_KEY = 'all'
-export const DEV_FLOW_FINANCE_RELATIONS_TAB = 'finance'
+export const DEV_FLOW_STATE_DEFAULT_VIEW = 'states'
 
 export const DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS = Object.freeze({
   finance_records: Object.freeze([
+    keys.financeFact,
     DEV_FLOW_STATE_QUERY_KEYS.chain,
     DEV_FLOW_STATE_QUERY_KEYS.node,
   ]),
   finance_rules: Object.freeze([
+    keys.financeRule, keys.financeTopic, keys.financeStep, keys.financeStage, keys.financeChange, keys.financeBalance,
     DEV_FLOW_STATE_QUERY_KEYS.chain,
     DEV_FLOW_STATE_QUERY_KEYS.node,
   ]),
@@ -90,9 +96,11 @@ export const DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS = Object.freeze({
     DEV_FLOW_STATE_QUERY_KEYS.process,
     DEV_FLOW_STATE_QUERY_KEYS.processNode,
   ]),
-  chain: Object.freeze([
-    DEV_FLOW_STATE_QUERY_KEYS.chain,
-    DEV_FLOW_STATE_QUERY_KEYS.node,
+  formulas: Object.freeze([
+    DEV_FLOW_STATE_QUERY_KEYS.formula,
+    DEV_FLOW_STATE_QUERY_KEYS.formulaDomain,
+    DEV_FLOW_STATE_QUERY_KEYS.formulaLayer,
+    DEV_FLOW_STATE_QUERY_KEYS.formulaSearch,
   ]),
   decisions: Object.freeze([
     DEV_FLOW_STATE_QUERY_KEYS.decision,
@@ -115,16 +123,7 @@ export const DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS = Object.freeze({
 })
 
 export const DEV_FLOW_STATE_SELECTION_QUERY_KEYS = Object.freeze([
-  DEV_FLOW_STATE_QUERY_KEYS.chain,
-  DEV_FLOW_STATE_QUERY_KEYS.node,
-  DEV_FLOW_STATE_QUERY_KEYS.flow,
-  DEV_FLOW_STATE_QUERY_KEYS.state,
-  DEV_FLOW_STATE_QUERY_KEYS.transition,
-  DEV_FLOW_STATE_QUERY_KEYS.ruleAction,
-  DEV_FLOW_STATE_QUERY_KEYS.process,
-  DEV_FLOW_STATE_QUERY_KEYS.processNode,
-  DEV_FLOW_STATE_QUERY_KEYS.fact,
-  ...DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS.decisions,
+  ...new Set(Object.values(DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS).flat()),
 ])
 
 const cleanText = (value) => (typeof value === 'string' ? value.trim() : '')
@@ -148,20 +147,13 @@ export function canonicalizeDevFlowStateSearchParams(value, { defaultView = DEV_
   for (const key of DEV_FLOW_STATE_SELECTION_QUERY_KEYS) {
     if (!allowedSelectionKeys.includes(key)) next.delete(key)
   }
-  if (view !== 'finance_records') next.delete(DEV_FLOW_STATE_QUERY_KEYS.financeFact)
-  // 已分享的履约链接只在地址归一化时迁移，节点交给建模目录校验。
-  const retiredTab = next.get(DEV_FLOW_STATE_QUERY_KEYS.roleTab) === 'ports'
-  const node = next.get('flow_port_node')
   const chain = cleanText(next.get(DEV_FLOW_STATE_QUERY_KEYS.chain))
-  if (retiredTab) next.delete(DEV_FLOW_STATE_QUERY_KEYS.roleTab)
-  next.delete('flow_port_node')
-  const overview = chain === DEV_FLOW_STATE_OVERVIEW_CHAIN_KEY
+  const overview = chain === DEV_BUSINESS_CHAIN_OVERVIEW_KEY
   if (overview) {
     next.delete(DEV_FLOW_STATE_QUERY_KEYS.node)
   }
 
   return {
-    ...(retiredTab && node && view === 'chain' && (!chain || overview) ? { libraryNode: node } : {}),
     searchParams: next,
     changed: next.toString() !== current.toString(),
   }

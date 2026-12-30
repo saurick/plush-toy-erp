@@ -1,8 +1,9 @@
+import { projectBusinessChainMap } from './devBusinessChainMap.mjs'
 import { assessBusinessChainConnection } from './devBusinessChainDesign.mjs'
 import { businessChainPathKey } from './devBusinessChainDesignView.mjs'
 import { bpmnElementRole } from '../../common/components/diagram/diagramConnections.mjs'
 import { chainMark } from './devChainSymbols.mjs'
-import { businessChainWireKind, projectBusinessChainReading } from './devBusinessChainReading.mjs'
+import { businessChainBaseLayer, businessChainWireKind, minimumChainLayer, projectBusinessChainReading } from './devBusinessChainReading.mjs'
 
 // 原始关系保留在 paths 供选线回查。折叠过单据的两步只有同一变体交接、明确的
 // 办理规则或相符的前后状态才能接续；引用、纠正和只读派生不产生顺序流。
@@ -70,9 +71,62 @@ function visibleHandoffs(edges, library) {
   return result
 }
 
+// 两个窄层都读已有的步骤投影。跨单据办理须经过 sequencePath 判定，
+// 只保留已登记的异常/纠正关联，绝不把来源引用换成顺序流。
+export function singleChainDrawing(draft, library, mode, layer) {
+  const source = projectBusinessChainMap(draft, library, mode, { automaticLayout: true })
+  const complete = businessChainDrawing(source, library, mode)
+  if (layer === 'all') return { ...complete, relationLayer: layer, totalNodes: complete.nodes.length }
+  const steps = mode === 'mainline' && !draft.map.expandedNodes.length ? source : projectBusinessChainMap(
+    { ...draft, map: { ...draft.map, expandedNodes: [] } }, library, 'mainline', { automaticLayout: true }
+  )
+  const skeleton = steps === source ? complete : businessChainDrawing(steps, library, 'mainline')
+  const base = businessChainBaseLayer(library.chainDefinitions.get(draft.map.chainKey))
+  const nodes = skeleton.nodes.filter(({ id }) => {
+    const required = minimumChainLayer(library.byId.get(id), library)
+    return required === 'mainline' || (layer === 'exception' && required === 'exception')
+  })
+  const visible = new Set(nodes.map(({ id }) => id))
+  const candidates = skeleton.edges.filter((edge) => {
+    if (!visible.has(edge.from) || !visible.has(edge.to)) return false
+    const branch = ['return', 'correction', 'exception'].includes(edge.pathKind)
+    return !branch || layer === 'exception' || base !== 'mainline'
+  })
+  // 先连登记的办理与分支。只有折叠后断开的步骤才保留必要的有向关联，
+  // 如批准订单到仓库登记实收。方向、记法、接入条件和原始路径均不改写。
+  const groups = new Map(nodes.map(({ id }) => [id, id]))
+  const shown = new Set()
+  const include = (edge) => {
+    const from = groups.get(edge.from)
+    const to = groups.get(edge.to)
+    shown.add(edge.key)
+    if (from !== to) {
+      for (const [id, group] of groups) if (group === to) groups.set(id, from)
+    }
+  }
+  const references = []
+  for (const edge of candidates) {
+    if (edge.wireKind === 'directedAssociation' && edge.pathKind === 'reference') references.push(edge)
+    else if (edge.wireKind !== 'dataAssociation' && edge.kind !== 'unknown') include(edge)
+  }
+  for (const edge of references) {
+    if (groups.get(edge.from) !== groups.get(edge.to)) include(edge)
+  }
+  const edges = candidates.filter((edge) => shown.has(edge.key))
+  const folded = new Map()
+  for (const edge of complete.edges) {
+    if (shown.has(edge.key)) continue
+    for (const id of [edge.from, edge.to]) {
+      if (visible.has(id)) folded.set(id, (folded.get(id) || 0) + 1)
+    }
+  }
+  return { ...skeleton, nodes, edges, folded, relationLayer: layer, totalNodes: complete.nodes.length }
+}
+
 // 在分区布局和端口分配前补全办理路径，屏幕、几何检查和导出使用同一组线。
 export function projectBusinessChainDrawing(graph, library, options) {
-  return projectBusinessChainReading(businessChainDrawing(graph, library, options.mode), library, options)
+  const drawing = graph.relationLayer ? graph : businessChainDrawing(graph, library, options.mode)
+  return projectBusinessChainReading(drawing, library, options)
 }
 
 export function businessChainDrawing(graph, library, mode) {

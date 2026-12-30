@@ -1,5 +1,6 @@
 import { continuationBoxes, routeWires } from '../../common/components/diagram/wireRouting.mjs'
 import { positionWireLabels, straightRuns } from '../../common/components/diagram/diagramRouting.mjs'
+import { businessGraphLabelLines } from '../../common/components/diagram/mermaidGraph.mjs'
 
 export function taskLines(label) {
   return label.match(/.{1,10}/gu)
@@ -126,6 +127,71 @@ function singleLaneFork(nodes, edges, vertical, header, point) {
 
 const captionWidth = ({ label }) => label ? label.length * 14 + 12 : 0
 
+// 无条件的单路交接可沿同一排直连，折返前换排。分支、回接和带条件的线仍需独立通道。
+function sequenceLayout(nodes, edges, roles, vertical, header, point) {
+  const start = nodes.find((n) => n.kind === 'start')
+  if (!start || edges.length !== nodes.length - 1 || edges.some((e) => e.loop || e.label) ||
+      nodes.some((n) => n !== start && !['user', 'service', 'manual', 'task'].includes(n.kind))) return null
+  const byKey = new Map(nodes.map((n) => [n.key, n]))
+  const next = new Map(edges.map((e) => [e.from, byKey.get(e.to)]))
+  const order = new Set()
+  for (let n = start; n; n = next.get(n.key)) {
+    if (order.has(n)) return null
+    order.add(n)
+  }
+  if (order.size !== nodes.length) return null
+
+  const bands = []
+  let direction = 0
+  for (const n of order) {
+    if (n !== start) {
+      n.lines = businessGraphLabelLines(n.label, vertical ? 26 : 12)
+      n.halfWidth = vertical ? 111 : 62
+      n.halfHeight = n.lines.length * 9 + 6
+    }
+    const band = bands.at(-1)
+    const previous = band?.at(-1)
+    const step = previous && Math.sign(roles.indexOf(n.role) - roles.indexOf(previous.role))
+    if (step && (!direction || direction === step)) {
+      band.push(n)
+      direction = step
+    } else {
+      bands.push([n])
+      direction = 0
+    }
+  }
+  const pitch = vertical ? 246 : Math.max(96, ...nodes.map((n) => n.halfHeight * 2 + 28))
+  const depth = (n) => vertical ? n.halfHeight : n.halfWidth
+  const side = (n) => vertical ? n.halfWidth : n.halfHeight
+  const paths = new Map()
+  const xy = (along, across) => point(along, across).join(' ')
+  let length = header + 8
+  let previous
+  for (const band of bands) {
+    const half = Math.max(...band.map(depth))
+    const gap = !previous ? 0 : previous.role === band[0].role ? 16 : 24
+    const center = length + gap + half
+    for (const n of band) {
+      const lane = (roles.indexOf(n.role) + 0.5) * pitch
+      const [x, y] = point(center, lane)
+      Object.assign(n, { x, y })
+      if (previous) {
+        const [a, b] = point(previous.x, previous.y)
+        const sign = Math.sign(lane - b)
+        const bend = length + gap / 2
+        const via = sign ? ` L${xy(bend, b)} L${xy(bend, lane)}` : ''
+        paths.set(n.key, a === center
+          ? `M${xy(a, b + sign * side(previous))} L${xy(a, lane - sign * side(n))}`
+          : `M${xy(a + depth(previous), b)}${via} L${xy(center - depth(n), lane)}`)
+      }
+      previous = n
+    }
+    length = center + half
+  }
+  const [width, height] = point(length + 8, pitch * roles.length)
+  return { width, height, pitch, route: ({ to }) => paths.get(to) }
+}
+
 function gridLayout(nodes, edges, roles, vertical, header, point) {
   const pitch = vertical ? 246 : Math.max(nodes.some((n) => n.kind === 'end') ? 148 : 126, ...nodes.map((n) => n.halfHeight * 2 + 72))
   const along = [header + 20]
@@ -161,6 +227,7 @@ export function layoutBpmn(graph, vertical) {
   })
   const header = vertical ? 36 : 78
   const { width, height, pitch, route } =
+    sequenceLayout(nodes, graph.edges, roles, vertical, header, point) ||
     (roles.length === 1 && singleLaneFork(nodes, graph.edges, vertical, header, point)) ||
     gridLayout(nodes, graph.edges, roles, vertical, header, point)
   const items = graph.edges.map((wire) => {

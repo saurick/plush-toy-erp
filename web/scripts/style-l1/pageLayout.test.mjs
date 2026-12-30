@@ -26,9 +26,14 @@ function collectPanelOwners(file, source, owners) {
     if (node.type === 'JSXElement') {
       const tag = node.openingElement
       mounted.add(tag.name.name)
-      if (tag.name.name === 'WorkbenchSurface' && tag.attributes.some((attr) => attr.name?.name === 'kind' && attr.value.value === 'operations')) {
-        for (const child of node.children) {
-          const prefix = navs.get(child.expression?.name)
+      const operations = tag.name.name === 'WorkbenchSurface' && tag.attributes.some((attr) => attr.name?.name === 'kind' && attr.value?.value === 'operations')
+      const toolbar = tag.name.name === 'WorkbenchToolbar' && tag.attributes.some((attr) =>
+        attr.name?.name === 'surface' && (!attr.value || attr.value.expression?.value === true))
+      if (operations || toolbar) {
+        for (const { expression } of node.children) {
+          // 恢复模式将同一组页签移至页头。只认条件右侧实际渲染的导航，不认条件本身。
+          const content = expression?.type === 'LogicalExpression' && expression.operator === '&&' ? expression.right : expression
+          const prefix = navs.get(content?.name)
           if (prefix) prefixes.add(prefix)
         }
       }
@@ -164,10 +169,8 @@ function checkSharedSizes(file, sheet) {
       if (!/\.erp-(?:workbench-surface(?:--compact|--flush)?|business-operation-panel|business-data-table-card|business-page-header-card)(?![\w-])/u.test(target)) continue
       const owner = target.includes('.erp-workbench-surface')
         ? 'dev-workbench/styles/dev-workbench-pattern.css' : 'erp/styles/app/business-tables.css'
-      // 日历内嵌表格贴边，图表与表格切换由业务视图容器统一圆角。
+      // 图表与表格切换由业务视图容器统一圆角。
       if (file === 'erp/styles/app/business-visualizations.css') {
-        if (selector === '.erp-arrival-calendar__detail > .erp-business-data-table-card' &&
-          ['margin', 'border-radius'].includes(prop) && decl.value === '0') continue
         if (selector.startsWith('.erp-business-view-surface > ') && prop === 'border-radius' &&
           target === '.erp-business-data-table-card.ant-card') continue
       }
@@ -221,6 +224,12 @@ test('嵌入只读表格必须能追到父页操作区，不能仅凭页签标�
     return checkJsx(body, file, owners).length
   }
   assert.equal(check(page), 0)
+  const toolbar = page.replace('<WorkbenchSurface kind="operations">{tabs}</WorkbenchSurface>', '<WorkbenchToolbar surface>{!recoveryActive && tabs}</WorkbenchToolbar>')
+  assert.equal(check(toolbar), 0)
+  assert.equal(check(toolbar.replace(' surface', '')), 1)
+  assert.equal(check(toolbar.replace(' surface', ' surface={false}')), 1)
+  assert.equal(check(toolbar.replace('!recoveryActive && tabs', 'tabs && other')), 1)
+  assert.equal(check(toolbar.replace('idPrefix="records"', 'idPrefix="other"')), 1)
   assert.equal(check(page.replace('operations', 'content')), 1)
   assert.equal(check(page.replace('<History />', '')), 1)
   assert.equal(check(page.replace('idPrefix="records"', 'idPrefix="other"')), 1)

@@ -170,7 +170,10 @@ export function createTaskCalendarScenarios(deps) {
     { mobile: true, themeMode: 'light', viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 },
     { mobile: true, themeMode: 'dark', viewport: { width: 320, height: 844 }, deviceScaleFactor: 3 },
   ].map(({ mobile, themeMode, viewport, deviceScaleFactor }) => {
-    const today = currentBusinessDate()
+    // 生成清单和实际打开日历可能分属两个业务日。页面和两类查询共用同一时刻。
+    const fixtureTime = Date.now()
+    const nowUnix = () => Math.floor(fixtureTime / 1000)
+    const today = currentBusinessDate(new Date(fixtureTime))
     const month = today.slice(0, 7)
     const nextMonth = shiftCalendarMonth(month, 1)
     const timestamp = (date) => Date.parse(`${date}T23:59:59+08:00`) / 1000
@@ -200,7 +203,9 @@ deviceScaleFactor,
       effectiveSession: mobile ? mobileBase.effectiveSession : { ...desktopBase.effectiveSession, actions: [...desktopBase.effectiveSession.actions, 'erp.workbench.read'] },
       path: mobile ? '/m/engineering/tasks' : '/erp/task-board?mode=todo',
       workflowTaskFixtures: tasks,
+      nowUnix,
       beforeNavigate: async (page) => {
+        await page.clock.setFixedTime(new Date(fixtureTime))
         await page.route('**/rpc/workflow', async (route) => {
           const { id, method, params: q = {} } = route.request().postDataJSON()
           if (!q.calendar_month) return route.fallback()
@@ -218,7 +223,7 @@ deviceScaleFactor,
           if (slowNext) { slowNext = false; await new Promise((resolve) => setTimeout(resolve, 450)) }
           const reply = (result) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id, result }) })
           if (failNext) { failNext = false; return reply({ code: 50000, message: '暂时无法读取' }) }
-          const now = Math.floor(Date.now() / 1000)
+          const now = nowUnix()
           const candidates = tasks.filter((task) => matchesWorkflowTaskMockListFilters(task, q, now))
           const duplicate = duplicateNext && q.calendar_offset > 0
           const data = buildWorkflowTaskCalendarMock({
@@ -472,11 +477,15 @@ deviceScaleFactor,
         tasks[0].task_status_key = 'done'
         await page.evaluate((event) => window.dispatchEvent(new Event(event)), WORKFLOW_TASKS_CHANGED)
         await calendar.locator(`button[data-date="${today}"]`).getByText('64 项', { exact: true }).waitFor()
-        const refreshSuccess = page.getByRole('status').filter({ hasText: '待办日历已刷新' })
+        const successText = mobile ? '待办日历已刷新' : '当前页面数据已刷新'
+        const refreshSuccess = page.getByRole('status').filter({ hasText: successText })
         assert.equal(await refreshSuccess.count(), 0, 'initial loads, date changes and automatic updates do not announce manual refresh success')
         tasks[0].task_status_key = 'ready'
-        const refreshButton = calendar.getByRole('button', { name: '刷新待办日历', exact: true })
-        assert.equal(await page.getByRole('button', { name: '刷新当前页', exact: true }).count(), 0, '日历已有独立刷新，页头不重复提供')
+        const localRefresh = calendar.getByRole('button', { name: '刷新待办日历', exact: true })
+        const headerRefresh = page.locator('.erp-page-actions').getByRole('button', { name: '刷新当前页', exact: true })
+        assert.equal(await localRefresh.count(), mobile ? 1 : 0)
+        assert.equal(await headerRefresh.count(), mobile ? 0 : 1)
+        const refreshButton = mobile ? localRefresh : headerRefresh
         const refreshing = { expectedSelection: today, expectedKeyword: '', started: Promise.withResolvers(), release: Promise.withResolvers() }
         heldNext = refreshing
         await refreshButton.click()
@@ -494,14 +503,14 @@ deviceScaleFactor,
         await refreshSuccess.waitFor()
         assert.equal(await refreshSuccess.count(), 1)
         assert.equal(await refreshButton.isEnabled(), true)
-        await page.waitForFunction(() => {
-          const notice = [...document.querySelectorAll('[role="status"]')].find((node) => node.textContent === '待办日历已刷新')
+        await page.waitForFunction((text) => {
+          const notice = [...document.querySelectorAll('[role="status"]')].find((node) => node.textContent === text)
           if (!notice) return false
           for (let node = notice; node; node = node.parentElement) {
             if (Number(getComputedStyle(node).opacity) < 0.99) return false
           }
           return true
-        })
+        }, successText)
         await page.screenshot({ path: path.join(outputDir, `${name}-refresh-success.png`), fullPage: false })
         failNext = true
         await refreshButton.click()
@@ -551,6 +560,8 @@ deviceScaleFactor,
         assert.equal(await calendar.locator('.erp-task-timing time').count(), 0)
         await calendar.locator('.erp-business-card__open').click()
         if (mobile) {
+          await page.getByTestId('mobile-task-action-screen').waitFor()
+          await page.getByRole('button', { name: '返回任务详情', exact: true }).click()
           await page.getByTestId('mobile-task-detail-screen').waitFor()
           await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
         } else {
@@ -656,7 +667,7 @@ deviceScaleFactor,
         assert.equal(await calendar.locator('.workflow-task-calendar__task').count(), 30, 'a changed live result set replaces the first page')
         await calendar.getByText('日历跟进 31', { exact: true }).waitFor()
         tasks[0].task_status_key = 'ready'
-        await calendar.getByRole('button', { name: '刷新待办日历', exact: true }).click()
+        await refreshButton.click()
         await calendar.locator(`button[data-date="${today}"]`).getByText('65 项', { exact: true }).waitFor()
         // 同月数量可以先于日程列表更新。等当前日程完成每一页，再触发下一次续读。
         const waitForPage = async (size) => {
@@ -710,7 +721,7 @@ deviceScaleFactor,
         const ordinary = await verifyCalendarAlignment(calendar, assert)
         const fixtureLength = tasks.length
         tasks.push(...Array.from({ length: 70 }, (_, index) => fixture(98900 + index, `大量待办 ${index + 1}`, timestamp(today))))
-        await calendar.getByRole('button', { name: '刷新待办日历', exact: true }).click()
+        await refreshButton.click()
         const crowdedDay = calendar.locator(`button[data-date="${today}"]`)
         await crowdedDay.getByText('99+', { exact: true }).waitFor()
         assert.equal(await crowdedDay.getAttribute('aria-label'), `${today}，135 项待办`, 'compact day count preserves the complete accessible count')
@@ -718,7 +729,7 @@ deviceScaleFactor,
         const crowded = await verifyCalendarAlignment(calendar, assert)
         assert(Math.abs(ordinary.selection.width - crowded.selection.width) <= 1, 'wide counts do not stretch the selection marker')
         tasks.length = fixtureLength
-        await calendar.getByRole('button', { name: '刷新待办日历', exact: true }).click()
+        await refreshButton.click()
         await crowdedDay.getByText('65 项', { exact: true }).waitFor()
         await page.mouse.move(0, 0)
         await page.screenshot({ path: path.join(outputDir, `${name}-preview.png`), fullPage: false })

@@ -14,8 +14,11 @@ import {
   illustrateChinaMonthEnd,
   purchaseFinanceScenario,
 } from '../../config/devFinanceWorkbench.mjs'
+import { ConnectionStroke } from '@/common/components/diagram/DiagramConnections.jsx'
+import FormulaDiagram, { stepLegend } from './FormulaDiagram.jsx'
+import FormulaRefBadge from '../FormulaRefBadge.jsx'
 import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
-import FinanceRuleStatement, { FinanceRuleStatementPreview } from './FinanceRuleStatement.jsx'
+import FinanceRuleStatement, { FinanceRuleStatementPreview, statementFormulaContext } from './FinanceRuleStatement.jsx'
 import { DEFAULT_FINANCE_STATEMENT_EXAMPLE } from './financeRuleStatementExample.mjs'
 import { FinanceLineage } from './RuleLineage.jsx'
 import './financeWorkbench.css'
@@ -44,7 +47,7 @@ const GUIDES = {
     evidence: '查看账期依据',
   },
   statement: {
-    title: '期末净余额 = 期初净余额 + 本期增加 − 本期减少',
+    title: '期间对账与净余额',
     question: '期初是 −30，期末为什么是 −10？',
     evidence: '查看时间与余额口径',
   },
@@ -139,47 +142,58 @@ function RulePath({ label, steps, initial = 1, lanes = false }) {
   const [preview, setPreview] = useState(null)
   const current = preview ?? selected
   const active = steps[current]
+  const connections = stepLegend(steps.map((step) => step.name), '条件与去向', steps.map((step) => step.connection))
   return (
     <>
-      <div className="erp-dev-finance-rules__path" role="group" aria-label={label} data-lanes={lanes || undefined}>
-        {steps.map(({ name, summary, role, tone, disabled, connection }, index) => (
-          <Fragment key={name}>
-            <button
-              type="button"
-              className="erp-dev-finance-rules__node"
-              aria-label={name}
-              aria-pressed={selected === index}
-              data-inspecting={current === index || undefined}
-              data-tone={tone}
-              disabled={disabled}
-              onClick={() => setSelected(index)}
-              onMouseEnter={() => setPreview(index)}
-              onMouseLeave={() => setPreview(null)}
-              onFocus={() => setPreview(index)}
-              onBlur={() => setPreview(null)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  event.stopPropagation()
-                  setPreview(null)
-                  setSelected(null)
-                }
-              }}
-            >
-              {role ? <span>{role}</span> : null}
-              <strong>{name}</strong>
-              {summary ? <small>{summary}</small> : null}
-            </button>
-            {index < steps.length - 1 ? (
-              <span className="erp-dev-finance-rules__connector" data-tone={connection?.tone}>
-                {connection?.tone === 'blocked' ? <StopOutlined aria-hidden="true" /> : (
-                  <span className="erp-dev-finance-rules__path-arrow" aria-hidden="true"><ArrowRightOutlined /></span>
-                )}
-                {connection?.label ? <small>{connection.label}</small> : null}
-              </span>
-            ) : null}
-          </Fragment>
-        ))}
-      </div>
+      <FormulaDiagram
+        title={label}
+        notation="flowchart"
+        connections={connections}
+        legendItems={connections.edges.length || steps.length < 2 ? undefined : [{ label: '禁止符号 · 后续办理已阻断', sample: <StopOutlined aria-hidden="true" /> }]}
+      >
+        <div className="erp-dev-finance-rules__path" role="group" aria-label={label} data-lanes={lanes || undefined}>
+          {steps.map(({ name, summary, role, tone, disabled, connection }, index) => (
+            <Fragment key={name}>
+              <button
+                type="button"
+                className="erp-dev-finance-rules__node"
+                data-graph-node={String(index)}
+                aria-label={name}
+                aria-pressed={selected === index}
+                data-inspecting={current === index || undefined}
+                data-tone={tone}
+                disabled={disabled}
+                onClick={() => setSelected(index)}
+                onMouseEnter={() => setPreview(index)}
+                onMouseLeave={() => setPreview(null)}
+                onFocus={() => setPreview(index)}
+                onBlur={() => setPreview(null)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.stopPropagation()
+                    setPreview(null)
+                    setSelected(null)
+                  }
+                }}
+              >
+                {role ? <span>{role}</span> : null}
+                <strong>{name}</strong>
+                {summary ? <small>{summary}</small> : null}
+              </button>
+              {index < steps.length - 1 ? (
+                <span className="erp-dev-finance-rules__connector" data-tone={connection?.tone}>
+                  {connection?.tone === 'blocked' ? <StopOutlined aria-hidden="true" /> : (
+                    <svg width="22" height="20" viewBox="0 0 22 20" className="erp-dev-finance-rules__path-arrow">
+                      <ConnectionStroke edgeKey={String(index)} d="M2 10H20L14 4M20 10L14 16" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                    </svg>
+                  )}
+                  {connection?.label ? <small>{connection.label}</small> : null}
+                </span>
+              ) : null}
+            </Fragment>
+          ))}
+        </div>
+      </FormulaDiagram>
       <div className="erp-dev-finance-rules__readout" data-finance-rule-explanation role="status">
         {active ? <p><strong>{active.name}</strong> · {active.detail}</p> : <p>选择图中步骤，查看办理条件与结果。</p>}
       </div>
@@ -286,12 +300,25 @@ function DateRail({ stops, compact = false }) {
 
 const termChoices = [{ value: 0, label: '现结 0 天' }, { value: 30, label: '月结 30 天' }]
 
-function TermsGuide({ date, onDate, days, onDays }) {
+function paymentTerms(date, days) {
+  const example = illustrateChinaMonthEnd(date, days)
+  const cash = days === 0
+  return {
+    example,
+    cash,
+    steps: [
+      ['业务发生', date || '—'],
+      [cash ? '现结' : '中国自然月末', example ? (cash ? '0 天' : example.monthEnd) : '—'],
+      ['到期日', example?.dueDate ?? '—'],
+    ],
+  }
+}
+
+function TermsGuide({ date, onDate, days, onDays, terms }) {
   const dateId = useId()
   const daysId = useId()
   const readoutId = useId()
-  const example = illustrateChinaMonthEnd(date, days)
-  const cash = days === 0
+  const { example, cash, steps } = terms
   const message = example ? (cash ? `${example.dueDate} 发生即到期` : `${example.monthEnd} 月末 + ${days} 天 = ${example.dueDate}`) : '请输入有效日期和非负整数天数。'
   return (
     <>
@@ -301,12 +328,13 @@ function TermsGuide({ date, onDate, days, onDays }) {
         <ChoiceGroup label="账期示例" options={termChoices} value={days ?? ''} onChange={onDays} />
       </div>
       <div className="erp-dev-finance-rules__canvas">
-        <DateRail stops={[
-          ['业务发生', date || '—'],
-          [cash ? '现结' : '中国自然月末', example ? (cash ? '0 天' : example.monthEnd) : '—'],
-          ['到期日', example?.dueDate ?? '—'],
-        ]}
-        />
+        <FormulaDiagram
+          title="账期与到期日"
+          notation="structure"
+          legendItems={[{ label: '圆点 · 日期节点', color: 'var(--erp-primary)' }, { label: cash ? '现结 · 当日到期' : '月末 · 约定天数的起算点' }]}
+        >
+          <DateRail stops={steps} />
+        </FormulaDiagram>
         <div className="erp-dev-finance-rules__readout" id={readoutId} role="status">
           <p data-tone={!example ? 'negative' : undefined}>{message}</p>
         </div>
@@ -410,7 +438,25 @@ function RuleFacts({ rule }) {
   return <WorkbenchFacts items={rule.facts.map(([label, value]) => ({ label, value }))} />
 }
 
-export default function FinanceRulesView({ ruleKey, onSelectRule, recordsAction, topic, purchase }) {
+const sourceFormulas = { sales: ['F19', 'F20'], purchase: ['F04'], outsourcing: ['F06'] }
+
+function FinanceFormula({ rule, source, correction, terms, statement }) {
+  if (rule.key === 'statement') {
+    return <FormulaRefBadge label="口径公式" codes={['F24', 'F25']} context={statementFormulaContext(statement)} />
+  }
+  if (rule.key === 'terms') {
+    const equation = terms.cash ? '现结到期日 = 业务发生日' : '月结到期日 = 业务发生所在中国自然月末 + 约定天数'
+    return <FormulaRefBadge label="口径公式" context={{ periodLabel: '账期 · 中国自然日', equation, steps: terms.steps }} />
+  }
+  const codes = {
+    sources: sourceFormulas[source],
+    adjustments: ['F04'],
+    corrections: ['allocation', 'reversal'].includes(correction) && ['F24', 'F25'],
+  }[rule.key]
+  return codes ? <FormulaRefBadge label="口径公式" codes={codes} /> : null
+}
+
+export default function FinanceRulesView({ ruleKey, onSelectRule, recordsAction, perspective, topic, purchase }) {
   const [source, setSource] = useState(topic === 'outsourcing' ? 'outsourcing' : 'sales')
   const [purchaseSelection, setPurchaseSelection] = useState({ stage: 'posted', change: 'return', balance: 'short' })
   const [date, setDate] = useState(DEFAULT_DATE)
@@ -424,6 +470,7 @@ export default function FinanceRulesView({ ruleKey, onSelectRule, recordsAction,
   const overviewId = useId()
   const rule = FINANCE_RULES.find(({ key }) => key === ruleKey)
   const guide = rule ? GUIDES[rule.key] : null
+  const terms = rule?.key === 'terms' ? paymentTerms(date, days) : null
 
   useLayoutEffect(() => {
     if (previousRule.current === ruleKey) return
@@ -436,7 +483,7 @@ export default function FinanceRulesView({ ruleKey, onSelectRule, recordsAction,
   return (
     <div ref={root} className="erp-dev-finance erp-dev-finance-rules" data-finance-rules>
       {!topic && (
-        <WorkbenchToolbar surface actions={recordsAction} className="erp-dev-flow-definition-selector">
+        <WorkbenchToolbar surface view={perspective} actions={recordsAction} className="erp-dev-flow-definition-selector">
           <FixedFilterPicker
             label="财务口径类型"
             emptyLabel="全部财务口径"
@@ -447,17 +494,18 @@ export default function FinanceRulesView({ ruleKey, onSelectRule, recordsAction,
         </WorkbenchToolbar>
       )}
       {rule ? (
-        <WorkbenchSection className="erp-dev-finance-rules__guide" data-finance-rule-detail={rule.key} aria-label={rule.label}>
+        <WorkbenchSection flat={Boolean(topic)} className="erp-dev-finance-rules__guide" data-finance-rule-detail={rule.key} aria-label={rule.label}>
           <div className="erp-dev-finance-rules__heading">
             <h2 ref={heading} tabIndex={-1}>{guide.title}</h2>
             {rule.key === 'terms' ? <span>模拟 · 中国自然日</span> : null}
             {rule.key === 'permissions' ? <span>收付款职责示意</span> : null}
+            <FinanceFormula rule={rule} source={source} correction={correction} terms={terms} statement={statement} />
           </div>
           {rule.key === 'sources' ? <SourcesGuide source={source} onChange={setSource} /> : null}
           {rule.key === 'adjustments' && (purchase
             ? <PurchaseResult stage={purchase.stage} change={purchase.change} />
             : <PurchaseGuide selection={purchaseSelection} onChange={(patch) => setPurchaseSelection((current) => ({ ...current, ...patch }))} />)}
-          {rule.key === 'terms' ? <TermsGuide date={date} onDate={setDate} days={days} onDays={setDays} /> : null}
+          {rule.key === 'terms' ? <TermsGuide terms={terms} date={date} onDate={setDate} days={days} onDays={setDays} /> : null}
           {rule.key === 'statement' ? <FinanceRuleStatement state={statement} setState={setStatement} /> : null}
           {rule.key === 'corrections' ? <CorrectionsGuide choice={correction} onChange={setCorrection} /> : null}
           {rule.key === 'permissions' ? <PermissionsGuide approval={approval} onChange={setApproval} /> : null}

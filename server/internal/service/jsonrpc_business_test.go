@@ -95,10 +95,6 @@ func (s *stubBusinessDashboardOperationalFactRepo) ListShipments(context.Context
 	return nil, 3, nil
 }
 
-func (s *stubBusinessDashboardOperationalFactRepo) CreateStockReservation(context.Context, *biz.StockReservationCreate) (*biz.StockReservation, error) {
-	return nil, biz.ErrBadParam
-}
-
 func (s *stubBusinessDashboardOperationalFactRepo) CreateStockReservationFromSalesOrder(context.Context, *biz.StockReservationFromSalesOrderCreate) (*biz.StockReservation, error) {
 	return nil, biz.ErrBadParam
 }

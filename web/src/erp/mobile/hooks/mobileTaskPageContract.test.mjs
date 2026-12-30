@@ -84,7 +84,8 @@ test('mobile task page keeps load failures explicit and invalidates inactive vie
   assert.match(listSource, /authoritativeTaskCounts\?\.risk \?\? '—'/u)
   assert.match(listSource, /authoritativeTaskCounts\?\.overdue \?\? '—'/u)
   assert.match(listSource, /label: '超时'/u)
-  const counts = listSource.match(/<HorizontalScroll className="mobile-task-workbench__counts"[\s\S]*?<\/HorizontalScroll>/u)?.[0]
-  assert.match(counts, /overdueCount > 0 && \([\s\S]*?<span>含超时<\/span>\s*<strong>\{overdueCount\}<\/strong>/u)
-  assert.doesNotMatch(counts, /<button|href=|onClick=|openBucket|onOpenWorkbenchRisk/u)
+  assert.doesNotMatch(listSource, /mobile-task-workbench__counts|filteredTasks\.slice\(0, 3\)/u)
+  assert.match(listSource, /<MobileWorkbenchSummary[\s\S]*?tasks=\{filteredTasks\}[\s\S]*?onOpen=\{setSelectedTaskID\}/u)
+  assert.match(listSource, /key === 'tasks' \? navigationCounts\.counts\?\.todo/u)
+  assert.match(pageSource, /if \(!canMountCustomerTasks \|\| taskScopeKeyRef/u)
 })

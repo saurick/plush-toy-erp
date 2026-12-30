@@ -104,16 +104,8 @@ func (r *salesOrderRepo) SaveSalesOrderEngineering(ctx context.Context, in *biz.
 		} else {
 			update.SetProductID(item.ProductID)
 		}
-		if item.ProductSkuID == nil {
-			update.ClearProductSkuID()
-		} else {
-			update.SetProductSkuID(*item.ProductSkuID)
-		}
-		if item.BOMID == nil {
-			update.ClearBomID()
-		} else {
-			update.SetBomID(*item.BOMID)
-		}
+		replaceOptional(item.ProductSkuID, update.SetProductSkuID, update.ClearProductSkuID)
+		replaceOptional(item.BOMID, update.SetBomID, update.ClearBomID)
 		if item.ProductID > 0 {
 			p, err := tx.Product.Query().Where(product.ID(item.ProductID), product.IsActive(true)).
 				Where(func(s *sql.Selector) { applyBOMReferenceShareLock(s, r.data.sqlDialect) }).Only(ctx)

@@ -160,6 +160,11 @@ BEGIN
     'workflow_task_events',
     'production_order_events',
     'production_wip_events',
+    'finance_allocations',
+    'finance_credit_notes',
+    'purchase_invoice_checks',
+    'finance_month_reviews',
+    'production_cost_reviews',
     'runtime_audit_events'
   ] LOOP
     IF to_regclass(format('public.%I', append_only_table)) IS NOT NULL THEN
@@ -384,6 +389,11 @@ BEGIN
       'workflow_task_events',
       'production_order_events',
       'production_wip_events',
+      'finance_allocations',
+      'finance_credit_notes',
+      'purchase_invoice_checks',
+      'finance_month_reviews',
+      'production_cost_reviews',
       'runtime_audit_events'
     )
     AND (
@@ -414,6 +424,11 @@ BEGIN
     'workflow_task_events',
     'production_order_events',
     'production_wip_events',
+    'finance_allocations',
+    'finance_credit_notes',
+    'purchase_invoice_checks',
+    'finance_month_reviews',
+    'production_cost_reviews',
     'runtime_audit_events'
   ] LOOP
     IF to_regclass(format('public.%I', table_name)) IS NOT NULL AND (
@@ -599,6 +614,11 @@ done < <(
           'workflow_task_events',
           'production_order_events',
           'production_wip_events',
+          'finance_allocations',
+          'finance_credit_notes',
+          'purchase_invoice_checks',
+          'finance_month_reviews',
+          'production_cost_reviews',
           'runtime_audit_events'
         )
       ORDER BY table_name;"

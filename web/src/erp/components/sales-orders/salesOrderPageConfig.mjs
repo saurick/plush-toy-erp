@@ -90,5 +90,3 @@ export const SALES_ORDER_LIFECYCLE_ACTIONS = [
 ]
 
 export const SALES_ORDERS_MODULE_KEY = 'sales-orders'
-export const SALES_ORDER_ITEMS_MODULE_KEY = 'sales-order-items'
-export const OPEN_SALES_ORDER_LINE_STATUS = 'open'

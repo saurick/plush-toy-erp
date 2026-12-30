@@ -11,6 +11,7 @@ export default function DevTaskNav({
   disabled = false,
   compact = false,
   boxed = false,
+  horizontalScroll = false,
   wrap = false,
   level = 'secondary',
   className = '',
@@ -22,6 +23,7 @@ export default function DevTaskNav({
     return (
       <SlidingTabList
         boxed={boxed}
+        horizontalScroll={horizontalScroll}
         className={className}
         aria-label={ariaLabel}
         aria-orientation="horizontal"

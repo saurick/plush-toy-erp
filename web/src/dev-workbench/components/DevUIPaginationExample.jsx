@@ -31,6 +31,7 @@ export default function DevUIPaginationExample({ usageExample, simulating }) {
   const [pageSize, setPageSize] = useState(10)
   useLayoutEffect(() => {
     if (!usageExample?.startsWith('pagination-')) return
+    setPlacement((value) => usageExample === 'pagination-adjacent' ? 'adjacent' : value === 'adjacent' ? 'table' : value)
     setState(usageExample === 'pagination-error' ? 'error' : 'ready')
     setScope((currentScope) => currentScope === 'empty' ? 'all' : currentScope)
   }, [usageExample])

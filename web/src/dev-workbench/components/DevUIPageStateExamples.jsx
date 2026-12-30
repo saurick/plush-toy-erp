@@ -1,6 +1,7 @@
-import React, { useLayoutEffect, useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Progress, Tag } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import DevSimulationControls from './DevSimulationControls.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { Loading } from '@/common/components/loading'
@@ -112,9 +113,9 @@ const STATE_HELP = {
   'route-loading': '只替换内容区；等待期间仍可选择其他导航。',
 }
 
-function EmptyOrError({ state, recover }) {
+function EmptyOrError({ state, onRetry, onClear }) {
   if (state === 'error') {
-    return <Empty state="error" description="本次读取失败，条件已保留"><Button onClick={recover}>重试读取</Button></Empty>
+    return <Empty state="error" description="本次读取失败，条件已保留"><Button onClick={onRetry}>重试读取</Button></Empty>
   }
   if (state === 'refresh-error') {
     return (
@@ -122,7 +123,7 @@ function EmptyOrError({ state, recover }) {
         type="error"
         showIcon
         message="刷新失败，仍显示上次结果"
-        action={<Button onClick={recover}>重试读取</Button>}
+        action={<Button onClick={onRetry}>重试读取</Button>}
       />
     )
   }
@@ -132,7 +133,7 @@ function EmptyOrError({ state, recover }) {
         state === 'filtered' ? '没有符合条件的记录' : '当前范围暂无记录'
       }
     >
-      {state === 'filtered' && <Button onClick={recover}>清除条件</Button>}
+      {state === 'filtered' && <Button onClick={onClear}>清除条件</Button>}
     </Empty>
   )
 }
@@ -148,10 +149,21 @@ function MobileExample({
   const [selected, setSelected] = useState(null)
   const pending = ['loading', 'switching'].includes(state)
   const loading = pending || state === 'refreshing'
-  const hasRows = ['data', 'refreshing', 'refresh-error'].includes(state)
-  const recover = () => {
-    if (state === 'filtered') setAttentionOnly(false)
-    setState('data')
+  const refresh = state === 'refreshing' || state === 'refresh-error'
+  const [lastResult, setLastResult] = useState(null)
+  const scope = `${tab}:${attentionOnly}`
+  const result = refresh && lastResult?.scope === scope ? lastResult.state
+    : attentionOnly && (refresh || state === 'data') ? 'filtered' : refresh ? 'data' : state
+  const hasRows = result === 'data'
+  useLayoutEffect(() => {
+    if (['data', 'empty', 'filtered'].includes(state)) setLastResult({ state: result, scope })
+    if (!hasRows) setSelected(null)
+  }, [scope, state, hasRows, result])
+  const retry = () => setState(state === 'refresh-error' ? result : 'data')
+  const changeAttention = (next) => {
+    setSelected(null)
+    setAttentionOnly(next)
+    setState(next ? 'filtered' : 'data')
   }
   return (
     <section
@@ -176,15 +188,13 @@ function MobileExample({
         <div className="erp-control-example-row" aria-label="样例查询条件" data-sample-part="page-conditions">
           <FilterChip
             selected={attentionOnly}
-            onClick={() => {
-              setAttentionOnly(!attentionOnly)
-              setState(attentionOnly ? 'data' : 'filtered')
-            }}
+            onClick={() => changeAttention(!attentionOnly)}
           >
             需要关注
           </FilterChip>
           <Button
-            icon={<ReloadOutlined />}
+            aria-label="刷新"
+            icon={<ReloadOutlined aria-hidden="true" />}
             loading={state === 'refreshing'}
             disabled={pending}
             onClick={() => setState('refreshing')}
@@ -207,10 +217,11 @@ function MobileExample({
           initialLoading={state === 'loading'}
           label={`正在加载${tab === 'done' ? '已办' : '待办'}任务`}
         >
-          {['empty', 'filtered', 'error', 'refresh-error'].includes(state) && (
-            <div data-sample-part={state === 'refresh-error' ? 'page-refresh' : undefined}>
-              <EmptyOrError state={state} recover={recover} />
-            </div>
+          {state === 'refresh-error' && (
+            <div data-sample-part="page-refresh"><EmptyOrError state={state} onRetry={retry} /></div>
+          )}
+          {['empty', 'filtered', 'error'].includes(result) && (
+            <EmptyOrError state={result} onRetry={retry} onClear={() => changeAttention(false)} />
           )}
           {hasRows && (
             <div className="mobile-task-card-list" data-sample-part="page-visible-record">
@@ -278,7 +289,7 @@ function DesktopExample({ state, setState }) {
             description="页面内容准备中，您仍可使用左侧导航。"
           />
         ) : state === 'error' ? (
-          <EmptyOrError state={state} recover={() => setState('data')} />
+          <EmptyOrError state={state} onRetry={() => setState('data')} />
         ) : (
           <>
             <h3>{destination}</h3>
@@ -291,14 +302,91 @@ function DesktopExample({ state, setState }) {
   )
 }
 
-export default function DevUIPageStateExamples({ annotate, usageExample, sampleDevice, simulating } = {}) {
+const receiptRows = Array.from({ length: 24 }, (_, index) => ({
+  line: index + 1,
+  number: `PR-${String(101 + index).padStart(4, '0')}`,
+  material: ['短毛绒', '吊牌', '填充棉', '绣花线'][index % 4],
+  missing: index === 7 || index === 20,
+}))
+const missingReceipts = receiptRows.filter((row) => row.missing)
+
+function ReceiptReviewExample({ trigger, onReturn }) {
+  const [tab, setTab] = useState('lines')
+  const [index, setIndex] = useState(-1)
+  const list = useRef(null)
+  useLayoutEffect(() => {
+    if (index < 0 || tab !== 'lines') return
+    const body = list.current
+    const target = body.querySelector('[aria-current="true"]')
+    const { bottom } = body.querySelector('th').getBoundingClientRect()
+    body.scrollTop += target.getBoundingClientRect().top - bottom
+    target.focus({ preventScroll: true })
+  }, [index, tab])
+  const returnToRule = () => {
+    onReturn()
+    if (trigger?.isConnected) {
+      trigger.scrollIntoView({ block: 'nearest' })
+      trigger.focus({ preventScroll: true })
+    }
+  }
+  const nextMissing = (index + 1) % missingReceipts.length
+  const locateNext = () => {
+    setTab('lines')
+    setIndex(nextMissing)
+  }
+  return (
+    <section aria-label="入库核对示例" className="erp-control-example-stack" data-sample-part="receipt-review">
+      <div className="erp-control-example-row">
+        <strong>入库核对 · 模拟批次</strong>
+        <Button onClick={returnToRule}>返回检查项</Button>
+      </div>
+      <Alert
+        type="warning"
+        showIcon
+        message={`入库明细共 ${receiptRows.length} 行，${missingReceipts.length} 行缺少发票号码`}
+        action={<Button onClick={locateNext}>定位第 {nextMissing + 1} 处</Button>}
+      />
+      <SlidingTabs
+        aria-label="入库核对内容"
+        activeKey={tab}
+        onChange={setTab}
+        items={[
+          { key: 'lines', label: `入库明细 ${receiptRows.length}` },
+          { key: 'invoice', label: '供应商发票' },
+          { key: 'result', label: '核对结果' },
+        ]}
+      />
+      {tab === 'lines' ? (
+        <div className="erp-receipt-sample-lines" ref={list}>
+          <AppReadTable className="erp-control-table">
+            <thead><tr><th>行号</th><th>入库单</th><th>材料</th><th>发票号码</th></tr></thead>
+            <tbody>
+              {receiptRows.map((row) => (
+                <tr key={row.line} tabIndex={-1} aria-current={row === missingReceipts[index]}>
+                  <td>{row.line}</td><td>{row.number}</td><td>{row.material}</td>
+                  <td>{row.missing ? <strong>缺少发票号码</strong> : '已填写'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </AppReadTable>
+        </div>
+      ) : tab === 'invoice' ? (
+        <p>已填写 {receiptRows.length - missingReceipts.length} 行，另有 {missingReceipts.length} 行待补号码。</p>
+      ) : (
+        <p>请补齐第 {missingReceipts.map((row) => row.line).join('、')} 行的发票号码。</p>
+      )}
+    </section>
+  )
+}
+
+export default function DevUIPageStateExamples({ annotate, usageExample, usageTrigger, onDialogClose, sampleDevice, simulating } = {}) {
   const desktop = sampleDevice === 'desktop'
   const [device, setDevice] = useState(desktop ? 'desktop' : 'mobile')
   const [state, setState] = useState(desktop ? 'route-loading' : 'loading')
   const [width, setWidth] = useState(390)
   const [attentionOnly, setAttentionOnly] = useState(false)
   useLayoutEffect(() => {
-    if (!usageExample) return
+    if (!usageExample || usageExample === 'first-screen') return
     setDevice(usageExample === 'page-specs' ? 'specifications' : 'mobile')
     setState({
       'page-refresh': 'refresh-error',
@@ -307,6 +395,9 @@ export default function DevUIPageStateExamples({ annotate, usageExample, sampleD
     }[usageExample] || 'loading')
     setAttentionOnly(usageExample === 'page-empty')
   }, [usageExample])
+  if (usageExample === 'first-screen') {
+    return <ReceiptReviewExample trigger={usageTrigger} onReturn={onDialogClose} />
+  }
   const states = device === 'mobile' ? MOBILE_STATES : DESKTOP_STATES
   const options = [
     { value: 'mobile', label: '手机任务' },
@@ -318,7 +409,7 @@ export default function DevUIPageStateExamples({ annotate, usageExample, sampleD
   const chooseState = (value) => {
     setState(value)
     if (value === 'filtered') setAttentionOnly(true)
-    else if (simulating) setAttentionOnly(false)
+    else if (value === 'data' || value === 'empty') setAttentionOnly(false)
   }
   const controls = (
     <>
@@ -355,7 +446,7 @@ export default function DevUIPageStateExamples({ annotate, usageExample, sampleD
     </>
   )
   const finish = showExample && ['loading', 'switching', 'refreshing', 'route-loading'].includes(state) ? (
-    <Button onClick={() => setState('data')}>完成读取</Button>
+    <Button onClick={() => setState(device === 'mobile' && attentionOnly ? 'filtered' : 'data')}>完成读取</Button>
   ) : null
   const hint = showExample && state ? (
     <p className="erp-page-state-hint">{STATE_HELP[state]}</p>

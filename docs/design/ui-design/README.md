@@ -42,18 +42,20 @@
 
 组件样例使用共享组件和隔离数据。可在相关场景核对成功、失败、重试和重置。
 
-“补充说明”（`/__dev/ui-design?page=controls&control=help`）直接操作共享 `SupplementalHelp`、业务短说明、生产路线步骤、库存口径、外观对比和完整页面帮助，核对悬停、键盘、点按固定、单个展开及弹窗内 Esc；输入草稿与警告保持可见，样例不写业务数据或账号偏好。
+“补充说明”（`/__dev/ui-design?page=controls&control=help`）直接操作共享 `SupplementalHelp`、业务短说明、生产路线步骤、库存口径、外观对比、一步直达的页面帮助、操作卡数据来源条、上下游迷你节点流与派生页空状态溯源引导，核对悬停、键盘、点按固定、单个展开及弹窗内 Esc；输入草稿与警告保持可见，样例不写业务数据或账号偏好。
 
-在[采购收货单的可交互设计](/__dev/ui-design?page=desktop&erp=%2Ferp%2Fwarehouse%2Finbound)通过「ⓘ → 这页怎么用」核对采购收货帮助和共用步骤图。点动作名查看输入、办理岗位和结果。
+在[采购收货单的可交互设计](/__dev/ui-design?page=desktop&erp=%2Ferp%2Fwarehouse%2Finbound)点标题旁的 ⓘ核对采购收货帮助和共用步骤图。点动作名查看输入、办理岗位和结果。
 
 在[电脑版任务管理](/__dev/ui-design?page=desktop&erp=%2Ferp%2Ftask-board)或[手机版岗位任务](/__dev/ui-design?page=mobile-tasks&role=warehouse)打开一项任务，核对当前责任与待办。点「任务资料」查单据字段，返回后展开相关工作，切换分类并就地核对环节与责任。
 
 <a id="怎样阅读--reading"></a>
 ## 阅读顺序 / Reading
 
-[设计规范](/__dev/ui-design?view=specification)默认打开「间距与密度」。从左栏选主题，在正文标题旁切换「设计说明」和「设计依据」。「查阅规则」定位对应小节。[状态筛选](/__dev/ui-design?view=specification&topic=filters)、[单据明细](/__dev/ui-design?view=specification&topic=lines)和[控制台布局](/__dev/ui-design?view=specification&topic=workbench)可直接操作，点「组件用法」查完整样例。
+[设计规范](/__dev/ui-design?view=specification)默认打开「间距与密度」。从左栏选主题，在顶部操作区切换「设计说明」和「设计依据」。「查阅规则」定位对应小节。[状态筛选](/__dev/ui-design?view=specification&topic=filters)、[单据明细](/__dev/ui-design?view=specification&topic=lines)和[控制台布局](/__dev/ui-design?view=specification&topic=workbench)可直接操作，点「组件用法」查完整样例。
 
-用「通用原则」「ERP 业务」「控制台专用」按适用范围找主题，清空搜索返回原处。可以直接搜使用页面和核对项，例如「进度看板 明细交齐」。从[进度数字](/__dev/ui-design?view=specification&topic=work-progress)切换设备，用「预览进度看板」或「预览手机岗位」对照正式界面。图解与实际入口的区别见[图解阅读](交互设计说明.md#图解阅读--illustrated-reading)。
+选「通用原则」「ERP 业务」或「控制台专用」可缩小主题目录，再搜索页面或核对项。清空搜索保留范围，选「全部」保留关键词。范围旁的数字按左栏条目计算，浏览时「工作中心」算一个入口，搜索时分别计入命中的图解和原文。
+
+例如，选「ERP 业务」并搜索「进度看板 明细交齐」。从[进度数字](/__dev/ui-design?view=specification&topic=work-progress)切换设备，用「预览进度看板」或「预览手机岗位」对照正式界面。图解与实际入口的区别见[图解阅读](交互设计说明.md#图解阅读--illustrated-reading)。
 
 | 分类 | 查阅入口 |
 | --- | --- |
@@ -136,7 +138,7 @@
 | 项目文档的结构化图 | 打开[系统六层职责](/__dev/visualization?figure=erp-layers)和[采购入库节点](/__dev/visualization?figure=purchase-inbound)，核对分组、入口、结果标签和不同主题下的可读性，从原文展开完整图并返回 |
 | 核心文档与其它资料 | 在[项目文档](/__dev/docs)从核心文档切换全部资料，再查一个后端专题。清除搜索后继续读同篇，旧书签打开对应的正式章节 |
 | 从规则找到接口方法 | 打开[JSON-RPC API 说明](../../../server/docs/api.md)，输入 `post_purchase_receipt`，读所选方法的请求、返回及业务域规则。在相邻章节间切换，再回到原方法 |
-| 查看与导出流程图 | 在“导航与视图 → 图形查看器”操作共享查看器，核对默认适应全图、横纵向切换、缩放、全屏返回和导出 SVG。支持按 DiagramViewer、Mermaid 或图表用途搜索，也可[直达样例](/__dev/ui-design?page=controls&control=diagram-viewer) |
+| 查看与导出流程图 | 在“导航与视图 → 图形查看器”操作共享查看器，核对默认适应全图、小字放大阅读、横纵向切换、缩放、全屏返回和导出 SVG。支持按 DiagramViewer、Mermaid 或图表用途搜索，也可[直达样例](/__dev/ui-design?page=controls&control=diagram-viewer) |
 | 按问题选图与读图 | 在[图形目录](/__dev/visualization)选「数据与架构」并搜「实体关系」，点击图名打开正式实体关系图，返回后核对筛选和焦点。再打开「规范」查证，关闭后回到触发按钮。也可从目录打开 ERP 六层职责图和采购入库节点图 |
 | 弹窗、分栏与提示 | “业务编辑弹窗”“通用弹窗”“业务弹窗”“详情分栏”“会话提示”各用正式组件。“详情分栏”用本地文件名演示逐层返回，实际文件预览在有权限的任务附件中核对，“危险操作确认”核对动作前的后果、取消和确认，“操作反馈”核对动作后的消息和恢复 |
 | 切换、空提示和提醒 | “导航与视图”展示内容页签、受控页签条和分段选择，“搜索与筛选”展示筛选按钮及按钮组，“操作与反馈”展示空提示和数字提醒。“页签与视图”和“页面状态”用于组合核对。在[受控页签条](/__dev/ui-design?page=controls&control=tab-list)切换订单交付与生产执行，核对主导航始终一排、专题按需展开、选择各自保留 |
@@ -167,7 +169,7 @@
 
 ### 业务页说明与手册
 
-在[库存台账预览](/__dev/ui-design?page=desktop&erp=%2Ferp%2Fwarehouse%2Finventory)点标题旁的 ⓘ 查看用途，再打开「这页怎么用」，确认办理、完成和交接仍在当前页；点「未预留数量」旁的 ⓘ 核对公式、来源和例子。也可在[组件样例](/__dev/ui-design?page=controls&control=help)核对键盘关闭、焦点恢复和草稿保留。[项目手册](../../manuals/README.md)从研发控制台阅读，实施交接使用离线包。
+在[库存台账预览](/__dev/ui-design?page=desktop&erp=%2Ferp%2Fwarehouse%2Finventory)点标题旁的 ⓘ 直接打开完整指南，确认办理、完成和交接仍在当前页；点「未预留数量」旁的 ⓘ 核对公式、来源和例子。也可在[组件样例](/__dev/ui-design?page=controls&control=help)核对键盘关闭、焦点恢复和草稿保留。[项目手册](../../manuals/README.md)从研发控制台阅读，实施交接使用离线包。
 
 <a id="控制台与统计看什么"></a>
 ### 研发控制台与统计视图

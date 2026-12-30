@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"go.opentelemetry.io/otel/attribute"
 )
 
 const ProcessLinkedWorkflowTaskReconcileMaxLimit = 100
@@ -231,16 +233,9 @@ func (uc *ProcessRuntimeUsecase) CreateLinkedWorkflowTask(ctx context.Context, i
 	if err != nil {
 		return nil, err
 	}
-	instance, err := uc.repo.GetProcessInstance(ctx, normalized.ProcessInstanceID)
+	instance, node, err := uc.loadProcessNode(ctx, normalized.ProcessInstanceID, normalized.ProcessNodeInstanceID)
 	if err != nil {
 		return nil, err
-	}
-	node, err := uc.repo.GetProcessNodeInstance(ctx, normalized.ProcessNodeInstanceID)
-	if err != nil {
-		return nil, err
-	}
-	if node.ProcessInstanceID != instance.ID {
-		return nil, ErrBadParam
 	}
 	if node.NodeType != ProcessNodeTypeHumanTask && node.NodeType != ProcessNodeTypeApproval {
 		return nil, ErrBadParam
@@ -363,7 +358,9 @@ func processInstanceCustomerKey(instance *ProcessInstance) string {
 	return NormalizeCustomerKey(customerKey)
 }
 
-func (uc *ProcessRuntimeUsecase) CompleteLinkedWorkflowTask(ctx context.Context, in *ProcessLinkedWorkflowTaskCompletion, actorID int) (*ProcessNodeInstance, error) {
+func (uc *ProcessRuntimeUsecase) CompleteLinkedWorkflowTask(ctx context.Context, in *ProcessLinkedWorkflowTaskCompletion, actorID int) (_ *ProcessNodeInstance, err error) {
+	ctx, span := startBusinessTrace(ctx, "process.complete_linked_task")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || uc.workflowRepo == nil || in == nil {
 		return nil, ErrBadParam
 	}
@@ -378,6 +375,7 @@ func (uc *ProcessRuntimeUsecase) CompleteLinkedWorkflowTask(ctx context.Context,
 	if task.ProcessInstanceID == nil || task.ProcessNodeInstanceID == nil {
 		return nil, ErrBadParam
 	}
+	span.SetAttributes(attribute.Int("workflow.task_id", task.ID), attribute.Int("process.instance_id", *task.ProcessInstanceID), attribute.Int("process.node_id", *task.ProcessNodeInstanceID))
 	taskStatusKey := strings.TrimSpace(task.TaskStatusKey)
 	if taskStatusKey != "done" && taskStatusKey != "rejected" {
 		return nil, ErrBadParam

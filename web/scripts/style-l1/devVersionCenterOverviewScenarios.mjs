@@ -1,3 +1,5 @@
+import { expect } from 'playwright/test'
+import { assertInViewport } from './pageLayoutViewport.mjs'
 import { installSummaryRoute, selectDeploymentEnvironment, waitForView } from './devVersionCenterScenarios.mjs'
 
 export function createDevVersionCenterOverviewScenarios({ assert, assertNoHorizontalOverflow }) {
@@ -31,6 +33,17 @@ export function createDevVersionCenterOverviewScenarios({ assert, assertNoHorizo
         await target.getByText('尚未取得目标预检证明', { exact: true }).waitFor()
         await publicEntry.getByText('尚未取得公网入口证明', { exact: true }).waitFor()
         assert.equal(await publicEntry.getByText(/未通过/u).count(), 0)
+        const table = overview.getByRole('table', { name: '发布状态摘要' })
+        await expect(overview.getByRole('table')).toHaveCount(1)
+        await expect(table.getByRole('rowgroup', { name: '发布状态' }).locator('tr[data-kind]')).toHaveCount(4)
+        await expect(table.getByRole('rowgroup', { name: '准备条件' }).locator('tr[data-kind]')).toHaveCount(3)
+        const recoveryLink = overview.getByRole('link', { name: '查看恢复回执' })
+        await assertInViewport(recoveryLink, '恢复回执入口', { initial: true })
+        await expect(recoveryLink).toHaveAttribute('href', /target=production-133/u)
+        const filter = overview.getByRole('button', { name: /只看待核对/u })
+        await filter.click()
+        await expect(overview.getByRole('button', { name: /显示全部核对项/u })).toBeVisible()
+        await expect(table.getByText('岗位验收与签收')).toBeVisible()
         const decision = overview.locator('.erp-dev-version-next')
         const fits = await decision.evaluate((panel) => {
           const style = getComputedStyle(panel)
@@ -42,6 +55,13 @@ export function createDevVersionCenterOverviewScenarios({ assert, assertNoHorizo
 
         await selectDeploymentEnvironment(page, 'demo-133')
         await target.getByText('运行态只读预检通过', { exact: true }).waitFor()
+        await expect(filter).toBeVisible()
+        await expect(recoveryLink).toHaveAttribute('href', /target=demo-133/u)
+        await expect(table.locator('tr[data-kind]')).toHaveCount(7)
+        await filter.click()
+        await expect(publicEntry).toHaveCount(0)
+        await expect(target).toBeVisible()
+        await overview.getByRole('button', { name: /显示全部核对项/u }).click()
         await publicEntry.getByText('入口与 demo 环境版本一致', { exact: true }).waitFor()
         await overview.getByRole('rowheader', { name: 'GitLab 不可变版本', exact: true }).waitFor()
         const demo = overviewRead.summary.targets.find(({ key }) => key === 'demo-133')
@@ -79,6 +99,30 @@ export function createDevVersionCenterOverviewScenarios({ assert, assertNoHorizo
         await publicEntry.getByText('页面健康 未通过 · 短信 Provider 通过', { exact: true }).waitFor()
         await overview.getByText(/上次读回于/u).waitFor({ state: 'hidden' })
         await assertNoHorizontalOverflow(page, '发布核验读回状态')
+        Object.assign(overviewRead.summary, {
+          status: 'partial',
+          repository: null,
+          operations: overviewRead.summary.operations.filter(({ terminal }) => terminal),
+          issues: [
+            { code: 'repository_identity_unavailable', level: 'error', message: '无法创建新发布。请检查本机工作区后刷新状态。' },
+            { code: 'target_preflight_unavailable_production_133', level: 'error', message: '正式环境预检超时' },
+          ],
+        })
+        await page.getByRole('button', { name: '刷新状态', exact: true }).click()
+        await overview.getByText(/无法创建新发布/u).waitFor()
+        await decision.getByText('先解除当前发布阻断').waitFor()
+        assert.equal(await overview.getByText(/正式环境预检超时/u).count(), 0)
+        await selectDeploymentEnvironment(page, 'production-133')
+        await overview.getByText(/正式环境预检超时/u).waitFor()
+        await assertNoHorizontalOverflow(page, '发布检查按目标显示警告')
+        Object.assign(overviewRead.summary, {
+          versions: [],
+          releaseVersionPolicy: null,
+          issues: [{ code: 'gitlab_provider_unavailable', level: 'error', message: 'GitLab 版本读取失败' }],
+        })
+        await page.getByRole('button', { name: '刷新状态', exact: true }).click()
+        await overview.getByText('版本目录未读回，制品待核对', { exact: true }).waitFor()
+        assert.equal(await overview.getByText(/尚无可用版本|尚无发布制品/u).count(), 0)
       },
     },
   ]

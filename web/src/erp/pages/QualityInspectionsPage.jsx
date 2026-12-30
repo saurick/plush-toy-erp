@@ -19,6 +19,7 @@ import { inspectionGroupForRecord, inspectionGroups, inspectionGroupUsesStock } 
 import { qualitySheets } from '../utils/operationWorkbooks.mjs'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
+import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useWorkflowTaskBusinessBusy from '../hooks/useWorkflowTaskBusinessBusy.js'
 
@@ -82,6 +83,7 @@ import {
 } from '../components/quality-inspections/QualityInspectionForms.jsx'
 import {
   buildQualityInspectionDataColumns,
+  inspectionBatchNumber,
   buildQualityInspectionExportColumns,
   isProductionStageQualityInspection,
   QUALITY_DATE_FILTER_OPTIONS,
@@ -120,7 +122,6 @@ import {
   searchParamText,
 } from '../utils/routeQuery.mjs'
 import {
-  canOpenRelatedDocumentPath,
   clearLinkedDocumentParams,
   linkedDocumentContext,
   relatedDocumentRoute,
@@ -249,19 +250,7 @@ export default function QualityInspectionsPage() {
     Number(selectedRow?.id || 0) === Number(routeQualityInspectionID)
       ? String(selectedRow?.inspection_no || '').trim()
       : ''
-  const allowedMenuPaths = useMemo(
-    () => outletContext?.allowedMenuPaths || [],
-    [outletContext?.allowedMenuPaths]
-  )
-  const canOpenRelatedPath = useCallback(
-    (path) =>
-      canOpenRelatedDocumentPath({
-        path,
-        adminProfile,
-        allowedMenuPaths,
-      }),
-    [adminProfile, allowedMenuPaths]
-  )
+  const canOpenRelatedPath = useRelatedDocumentAccess(adminProfile, outletContext?.allowedMenuPaths)
 
   const beginLatestRequest = useLatestRequestCoordinator()
   const selectedPurchaseReceiptID = Form.useWatch(
@@ -424,6 +413,10 @@ export default function QualityInspectionsPage() {
       uniqueReferenceOptions(purchaseReceiptItems, purchaseReceiptItemOption),
     [purchaseReceiptItems]
   )
+  const lotNumbers = useMemo(
+    () => new Map(inventoryLots.map((lot) => [Number(lot.id || lot.lot_id), lot.lot_no])),
+    [inventoryLots]
+  )
   const inventoryLotOptions = useMemo(
     () => uniqueReferenceOptions(inventoryLots, inventoryLotOption),
     [inventoryLots]
@@ -459,7 +452,7 @@ export default function QualityInspectionsPage() {
     canCreatePurchaseReturn,
     canCreateRejectionDisposition,
     canReadPurchaseReturn,
-    inventoryLotOptions,
+    lotNumbers,
     materialOptions,
     purchaseReceiptItems,
     purchaseReceipts,
@@ -871,15 +864,7 @@ export default function QualityInspectionsPage() {
     qualityDispositionDisabled, selectedDispositionKind, openSelectedQualityDisposition, outletContext?.workflowTaskNavigation?.businessReceipt, outletContext?.taskBusiness?.readOnly])
 
   const selectedRowLabel = selectedRow
-    ? `${selectedRow.inspection_no || '质量检验单已关联'} / ${
-        isProductionStageQualityInspection(selectedRow)
-          ? String(selectedRow.wip_batch_no || '').trim() || '—'
-          : referenceLabel(
-              inventoryLotOptions,
-              selectedRow.inventory_lot_id,
-              '批次'
-            )
-      }`
+    ? `${selectedRow.inspection_no || '质量检验单已关联'} · ${inspectionBatchNumber(selectedRow, lotNumbers, '—')}`
     : '请先选择一张质量检验单'
 
   const isCreatingInspection =
@@ -916,7 +901,7 @@ export default function QualityInspectionsPage() {
   const decisionSourceSummary = buildQualityInspectionDecisionSourceSummary({
     inspection: inspectionModal?.inspection,
     allPurchaseReceiptItemOptions,
-    inventoryLotOptions,
+    lotNumbers,
     materialOptions,
     productOptions,
     purchaseReceiptOptions,
@@ -929,49 +914,21 @@ export default function QualityInspectionsPage() {
     cancel: '确认取消',
   }[inspectionModal?.mode || 'create']
 
-  const exportColumns = useMemo(() => {
-    const columns = buildQualityInspectionExportColumns({
-      allPurchaseReceiptItemOptions,
-      inventoryLotOptions,
-      materialOptions,
-      productOptions,
-      purchaseReceiptOptions,
-      warehouseOptions,
-    })
-    return applyEffectiveFieldPolicyFlags({
-      adminProfile,
-      moduleKey: QUALITY_INSPECTIONS_MODULE_KEY,
-      columns,
-    })
-  }, [
+  const columnOptions = useMemo(() => ({
+    activeGroup,
     allPurchaseReceiptItemOptions,
-    adminProfile,
-    inventoryLotOptions,
+    lotNumbers,
     materialOptions,
     productOptions,
     purchaseReceiptOptions,
     warehouseOptions,
-  ])
-
-  const dataColumns = useMemo(
-    () =>
-      buildQualityInspectionDataColumns({
-        allPurchaseReceiptItemOptions,
-        inventoryLotOptions,
-        materialOptions,
-        productOptions,
-        purchaseReceiptOptions,
-        warehouseOptions,
-      }),
-    [
-      allPurchaseReceiptItemOptions,
-      inventoryLotOptions,
-      materialOptions,
-      productOptions,
-      purchaseReceiptOptions,
-      warehouseOptions,
-    ]
-  )
+  }), [activeGroup, allPurchaseReceiptItemOptions, lotNumbers, materialOptions, productOptions, purchaseReceiptOptions, warehouseOptions])
+  const exportColumns = useMemo(() => applyEffectiveFieldPolicyFlags({
+    adminProfile,
+    moduleKey: QUALITY_INSPECTIONS_MODULE_KEY,
+    columns: buildQualityInspectionExportColumns(columnOptions),
+  }), [adminProfile, columnOptions])
+  const dataColumns = useMemo(() => buildQualityInspectionDataColumns(columnOptions), [columnOptions])
 
   const {
     tableColumns: columns,
@@ -984,11 +941,6 @@ export default function QualityInspectionsPage() {
     moduleTitle: '质量检验列表',
     columns: dataColumns,
   })
-  const detailColumns = useMemo(() => [
-    ...visibleDataColumns,
-    ...exportColumns.filter((column) => column.dataIndex === 'result'),
-  ], [exportColumns, visibleDataColumns])
-
   const loadExportQualityInspections = useCallback(
     (options) => loadQualityInspectionExport(qualityQuery, options),
     [qualityQuery]
@@ -997,7 +949,12 @@ export default function QualityInspectionsPage() {
   const { exporting, exportRows: exportQualityInspections } =
     useBusinessListExport({
       requestKey: 'quality-inspections-export',
-      loadRows: loadExportQualityInspections,
+      loadRows: ({ signal }) => loadExportQualityInspections({
+        signal,
+        lotNumbers: canReadReference(adminProfile, 'inventory_lots') &&
+          exportColumns.some((column) => column.dataIndex === 'inventory_lot_id' && !column.hiddenByEffectiveFieldPolicy)
+          ? lotNumbers : undefined,
+      }),
       filename: `质量检验-${currentBusinessDate()}`,
       columns: exportColumns,
       recordLabel: '质检单',
@@ -1087,6 +1044,7 @@ export default function QualityInspectionsPage() {
       )}
 
       <BusinessOperationPanel
+        lineage={{ pageKey: 'quality-inspections' }}
         compact
         onClearFilters={clearFilters}
         activeFilterCount={activeFilterCount}
@@ -1677,7 +1635,7 @@ export default function QualityInspectionsPage() {
             ? [{ key: 'batch', label: '在制批次', children: selectedRow?.wip_batch_no || selectedRow?.batch_no }]
             : [
                 { key: 'source', label: selectedRow?.source_type === 'SHIPMENT' ? '出货单' : '来源单号', children: selectedRow?.source_no || '单号未提供' },
-                { key: 'lot', label: '库存批次', children: referenceLabel(inventoryLotOptions, selectedRow?.inventory_lot_id, '批次', { emptyText: '未关联' }) },
+                { key: 'lot', label: '库存批次', children: inspectionBatchNumber(selectedRow, lotNumbers, '未关联') },
               ]),
           { key: 'state', label: '当前状态', children: selectedRow?.status === QualityInspectionStatus.DRAFT ? '待提交检验' : '待质量判定' },
         ]}
@@ -1737,7 +1695,7 @@ export default function QualityInspectionsPage() {
         documentType="quality_inspection"
         documentNumber={detailInspection?.inspection_no}
         descriptionInHelp
-        columns={detailColumns}
+        columns={visibleDataColumns}
         description="查看当前质检单的来源、批次、检验状态和判定结果；如需提交、判定或取消，请使用列表上方的当前操作区。"
         open={Boolean(detailInspection)}
         record={detailInspection}
@@ -1866,11 +1824,7 @@ export default function QualityInspectionsPage() {
                             '仓库'
                           )}`,
                           selectedPurchaseReceiptItem.lot_id
-                            ? `批次：${referenceLabel(
-                                inventoryLotOptions,
-                                selectedPurchaseReceiptItem.lot_id,
-                                '批次'
-                              )}`
+                            ? `批次：${selectedPurchaseReceiptItem.lot_no || lotNumbers.get(Number(selectedPurchaseReceiptItem.lot_id)) || '—'}`
                             : '',
                         ]
                           .filter(Boolean)

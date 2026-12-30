@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Button } from 'antd'
+import { AppMatrixTable } from '@/common/components/table/AppReadTable.jsx'
 import { buildResponsibilityGraph } from '../config/devRoleResponsibilities.mjs'
 import { downloadCSVRows } from '../../erp/utils/csvExport.mjs'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
@@ -26,9 +27,8 @@ function DutyTable({ roles, roleLabel, children }) {
     return cell && cell.cellIndex >= 2 ? roles[cell.cellIndex - 2] : null
   }
   return (
-    <table
+    <AppMatrixTable
       className="erp-dev-tool-table erp-dev-permission-matrix__table"
-      data-table-lines="appearance"
       data-role-compare={roles.length > 1 || undefined}
       style={{ '--duty-role-count': roles.length }}
       aria-label="岗位与办理事项"
@@ -55,7 +55,7 @@ function DutyTable({ roles, roleLabel, children }) {
         </tr>
       </thead>
       {children}
-    </table>
+    </AppMatrixTable>
   )
 }
 

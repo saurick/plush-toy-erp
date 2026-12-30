@@ -2151,7 +2151,7 @@ test("production artifacts pin the verified Chromium build and async warmup", ()
       "npm config set registry https://registry.npmmirror.com",
     );
     const pnpmInstallIndex = builderDockerfile.indexOf(
-      "npm install -g pnpm@10.34.5",
+      "npm install -g pnpm@10.34.10",
     );
     assert.ok(registryIndex >= 0);
     assert.ok(pnpmInstallIndex > registryIndex);

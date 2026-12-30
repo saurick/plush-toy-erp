@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -78,19 +79,37 @@ func TestInventoryPostgresBusinessTrace(t *testing.T) {
 		ctx, parent := tp.Tracer("verification").Start(context.Background(), "verification.production_connection")
 		var result int
 		err = d.SQLDB().QueryRowContext(ctx, "SELECT 1").Scan(&result)
-		parent.End()
+		defer parent.End()
 		if err != nil {
 			t.Fatal(err)
 		}
 		if result != 1 {
 			t.Fatalf("production NewData query returned %d, want 1", result)
 		}
-		for _, span := range recorder.Ended() {
-			if span.Name() == "sql.conn.query" && span.SpanContext().TraceID() == parent.SpanContext().TraceID() && span.Parent().SpanID() == parent.SpanContext().SpanID() {
-				return
-			}
+		// A PostgreSQL conversion error includes the rejected parameter in its text.
+		// Confirm the driver returned it, but no span event/status/attribute did.
+		err = d.SQLDB().QueryRowContext(ctx, "SELECT $1::text::integer", "private-trace-parameter").Scan(&result)
+		if err == nil || !strings.Contains(err.Error(), "private-trace-parameter") {
+			t.Fatal("expected driver error with test sentinel")
 		}
-		t.Fatal("production NewData query has no SQL child span")
+		queries, failed := 0, 0
+		for _, span := range recorder.Ended() {
+			if span.Name() != "sql.conn.query" || span.SpanContext().TraceID() != parent.SpanContext().TraceID() {
+				continue
+			}
+			if span.Parent().SpanID() != parent.SpanContext().SpanID() {
+				t.Fatal("production query lost its parent")
+			}
+			queries++
+			if span.Status().Code == codes.Error {
+				failed++
+			}
+			assertSafeTrace(t, span)
+		}
+		if queries != 2 || failed != 1 {
+			t.Fatalf("SQL queries=%d failures=%d", queries, failed)
+		}
+		t.Logf("production_connection trace_id=%s", parent.SpanContext().TraceID())
 	})
 	config, err := pgx.ParseConfig(dsn)
 	if err != nil {
@@ -98,7 +117,7 @@ func TestInventoryPostgresBusinessTrace(t *testing.T) {
 	}
 	writes := &businessTraceWriteRecorder{}
 	config.Tracer = writes
-	db := otelsql.OpenDB(stdlib.GetConnector(*config), otelsql.WithSpanOptions(postgresSQLSpanOptions()))
+	db := otelsql.OpenDB(stdlib.GetConnector(*config), postgresTraceOptions()...)
 	client := newBusinessEntClient(ent.Driver(entsql.OpenDB(dialect.Postgres, db)))
 	t.Cleanup(func() { _ = client.Close() })
 	d := &Data{postgres: client, sqldb: db, sqlDialect: dialect.Postgres}
@@ -157,6 +176,18 @@ func (r *businessTraceWriteRecorder) take() []businessTraceWrite {
 	return writes
 }
 
+func assertSafeTrace(t *testing.T, span sdktrace.ReadOnlySpan) {
+	t.Helper()
+	if strings.Contains(fmt.Sprint(span.Status(), span.Events(), span.Attributes()), "private-trace-") {
+		t.Fatalf("%s exposed a private value", span.Name())
+	}
+	for _, attr := range span.Attributes() {
+		if strings.Contains(string(attr.Key), "statement") || strings.Contains(string(attr.Key), "query.text") {
+			t.Fatalf("%s recorded SQL text", span.Name())
+		}
+	}
+}
+
 func (h *businessTracePostgresHarness) check(t *testing.T, label, operation string, wantErr error, requireWrites bool, call func(context.Context) error) {
 	t.Helper()
 	ctx := pkglogger.WithRequestID(context.Background(), "business-trace-"+postgresTestSuffix())
@@ -177,13 +208,12 @@ func (h *businessTracePostgresHarness) check(t *testing.T, label, operation stri
 		}
 		byID[span.SpanContext().SpanID()] = span
 		if span.Name() == operation && span.Parent().SpanID() == parent.SpanContext().SpanID() {
+			if business != nil {
+				t.Fatalf("%s duplicate business span", label)
+			}
 			business = span
 		}
-		for _, attr := range span.Attributes() {
-			if strings.Contains(string(attr.Key), "statement") || strings.Contains(string(attr.Key), "query.text") || strings.Contains(attr.Value.AsString(), "private-trace-") {
-				t.Fatalf("%s leaked SQL or fixture payload", label)
-			}
-		}
+		assertSafeTrace(t, span)
 	}
 	if business == nil {
 		t.Fatalf("%s has no request child %s", label, operation)
@@ -194,6 +224,17 @@ func (h *businessTracePostgresHarness) check(t *testing.T, label, operation stri
 	}
 	if business.Status().Code != wantStatus {
 		t.Fatalf("%s trace status=%v", label, business.Status())
+	}
+	if strings.HasPrefix(operation, "process.") && strings.HasSuffix(label, "_replay") {
+		var settled bool
+		for _, attr := range business.Attributes() {
+			if attr.Key == "process.settled" {
+				settled = attr.Value.AsBool()
+			}
+		}
+		if !settled {
+			t.Fatalf("%s missing verified settlement", label)
+		}
 	}
 	sqlChildren := 0
 	for _, span := range spans {

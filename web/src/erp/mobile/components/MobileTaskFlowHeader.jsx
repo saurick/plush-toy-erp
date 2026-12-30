@@ -12,31 +12,21 @@ export function MobileTaskFlowHeaderView({
   backLabel = '返回任务列表',
   busy = false,
   canOpenProcess = false,
-  canOpenReceipt = false,
   currentStep = 'detail',
   onBack = () => {},
   onOpenDetail = null,
   onOpenProcess = null,
-  onOpenReceipt = null,
-  processUnavailableLabel = '当前不可办理',
-  receiptUnavailableLabel = '办理后开放',
+  reading = 'context',
+  setReading,
+  canRelate = false,
   panelPrefix,
   showSteps = true,
-  title = '任务信息',
+  title = '任务资料',
   trailing = null,
 }) {
-  const value = WORKFLOW_STEP_KEYS[currentStep]
-  const actions = {
-    context: onOpenDetail,
-    action: canOpenProcess ? onOpenProcess : null,
-    confirm: canOpenReceipt ? onOpenReceipt : null,
-  }
-  const availability = {
-    context: value === 'context' || Boolean(actions.context),
-    action: value === 'action' || Boolean(actions.action),
-    confirm: value === 'confirm' || Boolean(actions.confirm),
-  }
-
+  const handling = currentStep === 'process'
+  const value = handling ? 'action' : reading
+  const availability = { context: true, action: handling || canOpenProcess, related: canRelate, history: true }
   return (
     <MobileDetailHeader
       title={title}
@@ -51,10 +41,15 @@ export function MobileTaskFlowHeaderView({
         busy={busy}
         mobileStepKeys={MOBILE_STEP_KEYS}
         panelPrefix={panelPrefix}
-        actionUnavailableLabel={processUnavailableLabel}
-        resultUnavailableLabel={receiptUnavailableLabel}
         hidden={!showSteps}
-        onChange={(step) => { if (step !== value) actions[step]?.() }}
+        onChange={(step) => {
+          if (step === value) return
+          if (step === 'action') onOpenProcess?.()
+          else {
+            setReading?.(step)
+            if (handling) onOpenDetail?.()
+          }
+        }}
       />
     </MobileDetailHeader>
   )

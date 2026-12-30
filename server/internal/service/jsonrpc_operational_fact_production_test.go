@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -11,6 +12,29 @@ import (
 	"github.com/shopspring/decimal"
 	"google.golang.org/protobuf/types/known/structpb"
 )
+
+func TestJsonrpcOperationalFactReceiptRequiresReleasedHandwork(t *testing.T) {
+	admin := workflowJSONRPCAdmin([]string{biz.WarehouseRoleKey},
+		biz.PermissionProductionCompletionCreate, biz.PermissionProductionWIPRead,
+		biz.PermissionWarehouseInboundConfirm, biz.PermissionProductionFactRead)
+	repo := &productionModuleGateOperationalFactRepo{receiptError: biz.ErrProductionWIPInvalidTransition}
+	d := newOperationalFactJSONRPCTestDataWithRepo(t, admin, repo)
+	activateOperationalFactTestCustomerConfig(t, d, customerConfigPublishParamsWithRevisionAndModuleState(
+		t, customerConfigPublishParams(t), "2026.12.29.production-receipt", "production", "enabled",
+	))
+	for method, params := range map[string]*structpb.Struct{
+		"create_production_completion_from_order": productionFactModuleGateParams(t),
+		"post_production_fact":                    mustJSONRPCStruct(t, map[string]any{"id": 500, "expected_version": 1}),
+	} {
+		_, got, err := d.handleOperationalFact(workflowJSONRPCAdminContext(), method, "receipt", params)
+		if err != nil || got == nil || got.Code != errcode.BusinessRuleViolation.Code || got.Message != "在制批次尚未检验放行或状态已变化，不能办理成品收仓，请刷新后核对检验结果" {
+			t.Errorf("%s rejection = %v, error = %v", method, got, err)
+		}
+	}
+	if repo.createProductionFactCalls != 1 || repo.postProductionFactCalls != 1 {
+		t.Fatalf("receipt calls: create=%d post=%d", repo.createProductionFactCalls, repo.postProductionFactCalls)
+	}
+}
 
 func TestProductionFactReadIdentityDTO(t *testing.T) {
 	got := productionFactToAny(&biz.ProductionFact{
@@ -246,6 +270,7 @@ func productionMaterialIssueModuleGateParams(t *testing.T) *structpb.Struct {
 
 type productionModuleGateOperationalFactRepo struct {
 	stubBusinessDashboardOperationalFactRepo
+	receiptError                       error
 	createProductionFactCalls          int
 	createProductionMaterialIssueCalls int
 	saveProductionFactDraftCalls       int
@@ -332,6 +357,9 @@ func (r *productionModuleGateOperationalFactRepo) WarehouseIsActive(context.Cont
 
 func (r *productionModuleGateOperationalFactRepo) CreateProductionFactDraft(_ context.Context, in *biz.OperationalFactMutation) (*biz.ProductionFact, error) {
 	r.createProductionFactCalls++
+	if r.receiptError != nil {
+		return nil, r.receiptError
+	}
 	copy := *in
 	r.lastProductionFactCreate = &copy
 	now := time.Now()
@@ -381,6 +409,9 @@ func (r *productionModuleGateOperationalFactRepo) SaveProductionFactDraft(_ cont
 
 func (r *productionModuleGateOperationalFactRepo) PostProductionFact(_ context.Context, in *biz.OperationalFactStatusMutation) (*biz.ProductionFact, error) {
 	r.postProductionFactCalls++
+	if r.receiptError != nil {
+		return nil, fmt.Errorf("post_production_fact: %w", r.receiptError)
+	}
 	if r.factStatuses == nil {
 		r.factStatuses = map[int]string{}
 	}

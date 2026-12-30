@@ -28,10 +28,13 @@ def check(condition):
 
 
 def validate(state):
-    check(set(state) == {'enabled', 'day', 'revision'})
-    check(type(state['enabled']) is bool and re.fullmatch('[a-f0-9]{32}', state['revision']))
+    check(set(state) == {'mode', 'enabled', 'day', 'revision'})
+    check(state['mode'] in ('off', 'on-demand', 'full'))
+    check(state['enabled'] is (state['mode'] != 'off'))
+    check(re.fullmatch('[a-f0-9]{32}', state['revision']))
     day = state['day']
     if day is not None:
+        check(state['mode'] == 'on-demand')
         check(datetime.strptime(day, '%Y-%m-%d').date().isoformat() == day)
     return state
 
@@ -55,14 +58,18 @@ def current():
             pass
     check(last and last.endswith(b'\n'))
     event = json.loads(last)
-    state = validate({key: event[key] for key in ('enabled', 'day', 'revision')})
+    # Boolean-only records predate full mode and can only grant on-demand use.
+    if 'mode' not in event:
+        check(type(event['enabled']) is bool)
+        event['mode'] = 'on-demand' if event['enabled'] else 'off'
+    state = validate({key: event[key] for key in ('mode', 'enabled', 'day', 'revision')})
     if state['day'] and state['day'] != today():
-        state.update(enabled=False, day=None)
+        state.update(mode='off', enabled=False, day=None)
     return state
 
 
-def record(enabled, day, source):
-    state = validate(dict(enabled=enabled, day=day, revision=uuid4().hex))
+def record(mode, day, source):
+    state = validate(dict(mode=mode, enabled=mode != 'off', day=day, revision=uuid4().hex))
     event = dict(state, source=source, at=datetime.now(timezone.utc).isoformat())
     fd = os.open(JOURNAL, os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW)
     with os.fdopen(fd, 'a') as stream:
@@ -72,13 +79,13 @@ def record(enabled, day, source):
     return current()
 
 
-def update(expected, enabled, day, source):
+def update(expected, mode, day, source):
     state = current()
     if state['revision'] != expected or (day and day != today()):
         return None
-    if state['enabled'] == enabled and state['day'] == day:
+    if state['mode'] == mode and state['day'] == day:
         return state
-    return record(enabled, day, source)
+    return record(mode, day, source)
 
 
 def version():
@@ -122,13 +129,13 @@ def sync(request, source):
         if state != before:
             return {'conflict': True}
     else:
-        state = update(before['revision'], request['enabled'], request.get('day'), source)
+        state = update(before['revision'], request['mode'], request.get('day'), source)
         if state is None:
             return {'conflict': True}
-    if remote and (state['enabled'], state['day']) != (remote['enabled'], remote['day']):
+    if remote and (state['mode'], state['day']) != (remote['mode'], remote['day']):
         if not request['remote'] and request['action'] != 'retry':
             return pair(state, remote)
-        remote = peer(dict(expected=remote['revision'], enabled=state['enabled'], day=state['day']))
+        remote = peer(dict(expected=remote['revision'], mode=state['mode'], day=state['day']))
     latest = current()
     return pair(latest, remote) if latest == state else {'conflict': True}
 
@@ -140,12 +147,12 @@ def dispatch(action):
         payload = envelope['command']
         if payload is None:
             return current()
-        return update(payload['expected'], payload['enabled'], payload['day'], 'peer') or current()
+        return update(payload['expected'], payload['mode'], payload['day'], 'peer') or current()
     if action in ('init-today', 'init-off'):
         with JOURNAL.open('xb'):
             pass
         temporary = action == 'init-today'
-        return record(temporary, today() if temporary else None, 'install')
+        return record('on-demand' if temporary else 'off', today() if temporary else None, 'install')
     if action == 'mode':
         return current()
     if action == 'status':
@@ -156,12 +163,16 @@ def dispatch(action):
         return pair(current(), remote)
     if action == 'apply':
         intent = json.load(sys.stdin)
-        check(intent['action'] in ('set', 'retry') and 'day' not in intent)
+        check(intent['action'] in ('set', 'retry'))
+        fields = {'action', 'local', 'remote'}
+        if intent['action'] == 'set':
+            fields.add('mode')
+        check(set(intent) == fields)
         return sync(intent, 'workbench')
-    if action in ('on', 'off', 'today', 'retry'):
+    if action in ('on', 'off', 'full', 'today', 'retry'):
         state = current()
         return sync(dict(local=state['revision'], remote=None,
-                         action=action, enabled=action != 'off',
+                         action=action, mode='on-demand' if action in ('on', 'today') else action,
                          day=today() if action == 'today' else None), 'chat')
     raise ValueError('unknown action')
 

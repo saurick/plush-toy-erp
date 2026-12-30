@@ -3,11 +3,56 @@ import { Alert, Button, Form, Input } from 'antd'
 import Modal from '@/common/components/modal/AppModal'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import ERPAppearanceHelp from '@/common/components/theme/ERPAppearanceHelp'
-import { BusinessHelpLabel, BusinessPageHelpTrigger } from '@/erp/components/help/BusinessContextHelp'
+import {
+  BusinessHelpLabel,
+  BusinessLineageBar,
+  BusinessLineageEmptyState,
+  BusinessLineageFlow,
+  BusinessPageHelpTrigger,
+  BusinessSourceDocument,
+} from '@/erp/components/help/BusinessContextHelp'
+import { getBusinessUsabilityEntry } from '@/erp/config/businessUsabilityCatalog.mjs'
 import ProductionRouteHelp from '@/erp/components/production-orders/ProductionRouteHelp.jsx'
 import BusinessTextArea from '@/erp/components/business-list/BusinessTextArea.jsx'
 
+const sampleOrder = { label: '采购单', number: 'PO-DEMO-026' }
+
+function SourceDocumentExample() {
+  const [open, setOpen] = useState(false)
+  return (
+    <section>
+      <h3>来源单据</h3>
+      <div className="erp-supplemental-help-example__examples">
+        <span data-sample-part="source-link">
+          电脑端有权查看
+          <BusinessSourceDocument
+            {...sampleOrder}
+            to="#source-order-example"
+            onClick={(event) => {
+            event.preventDefault()
+            setOpen(true)
+          }}
+          />
+        </span>
+        <span data-sample-part="source-text">
+          无查看权限
+          <BusinessSourceDocument {...sampleOrder} />
+        </span>
+      </div>
+      <Modal
+        title={`示例采购单 · ${sampleOrder.number}`}
+        open={open}
+        onCancel={() => setOpen(false)}
+        footer={<Button onClick={() => setOpen(false)}>返回样例</Button>}
+      >
+        <p id="source-order-example">采购明细 · 米白色短毛绒 6 米</p>
+      </Modal>
+    </section>
+  )
+}
+
 export default function DevSupplementalHelpExample({ usageExample }) {
+  const [filtered, setFiltered] = useState(false)
   const [draft, setDraft] = useState('保留这段演示草稿')
   const [open, setOpen] = useState(false)
   const [densityOpen, setDensityOpen] = useState(false)
@@ -49,9 +94,23 @@ export default function DevSupplementalHelpExample({ usageExample }) {
         <Button onClick={() => setOpen(true)}>在弹窗中查看</Button>
       </div>
       <div className="erp-supplemental-help-example__examples">
-        <span data-sample-part="page-help">完整页面帮助 <BusinessPageHelpTrigger pageKey="accessories-purchase" /></span>
+        <span data-sample-part="page-help">点击直接打开完整指南 <BusinessPageHelpTrigger pageKey="accessories-purchase" /></span>
         <span>查询页帮助 <BusinessPageHelpTrigger pageKey="system-audit-logs" /></span>
       </div>
+      <section data-sample-part="lineage-bar">
+        <h3>操作卡数据来源</h3>
+        <BusinessLineageBar pageKey="accessories-purchase" viewKey="followup" />
+      </section>
+      <section data-sample-part="lineage-flow">
+        <h3>上下游迷你节点流</h3>
+        <BusinessLineageFlow entry={getBusinessUsabilityEntry('accessories-purchase', 'followup')} />
+      </section>
+      <section data-sample-part="lineage-empty">
+        <h3>无主新增页空状态溯源引导</h3>
+        <BusinessLineageEmptyState pageKey="payables" filtered={filtered} onClear={() => setFiltered(false)} />
+        {!filtered && <Button size="small" onClick={() => setFiltered(true)}>模拟筛选无结果</Button>}
+      </section>
+      <SourceDocumentExample />
       <Alert type="warning" data-sample-part="help-warning" showIcon message="缺少参考编号，请填好后再提交。" />
       <Modal
         title="弹窗内的补充说明"

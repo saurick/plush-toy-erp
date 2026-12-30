@@ -4,7 +4,7 @@ import { useWorkbenchPagination } from '@/dev-workbench/config/devPagination.mjs
 import WorkbenchRecordList from '../../../components/WorkbenchRecordList.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
-import { WorkbenchSection, WorkbenchSectionHeading, WorkbenchToolbar } from '../../../components/WorkbenchPattern.jsx'
+import { WorkbenchSection, WorkbenchToolbar } from '../../../components/WorkbenchPattern.jsx'
 import { formatDeliveryBytes } from '../../../config/devDelivery.mjs'
 import {
   RETENTION_STATES,
@@ -12,7 +12,7 @@ import {
 } from '../../../config/devRetention.mjs'
 
 const { Text } = Typography
-export default function BackupRetentionPanel({ retention, stale, selectedKey, onOpenBackup }) {
+export default function BackupRetentionPanel({ scope, retention, stale, selectedKey, onOpenBackup }) {
   const [environment, setEnvironment] = useState('demo')
   const rows = retainedBackupRows(retention, environment)
   const pagination = useWorkbenchPagination(rows.length, environment)
@@ -23,32 +23,23 @@ export default function BackupRetentionPanel({ retention, stale, selectedKey, on
       <WorkbenchRecordList
         aria-label="备份保留记录清单"
         filters={(
-          <>
-            {retentionUnverified ? (
-              <Alert
-                type="warning"
-                showIcon
-                message="最新轮换状态暂未确认，以下为已有记录"
-              />
-              ) : null}
-            <WorkbenchSectionHeading
-              title="备份保留记录"
-              description="各环境与备份来源分别保留最近 7 份，受保护的恢复点额外保留。"
+          <WorkbenchToolbar tools={retention ? <DevTimestamp value={retention.generatedAt} action="轮换核对于" /> : undefined}>
+            {scope}
+            <Segmented
+              aria-label="备份环境"
+              options={[
+                'demo',
+                'test',
+                'erp',
+                { label: 'GitLab', value: 'gitlab' },
+              ]}
+              value={environment}
+              onChange={setEnvironment}
             />
-            <WorkbenchToolbar tools={retention ? <DevTimestamp value={retention.generatedAt} action="轮换核对于" /> : undefined}>
-              <Segmented
-                aria-label="备份环境"
-                options={[
-                  'demo',
-                  'test',
-                  'erp',
-                  { label: 'GitLab', value: 'gitlab' },
-                ]}
-                value={environment}
-                onChange={setEnvironment}
-              />
-            </WorkbenchToolbar>
-          </>
+          </WorkbenchToolbar>
+        )}
+        tableHeader={retentionUnverified && (
+          <Alert type="warning" showIcon message="最新轮换状态暂未确认，以下为已有记录" />
         )}
         selectedKey={selectedKey}
         onOpen={onOpenBackup}

@@ -130,7 +130,6 @@ export async function assertBusinessMermaidGraph(diagram) {
       overlaps,
       invisible: nodes.filter(({ rect }) => rect.width <= 0 || rect.height <= 0).map(({ key }) => key),
       clippedLabels: [...root.querySelectorAll('foreignObject')].filter((node) => node.firstElementChild && node.firstElementChild.getBoundingClientRect().height > node.getBoundingClientRect().height + 2).map((node) => node.textContent),
-      printFontPoints: [...root.querySelectorAll('[data-flow-print-part] svg text')].filter((node) => node.textContent.trim()).map((node) => parseFloat(getComputedStyle(node).fontSize) * Math.hypot(node.getScreenCTM().a, node.getScreenCTM().b) * 0.75),
     }
   })
   assert(geometry.scrollWidth <= geometry.width + 1, 'Mermaid 图不得撑宽页面')
@@ -141,5 +140,4 @@ export async function assertBusinessMermaidGraph(diagram) {
   if (geometry.decisionDirection) await assertApprovalTracks(diagram, geometry.decisionDirection)
   assert.deepEqual(geometry.overlaps, [], '连线标签须避开其他条件和节点，编号逐一对应完整说明')
   assert.deepEqual(geometry.overlappingParts, [], '分段图之间不得重叠')
-  assert(geometry.printFontPoints.every((points) => points >= 9), '纸面图中文字不得小于 9pt')
 }

@@ -22,7 +22,7 @@ import {
   resolveDeliveryOperationStore,
   transitionDeliveryOperation,
 } from "./delivery-operation-store.mjs";
-import { releaseManifestFixture } from "./release-catalog-test-fixtures.mjs";
+import { releaseManifestFixture, rehearsalReceiptFixture } from "./release-catalog-test-fixtures.mjs";
 import { executePromotion } from "./promotion-executor.mjs";
 
 const SHA = "a".repeat(40);
@@ -108,71 +108,14 @@ function artifactManifest() {
 }
 
 function rehearsalReceipt(artifact) {
-  const runtime = {
-    serverHealth: "passed",
-    serverReady: "passed",
-    webHealth: "passed",
-    webRoot: "passed",
-    runtimeIdentity: "passed",
-    authenticatedAdmin: "passed",
-    embeddedGitSha: SHA,
-  };
-  return {
-    schemaVersion: "plush-local-release-rehearsal/v1",
-    passed: true,
-    customer: "yoyoosun",
+  return rehearsalReceiptFixture({
+    artifact,
+    gitSha: SHA,
     generatedAt: "2026-08-29T01:00:00.000Z",
     finishedAt: "2026-08-29T01:05:00.000Z",
-    git: { commit: SHA, head: SHA, worktreeClean: true },
-    artifact: {
-      manifestSchema: artifact.schemaVersion,
-      server: artifact.images[0].contentId,
-      web: artifact.images[1].contentId,
-      migrationSequenceSha256: artifact.migration.sequenceSha256,
-      sbomSha256: artifact.sbom.sha256,
-    },
-    environment: {
-      kind: "local-isolated-release-compose",
-      composeSource: "server/deploy/compose/prod/compose.yml",
-      databaseIdentityBound: true,
-    },
-    migration: {
-      ...artifact.migration,
-      directoryValidation: "passed",
-      dryRun: "passed",
-      apply: "passed",
-      readback: "passed",
-    },
-    runtime: { initial: runtime, steadyStateRestart: runtime },
-    backupRestore: {
-      status: "passed",
-      backupSha256: "b".repeat(64),
-      backupSizeBytes: 1024,
-      dumpRetained: false,
-    },
-    recoveryRestart: {
-      status: "passed",
-      bootstrapSecretRemoved: true,
-      sameServerContentId: true,
-      sameWebContentId: true,
-      healthReadyAndLoginRecovered: true,
-      customerConfigRecovered: true,
-    },
-    cleanup: {
-      attempted: true,
-      passed: true,
-      residualContainers: 0,
-      temporaryDatabaseRetained: false,
-    },
-    failure: null,
-    redaction: {
-      containsSecrets: false,
-      containsCredentials: false,
-      containsFullDsn: false,
-      containsAbsoluteWorkspacePaths: false,
-      containsRawCustomerRows: false,
-    },
-  };
+    backupSha256: "b".repeat(64),
+    backupSizeBytes: 1024,
+  });
 }
 
 function targetPreflight(blocked = false) {

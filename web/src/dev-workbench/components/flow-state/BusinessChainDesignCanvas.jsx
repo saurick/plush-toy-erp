@@ -9,6 +9,9 @@ import React, {
   useSyncExternalStore,
 } from 'react'
 import { Button, Space, Splitter } from 'antd'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { deferSplitMeasure } from '@/common/components/layout/splitMeasure.mjs'
 import { useSplitWidth, WorkspaceSplitter } from '@/common/components/layout/SplitDivider.jsx'
 import { CONNECTIONS } from '@/common/components/diagram/diagramConnections.mjs'
@@ -46,9 +49,10 @@ import BusinessChainDesignDetails, {
   ChainDesignEvidence,
   PurchaseChainRelationDetails,
 } from './BusinessChainDesignDetails.jsx'
-import { diagramBounds } from '@/common/components/diagram/diagramBounds.mjs'
+import { DIAGRAM_READING_MODE } from '@/common/components/diagram/mermaidViewport.mjs'
+import { diagramBounds, smallestDiagramFont } from '@/common/components/diagram/diagramBounds.mjs'
 import {
-  businessChainStepLayer, businessChainHandoffs, businessChainLaneBands,
+  CHAIN_RELATION_LAYERS, businessChainStepLayer, businessChainHandoffs, businessChainLaneBands,
   arrangeBusinessChainOverview, businessChainReadingLabel, businessChainOverviewBands, fitBusinessChainBounds,
 } from '../../config/devBusinessChainReading.mjs'
 import { chainArrowKey, chainWireStyle } from '../../config/devBusinessChainLegend.mjs'
@@ -95,6 +99,27 @@ function CanvasCard({ title, subtitle, compactNode, onBack, onClose, actions, ch
   )
 }
 
+function SharedNodeDetails({ ids, library, catalog, composition, onFocus }) {
+  const [choice, select] = useState(ids[0])
+  const id = ids.includes(choice) ? choice : ids[0]
+  return (
+    <>
+      <div className="erp-model-row">
+        <FixedFilterPicker
+          label="所属流程"
+          options={ids.map((value) => ({ value, label: library.byId.get(value).variantLabel }))}
+          value={id}
+          onChange={select}
+        />
+        <Button onClick={() => onFocus(id)}>聚焦此流程</Button>
+      </div>
+      <section aria-label={library.byId.get(id).variantLabel}>
+        <BusinessChainDesignDetails key={id} catalog={catalog} library={library} entry={composition.get(id)} />
+      </section>
+    </>
+  )
+}
+
 export default function BusinessChainDesignCanvas({
   ViewControls,
   libraryVisible,
@@ -134,7 +159,7 @@ export default function BusinessChainDesignCanvas({
   layout,
   direction,
   readingSingleChain,
-  layerSummary,
+  relationLayer,
   widthReadingHint,
   setReadingOptions,
 }) {
@@ -153,14 +178,10 @@ export default function BusinessChainDesignCanvas({
   const scopedViews = useRef(new Map())
   const closingNeighbor = useRef(null)
   const neighborReveal = useRef(null)
-  const panTarget = useRef(null)
   const surface = useRef(null)
-  const gesture = useRef(null)
-  const suppressNeighborTap = useRef(false)
   const [focusedRelation, setFocusedRelation] = useState(null)
   const [tracedEdge, setTracedEdge] = useState(null)
-  const [panning, setPanning] = useState(false)
-  const [highlightPath, setHighlightPath] = useState(null)
+  // 从接入条件返回时恢复当前节点的视图。切换节点不使用另一节点的状态和审批选择。
   const canvasArea = useRef(null)
   // 画布按比例记忆，检查区给两个交接节点及其类型留出同排空间。窄栏只切换可见区域。
   const diagramWidth = useSplitWidth({
@@ -174,7 +195,7 @@ export default function BusinessChainDesignCanvas({
   const showDetails = Boolean(selection && !selection.highlightOnly)
   const inspectorOnly = showDetails && narrow
   const readingNodeDetails = map.chainKey !== 'all' && viewMode !== 'overview'
-  // The read-only sidebar clips the scene without changing its layout size.
+  // 按完整区域排布节点，按分栏后的实际画布重新取景。
   const sceneWidth = viewportSize.fullWidth
   const sceneHeight = viewportSize.fullHeight
   const sceneViewport = useMemo(() => ({ width: sceneWidth, height: sceneHeight }), [sceneWidth, sceneHeight])
@@ -184,19 +205,19 @@ export default function BusinessChainDesignCanvas({
     (cameraRestore?.kind === 'chain' && Boolean(cameraRestore.selection?.relationOriginChainKey))
   )
   const restoredReadingSelection = restoreReadingView && cameraRestore.cameraScope === cameraScope && cameraRestore.selection === selection
-  useEffect(() => { setHighlightPath(null) }, [selection?.nodeId])
   const { notation } = useDiagramLegendVisibility()
   if (notation !== CHAIN_DISPLAY_OPTIONS[viewMode].notation) throw new Error('业务链路的图形记法与展示粒度不一致')
   const overview = viewMode === 'overview'
   const [fitRequest, setFitRequest] = useState(null)
   const [neighborHeight, setNeighborHeight] = useState(0)
-  const canvasLegendId = useId()
-  const legendId = inspectorOnly ? undefined : canvasLegendId
   const neighborId = useId()
   const neighborKey = overviewNeighbors?.chainKey
   const neighborScale = useSyncExternalStore(
     camera.subscribe,
-    useCallback(() => neighborKey ? camera.getZoomSnapshot().zoom : 1, [camera, neighborKey])
+    useCallback(() => {
+      const { zoom, zoomMode } = camera.getZoomSnapshot()
+      return neighborKey && zoomMode !== INITIAL_BUSINESS_CHAIN_VIEW.mode ? zoom : 1
+    }, [camera, neighborKey])
   )
   useLayoutEffect(() => {
     const area = viewport.current
@@ -234,6 +255,8 @@ export default function BusinessChainDesignCanvas({
         ...previous,
         scale,
         mode,
+        // 手动缩放的居中基准随镜头保存，开合资料栏不重算原点。
+        manualSize: mode === 'manual' ? { width: area.clientWidth, height: area.clientHeight } : undefined,
         x: focus.x - (focus.x - previous.x) * ratio,
         y: focus.y - (focus.y - previous.y) * ratio,
       }
@@ -242,40 +265,30 @@ export default function BusinessChainDesignCanvas({
   useEffect(() => {
     const area = viewport.current
     const wheel = (event) => {
+      if (!event.ctrlKey && !event.metaKey) return
       event.preventDefault()
-      if (gesture.current) return
+      if (camera.getView().mode === INITIAL_BUSINESS_CHAIN_VIEW.mode) return
       const unit =
         event.deltaMode === 1
           ? 16
           : event.deltaMode === 2
             ? area.clientHeight
             : 1
-      if (event.ctrlKey || event.metaKey) {
-        const rect = area.getBoundingClientRect()
-        zoomTo((scale) => scale * Math.exp(-event.deltaY * unit * 0.002), {
-          anchor: { x: event.clientX - rect.left, y: event.clientY - rect.top },
-          defer: true,
-        })
-      } else {
-        camera.update((previous) => ({
-          ...previous,
-          mode: 'manual',
-          x:
-            previous.x -
-            (event.deltaX + (event.shiftKey ? event.deltaY : 0)) * unit,
-          y: previous.y - (event.shiftKey ? 0 : event.deltaY) * unit,
-        }), { defer: true })
-      }
+      const rect = area.getBoundingClientRect()
+      zoomTo((scale) => scale * Math.exp(-event.deltaY * unit * 0.002), {
+        anchor: { x: event.clientX - rect.left, y: event.clientY - rect.top },
+        defer: true,
+      })
     }
     area.addEventListener('wheel', wheel, { passive: false })
     return () => area.removeEventListener('wheel', wheel)
-  }, [zoomTo, camera])
+  }, [camera, zoomTo])
   const arrow = useId().replaceAll(':', '')
   const { scopeSummary } = projected
   const { globalOverview, detailLayers, wholeMapDetails, listedHandoffs } = handoffView
   // 详情按原流程查，画布选中和焦点按合并后的节点定位。
   const canvasId = useCallback((id) => projected.visibleId?.get(id) ?? id, [projected])
-  const selectedCanvasId = canvasId(selection?.nodeId)
+  const selectedCanvasId = canvasId(selection?.canvasNodeId || selection?.nodeId)
   const drawing = useMemo(() => projectBusinessChainDrawing(projected, library, {
     scope: map.scope,
     mode: viewMode,
@@ -283,10 +296,9 @@ export default function BusinessChainDesignCanvas({
     expandedNodes: map.expandedNodes,
     layers: detailLayers ? layers : undefined,
     selection: selection && { ...selection, nodeId: selectedCanvasId },
-    pathIds: highlightPath?.map(canvasId) || [],
     viewportSize: sceneViewport,
     direction,
-  }), [projected, library, map.scope, viewMode, layout, map.expandedNodes, detailLayers, layers, selection, selectedCanvasId, highlightPath, canvasId, sceneViewport, direction])
+  }), [projected, library, map.scope, viewMode, layout, map.expandedNodes, detailLayers, layers, selection, selectedCanvasId, sceneViewport, direction])
   const nextDirection = direction === 'TB' ? 'LR' : 'TB'
   const overviewWidth = overview ? sceneWidth : 0
   const reading = useMemo(() => overview
@@ -352,17 +364,24 @@ export default function BusinessChainDesignCanvas({
     panelPosition ? panelPosition.y + neighborHeight / neighborScale + 16 : 0
   )
   const panelVisible = Boolean(panelPosition)
-  const revealNeighborControl = useCallback((target, keepZoomMode = false) => {
-    const area = viewport.current.getBoundingClientRect()
+  const revealNeighborControl = useCallback((target) => {
+    const area = viewport.current
+    if (!area.clientWidth || !area.clientHeight) return
+    const { left, top } = area.getBoundingClientRect()
     const box = target.getBoundingClientRect()
-    const dx = Math.max(0, area.left + 8 - box.left) + Math.min(0, area.right - 8 - box.right)
-    const dy = Math.max(0, area.top + 8 - box.top) + Math.min(0, area.bottom - 8 - box.bottom)
-    if (dx || dy) camera.update((view) => ({ ...view, x: view.x + dx, y: view.y + dy, mode: keepZoomMode ? view.mode : 'manual' }))
+    const dx = Math.max(0, left + 8 - box.left) + Math.min(0, left + area.clientWidth - 8 - box.right)
+    const dy = Math.max(0, top + 8 - box.top) + Math.min(0, top + area.clientHeight - 8 - box.bottom)
+    if (!dx && !dy) return
+    // 键盘焦点或布局变化可能已触发原生滚动，按当前图纸位置定位。
+    const origin = surface.current.getBoundingClientRect()
+    camera.update((view) => ({
+      ...view, x: origin.left - left + dx, y: origin.top - top + dy,
+    }))
   }, [camera])
   useLayoutEffect(() => {
     const details = neighborPanel.current?.querySelector('[data-neighbor-selection]')
     if (neighborRelation && details) revealNeighborControl(details)
-  }, [neighborRelation, revealNeighborControl])
+  }, [neighborRelation, neighborHeight, direction, revealNeighborControl])
   useLayoutEffect(() => {
     const panel = neighborPanel.current
     if (!panel) return
@@ -383,37 +402,37 @@ export default function BusinessChainDesignCanvas({
     neighborReveal.current = { chainKey: neighborKey, direction }
     if (previous?.chainKey === neighborKey) {
       const panel = neighborPanel.current
-      revealNeighborControl(panel.querySelector('[data-neighbor-selection]') || panel.querySelector('header'))
+      if (!neighborRelation) revealNeighborControl(panel.querySelector('header'))
       return
     }
     camera.update((view) => {
+      if (view.mode === INITIAL_BUSINESS_CHAIN_VIEW.mode) return view
       const left = panelPosition.x * view.scale
       const top = panelPosition.y * view.scale
       const visibleHeight = Math.min(180, Math.max(76, viewportSize.height - 84))
       return {
         ...view,
-        mode: 'manual',
         x: Math.max(12 - left, Math.min(view.x, viewportSize.width - 12 - panelPosition.width - left)),
         y: Math.max(12 - top, Math.min(view.y, viewportSize.height - visibleHeight - top)),
       }
     })
     neighborPanel.current?.querySelector('[data-close-overview-neighbors]')?.focus({ preventScroll: true })
-  }, [panelPosition, neighborKey, direction, viewportSize, cameraRestore, overviewReturn, camera, revealNeighborControl])
-  const legend = useChainLegend(surface, cameraScope, selection?.edgeKey, revealNeighborControl, routes)
+  }, [panelPosition, neighborKey, neighborRelation, direction, viewportSize, cameraRestore, overviewReturn, camera, revealNeighborControl])
+  const legend = useChainLegend(surface, viewport, cameraScope, selection?.edgeKey, revealNeighborControl, routes)
   const emphasizeWires = legend.hits.length > 0
-  const close = () => {
-    const id = canvasId(selection?.nodeId || selection?.anchorId || selection?.to)
+  const close = (returnToAnchor = false) => {
+    const id = selectedCanvasId || canvasId(selection?.anchorId || selection?.to)
     const returnToNode = selection?.anchorId && selection.from
-    if (returnToNode) {
+    if (returnToAnchor && returnToNode) {
       setSelection({ nodeId: selection.anchorId, shared: selection.anchorShared, highlightOnly: selection.anchorHighlightOnly })
       if (selection.anchorHighlightOnly) {
         requestAnimationFrame(() => surface.current?.querySelector(`[data-design-node="${CSS.escape(id)}"] button`)?.focus({ preventScroll: true }))
       }
       return
     }
-    // 关闭资料保留画布选中项。再次按 Esc 才取消高亮。
+    if (readingNodeDetails) legend.clear()
     setSelection(showDetails && selectedOnCanvas && !selection.detailsOnly
-      ? { nodeId: selection.nodeId, shared: sharedNodes.has(selection.nodeId), highlightOnly: true }
+      ? { nodeId: selection.nodeId, shared: sharedNodes.has(selection.nodeId), highlightOnly: true, resting: readingNodeDetails }
       : null)
     if (selection?.edgeKey) {
       const { edgeKey } = selection
@@ -431,29 +450,25 @@ export default function BusinessChainDesignCanvas({
       requestAnimationFrame(() => surface.current?.querySelector(`[data-design-node="${CSS.escape(id)}"] button`)?.focus({ preventScroll: true }))
     }
   }
-  const clearInteraction = useCallback(() => {
-    const active = gesture.current
-    gesture.current = null
-    if (active?.kind === 'pan') camera.flush()
-    setPanning(false)
-  }, [camera])
-  const cancel = () => {
-    clearInteraction()
-    setSelection(null)
-  }
-  const fit = (mode, { resetEmpty = false } = {}) => {
+  const fit = (mode, { resetEmpty = false, preserve } = {}) => {
     if (!nodes.length) {
       if (resetEmpty) camera.update(INITIAL_BUSINESS_CHAIN_VIEW)
       return
     }
     const area = viewport.current
-    const fitSize = !area.clientWidth
-      ? sceneViewport : { width: area.clientWidth, height: area.clientHeight }
+    // 全图会收回滚动条，不能沿用放大时被滚动条挤窄的宽高。
+    const fitSize = !area.clientWidth ? sceneViewport : {
+      width: mode === 'fit-all' ? area.offsetWidth : area.clientWidth,
+      height: mode === 'fit-all' ? area.offsetHeight : area.clientHeight,
+    }
     if (!fitSize.width || !fitSize.height) {
-      camera.update({ ...INITIAL_BUSINESS_CHAIN_VIEW, mode })
+      camera.update(preserve ?? { ...INITIAL_BUSINESS_CHAIN_VIEW, mode })
       return
     }
     const bounds = [...nodes.map((node) => ({ ...node, ...nodeSize })), ...bands, ...overviewBands, ...sectionFrames, ...stageTitles]
+    if (panelPosition && mode === INITIAL_BUSINESS_CHAIN_VIEW.mode) {
+      bounds.push({ ...panelPosition, height: neighborHeight })
+    }
     const lines = surface.current.querySelector(':scope > .erp-chain-design__lines')
     const reserve = []
     const labels = []
@@ -482,6 +497,8 @@ export default function BusinessChainDesignCanvas({
     }
     // Fit against the target detail level. Resetting from 100% must give the same
     // center as the first fit, even when the overview hides most of its captions.
+    const reading = mode === DIAGRAM_READING_MODE
+    const naturalFont = reading ? smallestDiagramFont(surface.current) / camera.getSnapshot().scale : undefined
     const fitBounds = (detail) => {
       const shown = labels.filter(({ callout }) => detail === 'full' || (detail === 'inline' && !callout))
       const visible = [...bounds, ...shown.map(({ box }) => box)]
@@ -490,7 +507,13 @@ export default function BusinessChainDesignCanvas({
       const reflected = reserve.map(({ x, y, width, height }) => ({
         x: frame.left + frame.right - x - width, y: frame.top + frame.bottom - y - height, width, height,
       }))
-      return fitBusinessChainBounds([...visible, ...reserve, ...reflected], fitSize, mode, padding)
+      return fitBusinessChainBounds([...visible, ...reserve, ...reflected], fitSize, mode, padding, naturalFont)
+    }
+    // 展开新步骤或重排时沿用手动比例和位置，滚动边界随当前图形重新测量。
+    if (preserve) {
+      const { bounds } = fitBounds(businessChainLabelDetail(wholeMapDetails, preserve.scale))
+      camera.update({ ...preserve, bounds })
+      return
     }
     let view = fitBounds('full')
     if (businessChainLabelDetail(wholeMapDetails, view.scale) === 'inline') view = fitBounds('inline')
@@ -499,11 +522,10 @@ export default function BusinessChainDesignCanvas({
   }
   const chooseFit = (mode) => {
     // A reading pane is still useful after fitting. Measure the visible canvas beside it.
-    if (readingNodeDetails && !narrow && selection) clearInteraction()
-    else cancel()
+    if (mode === 'fit-width' && (!readingNodeDetails || narrow)) setSelection(null)
     if (neighborKey) dismissNeighbors(false)
     setFitRequest({ mode, scope: cameraScope })
-    setNotice(mode === 'fit-width' ? '已适配宽度，滚轮可上下查看。' : '已显示全图。')
+    setNotice(mode === 'fit-width' ? '已适配宽度，滚轮可上下查看。' : mode === 'fit-all' ? '已显示全图。' : '')
   }
   const fitRef = useRef(fit)
   const previousRequest = useRef(null)
@@ -527,7 +549,7 @@ export default function BusinessChainDesignCanvas({
     previousRequest.current = fitRequest
     const fullscreenChanged = previousFullscreen.current !== fullscreen
     previousFullscreen.current = fullscreen
-    // 窗口调宽会触发自动换层、转向。此时仍在阅读同一份图，应延续主动选择的适配方式。
+    // 窗口调宽可能触发自动转向。此时仍在阅读同一份图，应延续主动选择的适配方式。
     const resizing = previousSceneViewport.current !== sceneViewport && previousDraft.current === draft
     previousSceneViewport.current = sceneViewport
     previousDraft.current = draft
@@ -537,8 +559,11 @@ export default function BusinessChainDesignCanvas({
       previousScope.current = cameraScope
     }
     const restore = (view) => {
-      if (view?.mode === 'manual' || (view && neighborKey)) camera.update(view)
-      else fitRef.current(view?.mode ?? INITIAL_BUSINESS_CHAIN_VIEW.mode, { resetEmpty: true })
+      if (view && neighborKey) return camera.update(view)
+      fitRef.current(view?.mode ?? INITIAL_BUSINESS_CHAIN_VIEW.mode, {
+        resetEmpty: true,
+        preserve: view?.mode === 'manual' || view?.mode === 'reset' ? view : null,
+      })
     }
     if (cameraRestore && cameraRestore !== restoredMode.current) {
       restoredMode.current = cameraRestore
@@ -564,12 +589,13 @@ export default function BusinessChainDesignCanvas({
       }
       return
     }
-    if (requested) fitRef.current(requested.mode, { resetEmpty: true })
-    else if (fullscreenChanged && !neighborKey) fitRef.current(INITIAL_BUSINESS_CHAIN_VIEW.mode, { resetEmpty: true })
+    // 进出全屏都按当前可用尺寸适应全图，其他阅读范围仍保留各自的取景。
+    if (fullscreenChanged) fitRef.current(INITIAL_BUSINESS_CHAIN_VIEW.mode, { resetEmpty: true })
+    else if (requested) fitRef.current(requested.mode, { resetEmpty: true })
     else if (scopeChanged && !neighborKey) {
       const view = camera.getView()
       restore(resizing && view.mode !== 'manual' ? view : scopedViews.current.get(cameraScope))
-    } else if (!neighborKey && !keepRestoredCamera() && camera.getView().mode !== 'manual') restore(camera.getView())
+    } else if (!neighborKey && !keepRestoredCamera()) restore(camera.getView())
   }, [draft, fullscreen, libraryVisible, fitRequest, cameraScope, direction, camera, cameraRestore, neighborKey, revealNeighborControl, restoreReadingView, restoreCameraSnapshot, keepRestoredCamera, sceneViewport])
   useLayoutEffect(() => {
     if ((!overview && !overviewReturn?.opener?.sectionKey) || !overviewReturn || overviewReturn === restoredOverview.current || (neighborKey && !panelVisible)) return
@@ -592,65 +618,9 @@ export default function BusinessChainDesignCanvas({
       }
     })
   }, [overview, overviewReturn, cameraScope, camera, neighborKey, direction, panelVisible, restoreCameraSnapshot, revealNeighborControl])
-  const pan = (event) => {
-    if (event.button !== 0 && event.button !== 1) return
-    suppressNeighborTap.current = false
-    const neighborAction = event.target.closest('.erp-chain-design__neighbors button')
-    const waitForMovement = event.pointerType === 'touch' && Boolean(neighborAction)
-    if (
-      event.button === 0 &&
-      (event.target.closest('[data-design-node], [data-design-edge]') || (neighborAction && !waitForMovement))
-    ) {
-      return
-    }
-    gesture.current = {
-      kind: 'pan',
-      start: { x: event.clientX, y: event.clientY },
-      original: camera.getView(),
-      waitForMovement,
-    }
-    if (waitForMovement) return
-    event.preventDefault()
-    setPanning(true)
-    panTarget.current.focus({ preventScroll: true })
-    viewport.current.setPointerCapture(event.pointerId)
-  }
-  const inspect = (id) => setSelection({
-    nodeId: id,
-    shared: sharedNodes.has(id),
-    highlightOnly: !showDetails || !selection.nodeId,
-  })
-  const move = (event) => {
-    const active = gesture.current
-    if (!active) return
-    const dx = event.clientX - active.start.x
-    const dy = event.clientY - active.start.y
-    if (!active.moved) {
-      if (active.waitForMovement && Math.hypot(dx, dy) < 6) return
-      if (!dx && !dy) return
-      if (active.waitForMovement) {
-        viewport.current.setPointerCapture(event.pointerId)
-        setPanning(true)
-      }
-    }
-    active.moved = true
-    camera.update({
-      ...active.original,
-      mode: 'manual',
-      x: active.original.x + dx,
-      y: active.original.y + dy,
-    }, { defer: true })
-  }
-  const up = (event) => {
-    const active = gesture.current
-    if (!active) return
-    gesture.current = null
-    if (viewport.current.hasPointerCapture(event.pointerId)) {
-      viewport.current.releasePointerCapture(event.pointerId)
-    }
-    suppressNeighborTap.current = active.waitForMovement && active.moved
-    camera.flush()
-    setPanning(false)
+  const inspect = (id, target) => {
+    if (camera.getView().mode !== 'manual') revealNeighborControl(target)
+    setSelection({ nodeId: id, shared: sharedNodes.has(id), highlightOnly: !showDetails || !selection.nodeId })
   }
   const assessment =
     selection?.from && !selection.summary
@@ -666,9 +636,8 @@ export default function BusinessChainDesignCanvas({
     setSelection({ nodeId, anchorId })
     if (overview) {
       change(focusBusinessChainMap(draft, library, nodeId))
-    } else if (!nodes.some((node) => node.id === canvasId(nodeId))) {
-      // 先由阅读历史保存原取景。补出目标时只平移到可见区，避免整张图突然缩小。
-      camera.update((view) => ({ ...view, mode: 'manual' }))
+    } else if (!readingSingleChain && !nodes.some((node) => node.id === canvasId(nodeId))) {
+      // 扩展范围后全图随新边界重算，手动缩放由原视图保留。
       change(revealBusinessChainNode(draft, library, anchorId, nodeId))
     }
     setNotice('')
@@ -676,13 +645,15 @@ export default function BusinessChainDesignCanvas({
   const selectedBranch = assessment?.relation?.branchLabel ? assessment.relation : null
   const loadedNode =
     !selection?.shared && selectedNode && map.visibleIds.includes(selectedNode.id)
-  const focusCandidate = canvasId(selection?.nodeId || selection?.anchorId)
+  const focusCandidate = selection?.resting ? null : selectedCanvasId || canvasId(selection?.anchorId)
   const selectedOnCanvas = nodes.some((node) => node.id === selectedCanvasId)
   const focusId = selection?.chainKey
     ? nodes.some((node) => node.id === `map:${selection.chainKey}`) ? `map:${selection.chainKey}` : null
     : nodes.some((node) => node.id === focusCandidate) ? focusCandidate : null
-  const directEdges = graph.edges.filter((edge) => edge.from === focusId || edge.to === focusId)
-  const selectedReadingEdge = readingSingleChain && graph.edges.find((edge) => edge.key === selection?.edgeKey)
+  const selectedReadingEdge = readingNodeDetails && graph.edges.find((edge) => edge.key === selection?.edgeKey)
+  const origins = new Set(selectedReadingEdge ? [selectedReadingEdge.from, selectedReadingEdge.to] : [focusId])
+  const directEdges = graph.edges.filter((edge) => origins.has(edge.from) || origins.has(edge.to))
+  const adjacent = new Set(directEdges.map((edge) => edge.key))
   const linkedRoute = routes.find((edge) => edge.continuation && edge.key === selection?.edgeKey)
   const locateConnection = (id) => {
     const card = surface.current.querySelector(`[data-design-node="${CSS.escape(id)}"]`)
@@ -698,27 +669,38 @@ export default function BusinessChainDesignCanvas({
     const previous = sidebarReveal.current
     const restorable = previous?.scope === cameraScope && previous.adjusted === before ? previous : null
     sidebarReveal.current = restorable
+    const area = viewport.current
+    if (before.mode === INITIAL_BUSINESS_CHAIN_VIEW.mode) {
+      sidebarReveal.current = null
+      if (area.clientWidth && area.clientHeight &&
+        (panelPosition || before.fitSize?.width !== area.offsetWidth || before.fitSize?.height !== area.offsetHeight)) {
+        fitRef.current(before.mode)
+      }
+      return
+    }
     if (!showDetails) {
       const view = restorable?.original ?? before
       const width = viewport.current.clientWidth
-      if (width && map.scope !== 'local' && view.mode === 'fit-all' && view.fitSize && view.fitSize.width !== width) {
+      if (width && map.scope !== 'local' && view.mode.startsWith('fit-') && view.fitSize && view.fitSize.width !== width) {
         fitRef.current(view.mode)
       } else if (restorable) camera.update(view)
       sidebarReveal.current = null
       return
     }
     if (restoredReadingSelection || !focusId || inspectorOnly || !viewportSize.width) return
+    // 普通点选保留用户的手动取景。查找结果和跨节点定位仍须揭示目标。
+    if (before.mode === 'manual' && !selection?.detailsOnly && !selection?.anchorId) return
     const control = surface.current.querySelector(`[data-design-node="${CSS.escape(focusId)}"] .erp-chain-design__node-body`)
     if (!control) return
-    revealNeighborControl(control, true)
+    revealNeighborControl(control)
     const adjusted = camera.getView()
     if (adjusted !== before) sidebarReveal.current = { scope: cameraScope, original: restorable?.original || before, adjusted }
-  }, [camera, cameraScope, map.scope, showDetails, restoredReadingSelection, focusId, inspectorOnly, viewportSize.width, revealNeighborControl])
+  }, [camera, cameraScope, map.scope, showDetails, selection?.detailsOnly, selection?.anchorId, restoredReadingSelection, focusId, inspectorOnly, viewportSize.width, viewportSize.height, panelPosition, neighborHeight, revealNeighborControl])
   const overviewInGraph = Boolean(selection?.overview && graph.edges.some((edge) => edge.overview?.key === selection.overview.key))
   const traced = globalOverview && !selection && graph.edges.find((edge) => edge.key === tracedEdge)
-  const emphasized = traced ? new Set([traced.from, traced.to]) : highlightPath ? new Set(highlightPath.map(canvasId)) : overviewInGraph
+  const emphasized = traced ? new Set([traced.from, traced.to]) : overviewInGraph
     ? new Set([`map:${selection.overview.fromChainKey}`, `map:${selection.overview.toChainKey}`]) : nearby
-  const hasEmphasis = Boolean(traced || highlightPath || overviewInGraph || focusId || selectedReadingEdge)
+  const hasEmphasis = Boolean(traced || overviewInGraph || focusId || selectedReadingEdge)
   const neighborHighlights = new Set(neighborRelation
     ? [neighborRelation.fromChainKey, neighborRelation.toChainKey]
     : neighborKey ? [neighborKey] : [])
@@ -736,7 +718,7 @@ export default function BusinessChainDesignCanvas({
       return
     }
     neighborTrigger.current = trigger
-    cancel()
+    setSelection(null)
     setNotice('')
     setOverviewNeighbors({ chainKey, relationKey: null, originView: overviewNeighbors ? overviewNeighbors.originView : camera.getView() })
   }
@@ -752,6 +734,7 @@ export default function BusinessChainDesignCanvas({
           )
           change((previous) => ({
             ...previous,
+            ...(readingSingleChain && { presentation: { ...previous.presentation, relationLayer: 'all' } }),
             map: {
               ...map,
               expandedNodes: [...new Set([...map.expandedNodes, ...ids])],
@@ -791,13 +774,9 @@ export default function BusinessChainDesignCanvas({
     ) {
       return
     }
-    if (
-      event.key === 'Escape' &&
-      (selection || panning)
-    ) {
+    if (event.key === 'Escape' && selection) {
       event.preventDefault()
-      if (selection && !panning) close()
-      else cancel()
+      close(true)
       return
     }
     if (event.key === 'Escape' && neighborKey) {
@@ -806,9 +785,14 @@ export default function BusinessChainDesignCanvas({
     }
   }
   const focusedName = map.focusId && library.byId.get(map.focusId).label
-  const scopeCount = globalOverview ? `${nodes.length} 条链路`
+  const nodeCount = nodes.length < projected.totalNodes ? `${nodes.length} / ${projected.totalNodes}` : nodes.length
+  const scopeCount = relationLayer ? `${nodeCount} 节点`
+    : globalOverview ? `${nodes.length} 条链路`
     : !draft.nodes.length ? '尚未加载链路'
       : scopeSummary ? `${scopeSummary.count} 步` : `${nodes.length} 个节点`
+  const layer = CHAIN_RELATION_LAYERS.find((item) => item.value === relationLayer)
+  const layerScope = relationLayer === 'mainline' ? ['mainline']
+    : relationLayer === 'exception' ? ['mainline', 'exception', 'correction'] : layers
   const toolbar = (
     <WorkbenchToolbar
       className="erp-chain-design__toolbar erp-chain-design__canvas-bar"
@@ -817,49 +801,71 @@ export default function BusinessChainDesignCanvas({
       }}
     >
       <div className="erp-chain-design__toolbar-row erp-chain-design__reading-controls" role="group" aria-label="图形显示">
-        <BusinessChainDesignViewPanel
-          mode={viewMode}
-          layout={layout}
-          onModeChange={(value) => {
-            cancel()
-            setViewMode(value)
-            setNotice('')
-          }}
-          onLayoutChange={setLayout}
-        />
-        {actionReview}
-        <span className="erp-chain-design__scope-label erp-chain-design__scope-summary" role="status" aria-label="当前探索范围">
-          {focusedName && <span className="erp-chain-design__scope-focus" title={focusedName}>局部 {focusedName}</span>}
-          <span className="erp-chain-design__scope-count">{layerSummary ? `${layerSummary} · ${scopeCount}` : scopeCount}</span>
-        </span>
-        <div className="erp-chain-design__canvas-actions" role="group" aria-label="画布操作">
-          <BusinessChainDesignViewportControls
-            ViewControls={ViewControls}
-            camera={camera}
-            viewportSize={viewportSize}
-            label="画布"
-            heading={{ title: '业务链路' }}
-            onFit={chooseFit}
-            nextLayoutDirection={nextDirection}
-            onSwitchLayout={() => {
-              // The closed-panel camera will be fitted to the new direction.
-              if (neighborKey) setOverviewNeighbors((previous) => previous && { ...previous, originView: null })
-              setReadingOptions({ direction: nextDirection })
+        <div className="erp-chain-design__settings">
+          <BusinessChainDesignViewPanel
+            mode={viewMode}
+            layout={layout}
+            onModeChange={(value) => {
+              setSelection(null)
+              setViewMode(value)
+              setNotice('')
             }}
-            onZoom={zoomTo}
-            proportionalZoom
-            onReset={() => zoomTo(1, { mode: 'reset' })}
-            legendId={legendId}
-            exportAction={exportAction}
-            disabled={panning || inspectorOnly}
-            fitDisabled={!nodes.length || inspectorOnly}
-            fullscreen={fullscreen}
-            onFullscreen={toggleFullscreen}
-            fullscreenButtonRef={fullscreenButtonRef}
-            fullscreenLabel="全屏探索"
-            exitFullscreenLabel="退出全屏"
+            onLayoutChange={setLayout}
           />
+          {actionReview}
+          <div className="erp-chain-design__range">
+            {layer && (
+              <FilterChipGroup
+                aria-label="关系图层"
+                options={CHAIN_RELATION_LAYERS}
+                value={relationLayer}
+                onSelect={(value) => {
+                  setSelection(null)
+                  setNotice('')
+                  setReadingOptions({ relationLayer: value })
+                }}
+              />
+            )}
+            <span className="erp-chain-design__scope-label erp-chain-design__scope-summary" role="status" aria-label="当前探索范围">
+              {focusedName && <span className="erp-chain-design__scope-focus" title={focusedName}>局部 {focusedName}</span>}
+              <span className="erp-chain-design__scope-count" title={layer?.title}>
+                {scopeCount}
+              </span>
+            </span>
+          </div>
         </div>
+        {inspectorOnly ? (
+          fullscreen && <ToolbarButton onClick={toggleFullscreen}>退出全屏</ToolbarButton>
+        ) : (
+          <div className="erp-chain-design__canvas-actions" role="group" aria-label="画布操作">
+            <BusinessChainDesignViewportControls
+              ViewControls={ViewControls}
+              camera={camera}
+              label="画布"
+              readingCanvas={surface}
+              readingViewport={viewport}
+              drawing={graph}
+              heading={{ title: '业务链路' }}
+              onFit={chooseFit}
+              nextLayoutDirection={nextDirection}
+              onSwitchLayout={() => {
+                // The closed-panel camera will be fitted to the new direction.
+                if (neighborKey) setOverviewNeighbors((previous) => previous && { ...previous, originView: null })
+                setReadingOptions({ direction: nextDirection })
+              }}
+              onZoom={zoomTo}
+              proportionalZoom
+              onReset={() => zoomTo(1, { mode: 'reset' })}
+              exportAction={exportAction}
+              fitDisabled={!nodes.length}
+              fullscreen={fullscreen}
+              onFullscreen={toggleFullscreen}
+              fullscreenButtonRef={fullscreenButtonRef}
+              fullscreenLabel="全屏探索"
+              exitFullscreenLabel="退出全屏"
+            />
+          </div>
+        )}
       </div>
     </WorkbenchToolbar>
   )
@@ -884,7 +890,8 @@ export default function BusinessChainDesignCanvas({
           <BusinessChainDesignViewport
             ref={viewport}
             camera={camera}
-            panTarget={panTarget}
+            viewportSize={viewportSize}
+            panelVisible={panelVisible}
             surface={surface}
             layoutRouteLabels={layoutRouteLabels}
             denseSections={wholeMapDetails}
@@ -893,36 +900,28 @@ export default function BusinessChainDesignCanvas({
             height={height}
             className="erp-chain-design__viewport erp-diagram-canvas"
             role="region"
+            tabIndex={0}
             aria-label="流程探索画布"
             data-view-mode={viewMode}
             data-chain-notation={notation}
             data-direction={direction}
             data-map-scope={map.scope}
-            data-reading-layers={readingSingleChain ? layers.join(' ') : undefined}
+            data-reading-layers={readingSingleChain ? layerScope.join(' ') : undefined}
+            data-relation-layer={relationLayer}
+            onClick={(event) => {
+              if (!readingNodeDetails || event.target.closest('[data-design-node], [data-design-edge], button, a')) return
+              legend.clear()
+              setSelection(null)
+              setNotice('')
+            }}
             data-neighbors-open={neighborKey || undefined}
-            data-panning={panning || undefined}
-            onPointerDown={pan}
-            onClickCapture={(event) => {
-                if (event.detail && suppressNeighborTap.current && event.target.closest('.erp-chain-design__neighbors button')) {
-                  suppressNeighborTap.current = false
-                  event.preventDefault()
-                  event.stopPropagation()
-                }
-              }}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={cancel}
-            onLostPointerCapture={(event) => {
-                if (event.target !== event.currentTarget) return
-                if (gesture.current) cancel()
-              }}
           >
             <>
               {!nodes.length && !projected.nodes.length ? (
                 <div className="erp-chain-design__empty">
                   <strong>没有可显示的节点</strong>
                   <p>请重新选择流程范围。</p>
-                  <Button onPointerDown={(event) => event.stopPropagation()} onClick={() => onNavigateChain('all')}>加载业务全流程地图</Button>
+                  <Button onClick={() => onNavigateChain('all')}>加载业务全流程地图</Button>
                 </div>
             ) : null}
               {sectionFrames.map(({ key, label, x, y, width, height }) => (
@@ -933,7 +932,6 @@ export default function BusinessChainDesignCanvas({
                     data-chain-section-trigger={key}
                     aria-label={`查看单链：${label}`}
                     title={label}
-                    onPointerDown={(event) => event.stopPropagation()}
                     onClick={() => onNavigateChain(key, viewMode, { sectionKey: key })}
                   >
                     <strong>{label}</strong>
@@ -962,10 +960,9 @@ export default function BusinessChainDesignCanvas({
                 const condensed =
                   edge.paths.length > 1 || edge.paths[0]?.length > 1
                 const direct = Boolean(focusId && [edge.from, edge.to].includes(focusId))
-                const highlighted = traced ? traced.key === edge.key : highlightPath
-                  ? edge.paths.some((path) => highlightPath.includes(path[0].from) && highlightPath.includes(path.at(-1).to))
+                const highlighted = traced ? traced.key === edge.key
                   : overviewInGraph ? selection.overview.key === edge.overview?.key
-                    : direct || selectedReadingEdge?.key === edge.key
+                    : adjacent.has(edge.key)
                 const { label, caption, relation, cue } = businessChainReadingLabel(edge, readingNodeDetails ? library : null)
                 const contextualLabel = readingNodeDetails && !cue && !edge.branchLabel && !edge.loopDirection && label.length > 6
                 const name = `${itemFor(edge.from).label}${unknown ? ' 与 ' : ' → '}${itemFor(edge.to).label}`
@@ -1011,10 +1008,10 @@ export default function BusinessChainDesignCanvas({
                     style={chainWireStyle(edge.wireKind, edge.pathKind)}
                     data-highlighted={highlighted || undefined}
                     data-branch-emphasis={legend.wires.has(edge.key) || undefined}
-                    data-direct-relation={(readingSingleChain && direct && !highlightPath) || undefined}
+                    data-direct-relation={(readingSingleChain && direct) || undefined}
                     data-contextual-label={contextualLabel || undefined}
                     data-muted={
-                      ((hasEmphasis || emphasizeWires) && !highlighted && !legend.wires.has(edge.key)) ||
+                      ((hasEmphasis || emphasizeWires) && (!highlighted || legend.matchedNodes.size > 0) && !legend.wires.has(edge.key)) ||
                       undefined
                     }
                     aria-label={`查看连线：${name}`}
@@ -1029,7 +1026,7 @@ export default function BusinessChainDesignCanvas({
                       setTracedEdge(null)
                     }}
                     onFocus={(event) => {
-                      if (event.target.matches(':focus-visible')) legend.hover({ key: edge.key })
+                      if (event.target.matches(':focus-visible') && !readingNodeDetails) legend.hover({ key: edge.key })
                       if (edge.overview) setTracedEdge(edge.key)
                       setFocusedRelation(description ? relationTitle : null)
                     }}
@@ -1073,7 +1070,9 @@ export default function BusinessChainDesignCanvas({
               const activeChain = overviewCard && globalOverview && graph.edges.some((edge) => edge.from === node.id || edge.to === node.id)
               const exception = nodeLayers.get(node.id) === 'exception'
               const branchEndpoint = legend.nodes.has(node.id)
-              const nodeDescription = exception ? '异常分支节点' : undefined
+              const folded = graph.folded?.get(node.id)
+              const hint = folded && `已折叠 ${folded} 条相邻关系，切到全部关系查看`
+              const nodeDescription = [!overviewCard && CHAIN_DESIGN_DOMAINS[item.domain], exception && '异常分支节点', hint].filter(Boolean).join(' ')
               const descriptionId = `${arrow}-${node.id}-description`
               const roleLabels = (item.roles || []).map((key) => library.roles.find((entry) => entry.value === key)?.label).filter(Boolean)
               return (
@@ -1081,6 +1080,8 @@ export default function BusinessChainDesignCanvas({
                   key={node.id}
                   className="erp-chain-design__node"
                   data-design-node={node.id}
+                  data-route-role={readingSingleChain ? node.routeRole : undefined}
+                  data-route-lit={legend.routeNodes.has(node.id) || undefined}
                   data-domain={item.domain}
                   data-type={type}
                   data-node-outline={outline}
@@ -1092,7 +1093,7 @@ export default function BusinessChainDesignCanvas({
                   data-branch-endpoint={branchEndpoint || undefined}
                   data-reading-neighbor={(readingSingleChain && hasEmphasis && node.id !== focusId && emphasized.has(node.id)) || undefined}
                   data-dimmed={
-                    ((hasEmphasis || emphasizeWires) && !branchEndpoint && !emphasized.has(node.id) && !(emphasizeWires && neighborHighlights.has(node.chainKey))) ||
+                    ((hasEmphasis || emphasizeWires) && !branchEndpoint && (legend.matchedNodes.size > 0 || !emphasized.has(node.id)) && !(emphasizeWires && neighborHighlights.has(node.chainKey))) ||
                     undefined
                   }
                   data-selected={focusId === node.id || (overviewCard && neighborHighlights.has(node.chainKey)) || undefined}
@@ -1102,14 +1103,15 @@ export default function BusinessChainDesignCanvas({
                   <button
                     type="button"
                     className="erp-chain-design__node-body"
+                    title={hint || undefined}
                     aria-label={`查看${node.summary ? '步骤' : '节点'}：${item.label}`}
                     aria-pressed={!node.summary ? selectedCanvasId === node.id || (selection?.edgeKey && focusId === node.id) || false : undefined}
                     aria-describedby={nodeDescription ? descriptionId : undefined}
-                    onClick={() => {
+                    onClick={(event) => {
                       if (!node.summary) {
-                        inspect(node.id)
+                        inspect(node.id, event.currentTarget)
                       } else if (node.chainKey === map.chainKey) {
-                        cancel()
+                        setSelection(null)
                         setViewMode('mainline')
                         setNotice('')
                       } else {
@@ -1119,7 +1121,11 @@ export default function BusinessChainDesignCanvas({
                   >
                     {['object', 'store'].includes(outline) && <BusinessChainDataOutline outline={outline} width={size.width} height={size.height} />}
                     {!overviewCard && (
-                      <small className="erp-chain-design__node-type" style={eventPosition && { left: eventPosition.left, top: eventPosition.top }}>
+                      <small
+                        className="erp-chain-design__node-type"
+                        title={nodeDescription}
+                        style={eventPosition && { left: eventPosition.left, top: eventPosition.top }}
+                      >
                         <BusinessChainSymbol type={type} terminal={item.terminal} />
                         {outline !== 'end' && (
                           <span>
@@ -1181,7 +1187,7 @@ export default function BusinessChainDesignCanvas({
               subtitle={selectedNode?.source.type === 'approval' ? `${CHAIN_DESIGN_DOMAINS[selectedNode.domain]} · ${CHAIN_DESIGN_TYPES[selectedNode.type]}` : undefined}
               compactNode={Boolean(selectedNode && selectedNode.source.type !== 'approval')}
               onBack={onBack}
-              onClose={close}
+              onClose={() => close()}
               actions={cardActions}
             >
               {linkedRoute && (
@@ -1236,26 +1242,18 @@ export default function BusinessChainDesignCanvas({
               })}
             </>
           ) : selection.shared ? (
-            sharedNodes.get(selectedNode.id).map((id) => (
-              <section key={id} aria-label={library.byId.get(id).variantLabel}>
-                <BusinessChainDesignDetails
-                  catalog={catalog}
-                  library={library}
-                  entry={composition.get(id)}
-                  onHighlight={setHighlightPath}
-                />
-                <Button onClick={() => onNavigate(focusBusinessChainMap(draft, library, id), { nodeId: id })}>
-                  聚焦此流程
-                </Button>
-              </section>
-            ))
+            <SharedNodeDetails
+              key={selectedNode.id}
+              ids={sharedNodes.get(selectedNode.id)}
+              {...{ library, catalog, composition }}
+              onFocus={(id) => onNavigate(focusBusinessChainMap(draft, library, id), { nodeId: id })}
+            />
           ) : selectedNode ? (
             <BusinessChainDesignDetails
               key={selectedNode.id}
               catalog={catalog}
               library={library}
               entry={composition.get(selectedNode.id)}
-              onHighlight={setHighlightPath}
               onExpand={overview ? undefined : (direction) => {
                 change((previous) => {
                   const next = expandBusinessChainMap(previous, library, selectedNode.id, direction)
@@ -1299,7 +1297,7 @@ export default function BusinessChainDesignCanvas({
       {toolbar}
       <DiagramLegendLayout
         className="erp-chain-design__drawing"
-        legendId={legendId}
+        inspectorOnly={inspectorOnly}
         scope="business-chain"
         minPlotWidth={widthReadingHint && draft.presentation?.direction === 'TB' && draft.presentation.layout === 'flow' ? STAGE_READING_WIDTH : MIN_READING_WIDTH}
         onKeyDown={legend.onKeyDown}

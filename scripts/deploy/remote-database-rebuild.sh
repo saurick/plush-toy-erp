@@ -397,7 +397,7 @@ for required_file in "${required_files[@]}"; do
     fail "incoming package is incomplete"
 done
 [[ "$(stat -c '%a' "$secret_file")" == 600 &&
-"$(stat -c '%u' "$secret_file")" == "$(id -u)" ]] ||
+  "$(stat -c '%u' "$secret_file")" == "$(id -u)" ]] ||
   fail "bootstrap secret file identity is invalid"
 admin_secret="$(<"$secret_file")"
 [[ ${#admin_secret} -ge 12 && ${#admin_secret} -le 20 ]] ||

@@ -8,7 +8,7 @@ const DOCUMENT_EXAMPLE_LANGUAGES = new Set(['bash', 'sh', 'shell', 'zsh', 'conso
 
 function renderWorkbenchFence(language, content, sectionTitle) {
   if (language === 'mermaid') return <DiagramViewer chart={content} label={sectionTitle} showSourceOnError={false} />
-  if (language === 'erp-diagram') return <DiagramViewer renderer={DevDocsDiagram} diagramKind="illustration" source={content} />
+  if (language === 'erp-diagram') return <DevDocsDiagram inline source={content} />
   return DOCUMENT_EXAMPLE_LANGUAGES.has(language) ? undefined : null
 }
 

@@ -2,7 +2,11 @@ import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
 
 export async function openFulfillmentExceptionDirectory(guide) {
-  await guide.getByRole('tablist', { name: '流程视图', exact: true }).getByRole('tab', { name: '异常处理', exact: true }).click()
+  const panel = guide.page().getByRole('region', { name: '流程详情', exact: true })
+  if (!await panel.locator('[data-exception-guide]').count()) {
+    await guide.locator('.erp-dev-chain__independent button').last().click()
+  }
+  await expect(panel.getByRole('button', { name: /^异常类型：/u })).toBeVisible()
 }
 
 export async function assertFulfillmentDetailGeometry(detail) {
@@ -77,13 +81,13 @@ export async function assertFulfillmentChainClickTargets(canvas) {
         stage: node.dataset.chainStage,
         misses,
         exceptionIndependent: auxiliary.every((button) => hitCenter(button) === button),
-        exceptionOutside: auxiliary.every((button) => !main.contains(button) && button.getBoundingClientRect().top >= box.bottom + 8),
+        exceptionOutside: auxiliary.every((button) => !main.contains(button) && button.getBoundingClientRect().top >= box.bottom - 0.5 && node.getBoundingClientRect().bottom >= button.getBoundingClientRect().bottom),
         notesClickable: [...main.querySelectorAll('small')].every((note) => hitCenter(note) === main),
       }
     })
     assert.equal(target.misses.length, 0, `${target.stage} 卡片的标题、留白和底部均可点击: ${JSON.stringify(target.misses)}`)
     assert(target.exceptionIndependent, `${target.stage} 异常入口保持独立`)
-    assert(target.exceptionOutside, `${target.stage} 异常入口在主按钮边框外并留有间距`)
+    assert(target.exceptionOutside, `${target.stage} 异常入口与主按钮分别命中且不越过卡片边界`)
     assert(target.notesClickable, `${target.stage} 说明文字应进入该环节`)
     const box = await card.boundingBox()
     await card.click({ position: { x: box.width - 6, y: box.height - 6 } })
@@ -177,10 +181,15 @@ export function fulfillmentWireCollisions({ boxes, paths, source, target }) {
 }
 
 export async function assertFulfillmentChainGeometry(canvas) {
-  await expect.poll(() => canvas.evaluate((root) => {
+  // 从窄栏返回桌面时，分栏、查看器与节点各自在 ResizeObserver 中更新。
+  await expect.poll(() => canvas.evaluate(async (root) => {
     const map = root.querySelector('.erp-dev-chain__map')
     const svg = map.querySelector('svg')
-    return Number(svg.getAttribute('width')) === map.clientWidth && Number(svg.getAttribute('height')) === map.clientHeight
+    const measured = () => [root.clientWidth, root.scrollWidth, map.clientWidth, map.clientHeight, map.dataset.orientation]
+    const before = measured()
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    return root.scrollWidth <= root.clientWidth + 1 && before.every((value, i) => measured()[i] === value) &&
+      Number(svg.getAttribute('width')) === map.clientWidth && Number(svg.getAttribute('height')) === map.clientHeight
   })).toBe(true)
   const geometry = await canvas.evaluate((root) => {
     const map = root.querySelector('.erp-dev-chain__map')
@@ -189,8 +198,9 @@ export async function assertFulfillmentChainGeometry(canvas) {
     return {
       count: stageNodes.length,
       mapWidth: map.clientWidth,
+      horizontal: map.dataset.orientation === 'horizontal',
+      scale: base.width / parseFloat(getComputedStyle(map).width),
       height: base.height,
-      printing: Boolean(root.closest('[data-flow-print-current]')),
       graphViewers: root.querySelectorAll('[aria-label="订单履约总图画布"]').length,
       conditional: root.querySelectorAll('[data-conditional-wire][data-connection-kind="condition"]').length,
       width: root.clientWidth,
@@ -212,14 +222,24 @@ export async function assertFulfillmentChainGeometry(canvas) {
     }
   })
   assert.equal(geometry.count, 17)
-  assert.equal(geometry.graphViewers, geometry.printing ? 0 : 1, '共用一张交互总图，打印按原尺寸输出')
+  assert.equal(geometry.graphViewers, 1, '共用一张交互总图')
   assert.equal(geometry.conditional, 2, '仅两条首付约定分支')
   assert.equal(geometry.paths.length, 16, '保留全部阅读顺序与约定分支')
   for (const [from, to] of [['incoming_quality', 'cutting_issue'], ['handwork_execute', 'finished_quality'], ['finished_quality', 'finished_inbound'], ['finished_inbound', 'packaging']]) {
     assert(geometry.paths.some((path) => path.from === from && path.to === to), `${from} 到 ${to} 的跨阶段连线不能丢失`)
   }
-  if (!geometry.printing && geometry.mapWidth >= 1100) assert(geometry.height <= 660, '桌面总览应紧凑展示三个阶段，不把后续阶段推到长页底部')
+  if (geometry.mapWidth >= 1100 && geometry.horizontal) assert(geometry.height <= 660, '桌面总览应紧凑展示三个阶段，不把后续阶段推到长页底部')
   assert(geometry.scrollWidth <= geometry.width + 1, '总链不横向挤出页面')
   assert.deepEqual(geometry.clippedLabels, [], '异常条件标签应完整显示')
+  for (const box of geometry.boxes) {
+    for (const field of ['x', 'y', 'width', 'height']) box[field] /= geometry.scale
+  }
+  for (const path of geometry.paths.filter((item) => item.key.startsWith('conditional:'))) {
+    const start = geometry.boxes.find((box) => box.key === path.from)
+    const end = geometry.boxes.find((box) => box.key === path.to)
+    assert(geometry.horizontal
+      ? Math.abs(start.x - end.x) <= 1 && start.y < end.y
+      : Math.abs(start.y - end.y) <= 1 && start.x < end.x, '按约定分支始终对齐来源')
+  }
   assert.deepEqual(fulfillmentWireCollisions(geometry), [], '阅读连线不能穿过环节或异常入口')
 }

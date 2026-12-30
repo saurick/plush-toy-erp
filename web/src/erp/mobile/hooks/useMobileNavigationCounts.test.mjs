@@ -11,7 +11,7 @@ const profile = {
     config_revision: 'a',
   },
 }
-const scope = { adminProfile: profile, roleKey: 'pmc' }
+const scope = { adminProfile: profile, roleKey: 'pmc', canReadTasks: true }
 
 function firstPage(todo = 124, risk = 7, overdue = 3) {
   return {
@@ -169,4 +169,17 @@ test('网络恢复触发刷新，卸载后不再监听或发布迟到响应', as
   assert.equal(ui.calls.length, 2)
   await ui.respond(1, firstPage())
   assert.equal(ui.current.counts, null)
+})
+
+test('仅进度账号不发起岗位任务查询，授权撤销后清空旧角标', async (t) => {
+  const denied = { ...scope, canReadTasks: false }
+  const { ui, render, refresh } = await mount(t, denied)
+  await refresh()
+  assert.equal(ui.calls.length, 0)
+  await render(scope)
+  const state = await ui.respond(0, firstPage())
+  assert.equal(state.counts.todo, 124)
+  assert.equal((await render(denied)).counts, null)
+  await refresh()
+  assert.equal(ui.calls.length, 1)
 })

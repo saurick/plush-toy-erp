@@ -60,6 +60,7 @@ export function PrintDirectoryPaper({ template }) {
 export default function PrintTemplateGuide({ template, action, children }) {
   const viewportRef = useRef(null)
   const paperRef = useRef(null)
+  const anchor = useRef(null)
   const [layout, setLayout] = useState(null)
   const [zoom, setZoom] = useState(null)
 
@@ -94,6 +95,8 @@ export default function PrintTemplateGuide({ template, action, children }) {
         )
       )
       setLayout({
+        fitWidth: width * Math.min(availableHeight / height, 1) + parseFloat(style.paddingRight),
+        horizontal: width * scale > availableWidth + 1,
         width: width * scale,
         height: height * scale,
         scale,
@@ -113,10 +116,58 @@ export default function PrintTemplateGuide({ template, action, children }) {
   }, [template, zoom])
 
   useLayoutEffect(() => {
+    anchor.current = null
     viewportRef.current.scrollTo(0, 0)
-  }, [template, zoom])
+  }, [template])
+
+  useLayoutEffect(() => {
+    if (!anchor.current || layout?.scale !== zoom) return
+    const viewport = viewportRef.current
+    const bounds = viewport.getBoundingClientRect()
+    const paper = paperRef.current.getBoundingClientRect()
+    const { x, y } = anchor.current
+    anchor.current = null
+    viewport.scrollBy(
+      paper.left + x * paper.width - bounds.left - viewport.clientWidth / 2,
+      paper.top + y * paper.height - bounds.top - viewport.clientHeight / 2
+    )
+  }, [layout, zoom])
+
+  const revealRegion = (index) => {
+    const region = layout?.regions[index]
+    if (!region) return
+    const viewport = viewportRef.current
+    const paper = paperRef.current.getBoundingClientRect()
+    const bounds = viewport.getBoundingClientRect()
+    const shift = (start, end, space, edge) => {
+      if (start >= 0 && end <= space) return 0
+      // 条款占满矮屏时，仍须把同一分区末尾的签字与日期带入视口。
+      if (end - start > space) return edge === 'end' ? end - space : start
+      return start < 0 ? start : end - space
+    }
+    const dx = paper.left - bounds.left
+    const dy = paper.top - bounds.top
+    viewport.scrollBy(
+      paper.width * (region.right - region.left) / 100 > viewport.clientWidth
+        ? -viewport.scrollLeft
+        : shift(dx + paper.width * region.left / 100, dx + paper.width * region.right / 100, viewport.clientWidth),
+      shift(
+        dy + paper.height * region.top / 100,
+        dy + paper.height * region.bottom / 100,
+        viewport.clientHeight,
+        template.guide[index].revealEdge
+      )
+    )
+  }
 
   const changeZoom = (direction) => {
+    const viewport = viewportRef.current
+    const bounds = viewport.getBoundingClientRect()
+    const paper = paperRef.current.getBoundingClientRect()
+    anchor.current = {
+      x: (bounds.left + viewport.clientWidth / 2 - paper.left) / paper.width,
+      y: (bounds.top + viewport.clientHeight / 2 - paper.top) / paper.height,
+    }
     const current = layout?.scale ?? 1
     const step =
       direction > 0
@@ -135,6 +186,7 @@ export default function PrintTemplateGuide({ template, action, children }) {
           <h3 className="erp-template-guide__title">{template.title}</h3>
           <span>A4 纵向</span>
           <span>版式示意</span>
+          <span className="erp-template-guide__summary">{template.summary}</span>
         </div>
         <div className="erp-print-center-heading-actions">
           <div
@@ -157,7 +209,20 @@ export default function PrintTemplateGuide({ template, action, children }) {
               disabled={!layout || layout.scale >= 1.5}
               onClick={() => changeZoom(1)}
             />
-            <Button aria-pressed={zoom === null} onClick={() => setZoom(null)}>
+            {zoom !== null && layout?.horizontal && (
+              <>
+                <Button onClick={() => viewportRef.current.scrollTo({ left: 0 })}>查看左侧</Button>
+                <Button onClick={() => viewportRef.current.scrollTo({ left: viewportRef.current.scrollWidth })}>查看右侧</Button>
+              </>
+            )}
+            <Button
+              aria-pressed={zoom === null}
+              onClick={() => {
+                anchor.current = null
+                viewportRef.current.scrollTo(0, 0)
+                setZoom(null)
+              }}
+            >
               适合整页
             </Button>
           </div>
@@ -167,7 +232,12 @@ export default function PrintTemplateGuide({ template, action, children }) {
       <div className="erp-print-center-workbench erp-print-center-workbench-card" data-page-area="content">
         {children}
         <div className="erp-print-center-preview-panel">
-          <DocumentGuide fill parts={template.guide} summary={template.summary}>
+          <DocumentGuide
+            fill
+            parts={template.guide}
+            fitLayout={zoom === null ? layout : null}
+            onPartSelect={revealRegion}
+          >
             {({ activeIndex, onSelect }) => (
               <div className="erp-template-guide__viewport" ref={viewportRef}>
                 <div className="erp-document-guide__frame">

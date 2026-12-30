@@ -58,7 +58,7 @@ func (r *purchaseOrderRepo) ListPurchaseFollowups(ctx context.Context, q biz.Pur
 	if err != nil {
 		return nil, err
 	}
-	days, err := snapshot.sqlTx.QueryContext(ctx, querySQL(cte+` SELECT due_date,COUNT(*) FROM scoped WHERE kind IN ('overdue','due_soon','scheduled') AND due_date>=(SELECT starts_on FROM followup_window) AND due_date<=(SELECT ends_on FROM followup_window) GROUP BY due_date`), args...)
+	days, err := snapshot.sqlTx.QueryContext(ctx, querySQL(cte+` SELECT due_date,COUNT(*) FROM scoped WHERE `+purchaseArrivalScope+` AND due_date>=(SELECT starts_on FROM followup_window) AND due_date<=(SELECT ends_on FROM followup_window) GROUP BY due_date`), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -117,14 +117,21 @@ func (r *purchaseOrderRepo) ListPurchaseFollowups(ctx context.Context, q biz.Pur
 	return out, nil
 }
 
+// A dated order line may also produce a price task. Only the arrival task belongs on the calendar.
+const purchaseArrivalScope = "source_type='purchase_order' AND kind IN ('overdue','due_soon','scheduled') AND due_date IS NOT NULL"
+
 func purchaseFollowupCondition(q biz.PurchaseFollowupQuery) string {
 	switch q.Kind {
 	case "all":
 		return "1=1"
+	case "po_stage":
+		return "source_type='purchase_order'"
+	case "pr_stage":
+		return "source_type='purchase_receipt'"
 	case "period":
-		return "kind IN ('overdue','due_soon','scheduled') AND due_date >= (SELECT starts_on FROM followup_window) AND due_date <= (SELECT ends_on FROM followup_window)"
+		return purchaseArrivalScope + " AND due_date >= (SELECT starts_on FROM followup_window) AND due_date <= (SELECT ends_on FROM followup_window)"
 	case "date":
-		return "kind IN ('overdue','due_soon','scheduled') AND due_date = (SELECT selected_on FROM followup_window)"
+		return purchaseArrivalScope + " AND due_date = (SELECT selected_on FROM followup_window)"
 	default:
 		return "kind='" + q.Kind + "'"
 	}
@@ -233,9 +240,9 @@ func purchaseFollowupQuery(q biz.PurchaseFollowupQuery, sqlDialect string) (stri
 	}
 	switch q.Confirmation {
 	case "confirmed":
-		conditions = append(conditions, "date_source='confirmed'")
+		conditions = append(conditions, purchaseArrivalScope+" AND date_source='confirmed'")
 	case "unconfirmed":
-		conditions = append(conditions, "date_source<>'confirmed'")
+		conditions = append(conditions, purchaseArrivalScope+" AND date_source IN ('line','expected')")
 	}
 	return cte + strings.Join(conditions, " AND ") + ")", args
 }

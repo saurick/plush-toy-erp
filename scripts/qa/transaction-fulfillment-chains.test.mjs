@@ -47,9 +47,14 @@ function fixture() {
     fixtureRPC: FULFILLMENT_CASES.map((_, i) => ({ method: 'get_shipment', requestID: `request-${i}`, code: 0 })),
     flows: FULFILLMENT_CASES.map((key, i) => flow(key, i * 1000)),
     definitionSnapshot: buildManualAcceptanceBusinessChainContract({ catalog: DEV_FLOW_STATE_CATALOG }).definitionSnapshot, steps: [] };
+  const replayRequests = ['rework-original', 'rework-repeat'];
+  browser.flows[1].rework.replayRequests = replayRequests;
+  browser.fixtureRPC.push(...replayRequests.map(requestID => ({ requestID, actor: 'production', domain: 'customer_config', method: 'execute_production_exception_process', code: 0 })));
   for (const [chainKey, keys] of Object.entries(FULFILLMENT_STEPS)) for (const [i, f] of browser.flows.entries()) {
     if (chainKey === 'production_exception' && i === 0) continue;
-    for (const key of keys) browser.steps.push({ key, chainKey, caseKey: f.key, passed: true, requestIDs: [`request-${i}`], readback: { salesOrderID: f.ids.salesOrderID } });
+    for (const key of keys) browser.steps.push({ key, chainKey, caseKey: f.key, passed: true,
+      requestIDs: chainKey === 'production_exception' ? [...replayRequests] : [`request-${i}`],
+      readback: { salesOrderID: f.ids.salesOrderID, exceptionID: f.ids.exceptionID, reworkBatchID: f.ids.reworkBatchID } });
   }
   const requestJSON = browser.fixtureRPC.map(call => JSON.stringify({ msg: 'request completed', request_id: call.requestID, 'rpc.method': call.method,
     code: 0, rpc_result_code: call.code, outcome: 'success', 'trace.id': 'a'.repeat(32), 'span.id': 'b'.repeat(16) })).join('\n') + '\n';
@@ -57,7 +62,7 @@ function fixture() {
   const postgresJSON = events(['TestInventoryPostgres', 'TestQualityInspectionPostgres', 'TestOperationalFactRepoFinance']);
   const observabilityJSON = events(['TestRequestLogging', 'TestRequestIDFilter', 'TestSafeServerTracing', 'TestBusinessTrace', 'TestPostgresSQL', 'TestNormalizeRuntimeAuditEventCreate']);
   const browserJSON = JSON.stringify(browser);
-  const lifecycle = { status: 'passed', scope: 'fulfillment-chains', finishedAt: '2026-10-31T00:05:00.000Z', cleanup: { passed: true },
+  const lifecycle = { status: 'passed', simulatedOnly: true, runID: browser.runID, scope: 'fulfillment-chains', finishedAt: '2026-10-31T00:05:00.000Z', cleanup: { passed: true },
     source: { commit: 'a'.repeat(40), dirty: true, fingerprint: 'b'.repeat(64) },
     postgres: verifyGoTestJson(postgresJSON), observability: verifyGoTestJson(observabilityJSON), requestLogs: verifyTransactionRequestLogs(browser, requestJSON),
     fulfillmentEvidence: { browserDigest: hash(browserJSON), postgresDigest: hash(postgresJSON), observabilityDigest: hash(observabilityJSON), requestDigest: hash(requestJSON) } };
@@ -140,6 +145,23 @@ test('one project batch binds every current registered step to its owning execut
     const candidate = structuredClone(x.browser);
     mutate(candidate);
     assert.throws(() => assertFulfillmentChainEvidence(candidate));
+  }
+});
+
+test('独立复验只归属同一返工对象、同批两次成功请求和冻结场景', () => {
+  const report = buildFulfillmentChainReport(catalogFixture());
+  const proven = report.chains.flatMap(chain => chain.scenarios.filter(row => row.assertion));
+  assert.deepEqual(proven.map(row => row.key), ['production_exception.idempotency']);
+  for (const mutate of [
+    b => { b.flows[1].rework.replayRequests[1] = 'rework-original'; },
+    b => { b.flows[1].rework.replayRequests[1] = 'another-run'; },
+    b => { b.fixtureRPC.at(-1).actor = 'sales'; },
+    b => { b.steps.filter(row => row.chainKey === 'production_exception').forEach(row => { row.readback.exceptionID++ }); },
+  ]) {
+    const x = catalogFixture();
+    mutate(x.browser);
+    bindFixture(x);
+    assert.throws(() => buildFulfillmentChainReport(x));
   }
 });
 
@@ -258,6 +280,7 @@ test('publisher fixes a readable existing-workbench batch and refuses overwrite'
       for (const file of manifest.files) assert.equal(hash(await fs.readFile(path.join(published.directory, file.path))), file.sha256);
       const service = createDevBusinessChainAuditService({ projectRoot: root, readIdentity: async () => x.lifecycle.source });
       const loaded = await service.report(published.batch);
+      assert.equal(loaded.execution.status, 'verified');
       assert.equal(loaded.report.chains.length, x.browser.catalogAudit ? 11 : 7);
       const observations = loaded.report.chains.flatMap(chain => chain.steps.map(step => step.observed));
       assert.match(observations.join('\n'), /订单到结清 · 销售订单 1（关联 1 条请求日志）/u);
@@ -265,6 +288,11 @@ test('publisher fixes a readable existing-workbench batch and refuses overwrite'
       assert.equal((await service.artifact(published.batch, 'execution.json')).bytes.toString(), x.browserJSON);
       for (const file of ['report.md', 'requests.log', 'postgres.log', 'observability.log']) assert.ok((await service.artifact(published.batch, file)).bytes.length > 0);
       await assert.rejects(publishFulfillmentChainEvidence({ root, directory }));
+      await fs.writeFile(path.join(published.directory, 'requests.log'), 'damaged');
+      assert.equal((await service.report(published.batch)).execution.status, 'unverified');
+      await fs.writeFile(path.join(published.directory, 'requests.log'), x.requestJSON);
+      await fs.unlink(path.join(published.directory, 'execution.json'));
+      assert.notEqual((await service.report(published.batch)).execution.status, 'verified');
       const markdown = await fs.readFile(path.join(published.directory, 'report.md'), 'utf8');
       assert.ok(markdown.includes(loaded.report.verdict), 'downloaded Markdown must carry the published structured verdict');
       if (x.browser.includeBranches) for (const value of Object.values(FULFILLMENT_BRANCH_CASES)) assert.ok(markdown.includes(value.label));

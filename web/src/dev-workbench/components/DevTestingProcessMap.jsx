@@ -13,8 +13,9 @@ import { WorkbenchDiagramCanvas } from './WorkbenchDiagramCanvas.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Pagination from '@/common/components/pagination/AppPagination'
 import SearchInput from '@/common/components/SearchInput'
+import Select from '@/common/components/select/AppSelect.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
-import DevTestingProcessRoute, { ChangePicker } from './DevTestingProcessRoute.jsx'
+import DevTestingProcessRoute, { ChangeAdvice, ChangePicker } from './DevTestingProcessRoute.jsx'
 import { DEV_TESTING_PROJECT_MAP_API, testingDetailTarget } from '../config/devTestingProjectReader.mjs'
 import useDevTestingProjectRead from '../hooks/useDevTestingProjectRead.mjs'
 import DevTimestamp from './DevTimestamp.jsx'
@@ -436,21 +437,32 @@ export default function DevTestingProcessMap({ navigation: pageTabs, guide, onRe
     </>
   )
   const controls = (
-    <>
+    <WorkbenchToolbar className="erp-dev-testing-map-tools">
       {pageTabs}
       {groups.length ? (
-        <WorkbenchToolbar tools={(
-          <>
-            <Segmented
-              aria-label="指引读法"
-              options={[{ label: '流程地图', value: 'map' }, { label: '按改动选测', value: 'change' }]}
-              value={choice.mode || 'map'}
-              onChange={(mode) => update({ mode, directory: false })}
-            />
-            {!directory && <ToolbarButton onClick={() => update({ directory: true })}>目录脑图</ToolbarButton>}
-          </>
-        )}
-        >
+        <>
+          <Segmented
+            aria-label="指引读法"
+            options={[{ label: '流程地图', value: 'map' }, { label: '按改动选测', value: 'change' }]}
+            value={choice.mode || 'map'}
+            onChange={(mode) => update({ mode, directory: false })}
+          />
+          {!directory && <ToolbarButton onClick={() => update({ directory: true })}>目录脑图</ToolbarButton>}
+          {!directory && choice.mode === 'change' && <ChangePicker guide={guide} />}
+          {!directory && detail ? (
+            <div className="erp-dev-test-route__topic">
+              <label htmlFor="testing-process">{detail.label}</label>
+              <Select
+                id="testing-process"
+                showSearch
+                optionFilterProp="label"
+                allowClear={false /* 不可清空：步骤和回执必须对应已选专题。 */}
+                value={process?.id}
+                options={detail.processes.map(({ id, label }) => ({ value: id, label }))}
+                onChange={(id) => setSelection({ group: groupId, process: id, step: '' })}
+              />
+            </div>
+          ) : null}
           <SearchInput
             ref={searchInput}
             allowClear
@@ -461,9 +473,9 @@ export default function DevTestingProcessMap({ navigation: pageTabs, guide, onRe
             aria-label="搜索项目测试流程"
             placeholder="搜流程、步骤或用例"
           />
-        </WorkbenchToolbar>
+        </>
       ) : null}
-    </>
+    </WorkbenchToolbar>
   )
   return (
     <WorkbenchSection
@@ -487,7 +499,7 @@ export default function DevTestingProcessMap({ navigation: pageTabs, guide, onRe
       {overview.loading ? <WorkbenchNotice tone="loading" title="正在读取测试流程登记" /> : null}
       {overview.error ? <WorkbenchNotice tone="error" title={getActionErrorMessage(overview.error, '读取测试流程')} action={<Button onClick={overview.reload}>重新读取</Button>} /> : null}
       {!pageTabs && controls}
-      {choice.mode === 'change' && !directory ? <ChangePicker guide={guide} /> : null}
+      {choice.mode === 'change' && !directory ? <ChangeAdvice guide={guide} /> : null}
       {query ? (
         <section aria-label="测试流程搜索结果" className="erp-dev-testing-process-map__matches" aria-busy={results.loading}>
           {results.loading ? <WorkbenchNotice tone="loading" title="正在匹配测试流程" /> : null}
@@ -519,6 +531,10 @@ export default function DevTestingProcessMap({ navigation: pageTabs, guide, onRe
         <DiagramViewer
           renderer={WorkbenchDiagramCanvas}
           diagramKind="mindmap"
+          legendItems={[
+            { label: '分支线 · 上下级归属' },
+            { label: ['层级 · 测试分组', detail && '流程', process && '步骤'].filter(Boolean).join(' / ') },
+          ]}
           title="测试流程脑图"
           layout="fluid"
           directionBreakpoint={TREE_WIDTH}
@@ -548,7 +564,6 @@ export default function DevTestingProcessMap({ navigation: pageTabs, guide, onRe
           process={process}
           selection={selection}
           onGroup={(group) => setSelection({ ...EMPTY_SELECTION, group })}
-          onProcess={(id) => setSelection({ group: groupId, process: id, step: '' })}
           onStep={selectStep}
           onReset={clearOverview}
           onReady={focusSelection}

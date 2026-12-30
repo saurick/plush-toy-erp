@@ -575,8 +575,8 @@ export default function ProductionOrdersPage() {
     [query.scope]
   )
 
-  const loadOrders = useCallback(async () => {
-    if (!canRead) return
+  const loadOrders = useCallback(async (external = false) => {
+    if (!canRead) return null
     if (readingOrder.current?.selecting) clearSelection()
     else invalidateDetail()
     const request = beginLatestRequest('production-orders')
@@ -598,7 +598,7 @@ export default function ProductionOrdersPage() {
           ? getProductionOrder(routeSelectedID, { signal: request.signal })
           : Promise.resolve(null),
       ])
-      if (!request.isCurrent()) return
+      if (!request.isCurrent()) return null
       reportSourceReadError?.(null)
       const listedOrders = sourceOnly ? [] : data.production_orders
       const routeOrder = routeAggregate?.order || null
@@ -624,11 +624,13 @@ export default function ProductionOrdersPage() {
         setSelected(routeOrder)
         setAggregate(routeAggregate)
       }
+      return true
     } catch (error) {
-      if (!isRpcAbortError(error) && request.isCurrent()) {
-        if (reportSourceReadError) reportSourceReadError(error)
-        else showPageLoadError(error, '加载生产订单')
-      }
+      if (isRpcAbortError(error) || !request.isCurrent()) return null
+      if (external) throw error
+      if (reportSourceReadError) reportSourceReadError(error)
+      else showPageLoadError(error, '加载生产订单')
+      return false
     } finally {
       if (request.isCurrent()) setLoading(false)
       request.finish()
@@ -879,9 +881,9 @@ export default function ProductionOrdersPage() {
 
   const refreshAfterSuccess = async () => {
     try {
-      await loadOrders()
-    } catch {
-      message.warning('操作已成功，但列表刷新失败，请手动刷新当前页')
+      await loadOrders(true)
+    } catch (error) {
+      message.warning(getActionErrorMessage(error, '操作已成功，但列表刷新失败，请手动刷新当前页'))
     }
   }
 
@@ -1047,6 +1049,7 @@ export default function ProductionOrdersPage() {
     setAdjustOrderID(null)
     setReviewOrderID(null)
     if (!values.review_action || values.review_action === 'approve') setPreparationOrderID(orderID)
+    await refreshAfterSuccess()
   }
 
   const renderReleaseAction = ({
@@ -1219,7 +1222,7 @@ export default function ProductionOrdersPage() {
     [canRead, productionOrderListParams, routeProductionOrderID]
   )
   useEffect(
-    () => outletContext?.registerPageRefresh?.(loadOrders),
+    () => outletContext?.registerPageRefresh?.(() => loadOrders(true)),
     [loadOrders, outletContext]
   )
   const { exporting, exportRows } = useBusinessListExport({

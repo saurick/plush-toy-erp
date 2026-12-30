@@ -191,8 +191,9 @@ func TestInventoryRepo_DraftPurchaseCorrectionsCancelWithoutStockAndReleaseRecei
 	postedReceipt := createAndPostPurchaseReceipt(t, ctx, uc, "PR-CORRECTION-DRAFT-CANCEL", fixtures, stringPtr("PR-CORRECTION-DRAFT-CANCEL-LOT"), mustDecimal(t, "10"))
 	receiptItem := postedReceipt.Items[0]
 	purchaseReturn := createLinkedPurchaseReturn(t, ctx, uc, "PR-RETURN-DRAFT-CANCEL", postedReceipt.ID, receiptItem, fixtures, mustDecimal(t, "2"))
-	adjustment := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PR-ADJUST-DRAFT-CANCEL", postedReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, adjustment.ID, receiptItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, receiptItem.LotID, mustDecimal(t, "1"), nil)
+	adjustment := receiptAdjustment(t, uc, "PR-ADJUST-DRAFT-CANCEL", postedReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: receiptItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "1")},
+	)
 
 	cancelledReturn, err := uc.CancelPostedPurchaseReturn(ctx, purchaseReturn.ID)
 	if err != nil || cancelledReturn.Status != biz.PurchaseReturnStatusCancelled || cancelledReturn.PostedAt != nil {

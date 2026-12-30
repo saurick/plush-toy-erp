@@ -2,11 +2,7 @@
 
 import { execFileSync } from "node:child_process";
 import {
-  chmodSync,
-  mkdirSync,
   readFileSync,
-  renameSync,
-  writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -20,6 +16,7 @@ import {
   CAPACITY_DATASET_SCHEMA,
   capacityDatasetLogicFingerprint,
 } from "./capacity-dataset.mjs";
+import { writeReport } from "./lib/database-report.mjs";
 
 export const CAPACITY_CONFIG_SCHEMA = "plush-capacity-customer-config/v1";
 export const CAPACITY_CONFIG_DATABASE_URL_ENV = "CAPACITY_CONFIG_DATABASE_URL";
@@ -349,18 +346,6 @@ export async function applyCapacityCustomerConfig({
   });
 }
 
-function writeReport(outPath, report) {
-  const absolutePath = path.resolve(outPath);
-  mkdirSync(path.dirname(absolutePath), { recursive: true, mode: 0o700 });
-  const temporaryPath = `${absolutePath}.tmp-${process.pid}`;
-  writeFileSync(temporaryPath, `${JSON.stringify(report, null, 2)}\n`, {
-    mode: 0o600,
-  });
-  renameSync(temporaryPath, absolutePath);
-  chmodSync(absolutePath, 0o600);
-  return absolutePath;
-}
-
 function parseArgs(argv) {
   const options = {
     backendURL: "http://127.0.0.1:8300",
@@ -422,7 +407,7 @@ if (isDirectRun) {
       commit,
       migration: process.env.CAPACITY_CONFIG_EXPECTED_MIGRATION,
     });
-    const outPath = writeReport(options.out, report);
+    const outPath = writeReport(options.out, report, 0o700);
     process.stdout.write(
       `[capacity-customer-config] status=passed database=${report.databaseName} revision=${report.revision} report=${path.relative(process.cwd(), outPath)}\n`,
     );

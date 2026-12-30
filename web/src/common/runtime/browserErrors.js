@@ -1,3 +1,4 @@
+import { observeRpcContractFailures } from '../utils/rpcError.js'
 import { getToken } from '../auth/auth.js'
 import { JsonRpc } from '../utils/jsonRpc.js'
 import { RpcDomain, RpcMethod } from '../consts/rpcMethods.generated.mjs'
@@ -22,5 +23,12 @@ export const reportBrowserError = createBrowserErrorReporter({
 })
 
 export function startBrowserErrorReporting(target = window) {
-  return installBrowserErrorListeners(target, reportBrowserError)
+  const stopContracts = observeRpcContractFailures((error) =>
+    reportBrowserError(error, 'runtime', error.requestId)
+  )
+  const stopListeners = installBrowserErrorListeners(target, reportBrowserError)
+  return () => {
+    stopListeners()
+    stopContracts()
+  }
 }

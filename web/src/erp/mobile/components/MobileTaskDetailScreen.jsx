@@ -4,10 +4,16 @@ import {
   LoadingOutlined,
   ReloadOutlined,
 } from '@ant-design/icons'
+import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
+import WorkflowTaskSecondaryActions from '../../components/workflow/WorkflowTaskSecondaryActions.jsx'
+import WorkflowTaskReceipt from '../../components/workflow/WorkflowTaskReceipt.jsx'
+import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
+import { loadWorkflowTaskBusinessReadback } from '../../utils/workflowTaskBusinessReadback.mjs'
+import MobileTaskFlowHeader, { MobileTaskHeaderContext } from './MobileTaskFlowHeader.jsx'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
-import WorkflowTaskInfoCard from '../../components/workflow/WorkflowTaskInfoCard.jsx'
+import WorkflowTaskInfoCard, { WorkflowTaskDetails } from '../../components/workflow/WorkflowTaskInfoCard.jsx'
 import WorkflowTaskInformation from '../../components/workflow/WorkflowTaskInformation.jsx'
 import { taskDeviceNotice, taskNeedsDesktop } from '../../utils/taskHandlingPolicy.mjs'
 import WorkflowTaskCurrentSummary from '../../components/workflow/WorkflowTaskCurrentSummary.jsx'
@@ -33,7 +39,6 @@ import { getWorkflowTaskExceptionContactPresentation } from '../../utils/workflo
 import MobileTaskAttachments from './MobileTaskAttachments.jsx'
 import ProductionRouteExecutionModal from '../../components/production-orders/ProductionRouteExecutionModal.jsx'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
-import MobileTaskFlowHeader from './MobileTaskFlowHeader.jsx'
 import useWorkflowTaskFlowView from '../../components/workflow/useWorkflowTaskFlowView.js'
 import WorkflowTaskEventTrail from '../../components/workflow/WorkflowTaskEventTrail.jsx'
 import useWorkflowTaskEventRecords from '../../hooks/useWorkflowTaskEventRecords.js'
@@ -53,8 +58,36 @@ function mobileFactValueText(value) {
   return typeof value === 'string' ? value : ''
 }
 
+// 岗位页已经按当前账号和任务核验来源读权，回看时只读取获准的来源资料。
+function useMobileSourceReadback(task, profile, readable) {
+  const key = readable && profile?.id && !profile.disabled
+    ? JSON.stringify([adminAccessRequestIdentity(profile), task.id, task.version, task.source_type, task.source_id])
+    : null
+  const latest = React.useRef(null)
+  latest.current = { task, profile }
+  const [result, setResult] = React.useState(null)
+  const [revision, retry] = React.useReducer((value) => value + 1, 0)
+  React.useEffect(() => {
+    if (!key) {
+      setResult(null)
+      return undefined
+    }
+    const controller = new AbortController()
+    const { signal } = controller
+    const { current } = latest
+    setResult({ key, state: 'loading' })
+    loadWorkflowTaskBusinessReadback(current.task, { profile: current.profile, signal }).then(
+      (summary) => { if (!signal.aborted) setResult({ key, state: 'ready', summary }) },
+      () => { if (!signal.aborted) setResult({ key, state: 'error' }) }
+    )
+    return () => controller.abort()
+  }, [key, revision])
+  return key && result?.key === key ? { ...result, retry } : null
+}
+
 export default function MobileTaskDetailScreen({
   actionAccess,
+  collaborationActions = [],
   sourceReadable = false,
   backLabel = '返回任务列表',
   onBack,
@@ -78,9 +111,14 @@ export default function MobileTaskDetailScreen({
   sourcePreview,
 }) {
   const { adminProfile } = useOutletContext() || {}
-  const flowView = useWorkflowTaskFlowView(selectedTask, adminProfile, {
+  const flowState = useWorkflowTaskFlowView(selectedTask, adminProfile, {
     openInHistory: flowOpen, onOpen: onOpenFlow, onClose: onCloseFlow,
   })
+  const [localReading, setReading] = React.useState('context')
+  const reading = React.useContext(MobileTaskHeaderContext)?.reading || localReading
+  const flowView = { ...flowState, reading, showData: flowState.active || reading === 'context' }
+  const terminal = Boolean(selectedTask && isTerminalWorkflowTask(selectedTask))
+  const sourceReadback = useMobileSourceReadback(selectedTask, adminProfile, terminal && sourceReadable)
   const desktopHandling = taskNeedsDesktop(selectedTask)
   const materialContext = React.useMemo(
     () => getEngineeringMaterialTaskContext(selectedTask),
@@ -146,7 +184,7 @@ export default function MobileTaskDetailScreen({
   const relatedSource = resolveTaskSourceLabel(selectedTask)
   const ownerRoleLabel = getMobileRoleLabel(selectedTask.owner_role_key)
   const assigneeLabel = selectedTask.assignee_id
-    ? selectedTask.discovery?.assignee_name || (assignmentAccess.current_assignee ? formatAdminIdentity(assignmentAccess.current_assignee) : '已指定处理人')
+    ? selectedTask.discovery?.assignee_name || (assignmentAccess.current_assignee ? formatAdminIdentity(assignmentAccess.current_assignee) : '已指定办理人')
     : '由岗位人员处理'
   const taskReason = resolveTaskReason(selectedTask)
   const taskReasonLabel = resolveTaskReasonLabel(selectedTask)
@@ -158,9 +196,13 @@ export default function MobileTaskDetailScreen({
   const canManageAttachments = selectedCanManageAttachments === true
   const canOpenBusiness = typeof onOpenTaskForm === 'function'
   const canOpenRecorded = typeof onOpenRecordedAction === 'function'
-  const canOpenProcess = canOpenRecorded || canOpenBusiness || (materialContext
+  const canOpenProcess = !terminal && !desktopHandling && !processingComplete && (materialContext
     ? canProcessMaterial || selectedCanUrge
-    : selectedCanOperate || selectedCanUrge)
+    : selectedCanOperate || selectedCanUrge || (canOpenBusiness && actionAccess?.canHandle))
+  const canChooseWorkflow = !terminal && !processingComplete && !desktopHandling &&
+    onOpenAction && (selectedCanUrge || (selectedCanOperate && !canOpenBusiness))
+  const detailActions = terminal || processingComplete ? [] : collaborationActions.filter(({ key }) =>
+    key === 'assign' || desktopHandling || (!canChooseWorkflow && !canOpenProcess))
   const canViewReceipt = typeof onViewReceipt === 'function'
   const retryAccess =
     actionAccess?.failed && typeof actionAccess?.retry === 'function'
@@ -236,6 +278,8 @@ export default function MobileTaskDetailScreen({
     >
       <MobileTaskFlowHeader
         backLabel={flowView.active ? '返回任务信息' : backLabel}
+        reading={reading}
+        setReading={setReading}
         canOpenProcess={canOpenProcess}
         canOpenReceipt={canViewReceipt}
         currentStep="detail"
@@ -255,17 +299,19 @@ export default function MobileTaskDetailScreen({
       />
 
       <main className="mobile-role-tasks-page__detail-main mobile-detail-content">
+        {terminal && <WorkflowTaskReceipt task={selectedTask} events={taskEvents} state={taskEventsState} sourceReadback={sourceReadback} />}
         <WorkflowTaskInformation
           view={flowView}
+          details={flowView.showData && <WorkflowTaskDetails standalone task={selectedTask} events={taskEventsState === 'ready' ? taskEvents : []} />}
           overview={(
             <>
               <WorkflowTaskInfoCard
+                inlineData
                 view={flowView}
                 task={selectedTask}
                 title={getWorkflowTaskDisplayName(selectedTask)}
                 status={<span className={`mobile-task-flow-status ${selectedSeverity.badgeClass}`}>{taskStatusLabel}</span>}
                 source={<div className="mobile-detail-source"><WorkflowTaskSource task={selectedTask} label={relatedSource} /></div>}
-                events={taskEventsState === 'ready' ? taskEvents : []}
                 summary={<WorkflowTaskCurrentSummary appearance="facts" task={selectedTask} roleLabel={ownerRoleLabel} assigneeLabel={assigneeLabel} events={taskEventsState === 'ready' ? taskEvents : []} processContext={processContextState === 'ready' ? processContext : null} reason={isTaskRisk(selectedTask) ? taskReason : ''} reasonLabel={taskReasonLabel} contact={exceptionContact} guidance={actionGuidance} />}
               />
               {deviceNotice ? <p className="mobile-task-device-notice">{deviceNotice}</p> : null}
@@ -312,16 +358,16 @@ export default function MobileTaskDetailScreen({
               {savedEvidenceRefs.length > 0 ? (
                 <section
                   data-testid="mobile-role-historical-evidence"
-                  className="rounded-xl border border-slate-200 bg-slate-100/70 p-3"
+                  className="mobile-role-historical-evidence rounded-xl border p-3"
                 >
-                  <h2 className="text-sm font-semibold text-slate-600">
+                  <h2 className="text-sm font-semibold">
                     历史处理线索
                   </h2>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {savedEvidenceRefs.map((ref) => (
                       <span
                         key={ref}
-                        className="min-w-0 max-w-full break-all rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm font-medium text-slate-600"
+                        className="mobile-role-evidence-ref min-w-0 max-w-full break-all rounded-lg border px-2 py-1 text-sm font-medium"
                       >
                         {ref}
                       </span>
@@ -354,41 +400,8 @@ export default function MobileTaskDetailScreen({
       <div className={`mobile-role-action-bar${canReadMaterials ? ' mobile-role-action-bar--with-resources' : ''}`} hidden={flowView.active || inlineReview}>
         {!inlineReview && taskAttachments}
         {!inlineReview && taskResources}
-        {canOpenRecorded ? (
-          <button type="button" className="mobile-detail-primary mobile-role-action-bar__button min-h-12 w-full rounded-xl bg-emerald-600 px-4 py-3 text-base font-semibold text-white" onClick={onOpenRecordedAction}>查看办理资料</button>
-        ) : canProcessMaterial ? (
-          <button
-            type="button"
-            className="mobile-detail-primary mobile-role-action-bar__button min-h-12 w-full rounded-xl bg-emerald-600 px-4 py-3 text-base font-semibold text-white"
-            onClick={() => onOpenAction?.()}
-          >
-            {desktopHandling ? '查看办理资料' : '处理任务'}
-          </button>
-        ) : canOpenBusiness ? (
-          <button type="button" className="mobile-detail-primary mobile-role-action-bar__button min-h-12 w-full rounded-xl bg-emerald-600 px-4 py-3 text-base font-semibold text-white" onClick={onOpenTaskForm}>
-            {desktopHandling ? '查看办理资料' : '任务办理'}
-          </button>
-        ) : canOpenProcess ? (
-          <button
-            type="button"
-            className="mobile-detail-primary mobile-role-action-bar__button min-h-12 w-full rounded-xl bg-emerald-600 px-4 py-3 text-base font-semibold text-white"
-            onClick={() =>
-              onOpenAction?.(
-                selectedCanUrge && !selectedCanOperate ? 'urge' : undefined
-              )
-            }
-          >
-            {selectedCanUrge && !selectedCanOperate ? '催办任务' : desktopHandling ? '查看办理资料' : '选择处理方式'}
-          </button>
-        ) : canViewReceipt ? (
-          <button
-            type="button"
-            className="mobile-role-action-bar__button min-h-12 w-full rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-base font-semibold text-blue-700"
-            onClick={onViewReceipt}
-          >
-            查看结果回执
-          </button>
-        ) : retryAccess ? (
+        <WorkflowTaskSecondaryActions compact actions={detailActions} disabled={actionAccess?.loading || actionAccess?.failed} />
+        {retryAccess ? (
           <button
             type="button"
             className="mobile-detail-primary mobile-role-action-bar__button min-h-12 w-full rounded-xl bg-blue-600 px-4 py-3 text-base font-semibold text-white"
@@ -406,7 +419,15 @@ export default function MobileTaskDetailScreen({
             <LoadingOutlined className="mr-2" spin aria-hidden="true" />
             正在确认
           </button>
-        ) : selectedHasActionCapability ? (
+        ) : canChooseWorkflow && !inlineReview ? (
+          <button
+            type="button"
+            className="mobile-detail-primary mobile-role-action-bar__button"
+            onClick={() => onOpenAction(selectedCanUrge && !selectedCanOperate ? 'urge' : undefined)}
+          >
+            {selectedCanUrge && !selectedCanOperate ? '催办任务' : '选择处理方式'}
+          </button>
+        ) : selectedHasActionCapability && !detailActions.length && !terminal && !desktopHandling && !canOpenProcess ? (
           <button
             type="button"
             className="mobile-role-action-bar__button min-h-12 w-full rounded-xl bg-slate-100 px-4 py-3 text-base font-semibold text-slate-500"

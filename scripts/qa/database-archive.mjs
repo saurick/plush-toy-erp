@@ -23,21 +23,13 @@ import {
 } from "./database-target.mjs";
 import { normalizeAtlasMigrationStatus } from "./database-inventory.mjs";
 import { sha256File } from "../lib/file-digest.mjs";
+import { redact } from "./lib/database-report.mjs";
 
 export const DATABASE_ARCHIVE_SCHEMA = "plush-database-archive/v1";
 export const DATABASE_ARCHIVE_URL_ENV = "DATABASE_ARCHIVE_SOURCE_URL";
 
 function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
-}
-
-function redact(value) {
-  return String(value || "")
-    .replace(
-      /postgres(?:ql)?:\/\/[^:\s/@]+:[^@\s]+@/giu,
-      "postgres://<redacted>@",
-    )
-    .replace(/password=[^\s&]+/giu, "password=<redacted>");
 }
 
 function command(commandName, args, options = {}) {

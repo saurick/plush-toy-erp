@@ -1,7 +1,7 @@
 import React from 'react'
 import { Alert, Form, Input } from 'antd'
 
-import { FinancePaymentStatus } from '../../../common/consts/statuses.generated.mjs'
+import { FinancePaymentDirection, FinancePaymentStatus } from '../../../common/consts/statuses.generated.mjs'
 import { financePaymentActionPresentation } from '../../utils/businessFactActionPresentation.mjs'
 
 import BusinessCompactFieldTable, {
@@ -29,6 +29,8 @@ export function FinanceAllocationEditor({
   initializeAllocationForm,
   postPayment,
 }) {
+  const documentLabel = currentPayment?.direction === FinancePaymentDirection.RECEIPT ? '应收单'
+    : currentPayment?.direction === FinancePaymentDirection.DISBURSEMENT ? '应付单' : '核销单据'
   return (
     <BusinessFormModal
       taskInline
@@ -83,7 +85,7 @@ export function FinanceAllocationEditor({
               label="核销明细"
               showSequence
               columns={[
-                { label: '应收 / 应付' },
+                { label: documentLabel },
                 { label: '未核销余额', width: 180 },
                 {
                   label: (
@@ -109,7 +111,7 @@ export function FinanceAllocationEditor({
                       </Form.Item>
                       <Form.Item
                         name={[field.name, 'label']}
-                        label="应收 / 应付"
+                        label={documentLabel}
                       >
                         <Input disabled />
                       </Form.Item>

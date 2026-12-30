@@ -3,12 +3,26 @@
   max-width: 100%;
   overflow-x: auto;
 }
+/* 宽表滚动时只裁切可视窗口，贴边布局共用表面外框。 */
+.erp-dev-tool-table-wrap:has(> table[data-table-kind]) {
+  border-radius: var(--erp-business-card-radius);
+}
+
+.erp-workbench-surface--flush .erp-dev-tool-table-wrap > table[data-table-kind] {
+  border: 0;
+}
+
+.erp-dev-tool-table-wrap--paged {
+  max-height: max(16rem, 100dvh - 260px);
+  scroll-padding-block-start: 3em;
+}
+.erp-dev-tool-table-wrap--paged > table:not([data-layout='compact']) > thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
 .erp-dev-tool-table {
-  width: 100%;
   min-width: 700px;
-  border-collapse: collapse;
-  font-size: var(--erp-font-small);
-  line-height: 1.6;
 }
 /* 窄屏行已接管单元格布局，贴边表面内仍须保留两侧阅读空间。 */
 :where(.erp-workbench-surface--flush) .erp-dev-tool-table[data-layout='compact'] tbody tr {
@@ -60,20 +74,12 @@
   overflow-x: auto;
 }
 .erp-dev-environment-evidence__table {
-  width: 100%;
   min-width: 1000px;
-  border-collapse: collapse;
-  font-size: var(--erp-font-small);
 }
 .erp-dev-version-facts-wrap {
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
-}
-.erp-dev-version-facts {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--erp-font-small);
 }
 .erp-dev-area-tools__heading {
   display: flex;
@@ -82,13 +88,6 @@
   flex-wrap: wrap;
   gap: 8px;
   padding: 14px 16px;
-}
-.erp-dev-tool-table th,
-.erp-dev-tool-table td {
-  padding: var(--erp-table-cell-padding-block) var(--erp-layout-panel-inline);
-  border-bottom: 1px solid var(--erp-border);
-  text-align: left;
-  vertical-align: middle;
 }
 .erp-dev-tool-table__details p {
   margin: 8px 0;
@@ -107,13 +106,6 @@
 .erp-dev-migration-overview p {
   margin: 6px 0;
   overflow-wrap: anywhere;
-}
-.erp-dev-environment-evidence__table th,
-.erp-dev-environment-evidence__table td {
-  border-bottom: 1px solid var(--erp-border);
-  padding: 6px 14px;
-  text-align: left;
-  vertical-align: top;
 }
 .erp-dev-environment-evidence__table small {
   display: block;
@@ -141,13 +133,6 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.erp-dev-version-facts th,
-.erp-dev-version-facts td {
-  border-bottom: 1px solid var(--erp-border);
-  padding: 6px 14px;
-  text-align: left;
-  vertical-align: top;
-}
 .erp-dev-recovery-table small {
   display: block;
   margin-top: 5px;
@@ -155,32 +140,11 @@
   font-size: var(--erp-font-caption);
   font-weight: 400;
 }
-.erp-dev-tool-table thead th {
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
-  font-weight: 600;
-}
-.erp-dev-tool-table tbody th {
-  font-weight: 600;
-}
 .erp-dev-tool-table:where(:not([data-layout='compact'])) tbody th {
   width: 180px;
 }
-.erp-dev-environment-evidence__table thead th {
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
-}
-.erp-dev-version-facts thead th {
-  background: var(--erp-surface-bg-soft);
-  font-size: var(--erp-font-caption);
-  color: var(--erp-text-muted);
-}
 .erp-dev-version-facts tbody th {
   min-width: 140px;
-  font-size: var(--erp-font-caption);
-  font-weight: 600;
 }
 .erp-dev-recovery-table {
   table-layout: fixed;
@@ -222,9 +186,6 @@
   margin-top: 4px;
   font-size: var(--erp-font-caption);
 }
-.erp-dev-tool-table tbody tr:hover {
-  background: var(--erp-surface-bg-soft);
-}
 .erp-dev-tool-table .erp-dev-tool-table__usage {
   width: 168px;
 }
@@ -234,29 +195,6 @@
 .erp-dev-migration-overview .erp-dev-tool-table td:last-child {
   width: auto;
 }
-/* 工具页使用同一阅读密度，关系图与精确明细各自保持可操作空间。 */
-.erp-dev-tool-page .erp-dev-tool-directory .erp-dev-tool-table {
-  min-width: 480px;
-}
-
-.erp-dev-tool-page .erp-dev-tool-table__identity {
-  gap: 5px;
-}
-
-.erp-dev-tool-page .erp-dev-tool-directory th:first-child {
-  width: 180px;
-}
-
-.erp-dev-tool-page .erp-dev-tool-directory .erp-dev-tool-table__group {
-  width: 130px;
-}
-
-.erp-dev-tool-page .erp-dev-tool-directory .erp-dev-tool-table__pin {
-  width: 56px;
-  text-align: center;
-  white-space: nowrap;
-}
-
 .erp-dev-tool-page .erp-permission-relationship__summary {
   display: flex;
   flex-wrap: wrap;
@@ -361,16 +299,6 @@
   }
 }
 
-.erp-dev-tool-page > header [class$='header__icon'] {
-  width: 20px;
-  height: 20px;
-  flex-basis: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
 .erp-dev-tool-page .erp-permission-relationship__control {
   display: flex;
   align-items: center;
@@ -382,12 +310,6 @@
   width: 320px;
   min-width: 200px;
   max-width: 100%;
-}
-
-.erp-dev-tool-page .erp-permission-relationship__tab-toolbar {
-  padding: 0;
-  border: 0;
-  background: transparent;
 }
 
 .erp-dev-tool-page .erp-permission-relationship__graph {

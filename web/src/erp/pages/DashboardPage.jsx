@@ -20,6 +20,7 @@ import {
   TaskLane,
   getWorkflowTaskStableKey,
 } from '../components/workflow/WorkflowDashboardViews.jsx'
+import { WORKFLOW_TASK_ROUTE_OPTIONS } from '../utils/workflowTaskListFilters.mjs'
 import { WORKFLOW_HISTORY_PERIOD_OPTIONS } from '../utils/workflowRoleTaskHistory.mjs'
 import { DateRangeFilter } from '../components/business-list/BusinessDateInputs.jsx'
 import LinkedDocumentTasks from '../components/workflow/LinkedDocumentTasks.jsx'
@@ -40,7 +41,7 @@ import {
   writeTaskCalendarStateToSearch,
 } from '../utils/workflowTaskCalendar.mjs'
 import WorkflowExceptionPanel from '../components/workflow/WorkflowExceptionPanel.jsx'
-import { clearTrackingSelection, resolveTrackingRoute, switchTrackingView, toggleIndependentTasks, TRACKING_VIEW_OPTIONS } from '../utils/workflowTrackingFilters.mjs'
+import { clearTrackingSelection, resolveTrackingRoute, switchTrackingView, toggleIndependentTasks } from '../utils/workflowTrackingFilters.mjs'
 import useReturnedWorkflowTask from '../hooks/useReturnedWorkflowTask.js'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 
@@ -132,6 +133,8 @@ const TASK_BOARD_SCOPE_OPTIONS = Object.freeze([
   },
   { label: '风险任务', value: 'risk' },
   { label: '任务查询', value: 'all' },
+  { label: '流程追溯', value: 'flow' },
+  { label: '异常跟踪', value: 'exceptions' },
 ])
 
 const TASK_BOARD_PAGE_SCROLL_GAP = 12
@@ -171,8 +174,9 @@ export default function DashboardPage() {
       scope.dataset.taskFocusInput = 'pointer'
     }
     const handleKeyDown = (event) => {
+      // macOS WebKit 的 Option + Tab 也会在页面内移动键盘焦点。
       if (
-        event.altKey ||
+        (event.altKey && event.key !== 'Tab') ||
         event.ctrlKey ||
         event.metaKey ||
         event.key === 'Shift'
@@ -271,13 +275,11 @@ export default function DashboardPage() {
   const exactTask = searchParams.get('task_id')
   const progressOrigin = location.state?.progressOrigin
   const fromProgress = !linkedSource && exactTask !== null && Boolean(adminProfile.id) && progressOrigin?.adminID === adminProfile.id
-  const progressBackLabel = progressOrigin?.fromDetail ? '返回关联任务' : '返回进度看板'
-  const calendarView =
-    !riskView && filters.mode === 'todo' &&
-    calendarState.layout === 'calendar'
+  const progressBackLabel = progressOrigin?.fromDetail ? '返回关联任务' : '返回交付进度'
   const { scope: trackingScope, view: trackingView, workTracking: trackingActive } = resolveTrackingRoute(searchParams, canViewTracking)
   const exceptionsView = trackingView === 'exceptions'
   const independentTasks = trackingView === 'task'
+  const calendarView = !riskView && !trackingView && filters.mode === 'todo' && calendarState.layout === 'calendar'
   const [trackingRefresh, setTrackingRefresh] = useState(0)
   const [trackingToolbarContainer, setTrackingToolbarContainer] = useState(null)
   const exceptionQueryRef = useRef(null)
@@ -288,15 +290,16 @@ export default function DashboardPage() {
   const documentRequest = { ...taskBoardRequest, offset: 0 }
   const riskRequest = useMemo(() => riskView ? ({
     queue_key: 'risk',
+    ...(filters.routeRole ? { route_role: filters.routeRole } : {}),
     ...(filters.keyword ? { keyword: filters.keyword } : {}),
     ...(filters.riskAttention ? { attention: filters.riskAttention } : {}),
     ...(['time_asc', 'time_desc'].includes(filters.sort) ? { sort: filters.sort } : {}),
     limit: filters.pageSize,
     offset: (filters.page - 1) * filters.pageSize,
-  }) : null, [riskView, filters.keyword, filters.riskAttention, filters.page, filters.pageSize, filters.sort])
+  }) : null, [riskView, filters.keyword, filters.routeRole, filters.riskAttention, filters.page, filters.pageSize, filters.sort])
   const quickCountRequest = riskRequest
-    ? riskRequest.keyword && riskRequest.attention
-      ? { queue_key: 'risk', keyword: riskRequest.keyword, limit: 1, offset: 0 }
+    ? (riskRequest.keyword || riskRequest.route_role) && riskRequest.attention
+      ? { ...riskRequest, attention: undefined, limit: 1, offset: 0 }
       : null
     : calendarView ? null : getWorkflowTaskBoardQuickCountRequest(filters, taskBoardRequest)
 
@@ -343,7 +346,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (linkedSource) return outletContext?.registerPageRefresh?.(() => setDocumentRefresh((key) => key + 1))
-    if (calendarView) return outletContext?.registerPageRefresh?.(null)
+    if (calendarView) return
     return outletContext?.registerPageRefresh?.(() => {
       if (trackingScope || exceptionsView)
         { setTrackingRefresh((value) => value + 1) }
@@ -681,10 +684,6 @@ export default function DashboardPage() {
   }
 
   const selectTaskView = (view) => {
-    if (trackingActive) {
-      setSearchParams(switchTrackingView(searchParams, view))
-      return
-    }
     if (taskViewsRef.current?.session !== workflowWorkbenchScopeKey) {
       taskViewsRef.current = {
         session: workflowWorkbenchScopeKey,
@@ -692,8 +691,14 @@ export default function DashboardPage() {
       }
     }
     const views = taskViewsRef.current
-    if (!independentTasks) views.filters[riskView ? 'risk' : filters.mode] = filters
-    if (filters.mode === 'all' && !riskView && !linkedSource) views.allByDocument = groupByDocument
+    if (!trackingActive && !independentTasks) views.filters[riskView ? 'risk' : filters.mode] = filters
+    if (!trackingScope && !exceptionsView && filters.mode === 'all' && !riskView && !linkedSource) views.allByDocument = groupByDocument
+    if (view === 'flow' || view === 'exceptions') {
+      const target = switchTrackingView(searchParams, view)
+      for (const key of ['source_view', 'source_id', 'task_id']) target.delete(key)
+      setSearchParams(target)
+      return
+    }
     const next = writeWorkflowTaskBoardFiltersToSearch(
       independentTasks ? toggleIndependentTasks(searchParams, false) : searchParams,
       views.filters[view] || { mode: view === 'risk' ? 'all' : view }
@@ -985,6 +990,16 @@ export default function DashboardPage() {
     }
   }
 
+  const routeFilter = (
+    <SelectFilter
+      aria-label="任务路线"
+      allowClear={false /* 不可清空：选「全部路线」解除筛选，两端共用同组选项。 */}
+      emptyValue="all"
+      value={filters.routeRole || 'all'}
+      options={WORKFLOW_TASK_ROUTE_OPTIONS}
+      onChange={(value) => updateFilter('routeRole', value)}
+    />
+  )
   const queryActive = !linkedSource && !trackingActive && !riskView && (filters.mode === 'all' || independentTasks)
   const independentFilter = queryActive && canViewTracking ? (
     <Button
@@ -1013,30 +1028,24 @@ export default function DashboardPage() {
     </div>
   )
   return (
-    <section ref={taskFocusScopeRef} aria-label={trackingActive ? '工作跟踪' : '任务管理'} className="erp-dashboard-page erp-command-center-page">
+    <section ref={taskFocusScopeRef} aria-label="任务管理" className="erp-dashboard-page erp-command-center-page">
       <PageHeaderCard
         compact
-        title={trackingActive ? '工作跟踪' : '任务管理'}
+        title="任务管理"
         className="erp-task-management-header erp-task-management-scope"
-        viewSwitch={trackingActive ? (
-          <SlidingTabList
-            className="erp-task-tracking-views"
-            aria-label="跟踪内容"
-            value={trackingView}
-            options={TRACKING_VIEW_OPTIONS}
-            onChange={selectTaskView}
-          />
-        ) : (
+        viewSwitch={(
           <div className="erp-task-management-views">
             <SlidingTabList
               className="erp-task-board-scope-filter"
               aria-label="任务范围"
-              value={independentTasks ? 'all' : riskView ? 'risk' : filters.mode}
+              value={trackingActive ? trackingView : independentTasks ? 'all' : riskView ? 'risk' : filters.mode}
               options={TASK_BOARD_SCOPE_OPTIONS.filter((option) =>
-                (canViewApprovalInbox || option.value !== 'approval') && (canViewRisk || option.value !== 'risk')
+                (canViewApprovalInbox || option.value !== 'approval') && (canViewRisk || option.value !== 'risk') &&
+                (canViewTracking || !['flow', 'exceptions'].includes(option.value))
               )}
               onChange={selectTaskView}
             />
+            <span className="erp-task-count-scope">角标统计个人全部待办</span>
           </div>
         )}
       />
@@ -1084,6 +1093,7 @@ export default function DashboardPage() {
                       value={filters.keyword}
                       onSearch={(keyword) => updateFilter('keyword', keyword)}
                     />
+                    {routeFilter}
                     <SelectFilter
                       purpose="sort"
                       emptyValue="smart"
@@ -1214,6 +1224,7 @@ export default function DashboardPage() {
                               updateFilter('keyword', keyword)
                             }
                           />
+                          {routeFilter}
                           <WorkflowTaskDocumentFilter
                             section={filters.sourceSection}
                             value={filters.sourceType}
@@ -1316,7 +1327,7 @@ export default function DashboardPage() {
                     />
                   </div>
                 </div>
-                <Card className="erp-business-data-table-card erp-work-center-results">
+                <Card className={calendarView ? 'erp-work-center-results' : 'erp-business-data-table-card erp-work-center-results'}>
                   {calendarView ? (
                     <WorkflowTaskCalendarContent
                       state={calendarState}
@@ -1408,7 +1419,6 @@ export default function DashboardPage() {
         />
       )}
       <WorkflowTaskActionDrawer
-        startHandling={sharedHandlingID === selectedTask?.id}
         closeLabel={
           fromProgress ? progressBackLabel : linkedSource ? '返回单据任务' : groupByDocument ? '返回单据汇总' : exceptionsView
             ? '返回异常跟踪'
@@ -1423,7 +1433,7 @@ export default function DashboardPage() {
         sourceSummary={
           <EngineeringMaterialTaskSummaryEntry
             inline
-            buttonText="用料明细"
+            buttonText="查看材料汇总"
             key={selectedTask?.id}
             task={selectedTask}
             profile={adminProfile}

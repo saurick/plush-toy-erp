@@ -10,21 +10,21 @@ export function purchaseFollowupFixture(
 ) {
   const start = params.start_date || today
   const end = moveBusinessDate(start, 13)
+  const isArrival = (row) => row.source_type === 'purchase_order' && row.due_date &&
+    ['overdue', 'due_soon', 'scheduled'].includes(row.kind)
   const scoped = rows.filter(
     (row) =>
       (!params.order_id || row.order_id === params.order_id) &&
       (!params.supplier_id || row.supplier_id === params.supplier_id) &&
       (!params.confirmation ||
         params.confirmation === 'all' ||
-        (params.confirmation === 'confirmed'
+        (isArrival(row) && (params.confirmation === 'confirmed'
           ? row.date_source === 'confirmed'
-          : row.date_source !== 'confirmed')) &&
+          : ['line', 'expected'].includes(row.date_source)))) &&
       (!params.keyword || JSON.stringify(row).includes(params.keyword))
   )
   const counts = {}
   const days = {}
-  const isArrival = (row) =>
-    ['overdue', 'due_soon', 'scheduled'].includes(row.kind)
   for (const row of scoped) {
     counts[row.kind] = (counts[row.kind] || 0) + 1
     if (isArrival(row) && row.due_date >= start && row.due_date <= end) {
@@ -35,6 +35,8 @@ export function purchaseFollowupFixture(
     (row) =>
       !params.kind ||
       params.kind === 'all' ||
+      (params.kind === 'po_stage' && row.source_type === 'purchase_order') ||
+      (params.kind === 'pr_stage' && row.source_type === 'purchase_receipt') ||
       (params.kind === 'date'
         ? isArrival(row) && row.due_date === params.selected_date
         : params.kind === 'period'

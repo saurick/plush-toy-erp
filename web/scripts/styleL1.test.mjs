@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
+import { browserSample, parseMacProcess, startBrowserSampling } from './style-l1/browserResources.mjs'
 import {
   getStyleL1ContextOptions,
+  getScenarios,
+  installScenarioRpcMocks,
   resolveStyleL1BrowserName,
   resolveStyleL1OutputDirectory,
   runStyleL1Groups,
@@ -199,4 +202,95 @@ test('Style L1 preserves screenshot density and restricts operator credentials t
       .httpCredentials,
     undefined
   )
+})
+
+test('各组失败立刻输出脱敏原因，不等其他场景结束，不记录原始异常和页面数据', async (t) => {
+  const errors = []
+  t.mock.method(console, 'error', (line) => errors.push(line))
+  const gate = Promise.withResolvers()
+  let report
+  const done = runStyleL1Groups(scenarios([layout, diagram]), {
+    parallel: true,
+    async execute({ name }) {
+      if (name === layout) throw new Error('Execution context was destroyed https://example.invalid/?token=private')
+      await gate.promise
+      throw new Error('Timeout /Users/operator/secret')
+    },
+    save(rows) { report = rows },
+  })
+  await Promise.resolve()
+  assert.equal(errors.length, 1)
+  assert.match(errors[0], /page-layout-boundaries.*页面重载/u)
+  gate.resolve()
+  await assert.rejects(done, /Execution context was destroyed/u)
+  assert.equal(errors.length, 2)
+  assert.match(errors[1], /dev-diagram-geometry.*等待超时/u)
+  assert.deepEqual(report.map(({ error }) => error), errors)
+  assert.doesNotMatch(errors.join(' '), /token|private|secret|operator|example.invalid/u)
+})
+
+test('macOS 采样能识别僵尸进程和相邻样本复用的进程号', () => {
+  const root = parseMacProcess('   13  1  2048  0:00.02 Ss  Mon Dec 28 02:05:47 2026')
+  const zombie = parseMacProcess('14 13 8192 0:01.50 Z+  Mon Dec 28 02:05:47 2026')
+  const previous = browserSample([root, zombie], 13, 0)
+  assert.equal(previous.rssMiB, 2)
+  const reused = parseMacProcess('13 1 4096 0:02.00 S+  Mon Dec 28 02:05:48 2026')
+  assert.equal(browserSample([reused], 13, 1000, previous).cpuPercent, 0)
+})
+
+test('日历在北京时间年末排队跨日，浏览器、任务列表和模拟查询使用同一时刻', async (t) => {
+  const started = Date.parse('2026-12-31T15:59:58Z')
+  t.mock.timers.enable({ apis: ['Date'], now: started })
+  const calendar = getScenarios().filter(({ name }) => /^task-calendar-(?:desktop|mobile)-(?:dark|light)$/u.test(name))
+  assert.equal(calendar.length, 4)
+  t.mock.timers.tick(3000)
+  for (const scenario of calendar) {
+    let pageTime
+    const handlers = []
+    const page = {
+      clock: { setFixedTime(time) { pageTime = time.getTime() } },
+      route(pattern, callback) { if (pattern === '**/rpc/workflow') handlers.push(callback) },
+    }
+    await installScenarioRpcMocks(page, scenario)
+    await scenario.beforeNavigate(page)
+    assert.equal(handlers.length, 2)
+    const [ordinary, handler] = handlers
+    const mobile = scenario.name.includes('-mobile-')
+    const method = mobile ? 'list_role_tasks' : 'list_workbench_role_tasks'
+    const params = { view_key: 'todo', role_key: mobile ? 'engineering' : '', limit: 30 }
+    let list
+    const route = {
+      request: () => ({ headers: () => ({}), postDataJSON: () => ({ id: 1, method, params }) }),
+      fallback: () => ordinary(route),
+      fulfill: ({ body }) => { list = JSON.parse(body).result },
+    }
+    await handler(route)
+    assert.equal(list.code, 0, scenario.name)
+    assert.equal(list.data.server_time, started / 1000)
+    assert.equal(pageTime, started)
+    assert.equal(scenario.nowUnix(), started / 1000)
+    for (const [day, count] of [['2026-12-31', 65], ['2027-01-01', 1]]) {
+      const params = { calendar_month: day.slice(0, 7), calendar_selection: day, limit: 30 }
+      const result = await handler({
+        request: () => ({ postDataJSON: () => ({ id: 1, params }) }),
+        fulfill: ({ body }) => JSON.parse(body).result.data.calendar,
+      })
+      assert.equal(result.snapshot_at, started / 1000)
+      assert.equal(result.total, count)
+      assert.equal(result.overdue, 1)
+    }
+  }
+})
+
+test('资源采样包含脱组子进程，排除无关进程、僵尸进程与复用 PID 的旧 CPU 时间', async () => {
+  const row = (pid, ppid, cpuMs, rssMiB, started = 1) => ({ pid, ppid, cpuMs, rssMiB, started, pgid: pid })
+  const before = browserSample([row(1, 0, 10, 5), row(2, 1, 20, 10)], 1, 0)
+  const after = browserSample([
+    row(1, 0, 810, 7), row(2, 1, 1000, 20, 2), row(3, 2, 0, 1),
+    row(4, 0, 0, 500), { ...row(5, 1, 10, 40), zombie: true },
+  ], 1, 1000, before)
+  assert.equal(after.rssMiB, 28)
+  assert.equal(after.cpuPercent, 80)
+  assert.throws(() => browserSample([], 1, 0), /未采集/u)
+  await assert.rejects(startBrowserSampling(async () => { throw new Error('unavailable') }), /unavailable/u)
 })

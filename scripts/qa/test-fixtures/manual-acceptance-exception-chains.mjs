@@ -131,6 +131,8 @@ export function exceptionChainFixture() {
           status: "CANCELLED",
           outsourcing_return_fact_id: 404,
         },
+        { id: 10, disposition_type: "RETURN_TO_VENDOR", status: "POSTED",
+          outsourcing_return_fact_id: 404, quality_inspection_id: 405, quantity: "3" },
       ],
       reworkDecision: {
         id: 9,
@@ -232,6 +234,8 @@ export function exceptionChainFixture() {
           direction: 1,
           reversal_of_txn_id: 408,
         },
+        { id: 410, source_type: "OUTSOURCING_RETURN_DISPOSITION", source_id: 10,
+          lot_id: 410, quantity: "3", direction: -1 },
       ],
     },
   };

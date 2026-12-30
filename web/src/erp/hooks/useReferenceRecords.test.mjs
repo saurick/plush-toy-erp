@@ -15,16 +15,18 @@ async function harness(t, handler) {
   })
   const { useReferenceRecords, useReferenceHydration } = await import('./useReferenceRecords.js')
   let records
+  let reload
   function Consumer({ ids, refresh = 0, enabled = true, profile = null }) {
     const [current, , merge] = useReferenceRecords(profile)
     records = current
-    useReferenceHydration({ materials: { ids, records: current, onRecords: merge, enabled } }, profile, refresh)
+    reload = useReferenceHydration({ materials: { ids, records: current, onRecords: merge, enabled } }, profile, refresh)
     return null
   }
   return {
     ...view,
     calls,
     get records() { return records },
+    reload: () => reload(),
     async renderReferences(props) {
       await view.render(createElement(Consumer, props))
       await view.flush()
@@ -90,4 +92,31 @@ test('a replaced reference read cannot overwrite the latest result and unmount r
   assert.equal(finalSignal.aborted, true)
   assert.equal(getRequestScopeCancellation(finalSignal.reason)?.cause, 'disposed')
   await view.act(async () => pending.get(3)())
+})
+
+test('手动刷新等当前资料读取完成，换来源、迟到结果和离开静默取消', async (t) => {
+  let release
+  let delayed = false
+  const view = await harness(t, (params) => delayed
+    ? new Promise((resolve) => { release = () => resolve(materialPage(params, '更新后')) })
+    : materialPage(params))
+  await view.renderReferences({ ids: [1] })
+  let result
+  delayed = true
+  await view.act(async () => { result = view.reload() })
+  assert.equal(view.calls.length, 2)
+  await view.act(async () => release())
+  assert.equal(await result, true)
+  assert.equal(view.records[0].name, '更新后')
+  await view.act(async () => { result = view.reload() })
+  delayed = false
+  await view.renderReferences({ ids: [2] })
+  assert.equal(await result, null)
+  await view.act(async () => release())
+  assert.equal(view.records.find((row) => row.id === 2).name, '历史停用材料')
+  delayed = true
+  await view.act(async () => { result = view.reload() })
+  await view.unmount()
+  assert.equal(await result, null)
+  await view.act(async () => release())
 })

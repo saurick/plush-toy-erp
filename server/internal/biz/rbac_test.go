@@ -362,7 +362,7 @@ func TestAdminVisibleMenusFiltersByPermissionCode(t *testing.T) {
 	admin := &AdminUser{
 		ID:          2,
 		Username:    "manager",
-		Permissions: []string{PermissionERPWorkbenchRead},
+		Permissions: []string{PermissionERPWorkbenchRead, PermissionFinancePaymentRead},
 	}
 
 	menus := AdminVisibleMenus(admin)
@@ -393,9 +393,9 @@ func TestBuiltinAdminMenusAlignCurrentRuntimeNavigation(t *testing.T) {
 	}{
 		{
 			key:         "global-dashboard",
-			label:       "工作概览",
+			label:       "业务汇总",
 			path:        "/erp/dashboard",
-			permissions: []string{PermissionERPWorkbenchRead},
+			permissions: []string{PermissionERPWorkbenchRead, PermissionERPBusinessDashboardRead},
 		},
 		{
 			key:         "task-board",
@@ -405,7 +405,7 @@ func TestBuiltinAdminMenusAlignCurrentRuntimeNavigation(t *testing.T) {
 		},
 		{
 			key:         "business-dashboard",
-			label:       "进度看板",
+			label:       "交付进度",
 			path:        "/erp/business-dashboard",
 			permissions: []string{PermissionSalesOrderRead, PermissionERPBusinessDashboardRead},
 		},
@@ -806,6 +806,30 @@ func TestRoleAssignmentEnvironmentAllowsDebugOnlyInExplicitNonProduction(t *test
 	for _, environment := range []string{"", "sql", "qa", "test", "shared", "staging", "prod", "production", "remote"} {
 		if RoleAssignmentEnvironmentAllowsDebug(environment) {
 			t.Fatalf("expected %q to reject debug role assignment", environment)
+		}
+	}
+}
+
+func TestWorkCenterContentUnion(t *testing.T) {
+	for _, tc := range []struct {
+		keys                          []string
+		summary, progress, statistics bool
+	}{
+		{[]string{PermissionERPBusinessDashboardRead, PermissionFinanceReceivableRead, PermissionFieldFinanceSettlementRead}, true, false, true},
+		{[]string{PermissionERPBusinessDashboardRead, PermissionSalesOrderRead, PermissionSalesOrderItemRead}, true, true, true},
+		{[]string{PermissionERPWorkbenchRead, PermissionSalesOrderRead, PermissionSalesOrderItemRead}, true, false, false},
+		{[]string{PermissionERPBusinessDashboardRead, PermissionProductionWIPRead}, false, true, false},
+		{[]string{PermissionERPWorkbenchRead}, false, false, false},
+	} {
+		actions := PermissionKeySet(tc.keys)
+		for _, menu := range BuiltinAdminMenus() {
+			want, check := map[string]bool{"global-dashboard": tc.summary, "business-dashboard": tc.progress}[menu.Key]
+			if check && adminMenuVisible(actions, menu, nil) != want {
+				t.Errorf("%v: %s", tc.keys, menu.Key)
+			}
+		}
+		if canViewBusinessStatistics(actions) != tc.statistics {
+			t.Errorf("statistics: %v", tc.keys)
 		}
 	}
 }

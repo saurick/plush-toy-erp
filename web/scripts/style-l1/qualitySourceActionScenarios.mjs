@@ -1134,6 +1134,8 @@ viewport: { width: viewport.width, height: viewport.height },
           await list.getByText('异常', { exact: true }).click()
           await selectOption(page, '检查范围', '全检')
           await modal.getByLabel('实际情况', { exact: true }).fill('实点 19 条，送货标示 20 条')
+          await modal.getByRole('button', { name: '定位异常判定' }).click()
+          assert(await modal.getByRole('region', { name: '异常判定' }).evaluate(node => document.activeElement === node))
           await modal.getByRole('radiogroup', { name: '判定结果' }).getByText('不合格', { exact: true }).click()
           await page.setViewportSize({ width: 360, height: 844 })
           await selectOption(page, '估算不良比例', '自定义')

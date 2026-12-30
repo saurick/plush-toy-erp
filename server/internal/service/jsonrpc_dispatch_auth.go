@@ -18,14 +18,28 @@ func (d *jsonrpcDispatcher) handleAuth(
 	ctx context.Context,
 	method, id string,
 	params *structpb.Struct,
-) (string, *v1.JsonrpcResult, error) {
-	d.log.WithContext(ctx).Debugf("[auth] method=%s id=%s", method, id)
-
+) (resultID string, result *v1.JsonrpcResult, resultErr error) {
 	pm := map[string]any{}
 	if params != nil {
 		pm = params.AsMap()
 	}
 
+	var authenticatedID int
+	if method == "admin_login" || method == "sms_login" || method == "partner_login" {
+		// Cover validation failures as well as credential checks. Never pass
+		// the full params, reply or error to the audit writer.
+		defer func() {
+			if d.adminManageUC == nil || result == nil {
+				return
+			}
+			field := "username"
+			if method == "sms_login" {
+				field = "phone"
+			}
+			accountHintInput := params.GetFields()[field].GetStringValue()
+			d.adminManageUC.RecordLoginAudit(ctx, method, accountHintInput, authenticatedID, result.Code)
+		}()
+	}
 	if method == "admin_login" || method == "sms_login" {
 		if tr, ok := transport.FromServerContext(ctx); ok && tr != nil {
 			ctx = biz.WithLoginClient(ctx, tr.RequestHeader().Get("User-Agent"))
@@ -109,6 +123,7 @@ func (d *jsonrpcDispatcher) handleAuth(
 		if err != nil {
 			return id, d.mapAdminLoginError(ctx, err), nil
 		}
+		authenticatedID = admin.ID
 
 		return id, &v1.JsonrpcResult{
 			Code:    errcode.OK.Code,
@@ -133,6 +148,7 @@ func (d *jsonrpcDispatcher) handleAuth(
 		if err != nil {
 			return id, d.mapAdminPasswordLoginError(ctx, err), nil
 		}
+		authenticatedID = admin.ID
 
 		return id, &v1.JsonrpcResult{
 			Code:    errcode.OK.Code,
@@ -157,6 +173,7 @@ func (d *jsonrpcDispatcher) handleAuth(
 		if err != nil {
 			return id, d.mapAdminPasswordLoginError(ctx, err), nil
 		}
+		authenticatedID = account.ID
 		return id, &v1.JsonrpcResult{Code: errcode.OK.Code, Message: errcode.OK.Message, Data: newDataStruct(map[string]any{"access_token": token, "expires_at": expireAt.Unix(), "token_type": "Bearer", "partner": partnerAccountToMap(account)})}, nil
 
 	case "logout":
@@ -349,7 +366,7 @@ func (d *jsonrpcDispatcher) mapAuthError(ctx context.Context, err error) *v1.Jso
 			Message: errcode.AuthSMSServiceQuotaExceeded.Message,
 		}
 	default:
-		logger.Errorf("[auth] internal error: %v", err)
+		logger.Errorf("[auth] internal error type=%T", err)
 		return &v1.JsonrpcResult{
 			Code:    errcode.Internal.Code,
 			Message: errcode.Internal.Message,

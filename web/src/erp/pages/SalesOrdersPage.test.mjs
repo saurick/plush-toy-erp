@@ -216,6 +216,8 @@ test('reservation form keeps source and stock identities out of visible copy', (
 })
 
 test('sales lifecycle mutation locks selection and duplicate intent synchronously', () => {
+  assert.match(page, /const blocked = loading \|\| Boolean\(queryFailure\)/u)
+  assert.match(page, /interactionBlocked=\{blocked\}/u)
   assert.match(page, /const lifecycleInFlightRef = useRef\(false\)/u)
   assert.match(
     page,
@@ -224,14 +226,14 @@ test('sales lifecycle mutation locks selection and duplicate intent synchronousl
   assert.match(page, /lifecycleInFlightRef\.current = true/u)
   assert.match(page, /lifecycleInFlightRef\.current = false/u)
   assert.match(page, /disabled=\{saving\}[\s\S]*当前订单操作完成后可更换选择/u)
-  assert.match(page, /getCheckboxProps: \(\) => \(\{ disabled: saving \}\)/u)
+  assert.match(page, /getCheckboxProps: \(\) => \(\{ disabled: saving \|\| blocked \}\)/u)
   assert.match(
     page,
-    /onChange: \(_keys, selectedRows\) => \{[\s\S]*if \(saving\) return/u
+    /onChange: \(_keys, selectedRows\) => \{[\s\S]*if \(saving \|\| blocked\) return/u
   )
   assert.match(
     page,
-    /onOpenRecord=\{saving \? undefined : openSalesOrderRecord\}/u
+    /onOpenRecord=\{saving \|\| blocked \? undefined : openSalesOrderRecord\}/u
   )
 })
 

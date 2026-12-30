@@ -168,7 +168,7 @@
 
 .mobile-progress-card-main--summary {
   padding: 7px 11px 4px;
-  --business-card-gap: 8px;
+  --business-card-gap: 4px;
   grid-template-columns: minmax(0, 1fr);
 }
 .mobile-progress-card-identity {
@@ -179,7 +179,7 @@
   flex: 1;
 }
 .mobile-progress-card-identity .erp-progress-identity {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 0 6px;
   align-items: start;
   line-height: 22px;
@@ -190,8 +190,14 @@
   border-color: transparent;
   line-height: 20px;
 }
+.mobile-progress-card-identity .erp-progress-identity > strong,
+.mobile-progress-card-identity .erp-progress-customer {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .mobile-progress-card-identity .erp-progress-reference-row {
-  grid-column: 1 / -1;
+  max-width: 48vw;
   gap: 0;
 }
 .mobile-progress-card-identity .erp-progress-customer {
@@ -280,43 +286,13 @@
 .mobile-progress-task-entry--empty {
   min-height: 0;
 }
-.mobile-progress-task-entry .erp-progress-attention--compact {
-  width: 100%;
-  gap: 4px;
-  line-height: 1.4;
-}
-.mobile-progress-task-entry .erp-progress-attention-heading {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-}
-button.mobile-progress-task-entry .erp-progress-attention-heading {
-  padding-inline-end: 22px;
-}
-.mobile-progress-task-entry .erp-progress-attention-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  color: var(--erp-text);
-}
-.mobile-progress-task-entry .erp-progress-attention-title > strong {
+.mobile-progress-blocker {
+  flex: 1;
   min-width: 0;
-  font-size: var(--erp-font-small);
-  font-weight: 600;
-}
-.mobile-progress-task-entry .erp-progress-attention-owner > .anticon {
-  position: absolute;
-  inset-inline-end: 0;
-  inset-block: 0;
-  margin-block: auto;
-  height: 1em;
-  color: var(--erp-primary-strong);
-}
-.mobile-progress-task-entry .erp-task-reason--waiting {
-  background: color-mix(in srgb, var(--erp-warning-text) 9%, var(--erp-surface-bg));
-  padding: 5px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--erp-text);
 }
 .mobile-progress-card .mobile-progress-line-facts > .erp-progress-delivery {
   display: contents;

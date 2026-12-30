@@ -119,17 +119,6 @@ type PurchaseReturnFilter struct {
 	Offset              int
 }
 
-func (uc *InventoryUsecase) CreatePurchaseReturnDraft(ctx context.Context, in *PurchaseReturnCreate) (*PurchaseReturn, error) {
-	if uc == nil || uc.repo == nil || in == nil {
-		return nil, ErrBadParam
-	}
-	normalized, err := normalizePurchaseReturnCreate(*in)
-	if err != nil {
-		return nil, err
-	}
-	return uc.repo.CreatePurchaseReturnDraft(ctx, &normalized)
-}
-
 func (uc *InventoryUsecase) CreatePurchaseReturnFromReceipt(ctx context.Context, in *PurchaseReturnFromReceiptCreate) (*PurchaseReturn, error) {
 	if uc == nil || uc.repo == nil || in == nil {
 		return nil, ErrBadParam
@@ -205,7 +194,7 @@ func (uc *InventoryUsecase) CreatePurchaseReturnFromReceipt(ctx context.Context,
 			amount := source.UnitPrice.Mul(requested.Quantity).Round(6)
 			item.Amount = &amount
 		}
-		normalized, err := normalizePurchaseReturnItemCreateForReturn(item, false)
+		normalized, err := normalizePurchaseReturnItemCreate(item)
 		if err != nil {
 			return nil, err
 		}
@@ -229,27 +218,18 @@ func (uc *InventoryUsecase) CreatePurchaseReturnFromQualityInspection(ctx contex
 	return repo.CreatePurchaseReturnFromQualityInspection(ctx, &normalized)
 }
 
-func (uc *InventoryUsecase) AddPurchaseReturnItem(ctx context.Context, in *PurchaseReturnItemCreate) (*PurchaseReturnItem, error) {
-	if uc == nil || uc.repo == nil || in == nil {
-		return nil, ErrBadParam
-	}
-	normalized, err := normalizePurchaseReturnItemCreate(*in)
-	if err != nil {
-		return nil, err
-	}
-	return uc.repo.AddPurchaseReturnItem(ctx, &normalized)
-}
-
 func (uc *InventoryUsecase) PostPurchaseReturn(ctx context.Context, returnID int) (_ *PurchaseReturn, err error) {
-	ctx, finish := startBusinessTrace(ctx, "inventory.post_purchase_return")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "inventory.post_purchase_return")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || returnID <= 0 {
 		return nil, ErrBadParam
 	}
 	return uc.repo.PostPurchaseReturn(ctx, returnID)
 }
 
-func (uc *InventoryUsecase) CancelPostedPurchaseReturn(ctx context.Context, returnID int) (*PurchaseReturn, error) {
+func (uc *InventoryUsecase) CancelPostedPurchaseReturn(ctx context.Context, returnID int) (_ *PurchaseReturn, err error) {
+	ctx, span := startBusinessTrace(ctx, "inventory.cancel_purchase_return")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || returnID <= 0 {
 		return nil, ErrBadParam
 	}
@@ -307,10 +287,6 @@ func normalizePurchaseReturnCreate(in PurchaseReturnCreate) (PurchaseReturnCreat
 }
 
 func normalizePurchaseReturnItemCreate(in PurchaseReturnItemCreate) (PurchaseReturnItemCreate, error) {
-	return normalizePurchaseReturnItemCreateForReturn(in, true)
-}
-
-func normalizePurchaseReturnItemCreateForReturn(in PurchaseReturnItemCreate, requireReturnID bool) (PurchaseReturnItemCreate, error) {
 	in.SourceLineNo = normalizeOptionalString(in.SourceLineNo)
 	in.Note = normalizeOptionalString(in.Note)
 	if in.PurchaseReceiptItemID != nil && *in.PurchaseReceiptItemID <= 0 {
@@ -325,8 +301,7 @@ func normalizePurchaseReturnItemCreateForReturn(in PurchaseReturnItemCreate, req
 	if err := value.ValidateOptionalNonNegativeMoney(in.Amount); err != nil {
 		return PurchaseReturnItemCreate{}, ErrBadParam
 	}
-	if (requireReturnID && in.ReturnID <= 0) ||
-		in.MaterialID <= 0 ||
+	if in.MaterialID <= 0 ||
 		in.WarehouseID <= 0 ||
 		in.UnitID <= 0 {
 		return PurchaseReturnItemCreate{}, ErrBadParam

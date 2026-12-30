@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Flex } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
@@ -79,12 +80,12 @@ export default function ProductionCycleCase({ scene }) {
         className="erp-scene__scroll erp-proposal__table"
         role="region"
         tabIndex={0}
-        aria-label="100 只熊整单步骤"
+        aria-label="生产整单试跑步骤"
       >
-        <table className="erp-scene__grid" data-table-lines="appearance">
+        <AppReadTable className="erp-scene__grid">
           <thead>
             <tr>
-              {['顺序', '办理动作与岗位', '模拟用例 · 预期结果'].map((label) => (
+              {['顺序', '办理动作与岗位', '登记结果与办理条件'].map((label) => (
                 <th key={label} scope="col">
                   {label}
                 </th>
@@ -92,7 +93,7 @@ export default function ProductionCycleCase({ scene }) {
             </tr>
           </thead>
           <tbody>
-            {productionCycleExamples(scene).map(({ section, row, expected }, index) => (
+            {productionCycleExamples(scene).map(({ section, row }, index) => (
               <tr
                 key={section.key + row.id}
                 aria-selected={active === index}
@@ -104,19 +105,18 @@ export default function ProductionCycleCase({ scene }) {
                   <small>{row.roles.join('、')}</small>
                 </th>
                 <td>
-                  {expected}
+                  {row.result}
                   {active === index && (
                     <>
                       <p>输入 · {row.input}</p>
                       <p>条件 · {row.condition}</p>
-                      <p>结果 · {row.result}</p>
                     </>
                   )}
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </AppReadTable>
       </TableScrollRegion>
     </Flex>
   )

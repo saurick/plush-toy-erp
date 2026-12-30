@@ -97,9 +97,30 @@ func TestSalesOrderDeliveryChangeAffectsOnlyCurrentRemainder(t *testing.T) {
 		t.Fatalf("live line before review: %+v / %+v, %v", liveLine, items, err)
 	}
 	review.ExpectedQuantity = *liveLine.UnshippedQuantity
+	changes := client.SalesOrderDeliveryChange
+	stale := changes.GetX(ctx, pending.Change.ID)
+	decision := func() *ent.SalesOrderDeliveryChangeUpdateOne {
+		return changes.UpdateOne(stale).SetStatus(review.ExpectedOutcome).SetReviewedBy(reviewer.ID).
+			SetReviewedAt(time.Now()).SetReviewedRemainingQuantity(review.ExpectedQuantity)
+	}
+	tampered := decision()
+	tampered.Mutation().SetReason("overwrite original evidence")
+	if tampered.Exec(ctx) == nil || changes.UpdateOne(stale).SetReviewedBy(reviewer.ID).Exec(ctx) == nil ||
+		changes.UpdateOne(stale).ClearReviewedAt().Exec(ctx) == nil || changes.Update().SetStatus("pending").Exec(ctx) == nil {
+		t.Fatal("delivery change allowed a non-review mutation")
+	}
+	if changes.DeleteOne(stale).Exec(ctx) == nil {
+		t.Fatal("delivery change allowed deletion")
+	}
+	if _, err := changes.Delete().Exec(ctx); err == nil {
+		t.Fatal("delivery change allowed bulk deletion")
+	}
 	confirmed, err := uc.ReviewSalesOrderDeliveryChange(ctx, review)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if err := decision().Exec(ctx); !ent.IsNotFound(err) {
+		t.Fatalf("stale entity must not replace a completed decision: %v", err)
 	}
 	if confirmed.Line.CurrentDeliveryDate != "2026-12-25" || confirmed.Line.OriginalDeliveryDate != "2026-12-15" ||
 		confirmed.Change.Status != biz.SalesDeliveryChangeConfirmed || confirmed.Change.ReviewedQuantity.String() != "550" ||

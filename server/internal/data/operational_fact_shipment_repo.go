@@ -1143,6 +1143,9 @@ func (r *operationalFactRepo) shipShipment(
 			return nil, err
 		}
 		if cancelledShippedFact {
+			if _, _, err := lockShipmentBalances(ctx, tx, items, true); err != nil {
+				return nil, err
+			}
 			for _, item := range items {
 				if err := r.applyShipmentItemInventory(ctx, tx, parent, item, true, actorID); err != nil {
 					return nil, err
@@ -1808,7 +1811,12 @@ type shipmentReservationDemand struct {
 	productSkuID     int
 }
 
-func prepareShipmentReservationsAndAvailability(ctx context.Context, tx *inventoryDBTx, parent *ent.Shipment, items []*ent.ShipmentItem, sourceQuantity *shipmentSourceQuantityState) error {
+func (g shipmentInventoryGrain) balanceKey() biz.InventoryBalanceKey {
+	return biz.InventoryBalanceKey{SubjectType: biz.InventorySubjectProduct, SubjectID: g.productID, ProductSkuID: optionalPositiveInt(g.productSkuID), WarehouseID: g.warehouseID, UnitID: g.unitID, LotID: optionalPositiveInt(g.lotID)}
+}
+
+// 发货与冲正先按完整库存键锁定，再按原明细处理流水。冲正允许恢复已停用批次。
+func lockShipmentBalances(ctx context.Context, tx *inventoryDBTx, items []*ent.ShipmentItem, reversal bool) ([]shipmentInventoryGrain, map[shipmentInventoryGrain][]*ent.ShipmentItem, error) {
 	itemsByGrain := make(map[shipmentInventoryGrain][]*ent.ShipmentItem)
 	for _, item := range items {
 		grain := shipmentInventoryGrain{
@@ -1841,23 +1849,27 @@ func prepareShipmentReservationsAndAvailability(ctx context.Context, tx *invento
 		return left.lotID < right.lotID
 	})
 
-	// Lock all inventory grains before reservation rows. Reservation creation uses
-	// sales order -> line -> balance, while release only locks a reservation row,
-	// so this keeps shipment locking deterministic without introducing a cycle.
 	for _, grain := range grains {
-		lotID := optionalPositiveInt(grain.lotID)
-		lockInput := &biz.StockReservationCreate{
-			ProductID:    grain.productID,
-			ProductSkuID: optionalPositiveInt(grain.productSkuID),
-			WarehouseID:  grain.warehouseID,
-			UnitID:       grain.unitID,
-			LotID:        lotID,
+		key := grain.balanceKey()
+		if reversal {
+			if err := lockInventoryTxnLot(ctx, tx, key.LotID); err != nil {
+				return nil, nil, err
+			}
+		} else if err := lockActiveReservationLot(ctx, tx, key.LotID); err != nil {
+			return nil, nil, err
 		}
-		if err := lockInventoryBalanceForReservation(ctx, tx, lockInput); err != nil {
-			return err
+		if err := lockInventoryBalanceRow(ctx, tx, key); err != nil {
+			return nil, nil, err
 		}
 	}
+	return grains, itemsByGrain, nil
+}
 
+func prepareShipmentReservationsAndAvailability(ctx context.Context, tx *inventoryDBTx, parent *ent.Shipment, items []*ent.ShipmentItem, sourceQuantity *shipmentSourceQuantityState) error {
+	grains, itemsByGrain, err := lockShipmentBalances(ctx, tx, items, false)
+	if err != nil {
+		return err
+	}
 	sourceLineIDs := shipmentSourceLineIDs(sourceQuantity)
 	if err := lockActiveStockReservationsForSourceLines(ctx, tx, sourceLineIDs); err != nil {
 		return err
@@ -1870,14 +1882,7 @@ func prepareShipmentReservationsAndAvailability(ctx context.Context, tx *invento
 	consumeByID := make(map[int]*ent.StockReservation)
 	for _, grain := range grains {
 		lotID := optionalPositiveInt(grain.lotID)
-		balance, err := getInventoryBalance(ctx, tx.client.InventoryBalance.Query(), biz.InventoryBalanceKey{
-			SubjectType:  biz.InventorySubjectProduct,
-			SubjectID:    grain.productID,
-			ProductSkuID: optionalPositiveInt(grain.productSkuID),
-			WarehouseID:  grain.warehouseID,
-			LotID:        lotID,
-			UnitID:       grain.unitID,
-		})
+		balance, err := getInventoryBalance(ctx, tx.client.InventoryBalance.Query(), grain.balanceKey())
 		if err != nil {
 			if ent.IsNotFound(err) {
 				return biz.ErrInventoryInsufficientStock

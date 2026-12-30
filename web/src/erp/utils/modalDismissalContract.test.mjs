@@ -62,7 +62,7 @@ function listModalOpeningElements(source) {
   return elements
 }
 
-test('business modals allow backdrop dismissal unless an operation is busy', () => {
+test('business modals allow dismissal unless busy or the save result is unresolved', () => {
   const businessModal = readFileSync(
     resolve(SOURCE_ROOT, 'erp/components/business-list/BusinessModal.jsx'),
     'utf8'
@@ -73,7 +73,12 @@ test('business modals allow backdrop dismissal unless an operation is busy', () 
   )
 
   assert.match(businessModal, /maskClosable = true/u)
-  assert.match(businessModal, /maskClosable=\{!busy && maskClosable\}/u)
+  assert.match(businessModal, /leaveBlockedReason = ''/u)
+  assert.match(businessModal, /maskClosable=\{!busy && !leaveBlockedReason && maskClosable\}/u)
+  assert.match(businessModal, /keyboard=\{!busy && !leaveBlockedReason && keyboard\}/u)
+  assert.match(businessModal, /closable=\{!busy && !leaveBlockedReason && closable\}/u)
+  assert.match(businessModal, /disabled: busy \|\| Boolean\(leaveBlockedReason\) \|\| cancelButtonProps\?\.disabled/u)
+  assert.match(businessModal, /if \(!submittingRef\.current && !busy && !leaveBlockedReason\) onCancel\?\.\(event\)/u)
   assert.match(businessFormModal, /maskClosable = true/u)
   assert.match(businessFormModal, /maskClosable=\{maskClosable\}/u)
 })

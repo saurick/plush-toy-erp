@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Button, Space } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE } from '@/common/utils/pagination.mjs'
@@ -102,7 +103,7 @@ function RecordTable({
 }) {
   return (
     <div className="erp-dev-finance__table">
-      <table data-table-lines="appearance">
+      <AppReadTable>
         <thead>
           <tr>
             {columns.map((column) => (
@@ -126,7 +127,7 @@ function RecordTable({
             </React.Fragment>
           ))}
         </tbody>
-      </table>
+      </AppReadTable>
     </div>
   )
 }

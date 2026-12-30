@@ -1,20 +1,6 @@
-.erp-dev-document-workspace__subnav:has(.erp-dev-skills-roles__tools) {
-  flex-wrap: wrap;
-  gap: 6px 12px;
-}
-
 .erp-dev-skills-roles__tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 14px;
   color: var(--erp-text-muted);
   font-size: var(--erp-font-small);
-  margin-inline-start: auto;
-}
-
-.erp-dev-skills-roles__tools:empty {
-  display: none;
 }
 
 .erp-dev-skills-roles {
@@ -22,7 +8,7 @@
 }
 
 .erp-dev-skills-roles__search {
-  width: 220px;
+  width: 166px;
   max-width: 100%;
 }
 
@@ -36,8 +22,8 @@
 :where(.erp-dev-skills-roles__table) thead th[data-field='effort'] { width: 12em; }
 
 .erp-dev-skills-roles__category {
-  display: block;
-  margin-block-start: 2px;
+  display: inline-block;
+  margin-inline-start: 8px;
   font-weight: 400;
 }
 
@@ -84,6 +70,7 @@
 .erp-dev-skills-roles__signal i:nth-child(2) { height: 9px; }
 .erp-dev-skills-roles__signal i:nth-child(3) { height: 13px; }
 .erp-dev-skills-roles__signal i:nth-child(4) { height: 16px; }
+.erp-dev-skills-roles__signal i:nth-child(5) { height: 19px; }
 .erp-dev-skills-roles__signal i[data-active='true'] { background: var(--erp-primary); }
 
 .erp-dev-skills-roles__detail {
@@ -136,15 +123,14 @@
 
 .erp-dev-skills-roles__rules {
   min-width: 0;
-  margin-block-start: 16px;
-  scroll-margin-block-start: 12px;
 }
 
 .erp-dev-skills-roles__routes thead th:first-child { width: 10em; }
 .erp-dev-skills-roles__routes tbody :is(th, td) { vertical-align: top; }
 
 .erp-dev-skills-roles__notice {
-  padding: 12px var(--erp-layout-panel-inline);
+  gap: 6px 16px;
+  padding: 10px var(--erp-layout-panel-inline);
   background: var(--erp-surface-bg-soft);
 }
 
@@ -161,6 +147,7 @@
   .erp-dev-skills-roles thead { display: none; }
 
   .erp-dev-skills-roles tbody tr {
+    height: auto;
     display: grid;
     gap: 10px;
     padding-block: 14px;
@@ -173,11 +160,6 @@
     padding: 0;
   }
 
-  .erp-dev-skills-roles__category {
-    display: inline;
-    margin-inline-start: 8px;
-  }
-
   .erp-dev-skills-roles td[data-owner]::before {
     content: attr(data-owner);
     display: block;
@@ -188,5 +170,184 @@
   .erp-dev-skills-roles__notice {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
+  }
+}
+
+.erp-role-flow {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  color: var(--erp-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.erp-role-flow__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.erp-role-flow__switches {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.erp-role-flow__divider {
+  width: 1px;
+  height: 18px;
+  background: var(--erp-border);
+}
+
+.erp-role-flow__controls > span,
+.erp-role-flow__gate dt {
+  color: var(--erp-text-muted);
+  font-size: 13px;
+}
+
+.erp-role-flow__map {
+  display: block;
+  fill: var(--erp-text);
+  font-size: 13px;
+  text-anchor: middle;
+}
+
+.erp-role-flow__lane-frame {
+  fill: var(--erp-surface-bg);
+  stroke: var(--erp-border);
+  stroke-width: 1;
+}
+
+.erp-role-flow__lane-header {
+  fill: var(--erp-surface-bg-soft);
+}
+
+.erp-role-flow__lane-title {
+  fill: var(--erp-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.erp-role-flow__lane-sub,
+.erp-role-flow__lane-inactive {
+  fill: var(--erp-text-muted);
+  font-size: 12px;
+}
+
+.erp-role-flow__map [data-lane][data-inactive='true'] .erp-role-flow__lane-frame {
+  fill: var(--erp-surface-bg-soft);
+  stroke-dasharray: 4 3;
+}
+
+.erp-role-flow__map [data-lane][data-inactive='true'] .erp-role-flow__lane-title {
+  fill: var(--erp-text-muted);
+}
+
+.erp-role-flow__edge-label {
+  fill: var(--erp-text-muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.erp-role-flow__map [data-active='true'] .erp-role-flow__edge-label {
+  fill: var(--erp-primary-strong);
+  font-weight: 600;
+}
+
+.erp-role-flow__stage {
+  cursor: pointer;
+}
+
+.erp-role-flow__stage rect {
+  fill: var(--erp-surface-bg);
+  stroke: var(--erp-border);
+  stroke-width: 1.2;
+}
+
+.erp-role-flow__stage-title {
+  fill: var(--erp-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.erp-role-flow__stage-hint {
+  fill: var(--erp-text-muted);
+  font-size: 12px;
+}
+
+.erp-role-flow__stage:hover rect,
+.erp-role-flow__stage[aria-pressed='true'] rect {
+  fill: var(--erp-primary-soft);
+  stroke: var(--erp-primary);
+}
+
+.erp-role-flow__stage[aria-pressed='true'] rect {
+  stroke-width: 1.8;
+}
+
+.erp-role-flow__stage:hover .erp-role-flow__stage-title,
+.erp-role-flow__stage[aria-pressed='true'] .erp-role-flow__stage-title {
+  fill: var(--erp-primary-strong);
+}
+
+.erp-role-flow__stage[aria-pressed='true'] .erp-role-flow__stage-title {
+  font-weight: 700;
+}
+
+.erp-role-flow__stage:focus-visible {
+  outline: none;
+}
+
+.erp-role-flow__stage:focus-visible rect {
+  stroke: var(--erp-primary-strong);
+  stroke-width: 2;
+}
+
+.erp-role-flow__gate {
+  border-top: 1px solid var(--erp-border);
+  padding-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.erp-role-flow__gate h3 {
+  margin: 0 0 4px;
+  color: var(--erp-primary-strong);
+  font-size: inherit;
+}
+
+.erp-role-flow__gate dl {
+  display: grid;
+  grid-template-columns: 1fr 2fr 2.4fr 2fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.erp-role-flow__gate dd {
+  margin: 0;
+}
+
+@container (width < 920px) {
+  .erp-role-flow__gate dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (width < 520px) {
+  .erp-role-flow__divider {
+    display: none;
+  }
+
+  .erp-role-flow__gate dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .erp-role-flow__gate dl > div {
+    display: grid;
+    grid-template-columns: 6em minmax(0, 1fr);
   }
 }

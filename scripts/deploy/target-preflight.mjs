@@ -1,10 +1,10 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import process from "node:process";
 import { spawn, spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 
 import { getDeploymentTarget } from "./deployment-targets.mjs";
 import { resolveTargetReadOnlyExecution, targetCapacityReport } from "./target-readonly-execution.mjs";
+import { isMainModule } from "../lib/cli.mjs";
 
 export const TARGET_PREFLIGHT_CONTRACT = "plush.target-preflight/v1";
 export const REMOTE_TARGET_PREFLIGHT_CONTRACT =
@@ -1277,18 +1277,7 @@ function parseArgs(argv) {
   return options;
 }
 
-function isMainModule() {
-  try {
-    return (
-      realpathSync(fileURLToPath(import.meta.url)) ===
-      realpathSync(process.argv[1])
-    );
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
     if (options.help) {

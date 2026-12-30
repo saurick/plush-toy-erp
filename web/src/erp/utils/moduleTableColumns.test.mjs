@@ -109,7 +109,7 @@ test('moduleTableColumns: 业务字段显式保留正文语义对齐', () => {
     ['components/workbench/SalesOrderSummaryPanel.jsx', '工艺', 'left'],
     [
       'components/outsourcing-orders/OutsourcingOrderSummaryPanel.jsx',
-      '产品 / 材料名称',
+      '加工对象名称',
       'left',
     ],
     [

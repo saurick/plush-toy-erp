@@ -14,6 +14,7 @@ export function useDevVerificationEvidence() {
     setState((current) => current ? {
       ...current,
       deliveryRead: false,
+      errors: [],
       pending: { targets: DEV_DELIVERY_TARGETS.map(({ key }) => key) },
     } : current)
     readDevVerificationEvidence({
@@ -22,7 +23,7 @@ export function useDevVerificationEvidence() {
         if (controller.signal.aborted) return
         setState((current) => ({
           ...next,
-          repository: next.repository || current?.repository,
+          repository: next.deliveryRead ? next.repository : current?.repository,
           versions: next.deliveryRead ? next.versions : current?.versions || [],
           targets: next.targets.map((target) => next.pending.targets.includes(target.key) || next.failed.targets.includes(target.key)
             ? current?.targets.find((previous) => previous.key === target.key) || target : target),

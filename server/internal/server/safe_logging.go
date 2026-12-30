@@ -19,7 +19,8 @@ import (
 func safeServerLogging(logger log.Logger) middleware.Middleware {
 	return func(handler middleware.Handler) middleware.Handler {
 		return func(ctx context.Context, req any) (reply any, err error) {
-			if _, ok := req.(*v1.PostJsonrpcRequest); !ok {
+			rpcReq, ok := req.(*v1.PostJsonrpcRequest)
+			if !ok {
 				return handler(ctx, req)
 			}
 			start := time.Now()
@@ -38,38 +39,32 @@ func safeServerLogging(logger log.Logger) middleware.Middleware {
 				reason = serviceErr.Reason
 			}
 			level := log.LevelInfo
-			if err != nil {
-				level = log.LevelError
-			}
+			route, method := rpcTraceOperation(rpcReq, reply)
 			fields := []any{
 				"msg", "request completed",
 				"kind", "server",
 				"component", kind,
 				"operation", operation,
-				"request", safeRequestSummary(req),
+				"request", fmt.Sprintf("jsonrpc.post url=%s method=%s id=%s", route, method, safeRequestID(rpcReq.GetId())),
+				"rpc.service", route, "rpc.method", method,
 				"code", code,
 				"reason", reason,
 				"latency", time.Since(start).Seconds(),
 			}
-			failed := err != nil
-			if rpcReq, ok := req.(*v1.PostJsonrpcRequest); ok {
-				response, _ := reply.(*v1.PostJsonrpcReply)
-				route, method := rpcTraceOperation(rpcReq, reply)
-				fields = append(fields, "rpc.service", route, "rpc.method", method)
-				outcome := requestOutcome(req, reply, err)
-				switch outcome {
-				case "canceled":
-					level = log.LevelInfo
-				case "error":
-					level = log.LevelError
-				case "rejected":
-					level = log.LevelWarn
-				}
-				fields = append(fields, "outcome", outcome)
-				failed = outcome == "error"
-				if result := response.GetResult(); result != nil {
-					fields = append(fields, "rpc_result_code", result.GetCode())
-				}
+			response, _ := reply.(*v1.PostJsonrpcReply)
+			outcome := requestOutcome(req, reply, err)
+			switch outcome {
+			case "canceled":
+				level = log.LevelInfo
+			case "error":
+				level = log.LevelError
+			case "rejected":
+				level = log.LevelWarn
+			}
+			fields = append(fields, "outcome", outcome)
+			failed := outcome == "error"
+			if result := response.GetResult(); result != nil {
+				fields = append(fields, "rpc_result_code", result.GetCode())
 			}
 			sharedRuntimeMetricCounters.observeRPC(time.Since(start), failed)
 			fields = append(fields, pkglogger.RequestObservationFields(ctx)...)
@@ -79,18 +74,5 @@ func safeServerLogging(logger log.Logger) middleware.Middleware {
 			}
 			return reply, err
 		}
-	}
-}
-
-func safeRequestSummary(req any) string {
-	switch value := req.(type) {
-	case *v1.PostJsonrpcRequest:
-		if value == nil {
-			return "jsonrpc.post"
-		}
-		route, method := rpcTraceOperation(value, nil)
-		return fmt.Sprintf("jsonrpc.post url=%s method=%s id=%s", route, method, safeRequestID(value.GetId()))
-	default:
-		return fmt.Sprintf("type=%T", req)
 	}
 }

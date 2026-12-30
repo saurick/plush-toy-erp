@@ -17,6 +17,87 @@ func followupQuery() biz.PurchaseFollowupQuery {
 	return biz.PurchaseFollowupQuery{SnapshotAt: time.Date(2026, 10, 26, 4, 0, 0, 0, time.UTC), Limit: 25, Access: biz.PurchaseFollowupAccess{Quality: true, Commercial: true, Finance: true}, WarehouseScope: biz.WarehouseDataScope{Mode: biz.DataScopeModeAll}}
 }
 
+func TestPurchaseFollowupsStageScopeAndPermissions(t *testing.T) {
+	f := newPartialInboundFixture(t, "FOLLOWUP-STAGE")
+	uc := biz.NewPurchaseOrderUsecase(NewPurchaseOrderRepo(f.data, log.NewStdLogger(io.Discard)))
+	q := followupQuery()
+	q.OrderID, q.Kind, q.Limit = f.orderID, "pr_stage", 1
+	check := func(total int, source string) *biz.PurchaseFollowupBoard {
+		t.Helper()
+		board, err := uc.ListPurchaseFollowups(t.Context(), q)
+		if err != nil || board.Total != total || len(board.Rows) != min(total, q.Limit) {
+			t.Fatalf("%s: %+v %v", q.Kind, board, err)
+		}
+		for _, row := range board.Rows {
+			if row.SourceType != source {
+				t.Fatalf("wrong stage: %+v", row)
+			}
+		}
+		return board
+	}
+	check(2, "purchase_receipt")
+	q.Offset = 1
+	check(2, "purchase_receipt")
+	q.Offset = 0
+	f.decide(t, 4, true)
+	f.decide(t, 6, false)
+	if board := check(2, "purchase_receipt"); board.Counts["ready_inbound"] != 1 || board.Counts["rejected"] != 1 {
+		t.Fatal(board.Counts)
+	}
+	if _, err := f.inv.PostPurchaseReceipt(t.Context(), f.receipt.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.dispose(t)
+	if board := check(1, "purchase_receipt"); board.Rows[0].Kind != "unsettled" || board.Counts["unscheduled"] != 1 {
+		t.Fatal(board.Counts)
+	}
+	q.Access.Finance = false
+	check(0, "")
+	q.Access.Quality = false
+	if _, err := uc.ListPurchaseFollowups(t.Context(), q); err != biz.ErrForbidden {
+		t.Fatalf("unauthorized receipt stage: %v", err)
+	}
+	q.Access.Commercial = false
+	q.Kind = "po_stage"
+	if board := check(1, "purchase_order"); board.Rows[0].Kind != "unscheduled" || len(board.Counts) != 1 {
+		t.Fatal(board.Counts)
+	}
+}
+
+func TestPurchaseFollowupsConfirmationOnlyIncludesDatedArrivals(t *testing.T) {
+	f := newPartialInboundFixture(t, "FOLLOWUP-PR-DATES")
+	uc := biz.NewPurchaseOrderUsecase(NewPurchaseOrderRepo(f.data, log.NewStdLogger(io.Discard)))
+	assertExcluded := func(kind string) {
+		t.Helper()
+		q := followupQuery()
+		q.OrderID = f.orderID
+		q.Kind = kind
+		if board, err := uc.ListPurchaseFollowups(t.Context(), q); err != nil || board.Total == 0 || board.Rows[0].SourceType != "purchase_receipt" {
+			t.Fatalf("missing receipt fixture for %s: %+v %v", kind, board, err)
+		}
+		for _, confirmation := range []string{"confirmed", "unconfirmed"} {
+			q.Confirmation = confirmation
+			for _, filter := range []string{"all", kind, "unscheduled", "period"} {
+				q.Kind = filter
+				board, err := uc.ListPurchaseFollowups(t.Context(), q)
+				if err != nil || board.Total != 0 || len(board.Rows)+len(board.Counts)+len(board.Days) != 0 {
+					t.Fatalf("%s/%s includes non-arrival: %+v %v", confirmation, filter, board, err)
+				}
+			}
+		}
+	}
+	assertExcluded("pending_inspection")
+	f.decide(t, 4, true)
+	f.decide(t, 6, false)
+	assertExcluded("ready_inbound")
+	assertExcluded("rejected")
+	if _, err := f.inv.PostPurchaseReceipt(t.Context(), f.receipt.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.dispose(t)
+	assertExcluded("unsettled")
+}
+
 func TestPurchaseFollowupsUseReceiptQualityAndDispositionFacts(t *testing.T) {
 	f := newPartialInboundFixture(t, "FOLLOWUP-PARTIAL")
 	assertPurchaseFollowupReceiptFacts(t, f)
@@ -114,15 +195,18 @@ func assertPurchaseFollowupDates(t *testing.T, data *Data, client *ent.Client, f
 	if err != nil || out.Total != 4 || out.Counts["overdue"] != 1 || out.Counts["missing_price"] != 2 || out.Counts["scheduled"] != 1 || out.Rows[0].LineID != first.ID || out.Rows[0].DueDate != "2026-10-24" || out.Rows[0].DateSource != "line" {
 		t.Fatalf("line override and global counts: %+v %v", out, err)
 	}
-	q.Offset = 1
-	out, err = uc.ListPurchaseFollowups(t.Context(), q)
-	if err != nil || len(out.Rows) != 1 || out.Rows[0].LineID != first.ID || out.Rows[0].Kind != "missing_price" {
-		t.Fatalf("page: %+v %v", out, err)
-	}
-	q.Offset = 3
-	out, err = uc.ListPurchaseFollowups(t.Context(), q)
-	if err != nil || len(out.Rows) != 1 || out.Rows[0].LineID != second.ID || out.Rows[0].Kind != "scheduled" {
-		t.Fatalf("arrival remains in unified pagination: %+v %v", out, err)
+	for _, stage := range []string{"all", "po_stage"} {
+		q.Kind = stage
+		q.Offset = 1
+		out, err = uc.ListPurchaseFollowups(t.Context(), q)
+		if err != nil || len(out.Rows) != 1 || out.Rows[0].LineID != first.ID || out.Rows[0].Kind != "missing_price" || out.Total != 4 {
+			t.Fatalf("page: %+v %v", out, err)
+		}
+		q.Offset = 3
+		out, err = uc.ListPurchaseFollowups(t.Context(), q)
+		if err != nil || len(out.Rows) != 1 || out.Rows[0].LineID != second.ID || out.Rows[0].Kind != "scheduled" {
+			t.Fatalf("arrival remains in unified pagination: %+v %v", out, err)
+		}
 	}
 	q.Kind = "overdue"
 	q.Offset = 0
@@ -143,6 +227,23 @@ func assertPurchaseFollowupDates(t *testing.T, data *Data, client *ent.Client, f
 	if err != nil || out.Total != 1 {
 		t.Fatalf("date source filter: %+v %v", out, err)
 	}
+	for _, tc := range []struct{ confirmation, source string }{
+		{"confirmed", "confirmed"}, {"unconfirmed", "line"}, {"unconfirmed", "expected"},
+	} {
+		if tc.source == "expected" {
+			client.PurchaseOrderItem.UpdateOneID(second.ID).ClearExpectedArrivalDate().SaveX(t.Context())
+			client.PurchaseOrder.UpdateOneID(second.PurchaseOrderID).SetExpectedArrivalDate(future).SaveX(t.Context())
+		}
+		q.Confirmation = tc.confirmation
+		for _, kind := range []string{"all", "po_stage", "period", "date", "scheduled"} {
+			q.Kind = kind
+			board, err := uc.ListPurchaseFollowups(t.Context(), q)
+			if err != nil || board.Total != 1 || len(board.Rows) != 1 || board.Rows[0].SourceType != "purchase_order" || board.Rows[0].DateSource != tc.source || board.Counts["scheduled"] != 1 || len(board.Counts) != 1 || board.Days[q.SelectedDate] != 1 {
+				t.Fatalf("%s/%s includes wrong task: %+v %v", tc.source, kind, board, err)
+			}
+		}
+	}
+	q.Kind = "date"
 	q.Confirmation = "all"
 	q.Keyword = "no%match_"
 	out, err = uc.ListPurchaseFollowups(t.Context(), q)

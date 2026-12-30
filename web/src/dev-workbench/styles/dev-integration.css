@@ -408,26 +408,7 @@
 }
 
 .erp-dev-integration__fields {
-  width: 100%;
   table-layout: fixed;
-  border-collapse: collapse;
-}
-
-.erp-dev-integration__fields th,
-.erp-dev-integration__fields td {
-  padding: 10px;
-  border-bottom: 1px solid var(--erp-border);
-  text-align: left;
-  vertical-align: top;
-  overflow-wrap: anywhere;
-}
-
-.erp-dev-integration__fields th {
-  background: var(--erp-page-bg);
-  color: var(--erp-text-muted);
-  padding-block: 8px;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .erp-dev-integration__fields th:first-child {
@@ -505,6 +486,7 @@
   }
 
   .erp-dev-integration__fields tr {
+    height: auto;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;

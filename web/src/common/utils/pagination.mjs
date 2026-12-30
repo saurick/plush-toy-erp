@@ -8,30 +8,47 @@ export function formatPaginationTotal(count, range) {
 export const DEFAULT_BUSINESS_PAGE_SIZE = BusinessPaginationPolicy.defaultPageSize
 export const BUSINESS_PAGE_SIZE_OPTIONS = [DEFAULT_BUSINESS_PAGE_SIZE, 100, 200, 300, BusinessPaginationPolicy.maxPageSize]
 
-export function normalizeBusinessPageSize(value) {
+function normalizePageSize(value, options) {
   const pageSize = Number(value)
-  return BUSINESS_PAGE_SIZE_OPTIONS.includes(pageSize)
-    ? pageSize
-    : DEFAULT_BUSINESS_PAGE_SIZE
+  return options.includes(pageSize) ? pageSize : options[0]
 }
 
-export function createBusinessTablePagination({
+export function normalizeBusinessPageSize(value) {
+  return normalizePageSize(value, BUSINESS_PAGE_SIZE_OPTIONS)
+}
+
+export function createBusinessTablePagination(config) {
+  return createTablePagination(config, BUSINESS_PAGE_SIZE_OPTIONS)
+}
+
+// 采购跟进、到期顺序与生产执行保留每页 25 项的默认阅读范围。
+export const VISUALIZATION_PAGE_SIZE_OPTIONS = Object.freeze([25, 50, 100])
+
+export function normalizeVisualizationPageSize(value) {
+  return normalizePageSize(value, VISUALIZATION_PAGE_SIZE_OPTIONS)
+}
+
+export function createVisualizationTablePagination(config) {
+  return createTablePagination(config, VISUALIZATION_PAGE_SIZE_OPTIONS)
+}
+
+function createTablePagination({
   pagination = {},
   total = 0,
   onChange,
-}) {
-  const pageSize = normalizeBusinessPageSize(pagination.pageSize)
+}, pageSizeOptions) {
+  const pageSize = normalizePageSize(pagination.pageSize, pageSizeOptions)
   const current = Math.max(Number(pagination.current) || 1, 1)
   return {
     current,
     pageSize,
     total,
     showSizeChanger: true,
-    pageSizeOptions: BUSINESS_PAGE_SIZE_OPTIONS,
+    pageSizeOptions,
     showTotal: formatPaginationTotal,
     onChange: onChange
       ? (nextPage, nextPageSize = pageSize) => {
-          const normalizedSize = normalizeBusinessPageSize(nextPageSize)
+          const normalizedSize = normalizePageSize(nextPageSize, pageSizeOptions)
           onChange(normalizedSize === pageSize ? nextPage : 1, normalizedSize)
         }
       : undefined,

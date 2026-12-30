@@ -9,6 +9,7 @@ import {
 } from '../business-list/BusinessListLayout.jsx'
 import BusinessStatusFilter from '../business-list/BusinessStatusFilter.jsx'
 import { paginateVisualizationRows } from '../../utils/businessVisualizationModels.mjs'
+import { normalizeVisualizationPageSize, VISUALIZATION_PAGE_SIZE_OPTIONS } from '@/common/utils/pagination.mjs'
 import {
   buildProductionProcessWorkspace,
   buildProductionProcessFilters,
@@ -107,7 +108,7 @@ export default function ProductionProcessProgress({
   const filtered = filterProductionProcessItems(searchMatches, {
     filter,
   })
-  const pagination = paginateVisualizationRows(filtered, viewState.page)
+  const pagination = paginateVisualizationRows(filtered, viewState.page, normalizeVisualizationPageSize(viewState.pageSize))
   const selectedItem = model.items.find((item) => item.id === viewState.itemID)
   const selectedStep = selectedItem?.steps.find(
     (step) => step.id === viewState.stepID
@@ -252,10 +253,11 @@ export default function ProductionProcessProgress({
                 <table data-table-lines="appearance" aria-label="当前生产事项">
                   <thead>
                     <tr>
-                      <th>产品 / 规格</th>
+                      <th>产品与规格</th>
                       <th>当前工序</th>
-                      <th>进度 / 数量</th>
-                      <th>当前事项 / 负责岗位</th>
+                      <th>进度</th>
+                      <th className="erp-production-process__quantity">数量</th>
+                      <th>当前事项与负责岗位</th>
                       <th>办理入口</th>
                     </tr>
                   </thead>
@@ -275,7 +277,7 @@ export default function ProductionProcessProgress({
                         <td data-label="当前工序">
                           {item.currentStep?.name || '工序待核对'}
                         </td>
-                        <td data-label="进度 / 数量">
+                        <td data-label="进度">
                           <Tag
                             color={
                               item.current?.color || item.currentStep?.color
@@ -285,13 +287,11 @@ export default function ProductionProcessProgress({
                               item.currentStep?.state.label ||
                               '待核对'}
                           </Tag>
-                          <small>
-                            {item.current
-                              ? `${item.current.quantity} ${item.unitName}`
-                              : '查看工序结果'}
-                          </small>
                         </td>
-                        <td data-label="当前事项">
+                        <td className="erp-production-process__quantity" data-label="数量">
+                          {item.current ? `${item.current.quantity} ${item.unitName}` : '—'}
+                        </td>
+                        <td data-label="当前事项与负责岗位">
                           <span>
                             {item.current?.title ||
                               (item.steps.every(
@@ -320,7 +320,7 @@ export default function ProductionProcessProgress({
               <div className="erp-production-process__lanes">
                 {pagination.rows.length > 0 ? (
                   <div className="erp-production-process__head">
-                    <span>产品 / 规格</span>
+                    <span>产品与规格</span>
                     <div className="erp-production-process__steps">
                       {pagination.rows[0].steps.map((step) => (
                         <strong key={step.id}>{step.name}</strong>
@@ -369,7 +369,9 @@ export default function ProductionProcessProgress({
             ) : null}
             <VisualizationPagination
               pagination={pagination}
-              onChange={(page) => change({ page })}
+              recordLabel="产品行"
+              pageSizeOptions={VISUALIZATION_PAGE_SIZE_OPTIONS}
+              onChange={(page, pageSize) => change({ page, pageSize })}
             />
           </>
         ) : null}

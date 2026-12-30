@@ -2,6 +2,7 @@ import React, { useCallback, useContext, useEffect, useId, useLayoutEffect, useR
 import { InfoCircleOutlined } from '@ant-design/icons'
 import { Button, ConfigProvider, Popover, theme } from 'antd'
 import { canRestoreOverlayFocus, OverlayDialogOpenContext, useOverlayPopupAlign, useOverlayScope } from '../overlay/OverlayScopeContext.mjs'
+import { ToolbarButton } from '../ToolbarButton.jsx'
 import './supplementalHelp.css'
 
 // 每个文档只保留一处补充说明；不让已固定的旧气泡遮住新说明。
@@ -50,6 +51,7 @@ function choosePlacementOutsideHelpGroup(group, trigger, box, { space, maxWidth,
 
 export default function SupplementalHelp({
   label,
+  toolbar = false,
   disabled = false,
   title,
   content,
@@ -66,6 +68,7 @@ export default function SupplementalHelp({
   contentClassName = '',
   'aria-label': ariaLabel,
 }) {
+  const Trigger = toolbar ? ToolbarButton : Button
   const [localOpen, setLocalOpen] = useState(false)
   const { getPopupContainer } = useContext(ConfigProvider.ConfigContext)
   const dialogOpen = useContext(OverlayDialogOpenContext)
@@ -276,11 +279,11 @@ export default function SupplementalHelp({
         </div>
       }
     >
-      <Button
+      <Trigger
         ref={triggerRef}
-        type="text"
-        size="small"
-        className={`erp-supplemental-help-trigger ${className}`.trim()}
+        type={toolbar ? 'default' : 'text'}
+        size={toolbar ? 'middle' : 'small'}
+        className={toolbar ? className : `erp-supplemental-help-trigger ${className}`.trim()}
         icon={<InfoCircleOutlined aria-hidden="true" />}
         iconPosition={iconPosition}
         disabled={disabled}
@@ -324,7 +327,7 @@ export default function SupplementalHelp({
         }}
       >
         {children}
-      </Button>
+      </Trigger>
     </Popover>
   )
 }

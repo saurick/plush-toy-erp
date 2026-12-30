@@ -56,6 +56,19 @@ test('独立操作与内容使用共享分区，嵌入工具栏不重复绘制�
   assert.equal(areas[1].querySelector('.erp-workbench-toolbar').textContent, '缩放')
 })
 
+test('布局样例使用演示标记，工具栏帮助和正文帮助各自沿用所属按钮', async (t) => {
+  const harness = await createReactTestHarness(t)
+  const { WorkbenchToolbar } = await import('./WorkbenchPattern.jsx')
+  const { default: Help } = await import('../../common/components/help/SupplementalHelp.jsx')
+  await harness.render(h('div', null, h(WorkbenchToolbar, { 'data-demo-workbench-area': 'operations' }, '当前步骤'), h(WorkbenchToolbar, { surface: true }, h(Help, { toolbar: true, label: '数据保留方式', content: '说明' })), h(Help, { label: '字段取值', content: '说明' })
+  ))
+  const root = harness.container
+  assert.equal(root.querySelectorAll('[data-workbench-area="operations"]').length, 1)
+  assert.equal(root.querySelector('[data-demo-workbench-area]').hasAttribute('data-workbench-area'), false)
+  assert.ok(root.querySelector('[data-workbench-area="operations"] button.erp-business-toolbar-button.ant-btn-default:not(.ant-btn-sm)'))
+  assert.ok(root.querySelector('button.erp-supplemental-help-trigger.ant-btn-sm[aria-label="查看字段取值说明"]'))
+})
+
 test('视图、查询、办理和工具分别成组，动态撤下动作不重建查询控件', async (t) => {
   const harness = await createReactTestHarness(t)
   const { WorkbenchToolbar } = await import('./WorkbenchPattern.jsx')

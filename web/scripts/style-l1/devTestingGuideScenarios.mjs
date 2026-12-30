@@ -28,12 +28,15 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       }
       await expectText('当前定义一致')
       assert.equal(await main.getByText('查看门禁证据', { exact: true }).count(), 0)
+      await click('交接路径')
       const symbols = main.getByRole('group', { name: '节点符号' })
       for (const kind of ['user', 'exclusive', 'end']) {
         await symbols.locator(`[data-symbol-kind="${kind}"] svg`).first().waitFor()
       }
       for (const [outcome, node] of [['合格', '仓库确认材料入库'], ['待检', 'IQC 来料检验'], ['拒收未处置', '采购退厂或补换'], ['获准让步', '仓库确认材料入库']]) {
+        await click('逐行对照')
         await click(outcome)
+        await click('交接路径')
         await selected(node)
       }
       await click('模拟变更')
@@ -58,6 +61,7 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       await click('模拟补测并复验')
       await expectText('模拟 CI 通过')
       await click('重置')
+      await click('交接路径')
       await expectText('当前定义一致')
       await selected('仓库确认材料入库')
       await click('核对依据')
@@ -92,9 +96,9 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
     },
     verify: async (page) => {
       const directory = page.getByRole('tablist', { name: '测试指引内容', exact: true })
-      const header = page.locator('header.erp-dev-testing-header')
+      const header = page.locator('.erp-dev-testing-header')
       const body = page.getByRole('main')
-      const toolbar = body.locator('.erp-dev-testing-report-toolbar')
+      const toolbar = body.locator('[data-workbench-area="operations"]')
       const docs = toolbar.getByRole('button', { name: '范围与命令', exact: true })
       const menu = page.getByRole('menu')
       const project = body.getByRole('tabpanel', { name: '全项目测试流程', exact: true })
@@ -103,8 +107,12 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       await directory.waitFor()
       assert.deepEqual(await directory.getByRole('tab').allTextContents(), ['全项目测试流程', '链路覆盖与待复验', '测试方式', '工具与框架', '真机回归', '增长验证'])
       assert.equal(await body.getByRole('tablist').count(), 1)
-      assert.equal(await header.getByRole('tab', { name: '本次验证', exact: true }).getAttribute('href'), '/__dev/quality')
+      assert.equal(await header.getByRole('heading', { level: 1 }).innerText(), '用例与覆盖')
+      assert.equal(await header.getByRole('tab', { selected: true }).innerText(), '测试指引')
+      assert.equal(await page.locator('.erp-dev-workspace-nav').getByRole('link', { name: '改动核对', exact: true }).getAttribute('href'), '/__dev/quality')
       await search.waitFor()
+      await toolbar.locator('#testing-process').waitFor({ state: 'attached' })
+      assert.equal(await flow.locator('[data-workbench-area="content"] #testing-process').count(), 0)
       await flow.and(page.locator('[aria-busy="false"]')).waitFor()
       assert.equal(await directory.getByRole('tab', { name: '全项目测试流程' }).getAttribute('aria-selected'), 'true')
       assert.equal(await flow.getByRole('heading', { name: '全项目测试流程', exact: true }).count(), 0)
@@ -141,7 +149,7 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
         await assertNoHorizontalOverflow(page, `测试指引首屏 ${width}px`)
       }
       await flow.locator('.ant-segmented-item-label').filter({ hasText: '按改动选测' }).click()
-      const pick = flow.getByRole('button', { name: /^本次改动：/u })
+      const pick = toolbar.getByRole('button', { name: /^本次改动：/u })
       await pick.press('Enter')
       await page.getByRole('dialog', { name: '选择本次改动' }).getByRole('button', { name: '移动端输入与附件' }).click()
       await flow.getByRole('button', { name: '手机真机', exact: true }).click()

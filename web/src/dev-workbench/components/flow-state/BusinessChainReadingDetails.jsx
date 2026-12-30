@@ -1,14 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useMemo } from 'react'
 import { Button } from 'antd'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import AppTable from '@/common/components/table/AppTable.jsx'
 import { WorkbenchFacts } from '../WorkbenchPattern.jsx'
-import { BpmnFlow } from './TaskSwimlanes.jsx'
-import { approvalGraph } from '../../config/devBpmn.mjs'
 import { businessChainStepStates, describeDevBusinessChainResponsibility, describeDevBusinessChainStep } from '../../config/devBusinessChainProjection.mjs'
 import {
-  businessChainApprovalReading,
   businessChainHandoffDestination,
   describeBusinessChainReading,
   businessChainRelationLayer,
@@ -178,37 +175,5 @@ export function ChainHandoffDetails({ catalog, relation, originChainKey }) {
       {peerNode ? null : <p className="erp-chain-design__muted">此关系登记到链路，具体接点待核对。</p>}
       {peerNode?.definition && <p>{peerNode.definition}</p>}
     </div>
-  )
-}
-
-export function ChainApprovalDetails({ library, choices, onHighlight }) {
-  const [focus, setFocus] = useState(null)
-  const diagrams = useMemo(() => choices.map((choice) => ({
-    choice, graph: approvalGraph(choice.definition, businessChainApprovalReading(library, choice, 'all').graph),
-  })), [library, choices])
-  useEffect(() => {
-    if (!onHighlight || !focus) return undefined
-    onHighlight(businessChainApprovalReading(library, focus.choice, focus.key).nodeIds)
-    return () => onHighlight(null)
-  }, [onHighlight, library, focus])
-  return (
-    <section aria-label="审批" className="erp-node-diagrams">
-      {diagrams.map(({ choice, graph }) => {
-        const select = (key) => {
-          const outcome = choice.outcomes.find((item) => item.key === key)
-          setFocus(outcome && !(focus?.choice === choice && focus.key === key) ? { choice, key } : null)
-        }
-        return (
-          <BpmnFlow
-            key={choice.key}
-            label={`${choice.approval.label}全部审批分支`}
-            model={graph}
-            selectedKey={focus?.choice === choice ? focus.key : choice.approval.key}
-            onSelect={select}
-            onSelectEdge={select}
-          />
-        )
-      })}
-    </section>
   )
 }

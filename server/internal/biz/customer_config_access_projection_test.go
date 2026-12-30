@@ -175,3 +175,30 @@ func TestExplainRoleEffectiveAccessKeepsSystemRoleOnControlPlaneRBAC(t *testing.
 		t.Fatalf("system role explanation = %#v", explanation)
 	}
 }
+
+func TestStatisticsProjectsSummaryWithoutGrantingWorkbench(t *testing.T) {
+	keys := []string{PermissionERPBusinessDashboardRead, PermissionSalesOrderRead, PermissionSalesOrderItemRead}
+	admin := &AdminUser{ID: 1, Roles: []AdminRole{{Key: PMCRoleKey}}, Permissions: keys}
+	var grants []AccessEntitlementInput
+	for _, key := range keys {
+		grants = append(grants, AccessEntitlementInput{RoleKey: PMCRoleKey, CapabilityKey: key, Enabled: true})
+	}
+	var modules []DeploymentModuleStateInput
+	for _, key := range customerConfigModuleDependencyClosure([]string{"workflow_tasks", "sales_orders"}) {
+		modules = append(modules, DeploymentModuleStateInput{ModuleKey: key, State: "enabled"})
+	}
+	for _, enabled := range []bool{true, false} {
+		pages := []any{"business-dashboard", "sales-orders"}
+		if enabled {
+			pages = append(pages, "global-dashboard")
+		}
+		revision := &CustomerConfigRevision{CompiledSnapshot: map[string]any{
+			"pages": pages, "rolePageProjections": map[string]any{PMCRoleKey: []any{"business-dashboard", "sales-orders"}},
+		}}
+		session := buildEffectiveSessionFromRevision("yoyoosun", revision, admin, []string{PMCRoleKey}, modules,
+			[]RoleProfileInput{{RoleKey: PMCRoleKey}}, grants, nil, nil)
+		if slices.Contains(session.Pages, "global-dashboard") != enabled || slices.Contains(session.Actions, PermissionERPWorkbenchRead) {
+			t.Fatalf("summary access mismatch: %v, %v", session.Pages, session.Actions)
+		}
+	}
+}

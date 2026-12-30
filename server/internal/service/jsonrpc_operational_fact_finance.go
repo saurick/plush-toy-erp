@@ -16,6 +16,8 @@ func (d *jsonrpcDispatcher) handleOperationalFactFinance(
 	actorID int,
 ) (string, *v1.JsonrpcResult, error) {
 	switch method {
+	case "get_finance_month_review", "save_finance_month_review":
+		return d.handleFinanceMonthReview(ctx, method, id, pm, actorID)
 	case "get_finance_statement", "list_finance_source_adjustments", "create_finance_source_adjustment", "list_finance_payment_allocation_candidates", "allocate_finance_payment", "reverse_finance_allocation", "create_finance_payment", "cancel_finance_payment", "reverse_finance_payment", "get_finance_payment", "list_finance_payments", "get_finance_credit_note", "list_finance_credit_notes", "create_finance_credit_note", "reverse_finance_credit_note":
 		return d.handleFinancePayment(ctx, method, id, pm, actorID)
 	}

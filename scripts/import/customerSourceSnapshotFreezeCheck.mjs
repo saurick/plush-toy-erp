@@ -3,12 +3,12 @@
 import { mkdir, readFile, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   resolveSafeEvidenceOutputDirectory,
   writePrivateEvidenceFile,
 } from "./customerSourceManifestCheck.mjs";
-import { CliError, parseSnapshotCliArgs } from "./customerSnapshotCliArgs.mjs";
+import { CliError, parseSnapshotCliArgs, quoteArg } from "./customerSnapshotCliArgs.mjs";
+import { runEvidenceCli } from "../lib/cli.mjs";
 
 const USAGE = `Customer source snapshot freeze checker
 
@@ -971,28 +971,6 @@ export async function runCli(argv = process.argv.slice(2)) {
   return 0;
 }
 
-function quoteArg(arg) {
-  if (/^[A-Za-z0-9_./:=,-]+$/.test(arg)) {
-    return arg;
-  }
-  return JSON.stringify(arg);
-}
-
-const currentFile = fileURLToPath(import.meta.url);
-if (process.argv[1] && path.resolve(process.argv[1]) === currentFile) {
-  runCli()
-    .then((code) => {
-      process.exitCode = code;
-    })
-    .catch((error) => {
-      if (error instanceof CliError) {
-        console.error(error.message);
-        process.exitCode = error.exitCode;
-        return;
-      }
-      console.error(error);
-      process.exitCode = 1;
-    });
-}
+runEvidenceCli(import.meta.url, runCli, CliError);
 
 export { OUTPUT_FILES, USAGE };

@@ -23,6 +23,8 @@ import {
   parseManualAcceptanceTargetAttestation,
   resolveManualAcceptanceTarget,
 } from "./manual-acceptance-target-policy.mjs";
+import { CommandError } from "../lib/cli.mjs";
+import { callManualSource } from "./lib/manual-acceptance-rpc.mjs";
 
 const DEFAULT_BACKEND_URL = "http://127.0.0.1:8300";
 const DEFAULT_OUT_DIR = "output/qa/manual-acceptance/source-retire";
@@ -187,13 +189,7 @@ const MASTER_RETIREMENT = Object.freeze({
   },
 });
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 function requiredText(value, name) {
   const normalized = String(value ?? "").trim();
@@ -205,47 +201,10 @@ function normalizeBackendURL(value) {
   return normalizeManualAcceptanceBackendURL(value || DEFAULT_BACKEND_URL);
 }
 
-function rpcURL(backendURL, domain) {
-  return new URL(`/rpc/${domain}`, `${backendURL}/`).toString();
-}
-
-async function rpcCall({
-  backendURL,
-  domain,
-  method,
-  params = {},
-  token,
-  fetchImpl = fetch,
-}) {
-  const response = await fetchImpl(rpcURL(backendURL, domain), {
-    method: "POST",
-    redirect: "error",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: `manual-acceptance-retire-${domain}-${method}-${Date.now()}`,
-      method,
-      params:
-        domain === "auth" ? params : { customer_key: CUSTOMER_KEY, ...params },
-    }),
-  });
-  if (response.redirected === true) {
-    throw new CliError(`${domain}.${method} refused a redirected response`);
-  }
-  if (!response.ok) {
-    throw new CliError(`${domain}.${method} HTTP ${response.status}`);
-  }
-  const json = await response.json();
-  if (json?.result?.code !== 0) {
-    throw new CliError(
-      `${domain}.${method} code=${json?.result?.code} message=${json?.result?.message}`,
-    );
-  }
-  return json.result.data || {};
+function rpcCall(request) {
+  return callManualSource(request, CliError, "manual-acceptance-retire", (domain, method, params) =>
+    domain === "auth" ? params : { customer_key: CUSTOMER_KEY, ...params },
+  );
 }
 
 async function loginRoles({

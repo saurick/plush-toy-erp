@@ -92,3 +92,43 @@ test('仅合并本页相邻历史缺值，未知值与状态未变不显示虚�
     assert.match(auditEvidenceSummary(partial), /未记录|仍为已生效|初始状态：已生效/u)
   }
 })
+
+test('列表登记与 PDF 生成按各自证据显示，均不声称已下载', () => {
+  const summary = (event_key, after) => auditEvidenceSummary({ source: 'sensitive_access', event_key, payload: { after } })
+  for (const action of ['business_list.export', 'business_list.export_operational']) {
+    const text = summary(action, { export_key: 'history-records-export', scope: 'products', filename: '产品.xlsx', record_label: '产品历史记录', row_count: 8, column_count: 2 })
+    assert.match(text, /已登记导出.*产品历史记录.*行数：8.*列数：2.*产品\.xlsx.*history-records-export.*products/u)
+    assert.doesNotMatch(text, /已下载|已生成/u)
+  }
+  assert.match(summary('print_template.render_pdf', { template_key: 'processing-contract', pdf_bytes: 1024 }), /已生成 PDF.*processing-contract.*1024 字节/u)
+})
+
+test('主数据对照保留零天、停用、清空与同尾号变更，按对象解释名称和版本', () => {
+  const payload = {
+    target: { type: 'customer' },
+    before: { name: '原名称', default_payment_term_days: 0, default_delivery_phone: '****1234', is_active: true },
+    after: { name: '新名称', default_payment_term_days: null, default_delivery_phone: '****1234（已变更）', is_active: false, note: 'private' },
+  }
+  const summary = auditEvidenceSummary({ source: 'masterdata', payload })
+  assert.match(summary, /名称：原名称 → 新名称/u)
+  assert.match(summary, /付款周期（天）：0 → -/u)
+  assert.match(summary, /启用状态：已启用 → 已停用/u)
+  assert.match(summary, /收货电话（脱敏）.*已变更/u)
+  assert.doesNotMatch(summary, /岗位名称|private/u)
+  const bom = auditEvidenceSummary({ source: 'masterdata',
+payload: {
+    target: { type: 'bom' },
+    before: { item_count: 1, status: 'DRAFT', item_changes: '物料 #5，用量 1' },
+    after: { version: 'V2', item_count: 2, status: 'ACTIVE', item_changes: '物料 #5，用量 2', source_snapshot: { secret: 'private' } },
+  } })
+  assert.match(bom, /版本号：- → V2.*草稿 → 已启用.*用料行数：1 → 2.*用量 1 → 物料 #5，用量 2/u)
+  assert.doesNotMatch(bom, /private|岗位信息版本/u)
+  for (const [type, after, label] of [
+    ['supplier', { default_invoice_required: false }, '默认需要发票：- → 否'],
+    ['material', { stock_category: 'MAIN' }, '库存类别：- → 主料'],
+    ['product', { unit_net_weight_g: '12.5' }, '单位净重（克）：- → 12.5'],
+    ['product_sku', { size: 'S' }, '尺寸：- → S'],
+  ]) {
+    assert.equal(auditEvidenceSummary({ source: 'masterdata', payload: { target: { type }, after } }), label)
+  }
+})

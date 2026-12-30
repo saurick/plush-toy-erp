@@ -7,14 +7,14 @@ const source = fs.readFileSync(
   'utf8'
 )
 
-test('历史记录中心按菜单与读取权限选择真实来源并固定只读 history 合同', () => {
+test('业务历史查询按菜单与读取权限选择真实来源并固定只读 history 合同', () => {
   assert.match(source, /getHistoryCenterSources/u)
   assert.match(source, /visibleMenuPaths/u)
   assert.match(source, /hasActionPermission/u)
   assert.match(source, /buildHistoryListParams/u)
 })
 
-test('历史记录中心在当前页查看详情与状态，不提供跨对象写动作', () => {
+test('业务历史查询在当前页查看详情与状态，不提供跨对象写动作', () => {
   assert.match(source, /<RecordDetailLayout/u)
   assert.match(source, /useDocumentStatusHistory/u)
   assert.doesNotMatch(source, /history-view-detail|查看详情/u)
@@ -25,7 +25,7 @@ test('历史记录中心在当前页查看详情与状态，不提供跨对象�
   assert.doesNotMatch(source, /一键归档|一键恢复|移入回收站/u)
 })
 
-test('历史记录中心保留来源与查询地址，失败关闭旧记录并提供重试与完整导出', () => {
+test('业务历史查询保留来源与查询地址，失败关闭旧记录并提供重试与完整导出', () => {
   assert.match(source, /searchParams.get\('source'\)/u)
   assert.match(source, /searchParams.get\('keyword'\)/u)
   assert.match(source, /searchParams.get\('page'\)/u)

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { browserObservationFixture } from "./lib/browser-evidence.test-fixture.mjs";
 import test from "node:test";
 
 import {
@@ -142,23 +143,23 @@ test("aggregate matches the tagged shard archive digest to strict plain SHA-256"
   );
 });
 
+function laneJobsFixture(definitions, firstId, origin) {
+  return Object.entries(definitions).map(([lane, { job }], index) => {
+    const start = origin + index * 1_000;
+    const durationMs = 100 + index;
+    return {
+      lane,
+      job,
+      jobId: String(firstId + index),
+      startedAt: new Date(start).toISOString(),
+      finishedAt: new Date(start + durationMs).toISOString(),
+      durationMs,
+    };
+  });
+}
+
 test("aggregate keeps internal Node lanes behind one complete external invariant", () => {
-  const jobs = Object.entries(CI_NODE_TEST_LANES).map(
-    ([lane, definition], index) => {
-      const durationMs = index + 100;
-      const startedAt = new Date(
-        1_700_000_100_000 + index * 1_000,
-      ).toISOString();
-      return {
-        lane,
-        job: definition.job,
-        jobId: String(index + 30),
-        startedAt,
-        finishedAt: new Date(Date.parse(startedAt) + durationMs).toISOString(),
-        durationMs,
-      };
-    },
-  );
+  const jobs = laneJobsFixture(CI_NODE_TEST_LANES, 30, 1_700_000_100_000);
   const value = {
     status: "passed",
     laneCount: Object.keys(CI_NODE_TEST_LANES).length,
@@ -173,6 +174,11 @@ test("aggregate keeps internal Node lanes behind one complete external invariant
     skipped: 0,
   };
   assert.equal(hasCompleteCiNodeLaneEvidence(value), true);
+  assert.equal(hasCompleteCiNodeLaneEvidence({ ...value, testFileCount: 0 }), false);
+  assert.equal(hasCompleteCiNodeLaneEvidence({ ...value, jobs: jobs.toReversed() }), false);
+  const invalidId = structuredClone(value);
+  invalidId.jobs[0].jobId = "invalid";
+  assert.equal(hasCompleteCiNodeLaneEvidence(invalidId), false);
   assert.equal(
     hasCompleteCiNodeLaneEvidence({
       ...value,
@@ -195,22 +201,7 @@ test("aggregate keeps internal Node lanes behind one complete external invariant
 });
 
 test("aggregate keeps internal resource lanes behind one complete external invariant", () => {
-  const jobs = Object.entries(CI_RESOURCE_TEST_LANES).map(
-    ([lane, definition], index) => {
-      const durationMs = index + 100;
-      const startedAt = new Date(
-        1_700_000_100_000 + index * 1_000,
-      ).toISOString();
-      return {
-        lane,
-        job: definition.job,
-        jobId: String(index + 30),
-        startedAt,
-        finishedAt: new Date(Date.parse(startedAt) + durationMs).toISOString(),
-        durationMs,
-      };
-    },
-  );
+  const jobs = laneJobsFixture(CI_RESOURCE_TEST_LANES, 30, 1_700_000_100_000);
   const value = {
     status: "passed",
     laneCount: Object.keys(CI_RESOURCE_TEST_LANES).length,
@@ -224,6 +215,9 @@ test("aggregate keeps internal resource lanes behind one complete external invar
     skipped: 0,
   };
   assert.equal(hasCompleteCiResourceLaneEvidence(value), true);
+  assert.equal(hasCompleteCiResourceLaneEvidence({ ...value, caseCount: 38 }), false);
+  assert.equal(hasCompleteCiResourceLaneEvidence({ ...value, executed: 38, passed: 38 }), false);
+  assert.equal(hasCompleteCiResourceLaneEvidence({ ...value, skipped: 1 }), false);
   assert.equal(
     hasCompleteCiResourceLaneEvidence({ ...value, scenarioCount: 85 }),
     false,
@@ -240,24 +234,7 @@ test("aggregate keeps Web and Server lanes behind complete external invariants",
     [CI_WEB_QUALITY_LANES, hasCompleteCiWebLaneEvidence],
     [CI_SERVER_QUALITY_LANES, hasCompleteCiServerLaneEvidence],
   ]) {
-    const jobs = Object.entries(definitions).map(
-      ([lane, definition], index) => {
-        const durationMs = 100 + index;
-        const startedAt = new Date(
-          1_700_000_150_000 + index * 1_000,
-        ).toISOString();
-        return {
-          lane,
-          job: definition.job,
-          jobId: String(index + 40),
-          startedAt,
-          finishedAt: new Date(
-            Date.parse(startedAt) + durationMs,
-          ).toISOString(),
-          durationMs,
-        };
-      },
-    );
+    const jobs = laneJobsFixture(definitions, 40, 1_700_000_150_000);
     const value = {
       status: "passed",
       laneCount: jobs.length,
@@ -276,24 +253,8 @@ test("aggregate keeps Web and Server lanes behind complete external invariants",
   }
 });
 
-test("aggregate keeps Browser scenarios and cleanup behind one external invariant", () => {
-  const jobs = Object.entries(CI_BROWSER_QUALITY_LANES).map(
-    ([lane, definition], index) => {
-      const durationMs = 100 + index;
-      const startedAt = new Date(
-        1_700_000_160_000 + index * 1_000,
-      ).toISOString();
-      return {
-        lane,
-        job: definition.job,
-        jobId: String(index + 50),
-        startedAt,
-        finishedAt: new Date(Date.parse(startedAt) + durationMs).toISOString(),
-        durationMs,
-      };
-    },
-  );
-  const value = {
+function browserLaneFixture(jobs) {
+  return {
     status: "passed",
     laneCount: jobs.length,
     scenarioCount: CI_BROWSER_QUALITY_SCENARIOS.length,
@@ -306,7 +267,36 @@ test("aggregate keeps Browser scenarios and cleanup behind one external invarian
     failed: 0,
     skipped: 0,
   };
+}
+
+test("aggregate keeps Browser scenarios and cleanup behind one external invariant", () => {
+  const jobs = laneJobsFixture(CI_BROWSER_QUALITY_LANES, 50, 1_700_000_160_000);
+  const value = {
+    ...browserLaneFixture(jobs),
+    observation: browserObservationFixture(CI_BROWSER_QUALITY_SCENARIOS),
+  };
   assert.equal(hasCompleteCiBrowserLaneEvidence(value), true);
+  assert.equal(hasCompleteCiBrowserLaneEvidence(value, ["/__dev/product-core"]), false);
+  for (const mutate of [
+    (proof) => { proof.workbench.checked = 1; },
+    (proof) => { proof.workbench.inventorySha256 = "0".repeat(64); },
+    (proof) => { proof.coldStart.navigations = 1; },
+    (proof) => { proof.coldStart.responseCompleted = false; },
+    (proof) => { proof.groups[0].startMs = 90; proof.groups[0].endMs = 95; },
+    (proof) => { proof.groups[0].scenarios.pop(); },
+    (proof) => { proof.groups[0].passed--; },
+    (proof) => { proof.groups[0] = proof.groups[1]; },
+    (proof) => { proof.groups[0].logs = []; },
+    (proof) => { proof.coldStart.raw = {}; },
+    (proof) => { proof.resources.processes = []; },
+    (proof) => { proof.resources.samples = 1; },
+    (proof) => { delete proof.resources.peakTreeCpuPercent; },
+    (proof) => { proof.resources.peakTreeRssMiB = 0; },
+  ]) {
+    const invalid = structuredClone(value);
+    mutate(invalid.observation);
+    assert.equal(hasCompleteCiBrowserLaneEvidence(invalid), false);
+  }
   assert.equal(
     hasCompleteCiBrowserLaneEvidence({ ...value, scenarioCount: 9 }),
     false,
@@ -329,37 +319,13 @@ test("aggregate keeps Browser scenarios and cleanup behind one external invarian
 });
 
 test("aggregate rejects every Browser cleanup, execution and Web-build identity drift", () => {
-  const jobs = Object.entries(CI_BROWSER_QUALITY_LANES).map(
-    ([lane, definition], index) => {
-      const startedAt = new Date(
-        1_700_000_170_000 + index * 1_000,
-      ).toISOString();
-      const durationMs = 100 + index;
-      return {
-        lane,
-        job: definition.job,
-        jobId: String(index + 60),
-        startedAt,
-        finishedAt: new Date(Date.parse(startedAt) + durationMs).toISOString(),
-        durationMs,
-      };
-    },
-  );
+  const jobs = laneJobsFixture(CI_BROWSER_QUALITY_LANES, 60, 1_700_000_170_000);
   const webBuildSha256 = "d".repeat(64);
   const browser = {
     invariants: {
       browserLanes: {
-        status: "passed",
-        laneCount: jobs.length,
-        scenarioCount: CI_BROWSER_QUALITY_SCENARIOS.length,
-        productionBoundaryCount: 1,
-        retries: 0,
-        durationMs: 200,
-        jobs,
-        executed: CI_BROWSER_QUALITY_SCENARIOS.length + 1,
-        passed: CI_BROWSER_QUALITY_SCENARIOS.length + 1,
-        failed: 0,
-        skipped: 0,
+        ...browserLaneFixture(jobs),
+        observation: browserObservationFixture(CI_BROWSER_QUALITY_SCENARIOS),
       },
       chromiumSandboxCleanup: "passed",
       playwrightRuntimeCleanup: "passed",
@@ -455,134 +421,35 @@ test("aggregate attributes browser waiting to the last domain and resource clean
     startedAt: stamp(160),
     finishedAt: stamp(180),
   });
+  function timedLane(lane, job, start, finish) {
+    return { lane, job, startedAt: stamp(start), finishedAt: stamp(finish), durationMs: finish - start };
+  }
   const lanes = [
-    {
-      lane: "core",
-      job: "quality_node_core",
-      startedAt: stamp(0),
-      finishedAt: stamp(150),
-      durationMs: 150,
-    },
-    {
-      lane: "release_preflight_a",
-      job: "quality_node_release_preflight_a",
-      startedAt: stamp(10),
-      finishedAt: stamp(130),
-      durationMs: 120,
-    },
-    {
-      lane: "release_preflight_b",
-      job: "quality_node_release_preflight_b",
-      startedAt: stamp(11),
-      finishedAt: stamp(128),
-      durationMs: 117,
-    },
-    {
-      lane: "release_a",
-      job: "quality_node_release_a",
-      startedAt: stamp(8),
-      finishedAt: stamp(165),
-      durationMs: 157,
-    },
-    {
-      lane: "release_b",
-      job: "quality_node_release_b",
-      startedAt: stamp(12),
-      finishedAt: stamp(155),
-      durationMs: 143,
-    },
-    {
-      lane: "release_c",
-      job: "quality_node_release_c",
-      startedAt: stamp(13),
-      finishedAt: stamp(145),
-      durationMs: 132,
-    },
+    timedLane("core", "quality_node_core", 0, 150),
+    timedLane("release_preflight_a", "quality_node_release_preflight_a", 10, 130),
+    timedLane("release_preflight_b", "quality_node_release_preflight_b", 11, 128),
+    timedLane("release_a", "quality_node_release_a", 8, 165),
+    timedLane("release_b", "quality_node_release_b", 12, 155),
+    timedLane("release_c", "quality_node_release_c", 13, 145),
   ];
   const resourceLanes = [
-    {
-      lane: "contract_a",
-      job: "quality_resource_contract_a",
-      startedAt: stamp(195),
-      finishedAt: stamp(295),
-      durationMs: 100,
-    },
-    {
-      lane: "contract_b",
-      job: "quality_resource_contract_b",
-      startedAt: stamp(200),
-      finishedAt: stamp(293),
-      durationMs: 93,
-    },
-    {
-      lane: "runtime_a",
-      job: "quality_resource_runtime_a",
-      startedAt: stamp(205),
-      finishedAt: stamp(305),
-      durationMs: 100,
-    },
-    {
-      lane: "runtime_b",
-      job: "quality_resource_runtime_b",
-      startedAt: stamp(207),
-      finishedAt: stamp(303),
-      durationMs: 96,
-    },
+    timedLane("contract_a", "quality_resource_contract_a", 195, 295),
+    timedLane("contract_b", "quality_resource_contract_b", 200, 293),
+    timedLane("runtime_a", "quality_resource_runtime_a", 205, 305),
+    timedLane("runtime_b", "quality_resource_runtime_b", 207, 303),
   ];
   const webLanes = [
-    {
-      lane: "checks",
-      job: "quality_web_checks",
-      startedAt: stamp(0),
-      finishedAt: stamp(90),
-      durationMs: 90,
-    },
-    {
-      lane: "build",
-      job: "quality_web_build",
-      startedAt: stamp(5),
-      finishedAt: stamp(80),
-      durationMs: 75,
-    },
+    timedLane("checks", "quality_web_checks", 0, 90),
+    timedLane("build", "quality_web_build", 5, 80),
   ];
   const serverLanes = [
-    {
-      lane: "schema",
-      job: "quality_server_schema",
-      startedAt: stamp(5),
-      finishedAt: stamp(60),
-      durationMs: 55,
-    },
-    {
-      lane: "upgrade",
-      job: "quality_server_upgrade",
-      startedAt: stamp(3),
-      finishedAt: stamp(120),
-      durationMs: 117,
-    },
-    {
-      lane: "test_build",
-      job: "quality_server_test_build",
-      startedAt: stamp(148),
-      finishedAt: stamp(155),
-      durationMs: 7,
-    },
-    {
-      lane: "critical_postgres",
-      job: "quality_server_critical_postgres",
-      startedAt: stamp(62),
-      finishedAt: stamp(145),
-      durationMs: 83,
-    },
+    timedLane("schema", "quality_server_schema", 5, 60),
+    timedLane("upgrade", "quality_server_upgrade", 3, 120),
+    timedLane("test_build", "quality_server_test_build", 148, 155),
+    timedLane("critical_postgres", "quality_server_critical_postgres", 62, 145),
   ];
   const browserLanes = [
-    {
-      lane: "boundary_entry_print",
-      job: "quality_browser 1/2",
-      startedAt: stamp(320),
-      finishedAt: stamp(373),
-      durationMs: 53,
-    },
+    timedLane("boundary_entry_print", "quality_browser 1/2", 320, 373),
   ];
   const paths = buildObservedQualityPaths(
     byShard,

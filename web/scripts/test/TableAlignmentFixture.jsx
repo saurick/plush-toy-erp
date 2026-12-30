@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { Button, ConfigProvider, Form, Input, Space, Tag } from 'antd'
 import AppTable from '../../src/common/components/table/AppTable'
+import { AppMatrixTable, AppReadTable } from '../../src/common/components/table/AppReadTable.jsx'
 import ERPThemeToggle from '../../src/common/components/theme/ERPThemeToggle'
 import { ERPThemeProvider, useERPTheme } from '../../src/common/theme/erpTheme'
 import { createERPAntdTheme } from '../../src/common/theme/erpAntdTheme.mjs'
@@ -17,7 +18,6 @@ import BusinessCompactFieldTable, {
   BusinessCompactFieldRow,
 } from '../../src/erp/components/business-list/BusinessCompactFieldTable'
 import ContactFormList from '../../src/erp/components/master-data/ContactFormList'
-import DevToolTable from '../../src/dev-workbench/components/DevToolTable'
 import { applyModuleColumnOrder } from '../../src/erp/utils/moduleTableColumns.mjs'
 import 'antd/dist/reset.css'
 import '../../src/erp/styles/app.css'
@@ -374,22 +374,18 @@ function Fixture() {
         </section>
         <section id="dev-native-table" style={{ minWidth: 0 }}>
           <h2>研发工具明细</h2>
-          <DevToolTable
-            ariaLabel="研发工具明细"
-            items={[{
-              key: 'sample',
-              route: '/__dev/ui-design',
-              title: '模拟研发工具',
-              description: '查看共享控件、使用边界与长说明。',
-              source: '模拟验证数据',
-              truthSource: '共享组件',
-              guardrails: [],
-            }]}
-          />
+          <div className="erp-dev-tool-table-wrap">
+            <AppReadTable className="erp-dev-tool-table" aria-label="研发工具明细">
+              <thead><tr><th scope="col">工具</th><th scope="col">用来做什么</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">模拟研发工具</th><td>查看共享控件、使用边界与长说明。</td></tr>
+              </tbody>
+            </AppReadTable>
+          </div>
         </section>
         <section id="merged-table" style={{ minWidth: 0 }}>
           <h2>合并与嵌套单元格</h2>
-          <table data-table-lines="appearance" style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <AppReadTable aria-label="合并与嵌套单元格">
             <thead><tr><th>对象</th><th>记录</th><th>结果</th></tr></thead>
             <tbody>
               <tr><th scope="row" rowSpan={2}>模拟物料</th><td>123456789.1234</td><td>长名称与数值保持可读</td></tr>
@@ -399,7 +395,14 @@ function Fixture() {
               </td></tr>
             </tbody>
             <tfoot><tr><th scope="row" colSpan={2}>合计</th><td>123456789.1234</td></tr></tfoot>
-          </table>
+          </AppReadTable>
+          <AppMatrixTable aria-label="验收覆盖示例">
+            <thead><tr><th scope="col">链路</th><th scope="col">正常办理</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">收货</th><td>步骤已覆盖</td></tr>
+              <tr><th scope="row">检验</th><td>待补证据</td></tr>
+            </tbody>
+          </AppMatrixTable>
         </section>
       </main>
     </ConfigProvider>

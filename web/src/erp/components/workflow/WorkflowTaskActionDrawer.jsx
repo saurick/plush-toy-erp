@@ -7,6 +7,8 @@ import {
   SendOutlined,
 } from '@ant-design/icons'
 import { Alert, Button, Input, Tag, Typography } from 'antd'
+import { taskNeedsDesktop } from '../../utils/taskHandlingPolicy.mjs'
+import { supportsWorkflowBusinessChain, taskProgressStatusLabel } from '../../utils/workflowBusinessChain.mjs'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { taskActionPanel, taskInfoPanel } from '../../config/sidePanelSizes.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
@@ -28,7 +30,6 @@ import {
   WorkflowTaskSource,
 } from './WorkflowTaskCopy.jsx'
 import useWorkflowTaskProcessContext from '../../hooks/useWorkflowTaskProcessContext.js'
-import { taskProgressStatusLabel } from '../../utils/workflowBusinessChain.mjs'
 import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
 import { workflowTaskBusinessContract } from '../../utils/workflowTaskBusinessContract.mjs'
 import useWorkflowTaskBusinessReadback from '../../hooks/useWorkflowTaskBusinessReadback.js'
@@ -52,8 +53,6 @@ import {
   workflowTaskCollaborationModes,
   workflowTaskHandlingModes,
   workflowTaskPrimaryModes,
-  resolveWorkflowTaskActionInitialStep,
-  resolveWorkflowTaskActionStep,
 } from '../../utils/workflowTaskActionFlow.mjs'
 import {
   isWorkflowApprovalTask,
@@ -79,8 +78,6 @@ import { formatAdminIdentity } from '../../utils/adminIdentity.mjs'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import BusinessAttachmentModalButton from '../business-list/BusinessAttachmentModalButton.jsx'
-import WorkflowTaskHandlingChain from './WorkflowTaskHandlingChain.jsx'
-import useWorkflowTaskFlowView from './useWorkflowTaskFlowView.js'
 import { TASK_ACTION_META, getWorkflowTaskActionMeta } from '../../utils/workflowTaskActionPresentation.mjs'
 import WorkflowTaskSecondaryActions, { WorkflowTaskActionGroup } from './WorkflowTaskSecondaryActions.jsx'
 import WorkflowTaskEventTrail from './WorkflowTaskEventTrail.jsx'
@@ -141,7 +138,6 @@ export default function WorkflowTaskActionDrawer({
   profile,
   actionReceipt: submittedReceipt = null,
   actionMode = '',
-  startHandling = false,
   collaborationOnly = false,
   collaborationPopup = false,
   collaborationPopupOpen = true,
@@ -183,15 +179,10 @@ export default function WorkflowTaskActionDrawer({
   const information = useTaskBusinessInformation(`${adminAccessRequestIdentity(profile)}:${Boolean(profile?.disabled)}:${task?.id}:${task?.version}:${task?.source_type}:${task?.source_id}`)
   const [reviewing, setReviewing] = React.useState(false)
   const businessLeaveGuard = React.useRef(null)
-  const businessReceiptAction = React.useRef(null)
-  const [businessReceiptReady, setBusinessReceiptReady] = React.useState(false)
-  const registerReceiptAction = React.useCallback((action) => {
-    businessReceiptAction.current = action
-    setBusinessReceiptReady(Boolean(action))
-  }, [])
+  const [receiptAction, registerReceiptAction] = React.useReducer((_, action) => action, null)
   const receiptScope = `${profile?.id}:${task?.id}`
   const actionReceipt = submittedReceipt || (businessReceipt?.scope === receiptScope ? businessReceipt : null)
-  const receiptOutcome = getWorkflowTaskReceiptOutcome({ task, receipt: actionReceipt, businessResultReady: businessReceiptReady })
+  const receiptOutcome = getWorkflowTaskReceiptOutcome({ task, receipt: actionReceipt, businessResultReady: Boolean(receiptAction) })
   const needsReceiptRetry = receiptOutcome === WORKFLOW_TASK_RECEIPT_OUTCOMES.UNKNOWN || receiptOutcome === WORKFLOW_TASK_RECEIPT_OUTCOMES.FAILED
   const sourceReadback = useWorkflowTaskBusinessReadback({ task, profile, enabled: !actionReceipt })
   const hasActionReceipt = Boolean(actionReceipt && task)
@@ -206,7 +197,7 @@ export default function WorkflowTaskActionDrawer({
   const currentAssigneeLabel =
     (assignmentAccess.current_assignee
       ? formatAdminIdentity(assignmentAccess.current_assignee)
-      : '') || (task?.assignee_id ? '已指定处理人' : '由岗位人员处理')
+      : '') || (task?.assignee_id ? '已指定办理人' : '由岗位人员处理')
   const taskDisplayName = task ? getWorkflowTaskDisplayName(task) : ''
   const exceptionContact = task
     ? getWorkflowTaskExceptionContactPresentation(task)
@@ -244,7 +235,6 @@ roleKey: task.owner_role_key,
       onConfirmTask: allowedActionModes.includes('complete') ? () => { setCollaborationOpen(true); onActionModeChange?.('complete') } : undefined,
       onReceipt: (result) => {
         setBusinessReceipt({ ...result, scope: receiptScope, actionTitle: result.message || '业务办理', businessResult: true })
-        setActiveStepKey('confirm')
       },
       render: ({ content, footer, actionHostRef }) => render({
         content,
@@ -268,15 +258,21 @@ roleKey: task.owner_role_key,
         },
       }))
     : []
-  const canChooseActions = hasSourceAction || allowedActionModes.length > 0
+  const canChooseActions = Boolean(providedSourceAction) || allowedActionModes.length > 0
   const taskIdentity = task
     ? String(task.id || task.task_code || task.task_name || '')
     : ''
-  const [activeStepKey, setActiveStepKey] = React.useState('context')
-  const flowView = useWorkflowTaskFlowView(task, profile, { step: activeStepKey })
+  const canHandle = !isTerminal && canChooseActions && (!submittedReceipt || needsReceiptRetry)
+  const workspace = Boolean(task && hasBusinessPage && (businessContract.editorWidth === 'workspace' || taskNeedsDesktop(task)))
+  const stepAvailability = getWorkflowTaskActionStepAvailability({ canHandle, canRelate: Boolean(task && supportsWorkflowBusinessChain(task)) })
+  const [choice, setChoice] = React.useState(null)
+  const requested = choice?.taskIdentity === taskIdentity ? choice.step : null
+  const activeStepKey = stepAvailability[requested] ? requested : canHandle ? 'action' : 'context'
+  const setActiveStepKey = (step) => setChoice({ taskIdentity, step })
+  const flowView = { reading: activeStepKey, showData: activeStepKey === 'context' }
   const taskBackLabel = onReturnToTracking ? '返回流程' : closeLabel
   const [businessTaskVisited, setBusinessTaskVisited] = React.useState('')
-  const showTaskContext = activeStepKey === 'context'
+  const showTaskContext = activeStepKey !== 'action'
   const showTaskAction = activeStepKey === 'action'
   const leaveTask = async (navigate, ...args) => {
     if (actionSaving || (businessLeaveGuard.current && !(await businessLeaveGuard.current()))) return
@@ -292,7 +288,6 @@ roleKey: task.owner_role_key,
   const { processContext, processContextState, onRetryProcess } = useWorkflowTaskProcessContext(task, profile)
   const [approvedQuantity, setApprovedQuantity] = React.useState('')
   const previousTaskIdentityRef = React.useRef('')
-  const directEntryRef = React.useRef('')
   const [stepBody, setStepBody] = React.useState(null)
   const stepScrollRef = React.useRef({ taskIdentity: '', positions: new Map() })
   const actionOptionRefs = React.useRef(new Map())
@@ -300,7 +295,7 @@ roleKey: task.owner_role_key,
     actions: workflowTaskPrimaryModes(handlingActionModes).filter((mode) => TASK_ACTION_META[mode]),
     approvalTask,
   })
-  const accessLabel = hasSourceAction || visibleActionModes.some((mode) => mode !== 'urge')
+  const accessLabel = (hasSourceAction && canHandle) || visibleActionModes.some((mode) => mode !== 'urge')
     ? '我可办理' : allowedActionModes.length === 1 && allowedActionModes[0] === 'urge'
       ? '仅可催办' : allowedActionModes.length ? '可协作' : '仅查看'
   const processDecisionRequired =
@@ -356,7 +351,9 @@ roleKey: task.owner_role_key,
       allowedActionModes: handlingActionModes,
       requireReason: workflowTaskActionRequiresReason(task, actionMode),
     })
-  const stepAvailability = React.useMemo(() => getWorkflowTaskActionStepAvailability({ receiptOutcome }), [receiptOutcome])
+  React.useEffect(() => {
+    if (receiptAction && !submittedReceipt) receiptAction()
+  }, [receiptAction, submittedReceipt])
 
   React.useEffect(() => {
     if (activeStepKey === 'action') setBusinessTaskVisited(taskIdentity)
@@ -369,43 +366,25 @@ roleKey: task.owner_role_key,
     primaryDraftRef.current = null
     setCollaborationOpen(!collaborationPopup && workflowTaskCollaborationModes([actionMode]).includes(actionMode))
     setReviewing(false)
-    setActiveStepKey(resolveWorkflowTaskActionInitialStep(trackingDraft ? '' : actionMode))
+    setChoice(null)
   }, [actionMode, collaborationPopup, taskIdentity, trackingDraft])
 
   React.useEffect(() => {
     if (!task) {
       previousTaskIdentityRef.current = ''
-      directEntryRef.current = ''
       setMaterialChoice(null)
       setApprovedQuantity('')
-      setActiveStepKey('context')
+      setChoice(null)
     }
   }, [task])
-
-  React.useEffect(() => {
-    if (startHandling && taskIdentity && directEntryRef.current !== taskIdentity && !actionAvailabilityLoading && canChooseActions && !isTerminal && !hasActionReceipt) {
-      directEntryRef.current = taskIdentity
-      setActiveStepKey('action')
-    }
-  }, [startHandling, taskIdentity, actionAvailabilityLoading, canChooseActions, isTerminal, hasActionReceipt])
 
   React.useEffect(() => {
     if (actionReceipt) {
       setCollaborationOpen(false)
       setReviewing(false)
-      setActiveStepKey('confirm')
+      if (stepBody?.parentElement) stepBody.parentElement.scrollTop = 0
     }
-  }, [actionReceipt])
-
-  React.useEffect(() => {
-    if (stepAvailability[activeStepKey]) return
-    setActiveStepKey(
-      hasActionReceipt ? 'confirm' : resolveWorkflowTaskActionStep({
-        requestedStep: activeStepKey,
-        availability: stepAvailability,
-      })
-    )
-  }, [activeStepKey, hasActionReceipt, stepAvailability])
+  }, [actionReceipt, stepBody])
 
   React.useLayoutEffect(() => {
     const scrollContainer = stepBody?.parentElement
@@ -447,22 +426,13 @@ roleKey: task.owner_role_key,
     setActiveStepKey('action')
   }
 
-  const selectStep = async (stepKey) => {
+  const selectStep = (stepKey) => {
     if (actionSaving || !stepAvailability[stepKey] || (stepKey === activeStepKey && !reviewing)) return
-    if (stepKey === 'confirm' && businessReceiptReady && !submittedReceipt) {
-      await businessReceiptAction.current?.()
-      return
-    }
-    // 切换与滚动事件可能合并，先保存当前步骤的实际阅读位置。
+    preserveTabPosition()
     const scroller = stepBody?.parentElement
     if (scroller) stepScrollRef.current.positions.set(activeStepKey, scroller.scrollTop)
     setReviewing(false)
-    const nextStep = resolveWorkflowTaskActionStep({
-      requestedStep: stepKey,
-      availability: stepAvailability,
-      fallbackStep: activeStepKey,
-    })
-    setActiveStepKey(nextStep)
+    setActiveStepKey(stepKey)
   }
 
   const submitAction = ({ retryReceipt = null } = {}) => {
@@ -532,9 +502,9 @@ roleKey: task.owner_role_key,
     requestAnimationFrame(() => actionOptionRefs.current.get(nextMode)?.focus())
   }
 
-  const inlineReview = showTaskContext && materialTask && !hasActionReceipt &&
+  const inlineReview = activeStepKey === 'context' && materialTask && !hasActionReceipt &&
     ['engineering_material_boss_review', 'engineering_material_finance_review'].includes(task?.task_group)
-  const showFooter = !inlineReview && Boolean(
+  const showFooter = (hasSourceAction || !inlineReview) && Boolean(
     task &&
       (hasActionReceipt ||
         activeStepKey !== 'context' ||
@@ -543,7 +513,7 @@ roleKey: task.owner_role_key,
         (showTaskContext && sourceSummary) ||
         canChooseActions)
   )
-  const taskResources = task && showTaskContext && sourceSummary ? (
+  const taskResources = task && (showTaskContext || materialTask) && sourceSummary ? (
     <div className="erp-task-action-drawer__resources">{sourceSummary}</div>
   ) : null
   const taskAttachments = task && canViewAttachments ? (
@@ -569,7 +539,6 @@ roleKey: task.owner_role_key,
 
   const actionWorkspace = (
     <div className="erp-task-action-drawer__action-workspace">
-      {isTerminal && activeStepKey === 'action' ? <WorkflowTaskReceipt task={task} events={taskEvents} state={taskEventsState} /> : null}
       <section className="erp-task-action-drawer__action-choices" hidden={Boolean((collaborationOpen || collaborationPopup) && actionMode)}>
         <div className="erp-task-action-drawer__action-prompt">
           <strong>
@@ -800,7 +769,7 @@ roleKey: task.owner_role_key,
         {actionMode === 'assign' ? (
           <>
             <div>
-              <dt>当前处理人</dt>
+              <dt>当前办理人</dt>
               <dd>
                 {(assignmentAccess.current_assignee
                             ? formatAdminIdentity(
@@ -808,7 +777,7 @@ roleKey: task.owner_role_key,
                               )
                             : '') ||
                             (task.assignee_id
-                              ? '已指定处理人'
+                              ? '已指定办理人'
                               : '由岗位人员处理')}
               </dd>
             </div>
@@ -872,7 +841,8 @@ roleKey: task.owner_role_key,
   return (
     <TaskBusinessInformationContext.Provider value={information}>
       <AppPanel
-        sidePanel={showTaskAction ? taskActionPanel : taskInfoPanel}
+        standalone={workspace}
+        sidePanel={canHandle ? taskActionPanel : taskInfoPanel}
         title={
           !task ? (
             <strong className="erp-task-action-drawer__title">
@@ -880,7 +850,7 @@ roleKey: task.owner_role_key,
             </strong>
           ) : (
             <div className="erp-task-action-drawer__navigation">
-              <section className="erp-task-action-drawer__guide" aria-label="任务处理导引">
+              <section className="erp-task-action-drawer__guide" aria-label="任务详情">
                 <WorkflowTaskStepNavigation
                   value={activeStepKey}
                   availability={stepAvailability}
@@ -893,7 +863,7 @@ roleKey: task.owner_role_key,
           )
         }
         extra={task ? <WorkflowTaskCopySummary task={taskWithSource} assigneeLabel={hasActionReceipt ? '' : currentAssigneeLabel} compact disabled={actionSaving} /> : null}
-        width={hasBusinessPage && businessContract.editorWidth === 'workspace' && activeStepKey === 'action' ? 'calc(100vw - 24px)' : 720}
+        width={workspace ? 'calc(100vw - 24px)' : 720}
         rootClassName="erp-task-action-drawer-root"
         lockSource={actionSaving || showTaskAction || reviewing || Boolean(businessTaskVisited || actionReason || assignmentTarget)}
         open={Boolean(task)}
@@ -907,7 +877,8 @@ roleKey: task.owner_role_key,
         footer={
         showFooter ? (
           <div className="erp-task-action-drawer__footer">
-            {taskAttachments}
+            {showTaskAction && materialTask && taskResources}
+            {!inlineReview && taskAttachments}
             {activeStepKey === 'action' ? <WorkflowTaskSecondaryActions actions={secondaryActions} disabled={actionSaving} /> : null}
             <WorkflowTaskActionGroup label="业务办理" className="erp-task-operation-group--primary" hidden={!hasSourceAction || activeStepKey !== 'action'}>
               <div
@@ -923,20 +894,8 @@ roleKey: task.owner_role_key,
                 activeStepKey === 'action'
               }
             >
-              {taskResources}
-              {hasActionReceipt ? <Button onClick={() => selectStep(showTaskContext ? 'confirm' : 'context')}>{showTaskContext ? '查看结果回执' : '回看任务'}</Button> : null}
-              {!hasActionReceipt && activeStepKey !== 'context' ? (
-                <Button
-                  disabled={actionSaving}
-                  onClick={() =>
-                    selectStep(
-                      activeStepKey === 'confirm' || reviewing ? 'action' : 'context'
-                    )
-                  }
-                >
-                  上一步
-                </Button>
-              ) : null}
+              {showTaskContext && !inlineReview && taskResources}
+              {reviewing && showTaskAction && <Button disabled={actionSaving} onClick={() => setReviewing(false)}>返回修改</Button>}
               {showTaskContext && canOpenRelatedEntry && !hasBusinessPage && !showReadOnlySource ? (
                 <Button
                   icon={<ExportOutlined aria-hidden="true" />}
@@ -949,30 +908,12 @@ roleKey: task.owner_role_key,
 
             </div>
             <WorkflowTaskActionGroup label={activeStepKey === 'action' && !isTerminal ? approvalTask ? '审批办理' : task?.task_group === 'order_review' ? '评审办理' : '任务办理' : null} className="erp-task-action-drawer__footer-primary">
-              {activeStepKey === 'action' && isTerminal ? <Button type="primary" onClick={() => selectStep('confirm')}>结果回执</Button> : null}
-              {activeStepKey === 'confirm' ? (
-                needsReceiptRetry ? (
-                  <>
-                    <Button disabled={actionSaving} onClick={() => selectStep('action')}>返回任务办理</Button>
-                    <Button type="primary" loading={actionSaving} disabled={!canSubmitAction || actionReceipt?.actionMode !== actionMode || !handlingActionModes.includes(actionMode)} onClick={() => submitAction({ retryReceipt: actionReceipt })}>
-                      {getWorkflowTaskReceiptRetryLabel(receiptOutcome)}
-                    </Button>
-                  </>
-                ) : (
-                  <Button type="primary" disabled={actionSaving} onClick={returnToList}>
-                    {taskBackLabel}
-                  </Button>
-                )
-              ) : activeStepKey === 'context' && canChooseActions ? (
-                <Button
-                  type={!isTerminal && visibleActionModes.length ? 'primary' : 'default'}
-                  disabled={actionSaving}
-                  onClick={() => selectStep('action')}
-                >
-                  {!isTerminal && visibleActionModes.length ? '任务办理' : '查看办理资料'}
+              {needsReceiptRetry && submittedReceipt && (
+                <Button type="primary" loading={actionSaving} disabled={!canSubmitAction || actionReceipt?.actionMode !== actionMode || !handlingActionModes.includes(actionMode)} onClick={() => submitAction({ retryReceipt: actionReceipt })}>
+                  {getWorkflowTaskReceiptRetryLabel(receiptOutcome)}
                 </Button>
-              ) : null}
-              {!isTerminal && !hasSourceAction && !reviewing && !collaborationOpen &&
+              )}
+              {!submittedReceipt && !isTerminal && !hasSourceAction && !reviewing && !collaborationOpen &&
               activeStepKey === 'action' && visibleActionModes.length > 0 ? (
                 <Button
                   type="primary"
@@ -1011,17 +952,19 @@ roleKey: task.owner_role_key,
       >
         {task ? (
           <div ref={setStepBody} className="erp-task-action-drawer__body" aria-busy={actionSaving}>
+            {(isTerminal || hasActionReceipt) && (
+              <WorkflowTaskReceipt task={task} events={taskEvents} state={taskEventsState} receipt={actionReceipt} sourceReadback={sourceReadback} />
+            )}
             <section
-              id="erp-task-action-step-context"
+              id={`${TASK_PANEL_PREFIX}-${showTaskContext ? activeStepKey : 'context'}`}
               role="tabpanel"
-              aria-labelledby="erp-task-action-step-context-tab"
+              aria-labelledby={`${TASK_PANEL_PREFIX}-${showTaskContext ? activeStepKey : 'context'}-tab`}
               hidden={!showTaskContext}
               className="erp-task-action-drawer__step-panel"
             >
               <WorkflowTaskInformation
                 key={taskIdentity}
                 view={flowView}
-                onBeforeTabChange={preserveTabPosition}
                 overview={<WorkflowTaskInfoCard
                   view={flowView}
                   inlineData
@@ -1103,29 +1046,6 @@ roleKey: task.owner_role_key,
               </TaskBusinessStepVisibleContext.Provider>
             </section>
 
-            <section
-              id="erp-task-action-step-confirm"
-              role="tabpanel"
-              aria-labelledby="erp-task-action-step-confirm-tab"
-              hidden={activeStepKey !== 'confirm'}
-              className="erp-task-action-drawer__step-panel"
-            >
-              {activeStepKey === 'confirm' ? (
-                <>
-                  <WorkflowTaskReceipt task={task} events={taskEvents} state={taskEventsState} receipt={actionReceipt} sourceReadback={sourceReadback} />
-                  {receiptOutcome === WORKFLOW_TASK_RECEIPT_OUTCOMES.CONFIRMED || receiptOutcome === WORKFLOW_TASK_RECEIPT_OUTCOMES.RECORDED ? (
-                    <WorkflowTaskHandlingChain
-                      task={task}
-                      profile={profile}
-                      processContext={processContext}
-                      processContextState={processContextState}
-                      onRetryProcess={onRetryProcess}
-                    />
-                  ) : null}
-                  <WorkflowTaskEventTrail documentProfile={canOpenEntry || sourceReadback?.summary ? profile : null} records={taskEventRecords} className="workflow-task-info-card" task={task} events={taskEvents} state={taskEventsState} errorMessage={taskEventsError} truncated={taskEventsTruncated} approvalTask={approvalTask} showResponsibility={false} compact />
-                </>
-            ) : null}
-            </section>
           </div>
       ) : null}
       </AppPanel>

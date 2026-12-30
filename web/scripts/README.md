@@ -69,13 +69,17 @@ pnpm preview:yoyoosun
 
 ### 只运行所需场景
 
-普通选测按目录串行。完整 CI 的[浏览器执行作业](../../scripts/qa/README.md#分片顺序与回执)传入 `--ci-parallel`，要求自有服务、无头 Chromium、明确的场景清单和单次执行。布局、图形与其余场景最多三组并行，未选中的布局不启动。每个场景独立创建和关闭浏览器上下文。日志的 `[style:l1:group]` 给出各组实际通过数、计划数和耗时。任一组失败后等待已启动场景结束并返回非零。CI 清理临时报告和截图，排查时从作业日志查看 `[style:l1:failure]` 的分组、场景名和失败步骤。
+普通选测按目录串行。完整 CI 的[浏览器执行作业](../../scripts/qa/README.md#分片顺序与回执)传入 `--ci-parallel`，要求自有服务、无头 Chromium、明确的场景清单和单次执行。布局、图形与其余场景最多三组并行，未选中的布局不启动。每个场景独立创建和关闭浏览器上下文。日志的 `[style:l1:group]` 给出各组实际通过数、计划数和耗时。任一组失败后等待已启动场景结束并返回非零。CI 清理临时报告和截图，排查时从作业日志查看 `[style:l1:failure]` 的分组、场景名、原因分类与失败步骤。
+
+并行模式先用冷缓存验证首次进入设计预览时另一页不重载、在途请求不中断。任务日历以场景创建时的北京时间为准，浏览器、列表与日历模拟接口共用业务时间，真实计时器和请求等待上限继续生效。巡检清单与资源峰值见[浏览器巡检与性能复核](../../scripts/qa/README.md#browser-performance)。
 
 `STYLE_L1_SCENARIOS` 支持逗号分隔的场景名，适合局部页面回归；`STYLE_L1_SCENARIO_MAX_ATTEMPTS` 只接受 `1` 或 `2`，CI 固定为一次；`STYLE_L1_OUTPUT_DIR` 只接受仓库 `output/` 下的受管目录。
 
 `mobile-task-handling-*` 走“任务信息 → 任务办理 → 结果回执”，覆盖历史来源资料、事件回执、步骤往返、手机附件触区及零写入；`mobile-task-handling-sales-pending` 检查未办理时的回执锁定与手机办理限制。来源上下文与流程记录的模拟响应遵循当前接口合同；回执中的“来源业务当前资料”独立读取，与历史办理结论分开核对。实际提交、失败重试和回执恢复复用 `task-unified-onsite-*`、`task-unified-capture-*`，两端来源只读回归复用 `task-unified-history-*`。 `task-unified-authoring-*` 覆盖工程入口的按需打开与 BOM 保存；普通来源场景同时检查未打开工程编辑器时不查询空订单、办理页不存在读取失败占位。
 
 `business-form-corners-<module>-desktop|mobile|dark|mobile-dark` 沿用现有编辑或只读入口，逐个选择分区并检查四角、边框、标题内圆角与祖先裁切，同时检查标题底色、正文透明、输入焦点和草稿状态。销售、采购、加工合同与出货另有 `business-form-corners-<module>-create-<appearance>`，覆盖新建空明细及目录 / 页签两种显示；普通标题带与明细编辑器标题均参与实际叠层检查，`display: contents` 因不生成布局盒不计作祖先裁切。桌面使用 1920×1080、DPR 2，手机使用 390×844、DPR 2；截图与分区几何证据保存到同一受管输出目录。完整模块和场景名以 `businessFormCornerScenarios.mjs` 与现有表单注册为准，平铺短表单不会为检查强行增加分区。
+
+[业务主表检查](style-l1/businessTableAssertions.mjs)在每个 `style:l1` 场景操作前后核对可见主表，检查独立操作表头、按钮列及主表下方追加的办理区。月度成本场景在切换工单、页签、逐料分栏和窄栏时检查可见表格，返回时核对焦点、选择与草稿。没有业务主表的页面正常跳过这项通用检查。预期出现主表的场景须在对应状态调用 `assertBusinessMainTableHasNoOperationColumn`，空表头或未渲染时直接失败。月末检查用 `finance-month-review` 复验往来确认、出纳交接、刷新及退回待核。月度成本用 `month-end-cost-two-orders` 复验选择切换与取消移出，用 `month-material-review` 验证移出指定工单，用 `production-cost-history` 验证版本选择、续页和核算依据，并在实耗、费用和毛利三种视图检查单层导航、首屏表头位置和固定操作。
 
 默认读取 `config/dev-ports.env` 的专属 style 端口 `6175`；如需显式设置 `STYLE_L1_PORT=<port>`，只能使用该 style 端口或本项目 `15200-15299` 辅助区间，脚本会把实际端口同步给 Vite 和 HMR。
 
@@ -95,7 +99,7 @@ Chromium、系统 Chrome 和 WebKit 的默认报告分别写入 `output/playwrig
 
 [诊断记录](/__dev/quality-gates?view=run)按浏览器分别读取 Chromium 与 Chrome 默认目录最近的 `scenario-results.json`。逐项记录场景名、`browser`、`browserVersion`、`playwrightVersion`、计划场景数 `selectedCount`、记录时间 `recordedAt` 和结果。两份报告可以来自不同批次，比较前核对场景与代码版本。自定义输出目录按批次隔离，不进入此处统计。
 
-本机临时复验可把 `STYLE_L1_OUTPUT_DIR` 指向仓库 `output/style-l1/tmp-<批次>`。macOS 下测试通过且完成收尾后，按[本机产物轮转](../../scripts/qa/README.md#output-rotation)异步检查更早的临时批次。截图保留 7 天，报告保留 30 天。默认诊断、当前批次、失败或混有额外文件的批次不动。
+本机临时复验把 `STYLE_L1_OUTPUT_DIR` 指向仓库 `output/style-l1/tmp-<批次>` 的独立新目录，自动登记运行与结束状态。批次名用英文、数字、下划线和连字符，不复用既有目录。macOS 下测试通过且完成收尾后，按[本机产物轮转](../../scripts/qa/README.md#output-rotation)异步检查更早的临时批次。临时截图保留 1 天，临时报告保留 3 天。失败批次超过 7 天仅列入复核。默认诊断、当前批次、失败或混有额外文件的批次不动。
 
 ### 宽度、压力与移动导航
 
@@ -127,7 +131,7 @@ Chromium、系统 Chrome 和 WebKit 的默认报告分别写入 `output/playwrig
 
 ### 辅助端口与客户调试入口
 
-macOS 下 ERP 和独立控制台核对新 Vite 的页面入口后，按[本机产物轮转](../../scripts/qa/README.md#output-rotation)异步检查超过 7 天的闲置端口缓存。当前端口、其他监听、打开文件和容器挂载受保护。检查未完成时原缓存保留，启动继续。
+macOS 下 ERP 和独立控制台核对新 Vite 的页面入口后，按[本机产物轮转](../../scripts/qa/README.md#output-rotation)异步检查超过 2 天的闲置端口缓存。当前端口、其他监听、打开文件和容器挂载受保护。检查未完成时原缓存保留，启动继续。
 
 受管前端脚本的默认辅助端口按用途分开：共享真实登录 `15210`、采购合同 `15211`、委外合同 `15212`、采购入库 E2E `15213`、移动认证 `15220`、试用浏览器 `15230`、移动 Workflow `15240`，CI Browser 三条隔离 lane 使用 `15250`、`15251`、`15252`。
 
@@ -220,6 +224,24 @@ Workflow 计划还核对老板阻塞 / 完成 / 退回、跨角色催办、reaso
 
 `dev-ui-toolbar-composition`、`dev-ui-toolbar-category-growth`、`dev-ui-toolbar-data-growth` 对控制台真实组件组合样例做浅色桌面回归，分别在 Chromium / WebKit 核对四业务往返、未提交搜索、筛选 / 分页 / 选择、职责标注开关、真实详情和列设置、本地 Excel、假设分类与 30 项数据名单，以及 1920 / 1366px 下的工具栏边界。业务请求从初始导航起记录并要求为零；高权限与任务上下文隔离另由 `DevUIBusinessToolbarExample.test.mjs` 守住，不以该样例代替业务页面权限或事实写入验收。
 
+<a id="first-screen-checks"></a>
+
+### 首屏与页面分区检查 / First Screen Checks
+
+[页面布局硬约束](../../docs/design/ui-design/交互设计说明.md#workbench-patterns)用 `page-layout-boundaries` 检查可见分区。反例包括重复正文、跨容器的独立画布工具栏、表前成组选中式计数卡片和正文外未标记的分栏、表格及画布工具栏。用 `dev-flow-explorer-scenes` 核对默认全宽、打开与关闭、拖动记忆和窄屏返回，用 `dev-flow-explorer-step-location` 核对步骤与岗位定位。检查按实际可见状态运行，隐藏页签、图内交互和独立对照栏另测。无标准工具栏的图形和筛选的业务作用域仍需交互核对。用 `dev-flow-explorer-composition` 切换版本视图，用 `dev-model-review-coverage` 验证操作区筛选与表格结果。
+
+[内容组合](../../docs/design/可视化表达规范.md#content-composition)先跑 [contentVisibility.test.mjs](../src/common/components/contentVisibility.test.mjs) 检查可静态确认的长内容并列与首行兜底。跨组件、条件渲染、章节目录与实际高度仍需实测。用 `dev-ui-content-composition` 查增长、分页、失败恢复和窄栏，用 `dev-ui-split-divider` 查聚焦、主动打开、换行、关闭和双页状态。实页按影响选 `dev-version-center-overview-evidence-desktop`、`dev-drill-recovery-desktop-light`、`dev-customer-config-workspace-desktop` 等。
+
+**控制台导航与分区检查**从 [17 个工具及其视图](../src/dev-workbench/config/devWorkspaceTools.mjs)取入口。一级页签由 `tool.views` 显式登记，默认选中第一个可见项。页签与标题在同一页头内并列。`header` 和 `[data-workbench-heading]` 内禁止放置 `Segmented` 或 `role="tablist"`。每个 `[data-workbench-area="operations"]` 最多一组 `tablist`，其余条件用筛选器或选择器。 [布局巡检](style-l1/pageLayoutWorkbench.mjs)逐项核对标题和选中态。
+
+在仓库根运行 `STYLE_L1_SCENARIOS=dev-workbench-sidebar-selection-desktop-light,dev-workbench-tool-views-desktop,dev-quality-menu-navigation-desktop-light,dev-business-chain-reading pnpm --dir web style:l1`。核对四个静态分组、`/__dev` 默认落点、建模四签、L0 总图与交接往返、异常切换和 L1 下钻、公式引用和各工具的一级页签。旧交接、项目关系、质量证据和环境地址的参数保留由 [导航单测](../src/dev-workbench/config/devWorkspaceTools.test.mjs)覆盖。
+
+**内部查阅区检查**沿用[分区测量](style-l1/pageLayoutAreas.mjs)。菜单巡检实际打开节点字典中的各个页签和查阅方式，结果随对应视图记入 `nodeViews`。用 `dev-flow-explorer-composition` 逐个核对多对象的状态数、转换数、无转换对象与审批变体，`dev-flow-explorer-reading-desktop` 检查弹窗切换。单独检查浮层时传入实际打开的面板，隐藏视图不计入。
+
+**首屏可发现性检查**按[设计规范](../../docs/design/可视化表达规范.md#first-screen-discovery)选取真实任务的关键入口。[共用测量](style-l1/pageLayoutViewport.mjs)检查数量、视口、裁剪、透明和遮挡。首次进入使用 `initial: true`，不得先滚动、聚焦或试点击。滚动后复查固定操作。缺报告样例另测，有来源切换和阻断数据的实页必须覆盖。
+
+仓库根运行 `STYLE_L1_SCENARIOS=dev-testing-report-layout-desktop-light,work-center-table-tasks-light,mobile-scroll-tasks-light pnpm --dir web style:l1`。验收要求用五项未采集的样例核对来源切换、矩阵摘要和首屏完整行数。1024×768 至少 7 行，1280×720 至少 8 行，1440×900、1920×817 和 1920×1080 至少 11 行。阻断提示另测可见性与完整原文。短窗在单元格上滚动整页，核对末行、列名及关闭详情后的焦点和位置。`dev-page-business-chain-audit-desktop-light` 与 `dev-quality-menu-navigation-desktop-light` 分别检查批次资料里的矩阵和具名用例随面板正文滚动。工作中心和手机任务用长列表核对操作区。
+
 页面分区复验在仓库根运行 `STYLE_L1_SCENARIOS=page-layout-boundaries pnpm --dir web style:l1`。默认检查 8 个代表入口，按 1440 和 1024 像素宽度核对布局。诊断记录检查当前状态与历史表直接可见，`dev-testing-gitlab-entry-desktop-light` 核对顶栏外链。结果文件 `page-layout-boundaries.json` 记录分区底色、实际间距、共用底色和横向溢出。主线 CI 按变更计划选取页面，保留原有固定场景。选中控制台入口时，[菜单布局检查](style-l1/pageLayoutWorkbench.mjs)还会遍历 `DEV_WORKSPACE_TOOLS` 的一级和二级视图及客户配置核对页签，核对浅色 1440 和暗色 1024，结果写入 `workbench-layouts.json`。目录与阅读栏视为一个正文区。高保真与正式页面共用[分区测量](style-l1/pageLayoutAreas.mjs)，只允许无整页操作的阅读状态或无操作空态省略操作区。`layout-area-guards.json` 记录共用白底、缺少分区、查询错位等反例的实测结果。[尺寸检查](style-l1/pageLayoutMetrics.mjs)跟随分区巡检，使用根节点的设计变量比对内外边距、面板与标准控件尺寸。报告中的 `metrics.insets` 列出表格外框、操作栏、标题、查询和分页相对卡片内边界的左右留白。`metrics.tables` 逐表记录表头和数据行抽测的单元格数、分页数量。`table-spacing-guards.json` 记录[独立反例与合法空态](style-l1/pageLayoutTables.mjs)的检查结果。客户配置的字段表和声明表须在各自页签单独测量查询栏、行和适用的分页，`dev-customer-config-declarations` 另验搜索空态与窄屏重排。默认本地场景包含[密度与弹层检查](style-l1/pageLayoutDensity.mjs)，`layout-density.json` 记录两类表格的行高和留白、详情弹窗、停靠右栏、分栏及专项耗时。用 `STYLE_L1_LAYOUT_DENSITY=0` 单独复现普通页面的选测范围。CI 按[变更选页规则](../../scripts/qa/lib/page-layout-plan.mjs)设置该值，完整回执必须与计划一致。
 
 [按钮留白检查](style-l1/buttonSpacingAssertions.mjs)随页面分区巡检，覆盖桌面 ERP 和控制台页头、操作区、正文中的普通文字按钮。普通和小号按钮左右各 12px，大号各 16px。检查同时读取 CSS 内边距，并从边框内沿量到图标和文字，实际留白允许 1px 误差。固定宽度、最小宽度或网格拉伸导致的额外空白都会报错。纯图标、行内链接、无框文字操作、整行按钮和日期输入框按各自用途检查。窄屏收纳动作保留最小留白与防裁切检查。
@@ -228,7 +250,7 @@ Workflow 计划还核对老板阻塞 / 完成 / 退回、跨角色催办、reaso
 
 完整 ERP 桌面菜单明暗检查按需运行 `STYLE_L1_SCENARIOS=global-surfaces-light,global-surfaces-dark pnpm --dir web style:l1`。控制台入口和操作位置使用 `dev-workbench-action-placement-desktop-light` 单独复验。
 
-CI 浏览器主路径包含 `dev-diagram-geometry`。本地定向复验用 `STYLE_L1_SCENARIOS=dev-diagram-geometry pnpm --dir web style:l1`（仓库根目录）。结果目录中的 `diagram-geometry.json` 逐图记录图源和方向、连线与标签数量、仅主线空视图和失败位置。带取景的图形在 `fit` 中记录可见内容四边留白、中心偏差和实测元素数。校验独立读取浏览器中的图元、卡片、线和文字。Mermaid 全量挂载，链路与项目关系图同时验证排布数据和渲染结果。浏览器场景结束时仍可见的「适应全图」画布也要复核，缺少测量入口、越界或任一轴偏移超过 1 CSS 像素即失败。业务交接图在 1920、1024 和 390 像素窗口下按可见内容检查整图与主行，单侧关系和仅有异常回接的链路也要覆盖。
+CI 浏览器主路径包含 `dev-diagram-geometry`。本地定向复验用 `STYLE_L1_SCENARIOS=dev-diagram-geometry pnpm --dir web style:l1`（仓库根目录）。结果目录中的 `diagram-geometry.json` 逐图记录图源和方向、连线与标签数量、仅主线空视图和失败位置。带取景的图形在 `fit` 中记录可见内容四边留白、中心偏差和实测元素数。所有交互画布在点击工具栏前核对「适应全图」选中和全部图元完整居中。自动适配后文字低于 12 CSS px 时须能主动放大阅读。新画布缺少测量或焦点目标会阻断检查。委外链路的 22 个节点按行内、全屏与横竖方向验证默认全图、放大后的字号、首末可达及返回全图。校验独立读取浏览器中的图元、卡片、线和文字。Mermaid 全量挂载，链路与项目关系图同时验证排布数据和渲染结果。浏览器场景结束时仍可见的「适应全图」画布也要复核，缺少测量入口、越界或任一轴偏移超过 1 CSS 像素即失败。业务交接图在 1920、1024 和 390 像素窗口下按可见内容检查整图与主行，单侧关系和仅有异常回接的链路也要覆盖。
 
 [绘图入口检查](style-l1/diagramGeometrySources.mjs)按调用位置核对前端共享图形查看器、核对图、拓扑组件及控制台内联 SVG。新增调用须关联真实浏览器场景，同时在相应图源清单接入生成器或在专用场景实测。场景登记不代表已经执行。定向静态检查在仓库根运行 `node scripts/qa/run-test-gate.mjs --kind node --label focused -- node --test --test-reporter=tap web/scripts/style-l1/diagramGeometry.test.mjs`。
 

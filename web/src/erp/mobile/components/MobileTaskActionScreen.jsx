@@ -431,11 +431,9 @@ function MobileWorkflowTaskActionScreen({
       <MobileTaskFlowHeader
         backLabel="返回任务详情"
         busy={busy}
-        canOpenReceipt={canViewReceipt}
-        currentStep="process"
+        currentStep={settled ? 'detail' : 'process'}
         onBack={onBack}
         onOpenDetail={onBack}
-        onOpenReceipt={onViewReceipt}
         title="任务办理"
         trailing={<WorkflowTaskCopySummary task={task} assigneeLabel={getWorkflowTaskAssigneeLabel(task)} compact disabled={busy} />}
       />
@@ -712,7 +710,7 @@ export default function MobileTaskActionScreen(props) {
   if (taskNeedsDesktop(task) && selectedAction !== 'urge' && !taskBusinessForm && !renderSourceAction) {
     return (
       <div className="mobile-role-tasks-page mobile-role-tasks-page--detail mobile-task-screen" data-testid="mobile-task-desktop-review">
-        <MobileTaskFlowHeader title="任务办理" currentStep="process" busy={busy} onBack={onBack} onOpenDetail={onBack} canOpenReceipt={canViewTaskReceipt} onOpenReceipt={onViewTaskReceipt} backLabel="返回任务详情" trailing={<WorkflowTaskCopySummary task={task} assigneeLabel={getWorkflowTaskAssigneeLabel(task)} compact disabled={busy} />} />
+        <MobileTaskFlowHeader title="任务资料" currentStep="detail" busy={busy} onBack={onBack} backLabel="返回任务详情" trailing={<WorkflowTaskCopySummary task={task} assigneeLabel={getWorkflowTaskAssigneeLabel(task)} compact disabled={busy} />} />
         <main className="mobile-role-tasks-page__detail-main mobile-detail-content">
           <MobileTaskContextCard task={task} />
           <p>{taskDeviceNotice(task) || '本次办理已结束，可回看任务资料和结果。'}</p>
@@ -729,12 +727,12 @@ export default function MobileTaskActionScreen(props) {
   if (!renderSourceAction) {
     return <MobileWorkflowTaskActionScreen {...props} />
   }
-  return renderSourceAction(({ content, footer, saving, canViewReceipt, onViewReceipt, taskForm, readOnly: sourceReadOnly, actionHostRef }) => (
+  return renderSourceAction(({ content, footer, saving, businessResult, taskForm, readOnly: sourceReadOnly, actionHostRef }) => (
     <div
       className={`mobile-role-tasks-page mobile-role-tasks-page--detail mobile-role-tasks-page--task-info mobile-task-screen md:rounded-[28px] md:border md:border-slate-200 md:shadow-xl${taskForm ? ' mobile-task-business' : ''}`}
       aria-busy={busy || saving}
       data-testid="mobile-task-action-screen"
-      data-business-result-ready={taskForm && footer ? 'true' : undefined}
+      data-business-result-ready={taskForm && businessResult ? 'true' : undefined}
       onKeyDown={(event) => {
         if (busy || saving || event.defaultPrevented || !event.currentTarget.contains(event.target) || hasOpenTaskOverlay()) return
         if (event.key === 'Escape') onBack?.()
@@ -747,15 +745,17 @@ export default function MobileTaskActionScreen(props) {
       <MobileTaskFlowHeader
         backLabel="返回任务详情"
         busy={busy || saving}
-        currentStep="process"
-        canOpenReceipt={canViewReceipt || canViewTaskReceipt}
-        onOpenReceipt={canViewReceipt ? onViewReceipt : onViewTaskReceipt}
+        currentStep={taskNeedsDesktop(task) ? 'detail' : 'process'}
         onBack={onBack}
         onOpenDetail={onBack}
         title="任务办理"
         trailing={<WorkflowTaskCopySummary task={task} assigneeLabel={getWorkflowTaskAssigneeLabel(task)} compact disabled={busy || saving} />}
       />
       <main className="mobile-role-tasks-page__detail-main mobile-detail-content">
+        {businessResult && <WorkflowTaskReceipt
+          task={businessResult.task || task}
+          receipt={{ ...businessResult, actionTitle: businessResult.message || '业务办理', businessResult: true }}
+        />}
         {!taskForm ? <MobileTaskContextCard task={task} /> : null}
         {taskDeviceNotice(task) && !sourceReadOnly && (!taskForm || !taskNeedsDesktop(task)) ? <p>{taskDeviceNotice(task)}</p> : null}
         <div className="erp-material-task-action erp-material-task-action--mobile">

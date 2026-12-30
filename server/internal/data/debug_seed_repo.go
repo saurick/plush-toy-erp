@@ -44,6 +44,7 @@ var debugBusinessDataClearTables = []string{
 	"finance_allocations",
 	"finance_credit_notes",
 	"finance_facts",
+	"finance_month_reviews",
 	"finance_payments",
 	"inventory_balances",
 	"inventory_lot_status_events",
@@ -53,6 +54,7 @@ var debugBusinessDataClearTables = []string{
 	"outsourcing_facts",
 	"outsourcing_return_dispositions",
 	"production_facts",
+	"production_cost_reviews",
 	"production_order_events",
 	"production_packaging_confirmations",
 	"production_wip_events",
@@ -718,12 +720,4 @@ func valueString(value *string) string {
 		return ""
 	}
 	return *value
-}
-
-func copyMap(input map[string]any) map[string]any {
-	out := map[string]any{}
-	for key, value := range input {
-		out[key] = value
-	}
-	return out
 }

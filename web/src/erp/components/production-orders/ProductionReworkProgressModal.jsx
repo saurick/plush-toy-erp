@@ -4,6 +4,7 @@ import { BranchesOutlined } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { OperationalFactStatus, ProductionWIPStatus } from '../../../common/consts/statuses.generated.mjs'
 import Table from '@/common/components/table/AppTable'
+import { tableColumnsMinimumWidth } from '@/common/components/table/tableColumns.mjs'
 
 import {
   currentProductionWipOperation,
@@ -260,22 +261,17 @@ export default function ProductionReworkProgressModal({
     },
     {
       align: 'left',
-      title: '产品与返工数量',
+      title: '产品',
       key: 'product',
-      width: 260,
-      render: (_, item) => (
-        <Space direction="vertical" size={2}>
-          <ProductIdentity
-            productId={item.productID}
-            name={item.product}
-            compact
-          />
-          <Text type="secondary">
-            {item.quantity}
-            {item.unit ? ` ${item.unit}` : ''}
-          </Text>
-        </Space>
-      ),
+      width: 200,
+      render: (_, item) => <ProductIdentity productId={item.productID} name={item.product} compact />,
+    },
+    {
+      align: 'right',
+      title: '返工数量',
+      dataIndex: 'quantity',
+      width: 110,
+      render: (value, item) => [value, item.unit].join(' ').trim() || '—',
     },
     {
       title: '当前环节',
@@ -333,7 +329,7 @@ export default function ProductionReworkProgressModal({
           columns={columns}
           dataSource={progressItems}
           pagination={false}
-          scroll={{ x: 1000 }}
+          scroll={{ x: tableColumnsMinimumWidth(columns) }}
         />
       )}
     </BusinessFormModal>

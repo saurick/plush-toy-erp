@@ -63,10 +63,60 @@
       "label": "协同"
     }
   ],
+  "route_roles": [
+    {
+      "key": "mainline",
+      "label": "主线推进",
+      "groups": [
+        "production_scheduling",
+        "shipment_release",
+        "warehouse_inbound",
+        "handoff_shipment_execute"
+      ]
+    },
+    {
+      "key": "blocking_branch",
+      "label": "阻塞支线",
+      "groups": [
+        "order_approval",
+        "order_review",
+        "purchase_order_approval",
+        "shipment_finance_approval",
+        "finance_payment_approval",
+        "engineering_material_boss_review",
+        "engineering_material_finance_review",
+        "handoff_purchase_price",
+        "handoff_outsourcing_contract"
+      ]
+    },
+    {
+      "key": "exception_route",
+      "label": "异常回环与终结",
+      "groups": [
+        "production_exception",
+        "handoff_production_exception",
+        "production_exception_decision_approval",
+        "production_exception_execution",
+        "warehouse_exception_execution",
+        "engineering_material_revision",
+        "outsource_rework",
+        "handoff_receipt_replacement",
+        "inventory_adjustment_approval"
+      ]
+    },
+    {
+      "key": "non_blocking_branch",
+      "label": "非阻塞支线",
+      "groups": [
+        "business_followup"
+      ]
+    }
+  ],
   "stages": [
     {
       "key": "engineering_data",
       "label": "工程资料与 BOM",
+      "route_role": "mainline",
       "group": "接单与用料",
       "module": "engineering",
       "chain": "fulfillment",
@@ -77,6 +127,7 @@
     {
       "key": "finished_goods_qc",
       "label": "成品检验",
+      "route_role": "mainline",
       "group": "成品收仓",
       "module": "quality",
       "chain": "fulfillment",
@@ -87,6 +138,7 @@
     {
       "key": "finished_goods_inbound",
       "label": "成品入库",
+      "route_role": "mainline",
       "group": "成品收仓",
       "module": "warehouse",
       "chain": "fulfillment",
@@ -97,6 +149,7 @@
     {
       "key": "finished_goods_rework",
       "label": "成品返工",
+      "route_role": "exception_route",
       "group": "成品收仓",
       "module": "production",
       "chain": "fulfillment",
@@ -107,6 +160,7 @@
     {
       "key": "receivable_registration",
       "label": "应收登记",
+      "route_role": "mainline",
       "group": "财务结算",
       "module": "finance",
       "chain": "finance",
@@ -117,6 +171,7 @@
     {
       "key": "invoice_registration",
       "label": "开票登记",
+      "route_role": "mainline",
       "group": "财务结算",
       "module": "finance",
       "chain": "finance",
@@ -127,6 +182,7 @@
     {
       "key": "payable_registration",
       "label": "应付登记",
+      "route_role": "mainline",
       "group": "财务结算",
       "module": "finance",
       "chain": "finance",
@@ -139,6 +195,7 @@
     {
       "key": "reconciliation",
       "label": "采购与委外对账",
+      "route_role": "mainline",
       "group": "财务结算",
       "module": "finance",
       "chain": "finance",
@@ -150,6 +207,7 @@
     {
       "key": "purchase_count",
       "label": "到货点数",
+      "route_role": "mainline",
       "group": "采购与来料",
       "module": "warehouse",
       "chain": "fulfillment",
@@ -161,6 +219,7 @@
     {
       "key": "incoming_quality",
       "label": "来料 IQC 检验",
+      "route_role": "mainline",
       "group": "采购与来料",
       "module": "quality",
       "chain": "fulfillment",
@@ -177,6 +236,7 @@
     {
       "key": "material_inbound",
       "label": "材料入库",
+      "route_role": "mainline",
       "group": "采购与来料",
       "module": "warehouse",
       "chain": "fulfillment",
@@ -187,6 +247,7 @@
     {
       "key": "incoming_exception",
       "label": "来料异常处置",
+      "route_role": "exception_route",
       "group": "采购与来料",
       "module": "purchase",
       "chain": "fulfillment",
@@ -198,6 +259,7 @@
     {
       "key": "finished_inbound",
       "label": "正式成品入库",
+      "route_role": "mainline",
       "group": "成品入库",
       "module": "warehouse",
       "chain": "fulfillment",
@@ -209,6 +271,7 @@
     {
       "key": "packaging_version",
       "label": "包装版本确认",
+      "route_role": "blocking_branch",
       "group": "查货与包装",
       "module": "sales",
       "chain": "fulfillment",
@@ -219,6 +282,7 @@
     {
       "key": "packaging",
       "label": "查货与包装",
+      "route_role": "mainline",
       "group": "查货与包装",
       "module": "warehouse",
       "chain": "fulfillment",
@@ -230,6 +294,7 @@
     {
       "key": "cutting_quality",
       "label": "颜色与尺寸检验",
+      "route_role": "mainline",
       "group": "裁片",
       "module": "quality",
       "chain": "fulfillment",
@@ -248,6 +313,7 @@
     {
       "key": "shell_quality",
       "label": "皮套检验",
+      "route_role": "mainline",
       "group": "车缝",
       "module": "quality",
       "chain": "fulfillment",
@@ -265,6 +331,7 @@
     {
       "key": "finished_quality",
       "label": "成品检验",
+      "route_role": "mainline",
       "group": "成品检验",
       "module": "quality",
       "chain": "fulfillment",
@@ -281,6 +348,7 @@
     {
       "key": "sampling_quality",
       "label": "抽检",
+      "route_role": "mainline",
       "group": "成品检验",
       "module": "quality",
       "chain": "fulfillment",
@@ -294,6 +362,7 @@
     {
       "key": "customer_quality",
       "label": "验货",
+      "route_role": "mainline",
       "group": "成品检验",
       "module": "quality",
       "chain": "fulfillment",
@@ -307,6 +376,7 @@
     {
       "key": "cutting_return",
       "label": "回货点数",
+      "route_role": "mainline",
       "group": "裁片",
       "module": "warehouse",
       "chain": "fulfillment",
@@ -321,6 +391,7 @@
     {
       "key": "cutting_exception",
       "label": "异常处置",
+      "route_role": "exception_route",
       "group": "裁片",
       "module": "sales",
       "chain": "fulfillment",
@@ -334,6 +405,7 @@
     {
       "key": "cutting_decision",
       "label": "异常方案审批与执行",
+      "route_role": "exception_route",
       "group": "裁片",
       "module": "production",
       "chain": "fulfillment",
@@ -347,6 +419,7 @@
     {
       "key": "cutting_issue",
       "label": "发料外发",
+      "route_role": "mainline",
       "group": "裁片",
       "module": "warehouse",
       "chain": "fulfillment",
@@ -361,6 +434,7 @@
     {
       "key": "cutting_execute",
       "label": "安排与加工",
+      "route_role": "mainline",
       "group": "裁片",
       "module": "production",
       "chain": "fulfillment",
@@ -377,6 +451,7 @@
     {
       "key": "sewing_return",
       "label": "回货点数",
+      "route_role": "mainline",
       "group": "车缝",
       "module": "warehouse",
       "chain": "fulfillment",
@@ -391,6 +466,7 @@
     {
       "key": "sewing_exception",
       "label": "异常处置",
+      "route_role": "exception_route",
       "group": "车缝",
       "module": "sales",
       "chain": "fulfillment",
@@ -404,6 +480,7 @@
     {
       "key": "sewing_decision",
       "label": "异常方案审批与执行",
+      "route_role": "exception_route",
       "group": "车缝",
       "module": "production",
       "chain": "fulfillment",
@@ -417,6 +494,7 @@
     {
       "key": "sewing_issue",
       "label": "加工发料",
+      "route_role": "mainline",
       "group": "车缝",
       "module": "warehouse",
       "chain": "fulfillment",
@@ -431,6 +509,7 @@
     {
       "key": "sewing_execute",
       "label": "安排与加工",
+      "route_role": "mainline",
       "group": "车缝",
       "module": "production",
       "chain": "fulfillment",
@@ -444,6 +523,7 @@
     {
       "key": "handwork_return",
       "label": "回货点数",
+      "route_role": "mainline",
       "group": "手工",
       "module": "warehouse",
       "chain": "fulfillment",
@@ -458,6 +538,7 @@
     {
       "key": "handwork_exception",
       "label": "异常处置",
+      "route_role": "exception_route",
       "group": "手工",
       "module": "sales",
       "chain": "fulfillment",
@@ -471,6 +552,7 @@
     {
       "key": "handwork_decision",
       "label": "异常方案审批与执行",
+      "route_role": "exception_route",
       "group": "手工",
       "module": "production",
       "chain": "fulfillment",
@@ -484,6 +566,7 @@
     {
       "key": "handwork_issue",
       "label": "加工发料",
+      "route_role": "mainline",
       "group": "手工",
       "module": "warehouse",
       "chain": "fulfillment",
@@ -498,6 +581,7 @@
     {
       "key": "handwork_execute",
       "label": "安排与加工",
+      "route_role": "mainline",
       "group": "手工",
       "module": "production",
       "chain": "fulfillment",
@@ -511,6 +595,7 @@
     {
       "key": "outsourcing_contract",
       "label": "加工合同确认",
+      "route_role": "blocking_branch",
       "group": "委外供给",
       "module": "outsourcing",
       "chain": "fulfillment",
@@ -521,6 +606,7 @@
     {
       "key": "outsourcing_quality_prepare",
       "label": "发起加工回货质检",
+      "route_role": "mainline",
       "group": "委外供给",
       "module": "quality",
       "chain": "fulfillment",
@@ -531,6 +617,7 @@
     {
       "key": "outsourcing_return",
       "label": "加工收发",
+      "route_role": "mainline",
       "group": "委外供给",
       "module": "outsourcing",
       "chain": "fulfillment",
@@ -541,6 +628,7 @@
     {
       "key": "shipment_quality",
       "label": "客户出货验货",
+      "route_role": "mainline",
       "group": "发货",
       "module": "quality",
       "chain": "fulfillment",
@@ -551,6 +639,7 @@
     {
       "key": "quality_other",
       "label": "质量检验（环节待核对）",
+      "route_role": "mainline",
       "group": "质检",
       "module": "quality",
       "chain": "fulfillment",
@@ -561,6 +650,7 @@
     {
       "key": "engineering",
       "label": "工程资料与用料",
+      "route_role": "blocking_branch",
       "group": "接单与用料",
       "module": "engineering",
       "chain": "fulfillment",
@@ -571,6 +661,7 @@
     {
       "key": "sales_order",
       "label": "接单与订单审批",
+      "route_role": "mainline",
       "group": "接单与用料",
       "module": "sales",
       "chain": "fulfillment",
@@ -581,6 +672,7 @@
     {
       "key": "purchasing",
       "label": "采购下单与审批",
+      "route_role": "blocking_branch",
       "groups": ["handoff_purchase_price"],
       "group": "采购与来料",
       "module": "purchase",
@@ -592,6 +684,7 @@
     {
       "key": "purchase_receipt",
       "label": "采购收货",
+      "route_role": "mainline",
       "group": "采购与来料",
       "module": "warehouse",
       "chain": "fulfillment",
@@ -602,6 +695,7 @@
     {
       "key": "production_schedule",
       "label": "生产排程",
+      "route_role": "mainline",
       "group": "生产安排",
       "module": "production",
       "chain": "fulfillment",
@@ -613,6 +707,7 @@
     {
       "key": "production_fact",
       "label": "生产记录",
+      "route_role": "mainline",
       "group": "生产记录",
       "module": "production",
       "chain": "fulfillment",
@@ -624,6 +719,7 @@
     {
       "key": "production_exception",
       "label": "生产异常处置",
+      "route_role": "exception_route",
       "group": "生产记录",
       "module": "production",
       "chain": "fulfillment",
@@ -634,6 +730,7 @@
     {
       "key": "production_batch",
       "label": "工序批次（环节待核对）",
+      "route_role": "mainline",
       "group": "生产记录",
       "module": "production",
       "chain": "fulfillment",
@@ -644,6 +741,7 @@
     {
       "key": "shipment",
       "label": "放行与实际发货",
+      "route_role": "mainline",
       "group": "发货",
       "module": "shipment",
       "chain": "fulfillment",
@@ -655,6 +753,7 @@
     {
       "key": "payment",
       "label": "收付款与核销",
+      "route_role": "mainline",
       "group": "收付款",
       "module": "finance",
       "chain": "finance",
@@ -665,6 +764,7 @@
     {
       "key": "inventory",
       "label": "库存调整",
+      "route_role": "exception_route",
       "group": "库存作业",
       "module": "inventory",
       "chain": "inventory",
@@ -675,6 +775,7 @@
     {
       "key": "followup",
       "label": "跟进任务",
+      "route_role": "non_blocking_branch",
       "group": "业务跟进",
       "module": "collaboration",
       "chain": "collaboration",
@@ -685,6 +786,7 @@
     {
       "key": "unclassified",
       "label": "环节待核对",
+      "route_role": "non_blocking_branch",
       "group": "其他任务",
       "module": "collaboration",
       "chain": "collaboration"
@@ -1059,7 +1161,7 @@
       "handoffs": [
         "采购核对供应商、合同与到货安排并跟进供应商。",
         "工程用料审批生成的采购单已经批准；独立人工采购单另行提交审批。",
-        "采购通过“维护交期”独立安排日期，通过“补齐价格与交期”补缺价，批准数量不变；采购跟进统一查看剩余到货明细和需办理事项，按需展开到货日历并回到原单办理。缺价不阻止实物收货，财务生成应付前须有完整价格依据。"
+        "采购通过“维护交期”独立安排日期，通过“补齐价格与交期”补缺价，批准数量不变；采购跟进统一查看剩余到货明细和需办理事项，可按日期筛选到货明细并回到原单办理。缺价不阻止实物收货，财务生成应付前须有完整价格依据。"
       ],
       "approvals": [
         {

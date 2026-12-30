@@ -106,6 +106,8 @@ ERP 配置样例为 `deployments/yoyoosun/env/backup-replica.example.json`，Git
 
 ## GitLab 主链与不可变发布
 
+发布、晋级、回滚、首次初始化和数据库重建清单共用[清单写入](manifest-file.mjs)。先在目标目录写完并同步临时文件，再用硬链接原子创建目标文件。多个进程同时首次写入时，只有一个进程能创建目标。其余进程核对已落盘清单，内容相同则复用，不同或无效则报错。目标文件系统须支持硬链接，不支持时停止写入，保留已有清单。
+
 `.gitlab-ci.yml` 是 canonical CI/CD：main 的 prepare cache writer 后，通过隔离 GitLab Job/DAG 并行执行七个固定质量分片；每个 Node job 内保持 `--test-concurrency=1`，`resource_sensitive` 串行。
 
 aggregate 与 `CI Gate` 绑定 exact SHA、strict/full、零 skip、security、receipt 和 evidence。

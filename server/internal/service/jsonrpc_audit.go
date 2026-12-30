@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
@@ -92,14 +93,15 @@ func documentHistoryEventsToAny(items []biz.RuntimeAuditEvent) []any {
 }
 
 func checkAuditFilter(pm map[string]any, filter *biz.RuntimeAuditEventListFilter) *v1.JsonrpcResult {
-	for _, key := range []string{"source", "target_type", "target_key", "actor_key", "event_key", "event_type", "risk_level", "keyword"} {
+	for _, key := range []string{"focus", "source", "target_type", "target_key", "actor_key", "event_key", "event_type", "risk_level", "keyword"} {
 		if raw, ok := pm[key]; ok {
 			if v, valid := raw.(string); !valid || len([]rune(v)) > 256 {
 				return invalidParamResult()
 			}
 		}
 	}
-	if !slices.Contains([]string{"", "normal", "warning", "high"}, filter.RiskLevel) || (!filter.CreatedTo.IsZero() && filter.CreatedFrom.After(filter.CreatedTo)) {
+	filter.Focus = strings.TrimSpace(filter.Focus)
+	if !biz.IsAuditFocus(filter.Focus) || !slices.Contains([]string{"", "normal", "warning", "high"}, filter.RiskLevel) || (!filter.CreatedTo.IsZero() && filter.CreatedFrom.After(filter.CreatedTo)) {
 		return invalidParamResult()
 	}
 	if _, exists := pm["document_id"]; exists {
@@ -127,7 +129,7 @@ func (d *jsonrpcDispatcher) auditSensitiveRead(ctx context.Context, action strin
 	if res != nil {
 		return res
 	}
-	if err := d.adminManageUC.RecordSensitiveRead(ctx, admin, action, id, count); err != nil {
+	if err := d.adminManageUC.RecordSensitiveRead(ctx, admin, biz.SensitiveRead{Action: action, ID: id, Count: count}); err != nil {
 		d.log.WithContext(ctx).Errorf("[audit] cannot record authorized read action=%s", action)
 		return &v1.JsonrpcResult{Code: errcode.Internal.Code, Message: errcode.Internal.Message}
 	}
@@ -138,11 +140,33 @@ func (d *jsonrpcDispatcher) auditSensitiveRead(ctx context.Context, action strin
 // complete policy/command payload are not part of an audit-list response.
 func auditViewPayload(event biz.RuntimeAuditEvent) map[string]any {
 	out := map[string]any{}
-	for key, fields := range map[string][]string{
+	allowed := map[string][]string{
 		"actor":  {"id", "username", "display_name", "role_key", "account_name", "account_username"},
 		"target": {"type", "id", "key", "name", "display_name", "username", "no", "order_no", "document_no", "code"},
 		"before": auditSnapshotFields, "after": auditSnapshotFields,
-	} {
+	}
+	if event.Source == biz.MasterAuditSource {
+		fields := biz.MasterAuditFields(event.EventType)
+		allowed = map[string][]string{"actor": {"id"}, "target": {"type", "id", "key", "name"}, "before": fields, "after": fields}
+	} else if event.Source == "admin_manage" && strings.HasPrefix(event.EventKey, "payment_method.") {
+		fields := []string{"method", "is_active", "has_been_used", "version"}
+		allowed["before"], allowed["after"] = fields, fields
+	}
+	if event.Source == "sensitive_access" {
+		switch event.EventKey {
+		case biz.AuditListExport, biz.AuditOperationalListExport:
+			allowed = map[string][]string{"actor": {"id"}, "target": {"type", "name"}, "after": {"export_key", "record_label", "row_count", "column_count", "filename", "scope"}}
+		case biz.AuditTemplatePDF:
+			allowed = map[string][]string{"actor": {"id"}, "target": {"type", "name"}, "after": {"template_key", "pdf_bytes"}}
+		}
+	}
+	if event.Source == biz.SecurityAuditSource {
+		// Directory enrichment can contain a phone number as a username.
+		allowed = map[string][]string{
+			"actor": {"id"}, "target": {"type", "key"}, "after": securityAuditSnapshotFields,
+		}
+	}
+	for key, fields := range allowed {
 		value, ok := event.Payload[key].(map[string]any)
 		if !ok {
 			continue
@@ -150,10 +174,13 @@ func auditViewPayload(event biz.RuntimeAuditEvent) map[string]any {
 		dst := map[string]any{}
 		for _, field := range fields {
 			if v, exists := value[field]; exists {
+				if event.Source == biz.MasterAuditSource && (key == "before" || key == "after") {
+					v = biz.MasterAuditValue(field, v)
+				}
 				dst[field] = v
 			}
 		}
-		if key == "before" || key == "after" {
+		if slices.Contains(fields, "primary_menu_paths") && (key == "before" || key == "after") {
 			for _, list := range []string{"primary_menu_paths", "secondary_menu_paths"} {
 				if paths, ok := value[list].([]any); ok {
 					names := []any{}
@@ -194,4 +221,46 @@ func auditViewPayload(event biz.RuntimeAuditEvent) map[string]any {
 	return out
 }
 
+var securityAuditSnapshotFields = []string{"login_method", "account_hint", "rpc_method", "result_code", "suppressed_count"}
+
 var auditSnapshotFields = []string{"account_status", "disabled", "is_super_admin", "name", "display_name", "phone", "role_type", "role_keys", "permission_keys", "data_scopes", "warehouse_names", "primary_menu_paths", "secondary_menu_paths", "navigation_mode", "password_reset", "password_changed", "reset_to_default", "reset_to_temporary", "revoked_session_count", "status_reason", "previous_active_revision", "rollback_target_revision", "status", "version"}
+
+func (d *jsonrpcDispatcher) recordListExport(ctx context.Context, pm map[string]any) *v1.JsonrpcResult {
+	if res := rejectUnknownAdminParams(pm, "export_key", "scope", "filename", "row_count", "column_count"); res != nil {
+		return res
+	}
+	key, validKey := pm["export_key"].(string)
+	filename, validName := pm["filename"].(string)
+	rows, validRows := getRequiredJSONRPCPositiveInt(pm, "row_count")
+	columns, validColumns := getRequiredJSONRPCPositiveInt(pm, "column_count")
+	scope, validScope := pm["scope"].(string)
+	if !validKey || !validName || !validRows || !validColumns || (pm["scope"] != nil && !validScope) {
+		return invalidParamResult()
+	}
+	var permissions []string
+	var res *v1.JsonrpcResult
+	if key == "audit-logs-export" {
+		permissions, res = d.CurrentAdminPermissions(ctx)
+	} else {
+		permissions, res = d.CurrentEffectiveAdminPermissions(ctx)
+	}
+	if res != nil {
+		return res
+	}
+	read, err := biz.ListExportRead(key, scope, filename, rows, columns, permissions)
+	if errors.Is(err, biz.ErrForbidden) {
+		return &v1.JsonrpcResult{Code: errcode.PermissionDenied.Code, Message: errcode.PermissionDenied.Message}
+	}
+	if err != nil {
+		return invalidParamResult()
+	}
+	admin, res := d.CurrentAdmin(ctx)
+	if res != nil {
+		return res
+	}
+	if err := d.adminManageUC.RecordSensitiveRead(ctx, admin, read); err != nil {
+		d.log.WithContext(ctx).Errorf("[audit] cannot record list export action=%s", read.Action)
+		return &v1.JsonrpcResult{Code: errcode.Internal.Code, Message: errcode.Internal.Message}
+	}
+	return okData(map[string]any{"recorded": true})
+}

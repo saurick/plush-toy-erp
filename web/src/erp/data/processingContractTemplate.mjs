@@ -9,6 +9,8 @@ import {
   numeric20Scale6Units,
   sumNumeric20Scale6Values,
 } from '../utils/numeric20Scale6.mjs'
+import { isDetailCellHiddenByMerge } from '../utils/detailCellMerge.mjs'
+import { contractAmountInput } from '../utils/contractAmountInput.mjs'
 
 export const PROCESSING_CONTRACT_TEMPLATE_KEY = 'processing-contract'
 export const PROCESSING_CONTRACT_DRAFT_VERSION = 4
@@ -235,60 +237,12 @@ function trimProcessingDecimalText(value) {
   return trimmedFraction ? `${integer}.${trimmedFraction}` : integer
 }
 
-function sanitizePositiveDecimalText(
-  value,
-  { maximumFractionDigits = 2, preserveTrailingDot = false } = {}
-) {
-  const source = String(value ?? '')
-  let normalized = ''
-  let hasDot = false
-
-  for (const character of source) {
-    if (/\d/.test(character)) {
-      normalized += character
-      continue
-    }
-
-    if (character === '.' && !hasDot) {
-      if (!normalized) {
-        normalized = '0'
-      }
-      normalized += '.'
-      hasDot = true
-    }
-  }
-
-  if (!normalized) {
-    return ''
-  }
-
-  const endsWithDot = normalized.endsWith('.')
-  const [rawInteger = '', rawFraction = ''] = normalized.split('.')
-  const integer = rawInteger.replace(/^0+(?=\d)/, '') || '0'
-  const fraction = rawFraction.slice(0, Math.max(0, maximumFractionDigits))
-
-  if (!hasDot) {
-    return integer
-  }
-
-  if (fraction || (preserveTrailingDot && endsWithDot)) {
-    return `${integer}.${fraction}`
-  }
-
-  return integer
-}
-
 export function normalizeProcessingAmountDraft(value) {
-  return sanitizePositiveDecimalText(value, {
-    maximumFractionDigits: 2,
-    preserveTrailingDot: true,
-  })
+  return contractAmountInput(value, { preserveTrailingDot: true })
 }
 
 export function normalizeProcessingAmountText(value) {
-  const sanitized = sanitizePositiveDecimalText(value, {
-    maximumFractionDigits: 2,
-  })
+  const sanitized = contractAmountInput(value)
   return trimProcessingDecimalText(normalizeNumeric20Scale6(sanitized))
 }
 
@@ -336,34 +290,7 @@ export function normalizeProcessingContractClauses(clauses = {}) {
 }
 
 function isProcessingContractCellHiddenByMerge(merges, rowIndex, columnKey) {
-  const colIndex = processingContractColumnIndex[columnKey]
-  if (!Number.isInteger(colIndex) || !Array.isArray(merges)) {
-    return false
-  }
-
-  return merges.some((merge = {}) => {
-    const rowStart = Number(merge.rowStart)
-    const rowEnd = Number(merge.rowEnd)
-    const colStart = Number(merge.colStart)
-    const colEnd = Number(merge.colEnd)
-    if (
-      !Number.isInteger(rowStart) ||
-      !Number.isInteger(rowEnd) ||
-      !Number.isInteger(colStart) ||
-      !Number.isInteger(colEnd)
-    ) {
-      return false
-    }
-    if (
-      rowIndex < rowStart ||
-      rowIndex > rowEnd ||
-      colIndex < colStart ||
-      colIndex > colEnd
-    ) {
-      return false
-    }
-    return rowIndex !== rowStart || colIndex !== colStart
-  })
+  return isDetailCellHiddenByMerge(merges, rowIndex, processingContractColumnIndex[columnKey])
 }
 
 export function calculateProcessingContractTotals(

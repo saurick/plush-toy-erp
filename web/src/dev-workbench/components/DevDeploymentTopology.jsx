@@ -3,7 +3,7 @@ import { Tag } from 'antd'
 import { useLocation } from 'react-router-dom'
 import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGraph.mjs'
 import { DEV_DEPLOYMENT_TOPOLOGY } from '../config/devSystemArchitecture.mjs'
-import { DEV_TESTING_ROUTE } from '../config/devRoutes.mjs'
+import { DEV_DELIVERY_ROUTE } from '../config/devRoutes.mjs'
 import { DevReadingLink } from './DevReadingNavigation.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import WorkbenchObject from './WorkbenchObject.jsx'
@@ -57,7 +57,7 @@ export default function DevDeploymentTopology({
                 {environmentSearch && target ? (
                   <DevReadingLink
                     buttonType="default"
-                    to={`${DEV_TESTING_ROUTE}?${environmentSearch}`}
+                    to={`${DEV_DELIVERY_ROUTE}?${environmentSearch}`}
                     fromLabel="版本与环境"
                     captureSourceContext={() => ({ deploymentNode: item.key })}
                   >

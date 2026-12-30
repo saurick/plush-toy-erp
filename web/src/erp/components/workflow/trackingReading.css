@@ -151,31 +151,11 @@
 }
 
 .tracking-reading__table {
-  width: 100%;
   table-layout: fixed;
-  border: 1px solid var(--erp-border);
-  border-spacing: 0;
-  border-collapse: separate;
-  border-radius: 8px;
-  overflow: clip;
-}
-
-.tracking-reading__table :is(th,td) {
-  text-align: left;
-  padding: 9px 10px;
-  vertical-align: middle;
-  overflow-wrap: anywhere;
-}
-
-.tracking-reading__table th {
-  color: var(--erp-text-muted);
-  background: var(--erp-surface-bg-soft);
-  font-size: var(--erp-font-small);
 }
 
 .tracking-reading__table :is(th,td):first-child { width: 43%; }
 .tracking-reading__table :is(th,td):last-child { width: min(26%, 92px); text-align: right; }
-.tracking-reading__table td { border-top: 1px solid var(--erp-border); }
 .tracking-reading__table tbody tr:hover { background: var(--erp-primary-softer); }
 .tracking-reading__table tbody tr[aria-selected='true'] { background: var(--erp-primary-soft); }
 .tracking-reading__table small { display: block; color: var(--erp-text-muted); font-size: var(--erp-font-caption); }

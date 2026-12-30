@@ -6,9 +6,8 @@ import { yoyoosunRoleFlowMatrix } from '../../../../config/customers/yoyoosun/ro
 import {
   buildDevBusinessChainProjection,
   projectDevBusinessChainRoles,
-  describeDevBusinessChainNode,
+  describeDevBusinessChainStep,
   describeDevBusinessChainResponsibility,
-  buildDevBusinessChainRoleGuide,
 } from './devBusinessChainProjection.mjs'
 import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 
@@ -48,11 +47,8 @@ test('node completion describes actions separately and does not turn incoming re
     (item) => item.key === 'sales_to_production'
   )
   const node = chain.nodes.find((item) => item.key === 'sales_tasks')
-  const actions = describeDevBusinessChainNode(
-    DEV_FLOW_STATE_CATALOG,
-    chain,
-    node
-  )
+  const actions = chain.steps.filter((step) => step.fromNodeKey === node.key)
+    .map((step) => describeDevBusinessChainStep(DEV_FLOW_STATE_CATALOG, step))
   assert.equal(actions.length, 2)
   const rejection = actions.find((action) => action.condition.includes('拒绝'))
   assert(rejection.results.some((value) => value.includes('已退回')))
@@ -178,39 +174,21 @@ test('associated views start with the selected object and retain adjacent object
   }
 })
 
-test('purchase topic reuses role handoffs and retains both payable draft and posting', () => {
-  const steps = buildDevBusinessChainRoleGuide(DEV_FLOW_STATE_CATALOG, 'purchase_to_inventory')
-  assert.deepEqual(steps.slice(0, 3).map((step) => step.stage), ['purchasing', 'purchase_count', 'incoming_quality'])
-  assert.equal(steps.length, 5)
-  const finance = steps.filter((step) => step.role_keys.includes('finance'))
+test('采购应付草稿和过账分别登记，处置分支保留各自条件', () => {
+  const catalog = DEV_FLOW_STATE_CATALOG
+  const purchase = catalog.businessChains.find((chain) => chain.key === 'purchase_to_inventory')
+  const finance = purchase.steps.filter((step) =>
+    purchase.nodes.find((node) => node.key === step.toNodeKey).machineKeys.includes('fact.finance'))
   assert.equal(finance.length, 2)
-  assert(finance.every((step) => step.role === '财务'))
-  assert.match(finance[0].result, /草稿/u)
-  assert.match(finance[1].result, /草稿.*已过账/u)
-  assert(finance.every((step) => step.stages.length === 0), 'financial facts must not acquire invented task links')
-  assert(!steps.some((step) => step.stage === 'finished_inbound'))
-})
-
-test('every topic has grounded role guidance, and exception branches retain their conditions', () => {
-  for (const chain of DEV_FLOW_STATE_CATALOG.businessChains) {
-    const steps = buildDevBusinessChainRoleGuide(DEV_FLOW_STATE_CATALOG, chain.key)
-    assert(steps.length > 0, chain.key)
-    assert.equal(new Set(steps.map((step) => step.stage)).size, steps.length)
-    for (const step of steps) {
-      assert.equal(step.business_chain, chain.key)
-      if (step.nodeKey) assert(chain.nodes.some((node) => node.key === step.nodeKey))
-      assert(step.role)
-      assert(!step.role.includes('具有对应业务权限的岗位'), `${chain.key}/${step.stage} needs an explicit registered responsibility`)
-      assert(step.result)
-      assert.doesNotMatch([step.role, step.result, ...(step.handoffs || [])].join(' '), /finance_fact_|orchestration_only|source_document_only/u)
+  for (const step of finance) assert.equal(describeDevBusinessChainResponsibility(step.responsibility), '财务')
+  const results = finance.map((step) => describeDevBusinessChainStep(catalog, step).results.join('、'))
+  assert.match(results[0], /草稿/u)
+  assert.match(results[1], /草稿.*已过账/u)
+  for (const chain of catalog.businessChains) {
+    for (const step of chain.steps) {
+      const description = describeDevBusinessChainStep(catalog, step)
+      if (step.condition) assert.equal(description.condition, step.condition)
+      assert.ok(describeDevBusinessChainResponsibility(step.responsibility), step.key)
     }
   }
-  const exception = buildDevBusinessChainRoleGuide(DEV_FLOW_STATE_CATALOG, 'purchase_quality_disposition')
-  const chain = DEV_FLOW_STATE_CATALOG.businessChains.find((item) => item.key === 'purchase_quality_disposition')
-  for (const step of chain.steps.filter((item) => item.condition)) {
-    const projected = exception.find((item) => item.stage === step.key)
-    assert(projected.handoffs.includes(step.condition))
-    assert.equal(projected.branch, true, 'mutually exclusive outcomes remain conditional even when both have happy-path scenarios')
-  }
-  assert.throws(() => buildDevBusinessChainRoleGuide(DEV_FLOW_STATE_CATALOG, 'missing'), /unknown business chain/u)
 })

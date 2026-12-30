@@ -2,14 +2,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DownOutlined,
 } from '@ant-design/icons'
-import { Button, Dropdown, Popconfirm, Tag } from 'antd'
-import PurchaseInvoiceCheckModal from '../components/purchase-receipts/PurchaseInvoiceCheckModal.jsx'
+import { Alert, Button, Dropdown, Popconfirm, Tag } from 'antd'
+import { BusinessLineageEmptyState } from '@/erp/components/help/BusinessLineage.jsx'
+import PurchaseInvoiceCheckEditor from '../components/purchase-receipts/PurchaseInvoiceCheckEditor.jsx'
 import { purchaseInvoiceAccess } from '../utils/purchaseInvoiceAccess.mjs'
 import { receiptExport } from '../components/business-list/recordWorkbookActions.mjs'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { BusinessStatusTag } from '../components/business-list/BusinessEventMark.jsx'
 import { statusTagColors } from '../utils/businessStatusTone.mjs'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
+import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useTaskBusinessEditor from '../hooks/useTaskBusinessEditor.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import RemoteReferenceSelect, { ReferenceRecordsProvider } from '../components/RemoteReferenceSelect.jsx'
@@ -24,7 +26,7 @@ import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
 import useWorkflowTaskBusinessResult from '../hooks/useWorkflowTaskBusinessResult.js'
 import { purchaseFactActionPresentation } from '../utils/businessFactActionPresentation.mjs'
 import { PurchaseReceiptAdjustmentStatus, PurchaseReceiptStatus, PurchaseReturnStatus } from '../../common/consts/statuses.generated.mjs'
-import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
+import { refreshPageReads } from '../components/PageLoadFeedback.jsx'
 import BusinessTaskActions from '../components/workflow/BusinessTaskActions.jsx'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
@@ -132,7 +134,6 @@ import {
   searchParamText,
 } from '../utils/routeQuery.mjs'
 import {
-  canOpenRelatedDocumentPath,
   clearLinkedDocumentParams,
   linkedDocumentContext,
   linkedDocumentRequestKeyword,
@@ -197,6 +198,7 @@ export default function PurchaseReceiptsPage() {
   )
   const activeCustomerKey = adminProfile?.effective_session?.customer?.key || ''
   const [rows, setRows] = useState([])
+  const [readErrors, setReadErrors] = useState({})
   const [total, setTotal] = useState(0)
   const [keyword, setKeyword] = useBusinessPageState('keyword', '')
   const [statusCounts, setStatusCounts] = useState(null)
@@ -273,19 +275,7 @@ export default function PurchaseReceiptsPage() {
     routeReceiptID && Number(selectedRow?.id || 0) === Number(routeReceiptID)
       ? String(selectedRow?.receipt_no || '').trim()
       : ''
-  const allowedMenuPaths = useMemo(
-    () => outletContext?.allowedMenuPaths || [],
-    [outletContext?.allowedMenuPaths]
-  )
-  const canOpenRelatedPath = useCallback(
-    (path) =>
-      canOpenRelatedDocumentPath({
-        path,
-        adminProfile,
-        allowedMenuPaths,
-      }),
-    [adminProfile, allowedMenuPaths]
-  )
+  const canOpenRelatedPath = useRelatedDocumentAccess(adminProfile, outletContext?.allowedMenuPaths)
 
   const beginLatestRequest = useLatestRequestCoordinator()
 
@@ -609,7 +599,7 @@ export default function PurchaseReceiptsPage() {
           : Promise.resolve(null),
       ])
       if (!request.isCurrent()) {
-        return
+        return null
       }
       const listedRows = Array.isArray(data?.purchase_receipts)
         ? data.purchase_receipts
@@ -624,6 +614,7 @@ export default function PurchaseReceiptsPage() {
         hasExactContext: routeSelectedID > 0, exactRecord: routeReceipt,
       }))
       const nextRows = exactPage.records
+      setReadErrors((current) => ({ ...current, rows: null }))
       setRows(nextRows)
       setSelectedRow((current) => {
         if (routeSelectedID > 0) {
@@ -634,11 +625,16 @@ export default function PurchaseReceiptsPage() {
           : null
       })
       setTotal(exactPage.total)
+      return true
     } catch (error) {
       if (isRpcAbortError(error) || !request.isCurrent()) {
-        return
+        return null
       }
-      showPageLoadError(error, '加载采购入库单')
+      setRows([])
+      setSelectedRow(null)
+      setTotal(0)
+      setReadErrors((current) => ({ ...current, rows: getActionErrorMessage(error, '加载采购入库单') }))
+      return false
     } finally {
       if (request.isCurrent()) {
         setLoading(false)
@@ -672,11 +668,15 @@ export default function PurchaseReceiptsPage() {
         listAllUnits({}, { signal: request.signal }),
         listAllWarehouses({ active_only: true }, { signal: request.signal }),
       ])
-      if (!request.isCurrent()) return
+      if (!request.isCurrent()) return null
+      setReadErrors((current) => ({ ...current, references: null }))
       setUnits(unitResult.units || [])
       setWarehouses(warehouseResult.warehouses || [])
+      return true
     } catch (error) {
-      if (!isRpcAbortError(error) && request.isCurrent()) showPageLoadError(error, '加载收货单位和仓库')
+      if (isRpcAbortError(error) || !request.isCurrent()) return null
+      setReadErrors((current) => ({ ...current, references: getActionErrorMessage(error, '加载收货单位和仓库') }))
+      return false
     } finally { request.finish() }
   }, [beginLatestRequest])
 
@@ -685,7 +685,7 @@ export default function PurchaseReceiptsPage() {
   }, [loadReferenceOptions])
 
   useEffect(() => {
-    return outletContext?.registerPageRefresh?.(() => Promise.all([loadRows(), loadReferenceOptions()]))
+    return outletContext?.registerPageRefresh?.(() => refreshPageReads(loadRows(), loadReferenceOptions()))
   }, [loadRows, loadReferenceOptions, outletContext])
 
   const runReceiptAction = useCallback(
@@ -1158,12 +1158,31 @@ export default function PurchaseReceiptsPage() {
   return (
     <ReferenceRecordsProvider component={BusinessPageLayout} adminProfile={adminProfile} handlers={{ suppliers: mergeSuppliers, materials: mergeMaterials, inventory_lots: mergeInventoryLots }} inWorkspace className="erp-purchase-receipts-page">
       <PageHeaderCard compact helpKey="inbound" helpViewKey="purchase" title={getBusinessDocumentTitle('purchase_receipt')} />
+      {(readErrors.rows || readErrors.references) && (
+        <Alert
+          type="error"
+          showIcon
+          message={readErrors.rows || readErrors.references}
+          action={(
+            <Button
+              disabled={loading}
+              onClick={() => {
+                if (readErrors.rows) loadRows()
+                if (readErrors.references) loadReferenceOptions()
+              }}
+            >
+              重新读取
+            </Button>
+          )}
+        />
+      )}
       <SourceActionAccessNotice access={receiptSourceAccess} />
       <SourceActionAccessNotice access={payableSourceAccess} />
       <SourceActionAccessNotice access={returnSourceAccess} />
       <SourceActionAccessNotice access={adjustmentSourceAccess} />
 
       <BusinessOperationPanel
+        lineage={{ pageKey: 'inbound', viewKey: 'purchase' }}
         inWorkspace
         compact
         onClearFilters={clearFilters}
@@ -1606,10 +1625,9 @@ export default function PurchaseReceiptsPage() {
         </SelectionActionBar>
       </BusinessOperationPanel>
 
-      {canReadInvoiceCheck && invoiceReceipt && (
-        <PurchaseInvoiceCheckModal
-          key={invoiceReceipt.id}
-          receiptID={invoiceReceipt.id}
+      {canReadInvoiceCheck && (
+        <PurchaseInvoiceCheckEditor
+          receiptID={invoiceReceipt?.id}
           canSave={canSaveInvoiceCheck}
           onClose={() => setInvoiceReceipt(null)}
         />
@@ -1639,7 +1657,15 @@ export default function PurchaseReceiptsPage() {
           onClick: () => setSelectedRow(record),
         })}
         onOpenRecord={openPurchaseReceiptDetails}
-        emptyDescription="暂无采购入库单"
+        emptyDescription={readErrors.rows || (
+          <BusinessLineageEmptyState
+            pageKey="inbound"
+            viewKey="purchase"
+            filtered={Boolean(activeFilterCount || statusFilter || linkedKeyword || keyword)}
+            onClear={() => { clearFilters(); setKeyword(''); setStatusFilter('') }}
+          >暂无采购入库单
+          </BusinessLineageEmptyState>
+        )}
       />
       <BusinessDetailsModal
         documentType="purchase_receipt"

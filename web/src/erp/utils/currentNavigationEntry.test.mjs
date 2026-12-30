@@ -5,6 +5,7 @@ import {
   DEFAULT_DESKTOP_ENTRY,
   resolveCurrentNavigationEntry,
   resolveDesktopHomeEntry,
+  filterWorkCenterSections,
 } from './currentNavigationEntry.mjs'
 
 const navigationSections = [
@@ -14,7 +15,7 @@ const navigationSections = [
       {
         key: 'global-dashboard',
         path: '/erp/dashboard',
-        label: '工作概览',
+        label: '业务汇总',
       },
       {
         key: 'print-center',
@@ -96,4 +97,25 @@ test('currentNavigationEntry: desktop home prefers workbench and falls back to t
     permissionCenter
   )
   assert.equal(resolveDesktopHomeEntry(), DEFAULT_DESKTOP_ENTRY)
+})
+
+test('无汇总时优先待办，再选交付进度', () => {
+  const home = (...paths) => resolveDesktopHomeEntry({ navigationSections: [{ items: paths.map((path) => ({ path })) }] }).path
+  assert.equal(home('/erp/system/roles', '/erp/business-dashboard', '/erp/task-board'), '/erp/task-board?mode=todo')
+  assert.equal(home('/erp/system/roles', '/erp/business-dashboard'), '/erp/business-dashboard')
+})
+
+test('空汇总、只读进度和撤销任务读取时首页只选择有效内容', () => {
+  const items = ['global-dashboard', 'task-board', 'business-dashboard'].map((key, index) => ({
+    key,
+    path: ['/erp/dashboard', '/erp/task-board', '/erp/business-dashboard'][index],
+  }))
+  const project = (permissions) => filterWorkCenterSections([{ items }], {
+    permissions,
+    effective_session: { actions: permissions, pages: items.map(({ key }) => key) },
+  }, items.map(({ path }) => path))
+  const read = ['erp.workbench.read', 'erp.business_dashboard.read', 'production.wip.read']
+  assert.deepEqual(project(['erp.workbench.read']), [])
+  assert.deepEqual(project(read)[0].items, [items[2]])
+  assert.deepEqual(project([...read, 'workflow.task.read'])[0].items, items.slice(1))
 })

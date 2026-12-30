@@ -5,6 +5,11 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import test from "node:test";
+import {
+  marker,
+  registerTemporary,
+  runTemporary,
+} from "./lib/temporary-output.mjs";
 import { EventEmitter } from "node:events";
 import {
   activateRuntimeBundle,
@@ -20,6 +25,8 @@ import { startWorkspaceRuntime } from "../local-runtime-start.mjs";
 import { fixtureBundle } from "./test-fixtures/local-runtime-bundle.mjs";
 import {
   executeRotation,
+  failedDiagnostics,
+  saveRotationReceipt,
   planRotation,
   rotationCandidates,
   rotateWebBatch,
@@ -98,7 +105,7 @@ function fixture(t) {
   return { root, put, activate, backend, git };
 }
 
-test("activation rollback history, references, two newest candidates and active log survive rotation", (t) => {
+test("activation rollback, fresh builds, operation references and active log survive rotation", (t) => {
   const { root, backend, activate, put } = fixture(t);
   const [old, previous, previous2, active, op, proof] = [
     15, 14, 13, 12, 11, 10,
@@ -107,12 +114,9 @@ test("activation rollback history, references, two newest candidates and active 
   activate(previous);
   activate(previous2);
   activate(active, activeLog);
-  assert.deepEqual(activate(active, activeLog).previousIds, [
-    previous2.id,
-    previous.id,
-  ]);
-  backend(2);
-  backend(1);
+  assert.deepEqual(activate(active, activeLog).previousIds, [previous2.id]);
+  const stale = backend(2);
+  backend(0.5);
   put(dev + "/database-migration-runtime/" + activeLog + ".log");
   put(
     dev + "/database-migration-operations/operations/op.json",
@@ -127,10 +131,10 @@ test("activation rollback history, references, two newest candidates and active 
   const plan = planRotation(root, { inspect });
   assert.deepEqual(
     plan.map((x) => x.relative),
-    [path.relative(root, old.directory)],
+    [old, previous, stale].map((x) => path.relative(root, x.directory)),
   );
   assert.ok(fs.existsSync(old.directory));
-  assert.equal(executeRotation(root, plan, trash), 1);
+  assert.equal(executeRotation(root, plan, trash), 3);
   const stored = path.join(trash, fs.readdirSync(trash)[0], plan[0].relative);
   assert.equal(fs.statSync(stored).ino, plan[0].ino);
   assert.equal(readActiveRuntimeBundle(root).id, active.id);
@@ -144,11 +148,11 @@ test("temporary browser diagnostics age separately and incomplete or formal repo
   const { root, put } = fixture(t);
   const file = "scenario-results.json";
   for (const [name, age, count] of [
-    ["tmp-short", 8, 1],
-    ["debug-old", 31, 1],
+    ["tmp-short", 2, 1],
+    ["debug-old", 4, 1],
     ["tmp-interrupted", 45, 2],
     ["official", 45, 1],
-    ["tmp-new", 1, 1],
+    ["tmp-new", 0.5, 1],
   ]) {
     const base = "output/playwright/" + name + "/";
     put(
@@ -470,7 +474,7 @@ test("Vite event only rotates idle caches outside active ports, mounts and unkno
     cache(15201),
     cache(15202),
     cache(15203),
-    cache(15204, 2),
+    cache(15204, 1),
     batch("tmp-old", 40),
   ];
   const unknown = cache(15206);
@@ -594,4 +598,311 @@ test("CI rejects even a correctly shaped manual apply argument before opening th
   );
   assert.equal(result.status, 1);
   assert.match(result.stderr, /仅用于本机/u);
+});
+
+test("浏览器预览后回执变为失败，截图与报告全部保留", (t) => {
+  const { root, put } = fixture(t);
+  const folder = "output/style-l1/tmp-accepted/";
+  const report = put(
+    folder + "scenario-results.json",
+    JSON.stringify([{ name: "page", status: "passed", selectedCount: 1 }]),
+    32,
+  );
+  const image = put(folder + "page.png", "same", 32);
+  const plan = planRotation(root, { inspect });
+  assert.equal(plan.length, 2);
+  fs.writeFileSync(
+    report,
+    JSON.stringify([{ name: "page", status: "failed", selectedCount: 1 }]),
+  );
+  const trash = path.join(root, "trash");
+  fs.mkdirSync(trash);
+  assert.throws(() => executeRotation(root, plan, trash), /回执已变化/u);
+  assert.equal(fs.readFileSync(image, "utf8"), "same");
+  assert.deepEqual(fs.readdirSync(trash), []);
+});
+
+test("手工副本预览后出现嵌套变更时不移动", (t) => {
+  const { root, git } = fixture(t);
+  const relative = "output/qa/case/workbench-source";
+  const dir = path.join(root, relative);
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  git("clone", "--quiet", "--no-local", root, dir);
+  const plan = planRotation(root, { inspect, copies: [relative] });
+  assert.equal(plan.length, 1);
+  fs.writeFileSync(path.join(dir, ".git", "info", "extra"), "changed");
+  const trash = path.join(root, "trash");
+  fs.mkdirSync(trash);
+  assert.throws(() => executeRotation(root, plan, trash), /副本已变化/u);
+  assert.equal(fs.existsSync(dir), true);
+});
+
+test("历史验收程序只允许单独指定，并拒绝失败、硬链接和默认保留组", (t) => {
+  const { root, put } = fixture(t);
+  const run = "output/qa/batch/local-lifecycle-case";
+  const plan = (acceptance, opts = {}) =>
+    planRotation(root, { inspect, acceptance, ...opts });
+  assert.throws(() => plan("output/qa/../local-lifecycle"), /独立/u);
+  assert.throws(
+    () => plan("output/qa/local-acceptance-lifecycle/local-lifecycle"),
+    /独立/u,
+  );
+  assert.throws(() => plan(run, { automatic: true }), /单独/u);
+  assert.throws(() => plan(run, { copies: ["output/qa/foo"] }), /单独/u);
+  const binary = put(run + "/plush-acceptance-server", "archive", 40);
+  for (const name of [
+    "receipt.json",
+    "execution-result.json",
+    "cleanup-independent-readback.json",
+  ])
+    put(run + "/" + name, '{"status":"failed"}', 40);
+  assert.throws(() => plan(run), /未通过/u);
+  fs.linkSync(binary, binary + ".keep");
+  assert.throws(() => plan(run), /身份/u);
+  assert.deepEqual(planRotation(root, { inspect }), []);
+});
+
+test("短周期按整天边界执行，未通过的诊断满七天只复核", (t) => {
+  const { root, put, activate, backend } = fixture(t);
+  activate(backend(0));
+  const now = Date.now();
+  const create = (rel, days, data = "f") => {
+    const file = put(rel, data);
+    const date = new Date(now - days * day);
+    fs.utimesSync(file, date, date);
+    return file;
+  };
+  const log = dev + "/database-migration-runtime/" + randomUUID() + ".log";
+  create(log, 3);
+  const report = "output/style-l1/tmp-cycle/scenario-results.json";
+  const image = "output/style-l1/tmp-cycle/scene.png";
+  create(
+    report,
+    1,
+    JSON.stringify([{ name: "scene", status: "passed", selectedCount: 1 }]),
+  );
+  create(image, 1);
+  const deps = "web/.vite-cache/desktop/15800/deps";
+  const file = create(
+    deps + "/_metadata.json",
+    2,
+    JSON.stringify({ optimized: {}, chunks: {} }),
+  );
+  const two = new Date(now - 2 * day);
+  fs.utimesSync(path.dirname(file), two, two);
+  const failed = "output/playwright/tmp-unresolved/scenario-results.json";
+  create(
+    failed,
+    7,
+    JSON.stringify([{ name: "a", status: "failed", selectedCount: 1 }]),
+  );
+  const at = (offset) =>
+    planRotation(root, { inspect, now: now + offset }).map((x) => x.relative);
+  assert.deepEqual(at(0), []);
+  assert.deepEqual(at(5), [log, path.dirname(deps), image]);
+  assert.deepEqual(at(2 * day + 5), [log, path.dirname(deps), image, report]);
+  assert.equal(failedDiagnostics(root, now).batches, 0);
+  const reviews = failedDiagnostics(root, now + 5);
+  assert.equal(reviews.batches, 1);
+  assert.equal(reviews.bytes, fs.statSync(path.join(root, failed)).size);
+  assert.ok(fs.existsSync(path.join(root, failed)));
+});
+
+test("新激活仅保留一个不同的回滚版本，旧指针登记继续保护", (t) => {
+  const { root, backend, activate } = fixture(t);
+  const first = backend(5),
+    second = backend(4),
+    third = backend(3);
+  const log = randomUUID();
+  activate(first);
+  activate(second, log);
+  const live = activate(third);
+  const file = path.join(root, dev, "runtime-bundles/active.json");
+  fs.writeFileSync(
+    file,
+    JSON.stringify({ ...live, previousIds: [second.id, first.id] }),
+  );
+  assert.deepEqual(rotationCandidates(root), []);
+  const next = activate(third);
+  assert.deepEqual(next.previousIds, [second.id]);
+  assert.deepEqual(next.previousLogs, [log + ".log"]);
+  assert.deepEqual(
+    rotationCandidates(root).map((x) => x.relative),
+    [path.relative(root, first.directory)],
+  );
+  assert.deepEqual(activate(second).previousIds, [third.id]);
+});
+
+test("空检查沿用最后一次实际移动时间，旧事件不能覆盖新回执", (t) => {
+  const { root, put } = fixture(t);
+  const target = put(
+    dev + "/retention/web-latest.json",
+    JSON.stringify({
+      kind: "web",
+      issuedAt: 10,
+      finishedAt: 12,
+      status: "complete",
+      count: 1,
+    }),
+  );
+  const read = () => JSON.parse(fs.readFileSync(target));
+  saveRotationReceipt(
+    root,
+    { kind: "web", issuedAt: 20, status: "complete", count: 0 },
+    24,
+  );
+  assert.equal(read().lastMovedAt, 12);
+  saveRotationReceipt(
+    root,
+    { kind: "web", issuedAt: 13, status: "complete", count: 1 },
+    26,
+  );
+  assert.equal(read().finishedAt, 24);
+  saveRotationReceipt(
+    root,
+    { kind: "web", issuedAt: 30, status: "incomplete", count: 1 },
+    32,
+  );
+  assert.equal(read().lastMovedAt, 32);
+  assert.throws(() => saveRotationReceipt(root, { kind: "../other" }), /路径/u);
+});
+
+test("登记批次按完成时间分两阶段轮转，保留活动目录", (t) => {
+  const { root } = fixture(t);
+  const dir = path.join(root, "output/qa/tmp-ai-short");
+  const trash = path.join(root, "trash");
+  fs.mkdirSync(trash);
+  fs.mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now - 2 * day);
+  const finish = registerTemporary(root, dir);
+  fs.writeFileSync(path.join(dir, "a.png"), "screenshot");
+  fs.writeFileSync(path.join(dir, "run.log"), "ok");
+  const plan = (probe = inspect) =>
+    planRotation(root, {
+      webEvent: { outputDir: root + "/other" },
+      inspect: probe,
+    });
+  assert.deepEqual(plan(), []);
+  finish(true);
+  Date.now.mock.mockImplementation(() => now);
+  assert.deepEqual(
+    plan(() => ({ files: ["n" + dir + "/run.log"], listeners: new Set() })),
+    [],
+  );
+  assert.deepEqual(
+    plan().map((x) => path.basename(x.relative)),
+    ["a.png"],
+  );
+  assert.equal(executeRotation(root, plan(), trash), 1);
+  Date.now.mock.mockImplementation(() => now + 2 * day);
+  assert.deepEqual(
+    plan().map((x) => path.basename(x.relative)),
+    ["run.log", marker],
+  );
+  assert.equal(executeRotation(root, plan(), trash), 2);
+  assert.equal(fs.existsSync(dir), false);
+});
+
+test("未知、失败、中断、混杂及完成后被替换的临时批次保留", (t) => {
+  const { root } = fixture(t);
+  for (const mode of [
+    "failed",
+    "mixed",
+    "changed",
+    "running",
+    "unknown",
+    "linked",
+    "partial",
+    "extra",
+  ]) {
+    const dir = path.join(root, "output/playwright/tmp-ai-" + mode);
+    fs.mkdirSync(dir, { recursive: true });
+    const finish = mode !== "unknown" && registerTemporary(root, dir);
+    const file = path.join(dir, "a.png");
+    fs.writeFileSync(file, "one");
+    if (mode === "mixed")
+      fs.writeFileSync(path.join(dir, "unique.zip"), "keep");
+    if (mode === "linked") fs.symlinkSync(file, path.join(dir, "b.png"));
+    if (mode === "partial")
+      fs.writeFileSync(
+        path.join(dir, "scenario-results.json"),
+        '[{"status":"passed","selectedCount":2,"name":"a"}]',
+      );
+    if (mode === "extra") {
+      fs.writeFileSync(
+        path.join(dir, "scenario-results.json"),
+        '[{"status":"passed","selectedCount":1,"name":"a"}]',
+      );
+      fs.writeFileSync(path.join(dir, "other.png"), "extra");
+    }
+    if (finish && mode !== "running") finish(mode !== "failed");
+    if (["partial", "extra"].includes(mode))
+      assert.equal(
+        JSON.parse(fs.readFileSync(path.join(dir, marker))).status,
+        "review",
+      );
+    if (mode === "changed") fs.writeFileSync(file, "changed");
+  }
+  assert.deepEqual(
+    planRotation(root, {
+      webEvent: { outputDir: root + "/other" },
+      now: Date.now() + 10 * day,
+      inspect,
+    }),
+    [],
+  );
+});
+
+test("临时命令透传状态，仅清理本次成功的空目录，拒绝越界短名", (t) => {
+  const { root } = fixture(t);
+  assert.throws(() =>
+    runTemporary(root, ["qa", "../escape", "--", "/usr/bin/true"]),
+  );
+  const pass = runTemporary(root, ["qa", "sample", "--", "/usr/bin/true"]);
+  assert.equal(pass.status, 0);
+  assert.equal(fs.existsSync(pass.outputDir), false);
+  const fail = runTemporary(root, [
+    "playwright",
+    "sample",
+    "--",
+    "/usr/bin/false",
+  ]);
+  assert.equal(fail.status, 1);
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(fail.outputDir, marker))).status,
+    "failed",
+  );
+});
+
+test("登记的 Style L1 完整通过才轮转，预览后换回执则整批保留", (t) => {
+  const { root } = fixture(t);
+  const dir = path.join(root, "output/style-l1/tmp-fresh");
+  fs.mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now - 4 * day);
+  const finish = registerTemporary(root, dir);
+  const report = path.join(dir, "scenario-results.json");
+  fs.writeFileSync(
+    report,
+    '[{"status":"passed","selectedCount":1,"name":"sample"}]',
+  );
+  fs.writeFileSync(path.join(dir, "sample.png"), "image");
+  finish(true);
+  assert.equal(registerTemporary(root, dir), undefined);
+  Date.now.mock.mockImplementation(() => now);
+  const plan = planRotation(root, {
+    webEvent: { outputDir: root + "/other" },
+    inspect,
+  });
+  assert.equal(plan.length, 3);
+  fs.writeFileSync(
+    report,
+    '[{"status":"failed","selectedCount":1,"name":"sample"}]',
+  );
+  assert.throws(
+    () => executeRotation(root, plan, path.join(root, "trash")),
+    /临时批次已变化/,
+  );
+  assert.equal(fs.existsSync(path.join(dir, "sample.png")), true);
 });

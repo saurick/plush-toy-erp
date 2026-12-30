@@ -15,6 +15,7 @@ import { RpcErrorCode as CODE } from '../../web/src/common/consts/errorCodes.gen
 import { login, navigate, selectRow, pageAction, closePage, settleRPCPage } from './transaction-browser-ui.mjs';
 import { runFulfillmentBranches, runCatalogHandoffs, assertFulfillmentBranchEvidence } from './transaction-fulfillment-branches.mjs';
 import { FULFILLMENT_CATALOG_CASES, FULFILLMENT_CATALOG_STEPS } from './transaction-fulfillment-catalog.mjs';
+import { REWORK_EXECUTION_STEP } from './lib/rework-replay-evidence.mjs';
 
 const require = createRequire(new URL('../../web/package.json', import.meta.url));
 const { chromium, expect } = require('playwright/test');
@@ -75,7 +76,7 @@ export const FULFILLMENT_STEPS = Object.freeze({
     'production_exception_decision:starts_process:production_exception_process',
     'production_exception_process:creates_task:production_exception_task',
     'production_exception_task:creates_task:production_exception_execution_task',
-    'production_exception_execution_task:calls_domain_command:production_exception_execution',
+    REWORK_EXECUTION_STEP,
     'production_exception_execution:reworks:affected_wip',
     'affected_wip:derives:affected_production_fact',
   ],
@@ -489,15 +490,30 @@ async function runCase(browser, options, client, fixture, report, key) {
       const execution = await executeNode(client, 'production', 'get_production_exception_approval_process', 'execute_production_exception_process', 'production_exception_id', decision.id, {
         idempotency_key: `${source.prefix}:rework-execute`, reason: '隔离模拟：执行已批准原岗位返工，保留原不合格检验',
       });
+      const firstRequest = client.calls.at(-1).requestID;
       const afterExecute = await readWip();
-      await client.rpc('production', 'customer_config', 'execute_production_exception_process', execution.request);
+      const replay = await client.rpc('production', 'customer_config', 'execute_production_exception_process', execution.request);
+      const replayRequests = [firstRequest, client.calls.at(-1).requestID];
+      assert.equal(execution.result.completed_node.id, execution.request.process_node_instance_id);
+      // 首次命令返回的是路由前的完成节点。两次均以路由完成后的流程读回核对。
+      const settledNode = execution.result.process_context.nodes.find(node => node.id === execution.request.process_node_instance_id);
+      assert.equal(settledNode.status, 'completed');
+      assert.ok(settledNode.routing_completed_at && settledNode.routing_completed_by);
+      assert.deepEqual(replay.completed_node, settledNode);
+      assert.deepEqual(replay.process_context.nodes, execution.result.process_context.nodes);
+      assert.equal(execution.result.process_context.process_instance.business_ref_id, decision.id);
+      assert.equal(replay.process_context.process_instance.business_ref_id, decision.id);
+      assert.equal(execution.result.source_readback.id, decision.id);
+      assert.equal(execution.result.source_readback.execution_status, 'APPLIED');
+      assert.equal(execution.result.source_readback.production_wip_batch_id, originalBatch.id);
+      assert.deepEqual(replay.source_readback, execution.result.source_readback);
       assert.deepEqual(await readWip(), afterExecute, 'rework execution replay must not create duplicate children');
       decision = (await client.rpc('production', 'operational_fact', 'get_production_exception', { id: decision.id })).production_exception;
       const children = afterExecute.production_wip_batches.filter(row => row.origin_exception_decision_id === decision.id);
       assert.equal(children.length, 1);
       batch = children[0];
       Object.assign(flow.ids, { rejectedBatchID: originalBatch.id, rejectedInspectionID: rejectedInspection.id, exceptionID: decision.id, reworkBatchID: batch.id });
-      flow.rework = { decisionType: decision.decision_type, executionStatus: decision.execution_status, executionReplayExact: true, blockedBeforeRework: true };
+      flow.rework = { decisionType: decision.decision_type, executionStatus: decision.execution_status, executionReplayExact: true, replayRequests, blockedBeforeRework: true };
       batch = await act(operation, batch, 'ASSIGN_EXECUTION', { execution_mode: 'IN_HOUSE' });
       batch = await act(operation, batch, 'START_OPERATION');
       batch = await act(operation, batch, 'COMPLETE_OPERATION');

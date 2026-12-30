@@ -54,6 +54,12 @@ description: 项目页面治理（plush-toy-erp）。ERP 页面和共享控件�
 
 ## 页面取舍 / Project Page Gates
 
+研发控制台执行[页面布局硬约束](../../../docs/design/ui-design/交互设计说明.md#workbench-patterns)。逐视图核对唯一页头、整页操作归位和单一主内容，不能靠外层容器数量判定通过。
+
+按[内容组合](../../../docs/design/可视化表达规范.md#content-composition)区分常显对照、点选详情、主动打开独立页面。核对未打开、聚焦、确认、换项、关闭和窄宽往返，别把目录默认项当成记录预览。
+
+按[首屏可发现性](../../../docs/design/可视化表达规范.md#first-screen-discovery)核对页面、弹窗、抽屉和各页签。用真实长数据先找判断范围、阻断、主操作和同级入口，再滚动明细。检查直达、窄屏、显式定位及关闭后的焦点，复用[共用测量](../../../web/scripts/README.md#first-screen-checks)。
+
 先按[任务连续性原则](../../../docs/design/可视化表达规范.md#页内理解与上下文--in-context-reading)判断是否需要切换工作区。逐一说明离开当前对象要完成什么，去掉只为展示关联的跳转。必要入口放在所属页面、记录或选中对象的操作区，核对手机端办理边界。
 
 再按[信息密度与减法](references/page-semantics.md#density-and-subtraction)删重复标题、说明和空壳。保留常用事实、操作、阻断和结果。正文、图表、说明、历史与证据不用折叠面板，单层也不例外。表内分组和行资料默认展开，可手动收放，校验时展示错误字段。导航目录、分栏和画布探索按[正文查阅](../../../docs/engineering/前端实现与交互约定.md#content-visibility)处理，不靠缩字或套卡片。用 `web/src/common/components/contentVisibility.test.mjs` 检查正文，再实测表内开合与定位。

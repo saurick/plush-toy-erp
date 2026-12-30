@@ -22,6 +22,7 @@ import {
   MANUAL_ACCEPTANCE_DATASET_KEY,
   manualAcceptanceTargetConfirmation,
 } from "./manual-acceptance-target-policy.mjs";
+import { runtimeIdentityResponse } from "./test-fixtures/runtime-identity.mjs";
 
 function record(id, fields = {}) {
   return { id, ...fields };
@@ -494,18 +495,7 @@ test("customer-trial-133 retirement uses prod attestation, normalized remote run
         method: "probe",
         authorization: "",
       });
-      return {
-        ok: true,
-        status: 200,
-        redirected: false,
-        headers: {
-          get: (name) =>
-            name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-        },
-        async text() {
-          return "runtime identity matched";
-        },
-      };
+      return runtimeIdentityResponse();
     }
     const domain = new URL(url).pathname.split("/").filter(Boolean).at(-1);
     const body = JSON.parse(init.body);

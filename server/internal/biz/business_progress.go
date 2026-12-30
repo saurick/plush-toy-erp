@@ -24,6 +24,7 @@ type BusinessProgressAccess struct {
 }
 
 type BusinessProgressQuery struct {
+	Lineage                                                  BusinessLineageAccess
 	View, Keyword, Scope, DueStatus, Owner, DateFrom, DateTo string
 	Display, DeliveryStatus                                  string
 	SortBy, SortDirection                                    string
@@ -125,20 +126,22 @@ type BusinessProgressBoard struct {
 // Detail records contain navigation context only; editable documents remain on
 // their domain pages. Sections are independently bounded and report truncation.
 type BusinessProgressRecord struct {
-	ID        int    `json:"id"`
-	Kind      string `json:"kind"`
-	TaskGroup string `json:"task_group,omitempty"`
-	Number    string `json:"number"`
-	Label     string `json:"label"`
-	Status    string `json:"status"`
-	Quantity  string `json:"quantity"`
-	Unit      string `json:"unit"`
-	Date      string `json:"date"`
-	Owner     string `json:"owner"`
-	Role      string `json:"role"`
-	Note      string `json:"note"`
-	ProductID int    `json:"product_id"`
-	ParentID  int    `json:"parent_id"`
+	ProductionBase string `json:"production_base,omitempty"`
+	SampleQuantity string `json:"sample_quantity,omitempty"`
+	ID             int    `json:"id"`
+	Kind           string `json:"kind"`
+	TaskGroup      string `json:"task_group,omitempty"`
+	Number         string `json:"number"`
+	Label          string `json:"label"`
+	Status         string `json:"status"`
+	Quantity       string `json:"quantity"`
+	Unit           string `json:"unit"`
+	Date           string `json:"date"`
+	Owner          string `json:"owner"`
+	Role           string `json:"role"`
+	Note           string `json:"note"`
+	ProductID      int    `json:"product_id"`
+	ParentID       int    `json:"parent_id"`
 }
 
 // 领料按需求行核对。Quantity 是生效计划，原始快照和已过账数量各自保留。
@@ -159,6 +162,7 @@ type BusinessProgressSections struct {
 }
 
 type BusinessProgressDetail struct {
+	Lineage    *BusinessLineage         `json:"lineage,omitempty"`
 	TaskTotal  int                      `json:"task_total"`
 	Row        *BusinessProgressRow     `json:"row"`
 	Sections   BusinessProgressSections `json:"sections"`

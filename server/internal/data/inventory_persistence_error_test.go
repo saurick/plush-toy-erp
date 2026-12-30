@@ -11,7 +11,7 @@ import (
 
 func TestInventoryPersistenceErrorKeepsDomainAndCause(t *testing.T) {
 	for _, conflict := range []error{biz.ErrBOMRecordConflict, biz.ErrPurchaseRecordConflict, biz.ErrQualityInspectionRecordConflict} {
-		cause := &ent.ConstraintError{}
+		var cause error = &ent.ConstraintError{}
 		got := mapInventoryPersistenceError(fmt.Errorf("save record: %w", cause), conflict)
 		if !errors.Is(got, conflict) || !errors.Is(got, cause) {
 			t.Fatalf("lost error contract: %v", got)

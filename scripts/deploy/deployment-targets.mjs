@@ -2,6 +2,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { isMainModule } from "../lib/cli.mjs";
 
 export const DEPLOYMENT_TARGET_REGISTRY_CONTRACT =
   "plush.deployment-target-registry/v1";
@@ -581,18 +582,7 @@ function publicTarget(target) {
   };
 }
 
-function isMainModule() {
-  try {
-    return (
-      realpathSync(fileURLToPath(import.meta.url)) ===
-      realpathSync(process.argv[1])
-    );
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
     if (options.help) {

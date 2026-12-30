@@ -98,6 +98,19 @@ export function createDevProjectSkillsPlugin({
     name: 'plush-dev-project-skills',
     apply: 'serve',
     configureServer(server) {
+      // Skill 在 Vite 根目录之外。只通知失效，正文仍经受控的快照接口读取。
+      if (server.watcher) {
+        const directory = path.resolve(projectRoot, SKILLS_ROOT)
+        const notify = (event, file) => {
+          if (!['add', 'change', 'unlink'].includes(event)) return
+          if (!path.resolve(file).startsWith(directory + path.sep)) return
+          server.ws.send({ type: 'custom', event: 'plush:project-skills-update' })
+        }
+        server.watcher.add(directory)
+        server.watcher.on('all', notify)
+        server.httpServer?.once('close', () => server.watcher.off('all', notify))
+      }
+
       // 开发态经 Vite 模块图动态加载解析器，避免前端 HMR 后与旧 Node 缓存错位。
       const loadSnapshot = readSnapshot || (async () => {
         if (typeof server.ssrLoadModule === 'function') {

@@ -6,7 +6,7 @@ import DiagramNotationHelp from '@/common/components/diagram/DiagramNotationHelp
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { buildDevCustomerScopedRoute, resolveDevCustomerScope } from '../../../config/devCustomerScope.mjs'
 import { workbenchTarget } from '../../../config/devWorkspaceTools.mjs'
-import { DEV_DATABASE_MIGRATION_ROUTE, DEV_DRILL_RECOVERY_ROUTE, DEV_TESTING_ROUTE, DEV_VERSION_CENTER_ROUTE } from '../../../config/devRoutes.mjs'
+import { DEV_DATABASE_MIGRATION_ROUTE, DEV_DRILL_RECOVERY_ROUTE, DEV_DELIVERY_ROUTE, DEV_VERSION_CENTER_ROUTE } from '../../../config/devRoutes.mjs'
 import {
   DEV_DELIVERY_TARGETS,
   DEV_VERSION_CENTER_HISTORY_FILTER_ALL,
@@ -304,7 +304,7 @@ export function ReleaseGuide() {
           <DevRouteAction to={scoped(DEV_VERSION_CENTER_ROUTE)}>版本与部署</DevRouteAction>
           <DevRouteAction to={scoped(`${DEV_VERSION_CENTER_ROUTE}?view=overview`)}>候选资格</DevRouteAction>
           <DevRouteAction to={DEV_DATABASE_MIGRATION_ROUTE}>数据库迁移</DevRouteAction>
-          <DevRouteAction to={scoped(`${DEV_TESTING_ROUTE}?view=server&section=targets`)}>环境核验</DevRouteAction>
+          <DevRouteAction to={scoped(`${DEV_DELIVERY_ROUTE}?view=environments`)}>环境核验</DevRouteAction>
           <DevRouteAction to={scoped(DEV_DRILL_RECOVERY_ROUTE)}>安全与恢复</DevRouteAction>
         </Space>
       </section>

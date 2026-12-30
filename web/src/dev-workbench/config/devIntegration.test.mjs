@@ -63,7 +63,8 @@ test('contract field details distinguish optional values from conditional valida
   ])
   assert.match(download.fields[1].description, /thumbnail/u)
   const audit = docs.get('admin.audit_logs').request
-  assert.equal(audit.fields.filter((field) => field.type === 'string' && field.required === '可选').length, 8)
+  assert.equal(audit.fields.filter((field) => field.type === 'string' && field.required === '可选').length, 9)
+  assert.match(audit.fields.find((field) => field.name === 'focus').description, /security_anomalies.*masterdata_changes/u)
   assert.match(audit.fields.find((field) => field.name === 'document_id').description, /source = business.*target_type/u)
   assert.equal(docs.get('admin.create').request.fields.find((field) => field.name === 'password').required, '必填')
 })
@@ -478,7 +479,7 @@ test('接口的公开范围与分发器一致，权限关联缺失不降低访�
   for (const key of ['admin.me', 'sales_order.export_sales_orders', 'customer_config.validate_customer_config']) {
     assert.equal(byKey.get(key).operationLabel, '查询')
   }
-  for (const key of ['auth.logout', 'admin.change_password', 'production_wip.prepare_production_outsourcing_order']) {
+  for (const key of ['auth.logout', 'admin.change_password', 'admin.record_list_export', 'production_wip.prepare_production_outsourcing_order']) {
     assert.equal(byKey.get(key).operationLabel, '写入')
   }
 })

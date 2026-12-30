@@ -25,6 +25,7 @@ const WORKFLOW_ROLE_TASK_QUERY_KEYS = new Set([
   'date_to',
   'module_key',
   'stage_key',
+  'route_role',
   'chain_key',
   'assignee',
 ])

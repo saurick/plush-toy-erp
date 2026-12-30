@@ -71,10 +71,15 @@ test('quality gates styles: use project theme tokens instead of missing Ant CSS 
 })
 
 test('quality gates styles: execution table keeps state semantics', () => {
-  assert.match(css, /\.erp-dev-quality-flow__table/u)
-  assert.match(css, /border-collapse:\s*collapse/u)
-  assert.match(css, /\[data-status='failed'\]/u)
-  assert.match(css, /\[data-emphasis='current'\]/u)
+  const flow = readFileSync(new URL('../components/quality-gates/QualityGateExecutionFlow.jsx', import.meta.url), 'utf8')
+  const shared = readFileSync(new URL('../../common/components/table/table-base.css', import.meta.url), 'utf8')
+  assert.match(flow, /<AppReadTable\s+className="erp-dev-quality-flow__table"/u)
+  assert.match(shared, /table\[data-table-kind\]\s*\{[^}]*border-collapse:\s*separate;[^}]*border-spacing:\s*0;/u)
+  assert.doesNotMatch(css, /border-(?:collapse|spacing)\s*:/u)
+  assert.match(flow, /data-status=\{displayStatus\}/u)
+  assert.match(flow, /aria-current=\{displayStatus === 'running' \? 'step' : undefined\}/u)
+  assert.match(css, /\.erp-dev-quality-flow__step\[data-status='failed'\]/u)
+  assert.match(css, /\.erp-dev-quality-flow__step\[data-emphasis='current'\]/u)
   assert.doesNotMatch(css, /\.erp-dev-quality-flow__track\s*\{/u)
 })
 

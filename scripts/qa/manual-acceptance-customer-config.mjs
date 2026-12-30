@@ -31,6 +31,8 @@ import {
 import { yoyoosunCustomerPackage } from "../../config/customers/yoyoosun/customerPackage.mjs";
 import { buildRuntimePreviewManifest } from "./customer-config-runtime-manifest.mjs";
 import { buildLocalTestApplyRuntimeManifest } from "./customer-config-runtime-manifest.mjs";
+import { rpcURL } from "./lib/manual-acceptance-rpc.mjs";
+import { optionalText } from "../lib/cli.mjs";
 
 export const CUSTOMER_CONFIG_DATA_VERSION =
   CUSTOMER_TRIAL_133_CONFIG_DATA_VERSION;
@@ -90,11 +92,6 @@ export class ManualAcceptanceCustomerConfigError extends Error {
     this.name = "ManualAcceptanceCustomerConfigError";
     this.exitCode = exitCode;
   }
-}
-
-function optionalText(value) {
-  const text = String(value ?? "").trim();
-  return text || undefined;
 }
 
 function requiredText(value, name) {
@@ -385,10 +382,6 @@ function assertCurrentManualAcceptanceManifestIdentity(manifest, policy) {
       2,
     );
   }
-}
-
-function rpcURL(backendURL, domain) {
-  return new URL(`/rpc/${domain}`, `${backendURL}/`).toString();
 }
 
 async function rpcCall({

@@ -54,7 +54,7 @@ default:
     - test "$(node --version)" = "v$(tr -d '\n' < .n-node-version)"
     - test "$(go env GOVERSION)" = "$GOTOOLCHAIN"
     - test "$(go env CGO_ENABLED)" = "1"
-    - test "$(pnpm --version)" = "10.34.5"
+    - test "$(pnpm --version)" = "10.34.10"
     - test "$(docker buildx version | awk '{print $2; exit}')" = "0.30.1"
     - test "$(docker compose version --short)" = "2.40.3+ds1-0ubuntu1~24.04.1"
     - test "$(atlas version 2>/dev/null | sed -n 's/^atlas version \([^ ]*\).*/\1/p')" = "v1.3.0"
@@ -85,7 +85,7 @@ variables:
   cache:
     - &pnpm_cache_entry
       key:
-        prefix: plush-ci-node-24.22.1-pnpm-v1
+        prefix: plush-ci-node-24.24.0-pnpm-v1
         files:
           - web/pnpm-lock.yaml
       paths:
@@ -96,7 +96,7 @@ variables:
   cache:
     - &playwright_cache_entry
       key:
-        prefix: plush-ci-node-24.22.1-playwright-v3
+        prefix: plush-ci-node-24.24.0-playwright-v3
         files:
           - scripts/qa/ci-playwright-runtime.mjs
           - web/pnpm-lock.yaml
@@ -800,7 +800,7 @@ quality_docs:
     - |
       set -euo pipefail
       test "$(jq -r '.effectiveMode' output/ci/plan.json)" = docs
-      test "$(pnpm --version)" = "10.34.5"
+      test "$(pnpm --version)" = "10.34.10"
       export PNPM_STORE_PATH="$CI_PROJECT_DIR/output/cache/gitlab/pnpm-store"
       export npm_config_store_dir="$PNPM_STORE_PATH"
       if [[ "$(jq -r '.flags.needsWeb' output/ci/plan.json)" == true ]]; then

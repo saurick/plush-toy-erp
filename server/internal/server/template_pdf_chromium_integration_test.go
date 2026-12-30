@@ -18,6 +18,10 @@ import (
 	"github.com/go-kratos/kratos/v2/log"
 	"github.com/go-kratos/kratos/v2/middleware"
 	httpx "github.com/go-kratos/kratos/v2/transport/http"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func TestTemplatePDFChromiumSecurityIntegration(t *testing.T) {
@@ -52,10 +56,15 @@ func TestTemplatePDFChromiumSecurityIntegration(t *testing.T) {
 			Actions: []string{biz.PermissionERPPrintTemplateRead},
 			Modules: map[string]string{"purchase_orders": "enabled"},
 		}}
+		recorder := tracetest.NewSpanRecorder()
+		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+		previous := otel.GetTracerProvider()
+		otel.SetTracerProvider(tp)
+		t.Cleanup(func() { otel.SetTracerProvider(previous); _ = tp.Shutdown(context.Background()) })
 		srv := httpx.NewServer(
 			httpx.Timeout(45*time.Second),
 			httpx.Filter(SecurityHeadersFilter(), RequestIDFilter(), JSONRPCBodyLimitFilter()),
-			httpx.Middleware(func(next middleware.Handler) middleware.Handler {
+			httpx.Middleware(safeServerTracing(tp), func(next middleware.Handler) middleware.Handler {
 				return func(ctx context.Context, req any) (any, error) {
 					return next(biz.WithCurrentAdmin(ctx, &biz.AdminUser{
 						ID: 1, Permissions: []string{biz.PermissionERPPrintTemplateRead},
@@ -63,7 +72,7 @@ func TestTemplatePDFChromiumSecurityIntegration(t *testing.T) {
 				}
 			}),
 		)
-		registerTemplatePDFHandler(srv, log.NewStdLogger(io.Discard), nil, nil, guard)
+		registerTemplatePDFHandler(srv, log.NewStdLogger(io.Discard), &pdfAuditStub{}, guard)
 		server := httptest.NewServer(srv)
 		t.Cleanup(server.Close)
 		response, err := server.Client().Post(server.URL+"/templates/render-pdf", "application/json", bytes.NewBufferString(
@@ -86,6 +95,16 @@ func TestTemplatePDFChromiumSecurityIntegration(t *testing.T) {
 		}
 		if len(body) < 2000 || !bytes.HasPrefix(body, []byte("%PDF-")) {
 			t.Fatalf("rendered PDF did not reach HTTP body: bytes=%d headers=%v", len(body), response.Header)
+		}
+		server.Close()
+		spans := recorder.Ended()
+		if len(spans) != 3 || spans[0].Name() != "pdf.queue" || spans[1].Name() != "pdf.render" || spans[2].SpanKind() != trace.SpanKindServer {
+			t.Fatalf("expected one server span and queue/render children, got %d spans", len(spans))
+		}
+		for _, child := range spans[:2] {
+			if child.Parent().SpanID() != spans[2].SpanContext().SpanID() || child.SpanContext().TraceID() != spans[2].SpanContext().TraceID() {
+				t.Fatal("PDF child span detached")
+			}
 		}
 	})
 

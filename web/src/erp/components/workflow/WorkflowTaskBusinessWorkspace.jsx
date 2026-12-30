@@ -242,7 +242,7 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
   useEffect(() => {
     registerReceiptAction?.(receiptReady ? () => receiptActionRef.current() : null)
     return () => registerReceiptAction?.(null)
-  }, [receiptReady, registerReceiptAction])
+  }, [currentResult, receiptReady, registerReceiptAction])
   const retryAccess = access.retry
   const readTaskAgain = useCallback(() => {
     setRetry((value) => value + 1)
@@ -343,17 +343,15 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
   )
   return render({
     taskForm: true,
+    businessResult: currentResult,
     readOnly,
     actionHostRef: setActionHost,
     saving: readingResult || businessBusy,
     canViewReceipt: Boolean(currentResult),
     onViewReceipt: openResult,
-    footer: formEditing || !(currentResult || (contract.workflowConfirmation && !readOnly && controls.onConfirmTask)) ? null : (
-      <>
-        {currentResult ? <Button type="primary" loading={readingResult} onClick={openResult}>查看办理结果</Button> : null}
-        {contract.workflowConfirmation && !readOnly && controls.onConfirmTask ? <Button type="primary" onClick={controls.onConfirmTask}>{contract.workflowConfirmation}</Button> : null}
-      </>
-    ),
+    footer: !formEditing && contract.workflowConfirmation && !readOnly && controls.onConfirmTask
+      ? <Button type="primary" onClick={controls.onConfirmTask}>{contract.workflowConfirmation}</Button>
+      : null,
     content,
   })
 }

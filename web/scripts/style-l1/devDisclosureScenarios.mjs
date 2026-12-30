@@ -37,7 +37,7 @@ export function createDevDisclosureScenarios({ assert, assertNoHorizontalOverflo
         '/__dev/testing?view=guide&guide=presets',
         '/__dev/testing?view=full-acceptance',
         '/__dev/permission-relationships',
-        '/__dev/status-flows?view=chain',
+        '/__dev/flow-explorer',
         '/__dev/docs',
         '/__dev/project-skills',
         '/__dev/customer-config?view=import&action=release',
@@ -46,9 +46,9 @@ export function createDevDisclosureScenarios({ assert, assertNoHorizontalOverflo
       for (const route of routes) {
         console.log(`[disclosure] ${route}`)
         await page.goto(new URL(route, page.url()).href)
-        await page.locator('.erp-dev-workspace-page > header h1').waitFor()
+        await page.locator('.erp-dev-workspace-page > .erp-dev-page-header h1').waitFor()
         if (route.includes('coverage=gates')) await page.getByText('现场与静态', { exact: true }).first().waitFor()
-        if (route.includes('/status-flows')) await page.locator('[data-stage-card]').first().click()
+        if (route.includes('/flow-explorer')) await page.locator('[data-stage-card]').first().click()
         assert.equal(await page.locator('details, summary').count(), 0, `${route}正文直接显示`)
         const headings = await page.locator('main :is(h2, h3):visible').allTextContents()
         measurements.push({ route, headings: headings.map((title) => title.trim()).filter(Boolean) })

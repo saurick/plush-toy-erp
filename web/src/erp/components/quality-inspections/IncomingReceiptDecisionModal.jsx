@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState
 import { Alert, Button, Form, InputNumber, Radio, Typography } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import Select from '@/common/components/select/AppSelect'
+import SectionJump from '@/common/components/navigation/SectionJump.jsx'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
@@ -56,6 +57,7 @@ export default function IncomingReceiptDecisionModal({
   const [form] = Form.useForm()
   const attachmentRef = useRef(null)
   const addButtonRef = useRef(null)
+  const exceptionRef = useRef(null)
   const titleId = useId()
   const inline = Boolean(useBusinessPageContext()?.taskBusiness)
   const [initialValues] = useState(() => ({
@@ -200,6 +202,7 @@ export default function IncomingReceiptDecisionModal({
             <div className="erp-incoming-receipt-decision__row erp-incoming-receipt-decision__check-header">
               <Typography.Title level={5} id={titleId} className="erp-incoming-receipt-decision__heading">逐项检查</Typography.Title>
               <Typography.Text type="secondary" aria-live="polite">{progress || '待添加检查项'}</Typography.Text>
+              {exceptionPanel && <SectionJump target={exceptionRef}>定位异常判定</SectionJump>}
             </div>
             <Form.List name="check_items">
               {(fields, { add, remove }) => (
@@ -249,7 +252,7 @@ export default function IncomingReceiptDecisionModal({
             {issue && issue.index === undefined ? <Alert type="warning" showIcon message={issue.message} /> : null}
           </section>
           {exceptionPanel ? (
-            <section className="erp-incoming-receipt-decision__source" aria-label="异常判定">
+            <section ref={exceptionRef} tabIndex={-1} className="erp-incoming-receipt-decision__source" aria-label="异常判定">
               <div className="erp-incoming-receipt-decision__row">
                 <Typography.Title level={5} className="erp-incoming-receipt-decision__heading">异常判定</Typography.Title>
                 <Radio.Group

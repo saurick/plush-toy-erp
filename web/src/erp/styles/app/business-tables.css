@@ -39,12 +39,8 @@
 }
 
 .erp-permission-matrix {
-  width: 100%;
   min-width: 0;
-  border-collapse: separate;
-  border-spacing: 0;
   table-layout: fixed;
-  font-size: var(--erp-font-body);
 }
 
 .erp-permission-matrix__object-column {
@@ -56,18 +52,7 @@
 
 .erp-permission-matrix th,
 .erp-permission-matrix td {
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--erp-border);
-  vertical-align: middle;
-  overflow-wrap: anywhere;
   white-space: normal;
-  text-align: left;
-}
-
-.erp-permission-matrix__row > th,
-.erp-permission-matrix__row > td {
-  height: var(--erp-row-height);
-  padding-block: var(--erp-table-cell-padding-block);
 }
 
 .erp-permission-matrix__row > th {
@@ -75,7 +60,6 @@
   left: 0;
   z-index: 1;
   background: var(--erp-surface-bg);
-  font-weight: 600;
 }
 
 .erp-permission-matrix__group > td {
@@ -84,32 +68,21 @@
 }
 
 .erp-permission-matrix thead th {
-  --erp-table-column-shadow:
-    inset -1px 0 0 var(--erp-border), 0 1px 0 var(--erp-border);
-
-  position: sticky;
-  height: 40px;
-  font-size: var(--erp-font-caption);
-  top: 0;
   z-index: 2;
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text-muted);
-  box-shadow: 0 1px 0 var(--erp-border);
-  font-weight: 500;
 }
 
 .erp-permission-matrix__row:hover > th,
 .erp-permission-matrix__row:hover > td {
-  background: var(--erp-interactive-bg-hover);
+  background: var(--erp-surface-bg-soft);
 }
 
 .erp-permission-matrix__row[data-changed='true'] > th {
   background: var(--erp-primary-softer);
 }
 
-.erp-permission-matrix thead th:not(:first-child, :last-child),
-.erp-permission-matrix__row td:not(:last-child) {
-  text-align: center;
+.erp-permission-matrix thead th:last-child,
+.erp-permission-matrix__row td:last-child {
+  text-align: start;
 }
 
 .erp-permission-checklist__section[data-current='true'] .erp-permission-matrix__group > td {
@@ -302,6 +275,9 @@
 }
 
 @media (max-width: 800px) {
+  .erp-permission-matrix {
+    --erp-table-column-shadow: none;
+  }
   .erp-permission-matrix colgroup {
     display: none;
   }
@@ -319,6 +295,7 @@
     display: block;
   }
   .erp-permission-matrix__row {
+    height: auto;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     padding: 6px 10px;
@@ -374,6 +351,7 @@
 .erp-business-page-header-card.ant-card,
 .erp-business-operation-panel.ant-card,
 .erp-business-selection-action-bar.ant-card,
+.erp-work-center-results.ant-card,
 .erp-business-data-table-card.ant-card {
   overflow: hidden;
   border: 1px solid var(--erp-business-card-border);
@@ -455,6 +433,11 @@
   display: flex;
   min-width: min(100%, var(--erp-business-search-min-width, 268px));
   flex: 1 1 var(--erp-business-search-min-width, 268px);
+}
+
+/* 工作区共用搜索框不随各分类的快捷条件、操作和横滚按钮伸缩。 */
+.erp-business-operation-panel__search--shared {
+  flex: 0 0 min(100%, clamp(var(--erp-business-search-min-width, 268px), 22cqi, 340px));
 }
 
 .erp-business-operation-panel__quick {
@@ -604,15 +587,17 @@
   visibility: hidden;
 }
 
+.erp-work-center-results > .ant-card-body,
 .erp-business-data-table-card .ant-card-body {
   padding: 0;
 }
 
+.erp-work-center-results.ant-card,
 .erp-business-data-table-card.ant-card {
   display: flex;
-  flex: 1;
+  flex: var(--erp-list-card-flex, 1);
   flex-direction: column;
-  min-height: 260px;
+  min-height: var(--erp-list-card-min-height, 260px);
 }
 
 .erp-business-data-table-card__header {
@@ -626,6 +611,7 @@
   margin: 0;
 }
 
+.erp-work-center-results > .ant-card-body,
 .erp-business-data-table-card > .ant-card-body,
 .erp-business-data-table-card .ant-table-wrapper,
 .erp-business-data-table-card .ant-spin-nested-loading,
@@ -638,13 +624,6 @@
 
 .erp-business-data-table-card .ant-table {
   flex: 1;
-}
-
-.erp-business-data-table-card .ant-table-tbody > .ant-table-row > td {
-  height: var(--erp-row-height);
-  padding-block: var(--erp-table-cell-padding-block);
-  font-size: var(--erp-font-small);
-  line-height: 1.5;
 }
 
 .erp-business-table-copyable-cell {
@@ -1547,7 +1526,8 @@
 /* Short desktop windows keep the page scroller even without sticky headers.
    On phones the table wrapper owns vertical scrolling. */
 @media screen and (min-width: 761px) {
-  .erp-business-page-layout:not([data-business-form-editing]):has(.erp-business-data-table-card--sticky, .erp-business-module-table-card .ant-table-content) {
+  /* 整页编辑时，仍挂载的列表不能撑高外层工作区。 */
+  .erp-business-page-layout:not([data-business-form-editing], :has(> .erp-business-toolbar-workspace[data-business-form-editing])):has(.erp-business-data-table-card--sticky, .erp-business-module-table-card .ant-table-content) {
     flex: 1 0 auto;
   }
 }
@@ -1567,8 +1547,8 @@
   }
 
   .erp-business-data-table-card--sticky.ant-card,
-  .erp-work-center-results.ant-card:has(.ant-table-sticky-holder, .workflow-task-calendar) {
-    /* Clip rounded corners without creating a scroll container for sticky headers. */
+  .erp-work-center-results.ant-card:has(.ant-table-sticky-holder, .workflow-task-calendar, .erp-task-pagination) {
+    /* 窄屏不吸顶表头时，分页仍需相对主内容区吸底。仅裁切圆角，不创建滚动容器。 */
     overflow: clip;
   }
 

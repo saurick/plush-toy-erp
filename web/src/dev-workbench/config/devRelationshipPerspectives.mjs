@@ -6,7 +6,7 @@ import {
   DEV_PRODUCT_CORE_ROUTE,
   DEV_PROJECT_SKILLS_ROUTE,
   DEV_QUALITY_GATES_ROUTE,
-  DEV_STATUS_FLOWS_ROUTE,
+  DEV_FLOW_EXPLORER_ROUTE,
   DEV_BUSINESS_RULES_ROUTE,
   DEV_VERSION_CENTER_ROUTE,
 } from './devRoutes.mjs'
@@ -180,7 +180,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     directed: true,
     direction: 'LR',
     caption: '只看正向主链；退回、返工和恢复放在含回路的专题中解释。',
-    destinations: [{ label: '业务链总图', route: `${DEV_STATUS_FLOWS_ROUTE}?view=chain&chain=all` }],
+    destinations: [{ label: '业务链总图', route: DEV_FLOW_EXPLORER_ROUTE }],
     nodes: [
       { id: 'source', label: '来源单据', description: '正式业务对象提供协同与办理上下文。' },
       { id: 'task', label: '岗位协同', description: '协同任务记录责任与流转，任务 done 不等于事实 posted。' },

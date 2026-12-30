@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildRuntimeManifest } from "../qa/customer-config-runtime-manifest.mjs";
 import { writeBaseReleaseEvidenceTestFixture } from "./base-release-evidence-test-fixture.mjs";
 import {
-  releaseReadyYoyoosunCustomerPackage,
+  manifestSha256, writeRuntimeManifest,
   releaseReadyYoyoosunRevision,
 } from "./customer-config-test-fixtures.mjs";
 import {
@@ -93,30 +91,6 @@ test("CLI input template 不要求 manifest 或 evidence-dir", () => {
   );
   assert.match(template.boundary, /effectiveSessionVerification/);
 });
-
-function writeRuntimeManifest(root) {
-  const manifestPath = path.join(
-    root,
-    "output/customers/yoyoosun/customer-config-runtime-manifest.json",
-  );
-  fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
-  fs.writeFileSync(
-    manifestPath,
-    JSON.stringify(
-      buildRuntimeManifest(releaseReadyYoyoosunCustomerPackage),
-      null,
-      2,
-    ),
-  );
-  return "output/customers/yoyoosun/customer-config-runtime-manifest.json";
-}
-
-function manifestSha256(root, manifest) {
-  return crypto
-    .createHash("sha256")
-    .update(fs.readFileSync(path.join(root, manifest)))
-    .digest("hex");
-}
 
 function writeManifestEvidence(root, evidenceDir, manifest) {
   fs.writeFileSync(

@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   assertManualAcceptanceExceptionChainCoverage,
   ensureInventoryAdjustmentChain,
+  ensureStockOperations,
   ensurePurchaseDispositionChain,
   ensureOutsourcingDispositionChain,
   buildManualAcceptanceWIPExceptionScenarios,
@@ -96,7 +97,7 @@ test("independent WIP recipes cover every disposition and approval state without
     completion: { id: 100 + index },
   }));
   const plan = {
-    dataVersion: "2026.11.07-v9",
+    dataVersion: "2026.12.29-v10",
     productionCandidates: production.map((_, index) => ({
       fabricOutsourcing: { order: { id: 200 + index } },
     })),
@@ -367,7 +368,7 @@ function outsourcingDispositionFixture({
   stockSourceWIP = false,
 } = {}) {
   const plan = {
-    dataVersion: "2026.11.07-v9",
+    dataVersion: "2026.12.29-v10",
     anchorDate: "2026-10-18T00:00:00Z",
     productWarehouse: { id: 705 },
     outsourcingCandidates: [
@@ -704,7 +705,7 @@ function outsourcingDispositionFixture({
         assert.equal(params.quality_inspection_id, 801);
         assert.equal(batch.status, "REJECTED");
         const row = {
-          id: 901,
+          id: 901 + dispositions.length,
           ...params,
           production_wip_batch_id: null,
           outsourcing_return_fact_id: facts[0].id,
@@ -716,7 +717,7 @@ function outsourcingDispositionFixture({
       }
       case "post_outsourcing_return_disposition":
       case "cancel_outsourcing_return_disposition": {
-        const row = dispositions[0];
+        const row = dispositions.find((entry) => entry.id === params.id);
         row.status =
           method === "post_outsourcing_return_disposition"
             ? "POSTED"
@@ -729,7 +730,7 @@ function outsourcingDispositionFixture({
           lot_id: facts[0].lot_id,
           quantity: row.quantity,
           direction: row.status === "POSTED" ? -1 : 1,
-          ...(txns.length ? { reversal_of_txn_id: 910 } : {}),
+          ...(row.status === "CANCELLED" ? { reversal_of_txn_id: 910 } : {}),
         });
         return { outsourcing_return_disposition: result(row) };
       }
@@ -880,7 +881,7 @@ test("outsourcing rejection uses the production-bound qualified supplier and app
     ...fixture,
     apply: true,
   });
-  assert.equal(evidence.records.length, 1);
+  assert.deepEqual(evidence.records.map((row) => row.status), ["CANCELLED", "POSTED"]);
   assert.equal(evidence.records[0].disposition_type, "RETURN_TO_VENDOR");
   assert.equal(evidence.reworkDecision.decision_type, "REWORK_ORIGINAL");
   assert.equal(evidence.reworkDecision.execution_status, "APPLIED");
@@ -944,7 +945,7 @@ test("outsourcing rework never uses the retired direct disposition REWORK API", 
     fixture.calls.filter(
       (row) => row.method === "create_outsourcing_return_disposition",
     ).length,
-    1,
+    2,
   );
 });
 
@@ -1118,7 +1119,7 @@ test("outsourcing supplier mixed is supported while verify cannot prepare absent
 
 test("exception outsourcing readbacks use the fact transport strict document params", async () => {
   const plan = {
-    dataVersion: "2026.11.07-v9",
+    dataVersion: "2026.12.29-v10",
     anchorDate: "2026-10-18T00:00:00Z",
     outsourcingCandidates: [{ issue: { order: { id: 501 } } }],
     productionCandidates: [
@@ -1265,7 +1266,7 @@ function purchaseDispositionFixture({
   corruptReplacement,
   corruptInspection,
 } = {}) {
-  const plan = { dataVersion: "2026.11.07-v9" };
+  const plan = { dataVersion: "2026.12.29-v10" };
   const purchase = {
     purchaseReceipts: quantities.map((quantity, index) => ({
       id: 10 + index,
@@ -1642,7 +1643,7 @@ test("verify mode refuses missing specimens without calling a write endpoint", a
       total: 0,
     };
   };
-  const plan = { dataVersion: "2026.11.07-v9" };
+  const plan = { dataVersion: "2026.12.29-v10" };
   const receipt = {
     id: 1,
     status: "POSTED",
@@ -1684,4 +1685,92 @@ test("verify mode refuses missing specimens without calling a write endpoint", a
     /is missing/u,
   );
   assert.equal(calls.length, 2);
+});
+
+test("transfer posts directly, count follows separate approval and execution with exact decimal readback", async () => {
+  const plan = { dataVersion: "2026.12.29-v10" };
+  const source = { material_id: 3, unit_id: 4, warehouse_id: 5, lot_id: 6 };
+  const purchase = { purchaseReceipts: [{ status: "POSTED", items: [source] }] };
+  const operations = [];
+  const writes = [];
+  const nodes = ["submit_inventory_adjustment", "inventory_adjustment_approval",
+    "inventory_adjustment_execution", "post_inventory_adjustment"].map((node_key, i) => ({
+    id: 10 + i, process_instance_id: 8, version: 1, node_key, status: i ? "waiting" : "active",
+  }));
+  const tasks = ["boss", "warehouse"].map((owner_role_key, i) => ({
+    id: 20 + i, source_type: "inventory_operation", source_id: 2, process_instance_id: 8,
+    process_node_instance_id: 11 + i, owner_role_key, task_status_key: "ready", version: 1,
+  }));
+  let started = false;
+  const process = () => ({ process_context: { process_instance: { id: 8, business_ref_id: 2 }, nodes },
+    source_readback: operations[1] });
+  const advance = (i) => {
+    assert.equal(nodes[i].status, "active");
+    nodes[i].status = "completed";
+    if (nodes[i + 1]) nodes[i + 1].status = "active";
+  };
+  const rpc = async ({ actor, method, params }) => {
+    if (!/^(get|list)_/u.test(method)) writes.push(method);
+    switch (method) {
+      case "list_inventory_operations": {
+        const rows = operations.filter((row) => row.operation_type === params.operation_type);
+        return { inventory_operations: rows, total: rows.length };
+      }
+      case "get_inventory_operation":
+        return { inventory_operation: operations[params.id - 1] };
+      case "list_inventory_balances":
+        return { inventory_balances: [{ subject_id: 3, unit_id: 4, warehouse_id: 5, lot_id: 6, quantity: "12.345678" }] };
+      case "create_inventory_operation": {
+        assert.equal(actor, "warehouse");
+        const item = params.items[0];
+        if (params.operation_type === "CYCLE_COUNT") {
+          assert.equal(item.expected_quantity, "12.345678");
+          assert.equal(item.counted_quantity, "13.345678");
+        } else assert.equal(item.to_warehouse_id, 7);
+        const operation = { ...params, id: operations.length + 1, version: 1, created_by: 71, status: "DRAFT",
+          items: [{ ...item, id: 40 + operations.length, adjustment_quantity: "1" }] };
+        operations.push(operation);
+        return { inventory_operation: operation };
+      }
+      case "post_inventory_operation":
+        assert.equal(params.id, 1);
+        assert.equal(operations[0].operation_type, "TRANSFER");
+        operations[0].status = "POSTED";
+        return { inventory_operation: operations[0] };
+      case "get_inventory_adjustment_approval_process":
+        return started ? process() : {};
+      case "start_inventory_adjustment_approval_process":
+        started = true;
+        return process();
+      case "execute_inventory_adjustment_submit":
+        advance(0);
+        operations[1].status = "SUBMITTED";
+        return process();
+      case "list_tasks":
+        return { tasks, total: 2 };
+      case "complete_task_action": {
+        const task = tasks.find((row) => row.id === params.task_id);
+        assert.equal(actor, task.owner_role_key);
+        advance(task.process_node_instance_id - 10);
+        task.task_status_key = "done";
+        if (actor === "boss") Object.assign(operations[1], { approved_by: 72, status: "APPROVED" });
+        return { task };
+      }
+      case "execute_inventory_adjustment_post":
+        advance(3);
+        operations[1].status = "POSTED";
+        return process();
+      default:
+        assert.fail(method);
+    }
+  };
+  const run = (apply) => ensureStockOperations({ rpc, plan, purchase, apply, warehouseID: 7 });
+  const result = await run(true);
+  assert.deepEqual(result.map((row) => [row.operation_type, row.status]), [["TRANSFER", "POSTED"], ["CYCLE_COUNT", "POSTED"]]);
+  writes.length = 0;
+  assert.deepEqual(await run(true), result);
+  assert.deepEqual(await run(false), result);
+  operations[1].approved_by = operations[1].created_by;
+  await assert.rejects(run(false));
+  assert.deepEqual(writes, []);
 });

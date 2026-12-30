@@ -23,6 +23,9 @@
 
 | 脚本 | 用途与边界 |
 | --- | --- |
+| [命令行工具](lib/cli.mjs) | 共用入口判断、取值和错误处理。各命令单独声明允许的参数及执行条件。 |
+| [发布参数](deploy/deployment-args.mjs)、[执行工具](deploy/executor-support.mjs)、[清单写入](deploy/manifest-file.mjs) | 发布和回滚分别校验目标、确认信息及原清单，再共用命令调用和文件落盘逻辑。 |
+| [CI 回执](qa/lib/ci-receipt-support.mjs)、[操作记录](qa/lib/dev-operation-record.mjs)、[记录文件](qa/lib/dev-operation-files.mjs) | 共用计划读取、输入校验及文件处理。各入口保留任务身份、提交范围和大小限制。 |
 | `bootstrap.sh` | 检查版本、安装 web / server 依赖、启用 hooks 并执行 fast |
 | `doctor.sh` | 检查当前工具链、版本锁、hooks 与可执行入口 |
 | `project-scan.sh` | 扫描命名、默认配置、密钥占位和不需要的部署残留；`--strict` 用于收口 |
@@ -130,7 +133,9 @@ GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --stat
 
 ## 版本锁定
 
-Node 统一由 `n` 管理，`.n-node-version` 是唯一精确版本真源；当前为 `24.22.1`，`web/package.json#engines.node` 声明同一 `24.22.x` 系列。安装、切换和升级都在仓库根目录使用 `n auto`；升级 Node 版本时同步该文件、构建镜像与 Runner 的固定版本及校验值。
+Node 统一由 `n` 管理，`.n-node-version` 是唯一精确版本真源；当前为 `24.24.0`，`web/package.json#engines.node` 声明同一 `24.24.x` 系列。安装、切换和升级都在仓库根目录使用 `n auto`；升级 Node 版本时同步该文件、构建镜像与 Runner 的固定版本及校验值。
+
+已安装 [Node 原生测试保护](qa/native/README.md) 的 Mac，升级前先核实保护器安装回执与空闲状态。保留原件、签名启动器和回执，按安装器执行回滚，成组归档旧原件和回执后再切换 Node。使用原签名身份重新安装并核对保护器，再执行工具链检查和测试。
 
 macOS 首次安装：
 

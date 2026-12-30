@@ -217,7 +217,9 @@
 
 .erp-document-guide--fill .erp-document-guide__body {
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
+  grid-template-columns: minmax(0, var(--guide-fit-width, 1fr)) minmax(300px, 340px);
+  justify-content: center;
+  column-gap: 42px;
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   align-items: stretch;
@@ -234,6 +236,18 @@
   align-self: center;
   max-height: 100%;
   overflow-y: auto;
+}
+
+.erp-document-guide--fill .erp-document-guide__details[data-aligned] {
+  align-self: stretch;
+}
+
+.erp-document-guide--fill .erp-document-guide__details[data-aligned] .erp-document-guide__parts {
+  gap: 0;
+}
+
+.erp-document-guide--fill .erp-document-guide__part {
+  align-items: center;
 }
 
 @container document-guide (max-width: 719px) {

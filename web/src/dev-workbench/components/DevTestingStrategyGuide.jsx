@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { Alert, Typography } from 'antd'
 import { ArrowRightOutlined } from '@ant-design/icons'
+import { AppMatrixTable, AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { DevReferenceLink } from './DevReadingNavigation.jsx'
 import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
@@ -29,8 +30,7 @@ function StrategyTable({ table, label, topic }) {
   }
   return (
     <div className="erp-dev-tool-table-wrap">
-      <table
-        data-table-lines="appearance"
+      <AppReadTable
         className={topic === 'tools' ? 'erp-dev-tool-table erp-dev-testing-simple-table' : 'erp-dev-tool-table'}
         aria-label={label}
       >
@@ -51,7 +51,7 @@ function StrategyTable({ table, label, topic }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </AppReadTable>
     </div>
   )
 }
@@ -71,7 +71,7 @@ function MethodMatrix({ table, guide: { choice, selection, change, update } }) {
         <span>{change.hint}</span>
       </WorkbenchToolbar>
       <div className="erp-dev-test-matrix-wrap">
-        <table data-table-lines="fixed" className="erp-dev-test-matrix" aria-label="改动与测试方式匹配矩阵">
+        <AppMatrixTable className="erp-dev-test-matrix" aria-label="改动与测试方式匹配矩阵">
           <thead>
             <tr>
               <th scope="col">测试方式</th>
@@ -106,7 +106,7 @@ function MethodMatrix({ table, guide: { choice, selection, change, update } }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </AppMatrixTable>
       </div>
       <WorkbenchSection title={name} headingLevel={3} description={change.methods.includes(name) ? '建议匹配' : '按影响补充'}>
         <div className="erp-dev-test-relation" aria-live="polite">

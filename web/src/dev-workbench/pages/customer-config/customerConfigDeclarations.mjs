@@ -184,6 +184,7 @@ export function buildCustomerConfigDeclarations(overview) {
         trace: guide?.trace,
         conditions,
         value: JSON.stringify(value),
+        itemCount: array ? value.length : undefined,
         description: annotation?.description || guide?.description,
       })
       return

@@ -61,8 +61,10 @@ test('页头导航往返保留标题焦点、页签节点和已有面板状态',
     )
   }
   await ui.render(h(MemoryRouter, null, h(DevWorkspaceNavigation, null, h(Page))))
-  const header = ui.container.querySelector('header')
+  const header = ui.container.querySelector('[data-workbench-area="title"]')
   const nav = header.querySelector('[role="tablist"]')
+  assert.ok(header.querySelector('header[data-workbench-heading] h1'))
+  assert.equal(header.querySelector('header [role="tablist"], header .ant-segmented'), null)
   const title = titleRef.current
   const filter = ui.container.querySelector('input')
   filter.value = '保留这个查询'
@@ -80,7 +82,7 @@ test('页头导航往返保留标题焦点、页签节点和已有面板状态',
   await click(nav.querySelector('#dev-header-test-tab-versions'))
   assert.equal(filter.isConnected, true)
   assert.equal(filter.value, '保留这个查询')
-  assert.equal(ui.container.querySelector('header') === header, true)
+  assert.equal(ui.container.querySelector('[data-workbench-area="title"]') === header, true)
   assert.equal(header.querySelector('[role="tablist"]') === nav, true)
   assert.equal(titleRef.current === title, true)
   assert.equal(header.querySelector('.erp-dev-page-header__tools button[data-page-refresh]').disabled, false)
@@ -88,15 +90,18 @@ test('页头导航往返保留标题焦点、页签节点和已有面板状态',
   assert.equal(document.activeElement === title, true)
 })
 
-test('无一级页签时不创建空导航，必要范围与失败反馈保留在页头', async (t) => {
+test('无一级页签时不创建空导航，客户范围与失败反馈留在操作区', async (t) => {
   const ui = await createReactTestHarness(t)
   const { default: Header } = await import('./DevPageHeader.jsx')
   const scope = h('section', { 'aria-label': '客户配置范围' }, h('p', { role: 'alert' }, '当前客户未登记'))
-  await ui.render(h(MemoryRouter, null, h(Header, { title: h('h1', null, '客户配置') }, scope)))
+  const { WorkbenchToolbar } = await import('./WorkbenchPattern.jsx')
+  await ui.render(h(MemoryRouter, null, h(Header, { title: h('h1', null, '客户配置') }), h(WorkbenchToolbar, { surface: true }, scope)
+  ))
   assert.equal(ui.container.querySelector('.erp-dev-page-header__navigation') === null, true)
   assert.equal(ui.container.querySelector('.erp-dev-page-header__tools') === null, true)
   assert.equal(ui.container.querySelectorAll('h1').length, 1)
-  assert.equal(ui.container.querySelector('header [role="alert"]').textContent, '当前客户未登记')
+  assert.equal(ui.container.querySelector('.erp-dev-page-header [role="alert"]'), null)
+  assert.equal(ui.container.querySelector('[data-workbench-area="operations"] [role="alert"]').textContent, '当前客户未登记')
 })
 
 test('当前视图独占刷新，抽屉重读留在原处，切到静态内容后移除旧回调', async (t) => {

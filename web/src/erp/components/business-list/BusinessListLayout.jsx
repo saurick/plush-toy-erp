@@ -11,6 +11,7 @@ import {
   Card,
   ConfigProvider,
   Dropdown,
+  Flex,
   Popconfirm,
   Popover,
   Tag,
@@ -52,9 +53,9 @@ import { WorkflowTaskSelectionActions, WorkflowTaskSourceDetails } from '../work
 import ERPPageActions from '../ERPPageActions.jsx'
 import { BusinessSplitPageTitle } from '../BusinessSplitHeader.jsx'
 import useBusinessListStickyHeader from './useBusinessListStickyHeader.js'
-import { BusinessHelpLabel, BusinessPageHelpTrigger } from '../help/BusinessContextHelp.jsx'
+import { BusinessLineageBar, BusinessHelpLabel, BusinessPageHelpTrigger } from '../help/BusinessContextHelp.jsx'
 import { selectStableBusinessActionIndexes } from '../../utils/businessActionAvailability.mjs'
-import { formatPaginationTotal } from '@/common/utils/pagination.mjs'
+import { assertBusinessMainColumn } from '../../utils/businessMainTableColumns.mjs'
 import { filterBusinessListColumns } from '../../utils/moduleTableColumns.mjs'
 import {
   businessTableCopyColumnKey,
@@ -211,6 +212,8 @@ function disableUnselectedAction(action) {
 
 function ResponsiveSelectionActions({ children, onActionsChange, compact = false, selectActions = partitionSelectionActions }) {
   const { token } = theme.useToken()
+  const selectionVisible = React.useContext(BusinessSelectionAvailabilityContext)?.visible
+  const toolbar = React.useContext(BusinessToolbarContext)
   const [space, setSpace] = React.useState(null)
   const [measurementRevision, setMeasurementRevision] = React.useState(0)
   const [moreActionsOpen, setMoreActionsOpen] = React.useState(false)
@@ -260,6 +263,7 @@ function ResponsiveSelectionActions({ children, onActionsChange, compact = false
     if (node) setMeasurementRevision((current) => current + 1)
   }, [])
 
+  // 表格接管操作栏前，隐藏的动作区无法测宽。显示时要在绘制前完成分组。
   React.useLayoutEffect(() => {
     const root = actionsRef.current
     const rail = measureItemsRef.current
@@ -360,7 +364,11 @@ function ResponsiveSelectionActions({ children, onActionsChange, compact = false
       window.removeEventListener('resize', schedule)
       document.fonts?.removeEventListener('loadingdone', schedule)
     }
-  }, [measurementRevision, onActionsChange])
+  }, [measurementRevision, onActionsChange, selectionVisible])
+
+  React.useLayoutEffect(() => {
+    if (space) toolbar?.measureHeaderRef.current?.()
+  }, [space, toolbar])
   const closeMoreActions = React.useCallback(() => {
     setMoreActionsOpen(false)
   }, [])
@@ -604,7 +612,15 @@ function normalizeBusinessTableColumn(column) {
     return column
   }
 
+  assertBusinessMainColumn(column)
   const nextColumn = { ...column }
+  if (typeof column.title === 'function') {
+    nextColumn.title = (...args) => {
+      const title = column.title(...args)
+      assertBusinessMainColumn({ title, key: column.key })
+      return title
+    }
+  }
   const { onCell } = column
   nextColumn.onCell = (...args) => {
     const props = onCell?.(...args) || {}
@@ -703,6 +719,7 @@ export function PageHeaderCard({
   title,
   helpKey = '',
   helpViewKey = '',
+  onHelpParent,
   compact = false,
   viewSwitch = null,
   className = '',
@@ -727,7 +744,7 @@ export function PageHeaderCard({
             <div>
               <div className="erp-business-page-header-card__title-row">
                 <h1 aria-label={typeof title === 'string' ? title : undefined}><BusinessSplitPageTitle title={title} /></h1>
-                <BusinessPageHelpTrigger pageKey={helpKey} viewKey={helpViewKey} />
+                <BusinessPageHelpTrigger pageKey={helpKey} viewKey={helpViewKey} onParent={onHelpParent} />
               </div>
             </div>
           </div>
@@ -766,6 +783,7 @@ export function BusinessSearchInput({
 }
 
 export function SelectFilter({
+  inline = false,
   value,
   onChange,
   options,
@@ -824,7 +842,7 @@ export function SelectFilter({
     [onOpenChange, scrollMobileSelectIntoView]
   )
 
-  if (shouldUseDirectFilterChoices({ options, mode, allowClear, ...restProps })) {
+  if (!inline && shouldUseDirectFilterChoices({ options, mode, allowClear, ...restProps })) {
     const clearable = allowClear && purpose !== 'sort'
     const choices = clearable
       ? [{ value: emptyValue, label: '不限' }, ...filterSelectOptions(options, emptyValue)]
@@ -859,7 +877,7 @@ export function SelectFilter({
     <SelectControl
       ref={selectRef}
       {...(allowClear ? { emptyValue } : {})}
-      label={inFilterPanel ? false : filterLabel}
+      label={inFilterPanel || inline ? false : filterLabel}
       id={id}
       style={inFilterPanel ? undefined : style}
       aria-label={restProps['aria-label'] || filterLabel}
@@ -889,20 +907,26 @@ export function SelectFilter({
 }
 
 // 分类条由父工作区持续挂载，切换的业务页只向同一工具栏提供查询和操作。
-export function BusinessToolbarWorkspace({ contentSwitch, children, compact = true, switching = false }) {
+export function BusinessToolbarWorkspace({ contentSwitch, search, children, compact = true, switching = false, label, separated = false }) {
   const { taskBusiness } = useBusinessPageContext() || {}
   const toolbarRef = React.useRef(null)
+  const measureHeaderRef = React.useRef(null)
   const [commandHost, setCommandHost] = React.useState(null)
   const [selectionHost, setSelectionHost] = React.useState(null)
-  const hosts = React.useMemo(() => ({ commandHost, selectionHost, toolbarRef }), [commandHost, selectionHost])
+  const sharedSearch = Boolean(search)
+  const hosts = React.useMemo(
+    () => ({ commandHost, selectionHost, toolbarRef, measureHeaderRef, sharedSearch }),
+    [commandHost, selectionHost, sharedSearch]
+  )
   if (taskBusiness) return children
 
   return (
     <BusinessToolbarContext.Provider value={hosts}>
-      <div className="erp-business-toolbar-workspace" data-page-table-region data-table-scroll-scope>
+      <div className={joinClassNames('erp-business-toolbar-workspace', separated && 'erp-business-toolbar-workspace--separated')} role={label ? 'region' : undefined} aria-label={label} data-page-table-region data-table-scroll-scope>
         <Card ref={toolbarRef} className={joinClassNames('erp-business-operation-panel', compact && 'erp-business-operation-panel--compact')}>
           <div className="erp-business-operation-panel__command">
             {contentSwitch ? <div className="erp-business-operation-panel__content-switch" role="group" aria-label="内容分类">{contentSwitch}</div> : null}
+            {search ? <div className="erp-business-operation-panel__search erp-business-operation-panel__search--shared" inert={switching ? '' : undefined} aria-hidden={switching || undefined}>{search}</div> : null}
             <div className="erp-business-operation-panel__command-host" ref={setCommandHost} inert={switching ? '' : undefined} aria-hidden={switching || undefined} data-business-switch-paused={switching || undefined} />
           </div>
           <div className="erp-business-operation-panel__selection-host" ref={setSelectionHost} inert={switching ? '' : undefined} aria-hidden={switching || undefined} data-business-switch-paused={switching || undefined} />
@@ -914,6 +938,7 @@ export function BusinessToolbarWorkspace({ contentSwitch, children, compact = tr
 }
 
 export function BusinessOperationPanel({
+  lineage,
   filters,
   commandSummary,
   contentSwitch,
@@ -962,14 +987,29 @@ export function BusinessOperationPanel({
     (child) => child !== primarySearch && !child.props?.inline
   )
   const quickFilters = filterControls.filter((child) => child.props?.inline)
+  const filterTrigger = additionalFilters.length > 0 ? (
+    <div className="erp-business-operation-panel__filter">
+      <BusinessFilterPopover
+        open={filtersOpen}
+        onOpenChange={onFiltersOpenChange}
+        count={activeFilterCount}
+        activeLabel={activeFilterLabel}
+        onClear={onClearFilters}
+      >
+        {additionalFilters}
+      </BusinessFilterPopover>
+    </div>
+  ) : null
+  const sourceBar = lineage && <BusinessLineageBar {...lineage} />
   const command = (
     <>
+      {toolbar?.sharedSearch && filterTrigger}
       {contentSwitch ? <div className="erp-business-operation-panel__content-switch" role="group" aria-label="内容分类">{contentSwitch}</div> : null}
       {viewSwitch ? <div className="erp-business-operation-panel__view-switch" role="group" aria-label="展示方式">{viewSwitch}</div> : null}
       {commandSummary}
       {quickFilters.length ? (
         <div className="erp-business-operation-panel__quick" role="group" aria-label="快捷筛选">
-          {quickFilters}
+          {quickFilters.length > 1 ? <Flex wrap align="center" gap="small">{quickFilters}</Flex> : quickFilters}
         </div>
       ) : null}
       {primarySearch ? (
@@ -977,19 +1017,8 @@ export function BusinessOperationPanel({
           {searchControls}
         </div>
       ) : null}
-      {additionalFilters.length > 0 ? (
-        <div className="erp-business-operation-panel__filter">
-          <BusinessFilterPopover
-            open={filtersOpen}
-            onOpenChange={onFiltersOpenChange}
-            count={activeFilterCount}
-            activeLabel={activeFilterLabel}
-            onClear={onClearFilters}
-          >
-            {additionalFilters}
-          </BusinessFilterPopover>
-        </div>
-      ) : null}
+      {!toolbar?.sharedSearch && filterTrigger}
+      {lineage?.inline && sourceBar}
       {!actions ? <span data-table-scroll-toolbar /> : null}
       {hasToolbar ? (
         <div className="erp-business-operation-panel__toolbar">
@@ -1024,11 +1053,17 @@ export function BusinessOperationPanel({
       {childActions}
     </div>
   ) : null
+  const belowCommand = lineage && !lineage.inline ? (
+    <>
+      {sourceBar}
+      {selection}
+    </>
+  ) : selection
   if (toolbar) {
     return (
       <>
         {toolbar.commandHost ? createPortal(pausedCommand, toolbar.commandHost) : null}
-        {toolbar.selectionHost ? createPortal(selection, toolbar.selectionHost) : null}
+        {toolbar.selectionHost ? createPortal(belowCommand, toolbar.selectionHost) : null}
       </>
     )
   }
@@ -1041,7 +1076,7 @@ export function BusinessOperationPanel({
       )}
     >
       <div className="erp-business-operation-panel__command">{pausedCommand}</div>
-      {selection}
+      {belowCommand}
     </Card>
   )
 }
@@ -1324,35 +1359,46 @@ function isBusinessDataTableInteractiveTarget(target) {
   )
 }
 
-export function useBusinessTableRecordOpen({ dataSource, rowKey, onRow, onOpenRecord }) {
+function canSelectRadioRow(selection, record) {
+  return selection?.type === 'radio' && selection.onChange && !selection.getCheckboxProps?.(record)?.disabled
+}
+
+export function useBusinessTableRecordOpen({ dataSource, rowKey, onRow, onOpenRecord, rowSelection }) {
   const rowClickOriginRef = React.useRef(null)
   const handledDoubleClickRef = React.useRef(null)
   const resolvedOnRow = React.useCallback(
     (record, index) => {
+      const opens = typeof onOpenRecord === 'function'
       const rowProps = onRow?.(record, index) || {}
-      if (typeof onOpenRecord !== 'function') return rowProps
+      const selectRadio = !rowProps.onClick && canSelectRadioRow(rowSelection, record)
+      if (!opens && !selectRadio) return rowProps
       const userDoubleClick = rowProps.onDoubleClick
       return {
         ...rowProps,
-        title: rowProps.title || '单击选中，双击打开',
+        title: rowProps.title || (!opens ? '单击选中' : selectRadio || (rowSelection && rowProps.onClick) ? '单击选中，双击打开' : '双击打开'),
         onDoubleClick: (event) => {
           rowClickOriginRef.current = null
           if (isBusinessDataTableInteractiveTarget(event?.target)) return
           userDoubleClick?.(event)
-          if (!event?.defaultPrevented) onOpenRecord(record, event)
+          if (opens && !event?.defaultPrevented) onOpenRecord(record, event)
         },
         onClick: (event) => {
           if (event.detail === 1) {
-            rowClickOriginRef.current = !userDoubleClick && !isBusinessDataTableInteractiveTarget(event.target)
+            rowClickOriginRef.current = opens && !userDoubleClick && !isBusinessDataTableInteractiveTarget(event.target)
               ? { node: event.currentTarget, key: typeof rowKey === 'function' ? rowKey(record, index) : record[rowKey || 'key'], top: event.currentTarget.getBoundingClientRect().top, x: event.clientX, y: event.clientY }
               : null
+          }
+          if (selectRadio && !event.defaultPrevented && !isBusinessDataTableInteractiveTarget(event.target) &&
+            !window.getSelection()?.toString()) {
+            const key = typeof rowKey === 'function' ? rowKey(record, index) : record[rowKey || 'key']
+            rowSelection.onChange([key], [record], { type: 'single' })
           }
           rowProps.onClick?.(event)
           if (event.defaultPrevented) rowClickOriginRef.current = null
         },
       }
     },
-    [onOpenRecord, onRow, rowKey]
+    [onOpenRecord, onRow, rowKey, rowSelection]
   )
   const captureRowClick = React.useCallback((event) => {
     if (event.type === 'dblclick') {
@@ -1419,6 +1465,7 @@ export function BusinessDataTable({
   onOpenRecord,
   onChange,
   pagination,
+  interactionBlocked = false,
   taskSourceDetails = null,
   taskDetailColumns = columns,
   emptyDescription = '暂无匹配记录',
@@ -1426,7 +1473,7 @@ export function BusinessDataTable({
   const toolbar = React.useContext(BusinessToolbarContext)
   const { taskBusiness } = useBusinessPageContext() || {}
   const tableCardRef = React.useRef(null)
-  const { sticky } = useBusinessListStickyHeader(tableCardRef, !taskBusiness && !scroll?.y, toolbar?.toolbarRef)
+  const { sticky } = useBusinessListStickyHeader(tableCardRef, !taskBusiness && !scroll?.y, toolbar?.toolbarRef, toolbar?.measureHeaderRef)
   const busy = useBusinessSelectionAvailability({ rowSelection, dataSource, loading, taskBusiness })
   const paginated = Boolean(pagination)
   const resolvedColumns = React.useMemo(() => {
@@ -1455,7 +1502,7 @@ export function BusinessDataTable({
       }),
     }
   }, [resolvedColumns, resolvedRowSelection, scroll])
-  const { onRow: resolvedOnRow, onClickCapture: captureRowClick } = useBusinessTableRecordOpen({ dataSource, rowKey, onRow, onOpenRecord })
+  const { onRow: resolvedOnRow, onClickCapture: captureRowClick } = useBusinessTableRecordOpen({ dataSource, rowKey, onRow, onOpenRecord, rowSelection })
 
   const renderedTable = React.useMemo(
     () => (
@@ -1475,7 +1522,7 @@ export function BusinessDataTable({
         rowClassName={rowClassName}
         onRow={resolvedOnRow}
         onChange={onChange}
-        pagination={pagination ? { showTotal: formatPaginationTotal, ...pagination } : pagination}
+        pagination={pagination}
         locale={{
           emptyText: <Empty description={emptyDescription} />,
         }}
@@ -1497,6 +1544,7 @@ export function BusinessDataTable({
   return (
     <Card
       ref={tableCardRef}
+      inert={interactionBlocked ? '' : undefined}
       data-split-table=""
       data-table-header={tableHeader ? 'present' : undefined}
       data-table-rows={dataSource?.length || 0}

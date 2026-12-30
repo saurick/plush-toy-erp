@@ -38,6 +38,10 @@ func safeServerTracing(tp *sdktrace.TracerProvider) middleware.Middleware {
 			// Kratos normally only examines the Go error. Classify the RPC envelope
 			// for tracing while preserving the actual reply and transport error.
 			defer func() {
+				if _, observed := reply.(observedHTTPResult); observed && err == nil {
+					span.End()
+					return
+				}
 				outcome := requestOutcome(req, reply, err)
 				span.SetAttributes(attribute.String("outcome", outcome))
 				if rpcReq, ok := req.(*v1.PostJsonrpcRequest); ok {

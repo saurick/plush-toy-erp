@@ -49,8 +49,8 @@ import { PRODUCT_SKU_LABEL, productSKUOption, referenceLabel } from '../../utils
 import BusinessForm from '../business-list/BusinessForm.jsx'
 
 const OUTSOURCING_ORDER_COLUMNS = [
-{ label: '加工品类 / 对象', width: 250, flexible: true, required: true },
-{ label: '加工项目 / 工序', width: 320, required: true },
+{ label: '加工对象', width: 250, flexible: true, required: true },
+{ label: '加工项目与工序', width: 320, required: true },
 { label: '加工数量 / 单位', width: 200, required: true },
 { label: '单价', width: 110 },
 {

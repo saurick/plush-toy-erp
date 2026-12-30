@@ -385,7 +385,7 @@ export function createProductGalleryScenarios({ outputDir, customerRuntimeEffect
         await headers.first().waitFor()
         const leading = module === 'shipment'
           ? ['产品图片', '出货单号', '状态', '来源单据', '实际运费']
-          : module === 'production' ? ['生产单号', '产品 / 款号'] : ['产品图片']
+          : module === 'production' ? ['生产单号', '产品与款号'] : ['产品图片']
         assert.deepEqual((await headers.allTextContents()).slice(0, leading.length), leading)
         if (module === 'production') {
           const identity = page.locator('.erp-business-data-table-card tbody .erp-product-identity-cell').first()

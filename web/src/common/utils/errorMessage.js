@@ -1,10 +1,8 @@
 // web/src/common/utils/errorMessage.js
-import { logout } from '../auth/auth.js'
 import {
   CONTEXTUAL_RPC_ERROR_CODES,
   DEFAULT_RPC_ERROR_MESSAGES,
   RpcErrorCode,
-  isAuthFailureCode,
 } from '../consts/errorCodes.js'
 
 const RAW_ERROR_MESSAGE_MAP = Object.freeze({
@@ -181,18 +179,3 @@ export function getPageLoadErrorMessage(err, action = '加载页面失败') {
   }
   return getActionErrorMessage(err, action)
 }
-
-export function handleRpcError(err, { onNeedLogin } = {}) {
-  const code = err?.code
-  const msg = getUserFacingErrorMessage(err)
-
-  // 仅登录态失效才触发登出，权限不足要保留当前会话。
-  if (isAuthFailureCode(code)) {
-    logout()
-    onNeedLogin?.()
-  }
-
-  return msg
-}
-
-export const ERROR_MESSAGES = DEFAULT_RPC_ERROR_MESSAGES

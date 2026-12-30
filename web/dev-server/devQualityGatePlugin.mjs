@@ -33,11 +33,13 @@ import {
   repositoryIdentitiesEqual,
 } from '../../scripts/qa/lib/repository-identity.mjs'
 import {
-  isSameOriginRequest,
+  isSameOriginJsonAction,
   readJsonBody,
   isDevWorkbenchRequest,
+  sendQaJson as sendJson,
 } from './devServerSecurity.mjs'
 import { resolveProjectNodeRuntime } from './devQaCoveragePlugin.mjs'
+import { assertExactKeys } from '../../scripts/qa/lib/dev-operation-record.mjs'
 
 export const DEV_QUALITY_GATE_API_PATH = '/__dev/api/qa/quality-gates'
 export const DEV_QUALITY_GATE_SESSION_API_PATH = `${DEV_QUALITY_GATE_API_PATH}/session`
@@ -118,26 +120,6 @@ const STAGE_MESSAGES = Object.freeze({
   critical_postgres: '正在运行关键 PostgreSQL 合同',
   govulncheck: '正在运行 Go 可达漏洞检查',
 })
-
-function assertExactKeys(value, expected, field) {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    throw new Error(`${field} must be a plain object`)
-  }
-  const actual = Object.keys(value).sort()
-  const wanted = [...expected].sort()
-  if (
-    actual.length !== wanted.length ||
-    actual.some((key, index) => key !== wanted[index])
-  ) {
-    throw new Error(`${field} contains unsupported fields`)
-  }
-  return value
-}
 
 export function validateDevQualityGateAction(value) {
   assertExactKeys(value, ['action', 'payload'], 'quality gate action')
@@ -1407,17 +1389,6 @@ export function createDevQualityGateService({
   }
 }
 
-function sendJson(response, statusCode, payload, headers = {}) {
-  response.statusCode = statusCode
-  response.setHeader('Content-Type', 'application/json; charset=utf-8')
-  response.setHeader('Cache-Control', 'no-store')
-  response.setHeader('X-Content-Type-Options', 'nosniff')
-  for (const [name, value] of Object.entries(headers)) {
-    response.setHeader(name, value)
-  }
-  response.end(`${JSON.stringify(payload)}\n`)
-}
-
 function validateReadQuery(requestUrl, kind) {
   const allowed =
     kind === 'governance'
@@ -1544,14 +1515,7 @@ export function createDevQualityGateMiddleware({
       }
       const cancelMatch = CANCEL_PATH_PATTERN.exec(requestPath)
       if (request.method === 'POST' && cancelMatch) {
-        if (
-          !isSameOriginRequest(request) ||
-          request.headers?.['x-csrf-token'] !== csrfToken ||
-          !/^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(
-            String(request.headers?.['content-type'] || '')
-          ) ||
-          requestUrl.search
-        ) {
+        if (!isSameOriginJsonAction(request, csrfToken) || requestUrl.search) {
           sendJson(response, 403, {
             status: 'failed',
             message: '请求来源或会话校验失败',
@@ -1577,14 +1541,7 @@ export function createDevQualityGateMiddleware({
         request.method === 'POST' &&
         requestPath === DEV_QUALITY_GATE_ACTION_API_PATH
       ) {
-        if (
-          !isSameOriginRequest(request) ||
-          request.headers?.['x-csrf-token'] !== csrfToken ||
-          !/^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(
-            String(request.headers?.['content-type'] || '')
-          ) ||
-          requestUrl.search
-        ) {
+        if (!isSameOriginJsonAction(request, csrfToken) || requestUrl.search) {
           sendJson(response, 403, {
             status: 'failed',
             message: '请求来源或会话校验失败',

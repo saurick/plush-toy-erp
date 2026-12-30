@@ -3,7 +3,6 @@ import { numeric20Scale6Units } from './numeric20Scale6.mjs'
 import { unixSecondsToBusinessDate } from './businessDate.mjs'
 
 export const MONTHLY_COST_PATH = '/erp/production/monthly-cost'
-export const MONTH_END_CHECK_PATH = '/erp/finance/month-end-check'
 
 export const MONTHLY_COST_FIELDS = [
   { key: 'opening', label: '期初在制', source: '上月确认的在制余额' },

@@ -24,9 +24,6 @@ export const PRINT_WORKSPACE_ENTRY_SOURCE = Object.freeze({
   BUSINESS: 'business',
 })
 
-export const PROCESSING_CONTRACT_WORKSPACE_PATH = `/erp/print-workspace/${PROCESSING_CONTRACT_TEMPLATE_KEY}`
-export const MATERIAL_PURCHASE_CONTRACT_WORKSPACE_PATH = `/erp/print-workspace/${MATERIAL_PURCHASE_CONTRACT_TEMPLATE_KEY}`
-
 function normalizeTemplateKey(templateKey = '') {
   return String(templateKey || '').trim()
 }

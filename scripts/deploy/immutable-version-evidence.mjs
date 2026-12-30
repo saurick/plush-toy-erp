@@ -3,11 +3,12 @@
 import fs from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { parseEvidenceArgs, requireOption } from "./release-evidence-args.mjs";
 import {
   buildImageDigestsEvidence,
   formatImageDigestsEvidence,
 } from "./image-digests-evidence.mjs";
+import { CommandError, runEvidenceCli } from "../lib/cli.mjs";
 
 const RELEASE_EVIDENCE_FILE = "release-evidence.md";
 const IMAGE_DIGESTS_FILE = "image-digests.txt";
@@ -54,82 +55,29 @@ Purpose:
   images, inspect registries, read env files, run migrations, run smoke tests,
   restore backups, or contact the target environment.`;
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 export function parseCliArgs(argv) {
-  const options = { help: false, printInputTemplate: false };
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (token === "--print-input-template") {
-      options.printInputTemplate = true;
-      continue;
-    }
-    if (!token.startsWith("--")) {
-      throw new CliError(`Unexpected argument: ${token}`, 2);
-    }
-    const equalIndex = token.indexOf("=");
-    const key = token.slice(2, equalIndex === -1 ? undefined : equalIndex);
-    const inlineValue =
-      equalIndex === -1 ? undefined : token.slice(equalIndex + 1);
-    const value = inlineValue ?? argv[index + 1];
-    if (inlineValue === undefined) {
-      index += 1;
-    }
-    if (value === undefined || String(value).startsWith("--")) {
-      throw new CliError(`Missing value for --${key}`, 2);
-    }
-    switch (key) {
-      case "evidence-dir":
-        options.evidenceDir = value;
-        break;
-      case "release-id":
-        options.releaseId = value;
-        break;
-      case "environment":
-        options.environment = value;
-        break;
-      case "operator-role":
-        options.operatorRole = value;
-        break;
-      case "product-commit":
-        options.productCommit = value;
-        break;
-      case "server-image":
-        options.serverImage = value;
-        break;
-      case "server-digest":
-        options.serverDigest = value;
-        break;
-      case "web-image":
-        options.webImage = value;
-        break;
-      case "web-digest":
-        options.webDigest = value;
-        break;
-      case "migration-before":
-        options.migrationBefore = value;
-        break;
-      case "migration-after":
-        options.migrationAfter = value;
-        break;
-      case "backup-id":
-        options.backupId = value;
-        break;
-      default:
-        throw new CliError(`Unknown option --${key}`, 2);
-    }
-  }
-  return options;
+  return parseEvidenceArgs(argv, CliError, {
+    defaults: { help: false, printInputTemplate: false },
+    flags: {
+      "--print-input-template": { printInputTemplate: true },
+    },
+    values: {
+      "evidence-dir": "evidenceDir",
+      "release-id": "releaseId",
+      environment: "environment",
+      "operator-role": "operatorRole",
+      "product-commit": "productCommit",
+      "server-image": "serverImage",
+      "server-digest": "serverDigest",
+      "web-image": "webImage",
+      "web-digest": "webDigest",
+      "migration-before": "migrationBefore",
+      "migration-after": "migrationAfter",
+      "backup-id": "backupId",
+    },
+  });
 }
 
 function shellQuote(value) {
@@ -194,15 +142,6 @@ export function formatImmutableVersionInputTemplate(template) {
   ].join("\n");
 }
 
-function requireOption(options, key) {
-  if (!options[key]) {
-    throw new CliError(
-      `Missing required --${key.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)}`,
-      2,
-    );
-  }
-}
-
 function assertPlainField(value, label) {
   const text = String(value || "").trim();
   if (!text || /待填写|placeholder|sample|example/i.test(text)) {
@@ -262,7 +201,7 @@ export function buildImmutableVersionEvidence(options) {
     "migrationAfter",
     "backupId",
   ]) {
-    requireOption(options, key);
+    requireOption(CliError, options, key);
   }
   const imageEvidence = buildImageDigestsEvidence({
     serverImage: options.serverImage,
@@ -370,19 +309,4 @@ async function runCli() {
   return 0;
 }
 
-const currentFile = fileURLToPath(import.meta.url);
-if (process.argv[1] && path.resolve(process.argv[1]) === currentFile) {
-  runCli()
-    .then((code) => {
-      process.exitCode = code;
-    })
-    .catch((error) => {
-      if (error instanceof CliError) {
-        console.error(error.message);
-        process.exitCode = error.exitCode;
-        return;
-      }
-      console.error(error);
-      process.exitCode = 1;
-    });
-}
+runEvidenceCli(import.meta.url, runCli, CliError);

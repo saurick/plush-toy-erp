@@ -782,19 +782,57 @@ export async function prepareFormCoveragePurchaseFollowups({ plan, rpc, apply, p
   return samples;
 }
 
+async function readPendingHandworkInspection(rpc, line) {
+  const { productionOrderId, productionOrderNo } = line;
+  const route = await rpc({ actor: "production", domain: "production_wip", method: "get_production_wip",
+    params: { production_order_id: productionOrderId } });
+  check(productionOrderNo, route.production_order, { id: productionOrderId, order_no: productionOrderNo });
+  const item = check(productionOrderNo, exact(route.production_order_items, "sales_order_item_id", line.salesOrderItemId), {
+    product_id: line.productId, product_sku_id: line.productSkuId, unit_id: line.unitId,
+  });
+  const operation = check(productionOrderNo, exact(route.production_order_operations, "operation_code", "HANDWORK"), {
+    production_order_item_id: item.id,
+  });
+  const batch = check(productionOrderNo, exact(route.production_wip_batches, "production_order_operation_id", operation.id), {
+    production_order_item_id: item.id, flow_type: "NORMAL", status: "WAITING_QUALITY", quantity: line.quantity,
+  });
+  assert.equal(route.finished_goods_receipts.length, 0, `${productionOrderNo} already has a receipt`);
+  const pending = route.quality_inspections.filter((row) => ["DRAFT", "SUBMITTED"].includes(row.status));
+  const gate = check(productionOrderNo, exact(pending, "production_wip_batch_id", batch.id), { gate_code: "FINISHED_GOODS" });
+  const { quality_inspection: inspection } = await rpc({ actor: "quality", domain: "quality", method: "get_quality_inspection",
+    params: { id: gate.id } });
+  return check(productionOrderNo, inspection, {
+    id: gate.id, production_wip_batch_id: batch.id, gate_code: gate.gate_code, status: gate.status,
+    source_type: "PRODUCTION_WIP", source_id: batch.id, subject_type: "WIP", subject_id: batch.id,
+  });
+}
+
 export async function verifyFormCoverageWarehouseWork({ rpc, orders, sourceReport }) {
   const stages = {
     "pending-return": { kind: "RETURN", stage: "AWAITING_RETURN" },
     "draft-receipt": { kind: "RECEIPT", stage: "AWAITING_INBOUND" },
-    "pending-inspection": { kind: "RECEIPT", stage: "AWAITING_QUALITY" },
     "pending-packaging": { kind: "RECEIPT", stage: "AWAITING_PACKAGING" },
   };
   const evidence = [];
   for (const line of orders.flatMap((order) => order.stock)) {
     const filter = stages[line.checkpoint];
-    if (!filter) continue;
+    const pendingInspection = line.checkpoint === "pending-inspection";
+    if (!filter && !pendingInspection) continue;
     const product = exact(sourceReport.referenceRecords.products, "id", line.productId);
     const sku = exact(sourceReport.referenceRecords.skus, "id", line.productSkuId);
+    const { images } = await rpc({ actor: pendingInspection ? "quality" : "warehouse", domain: "attachment",
+      method: "list_product_image_references", params: { product_ids: [line.productId] } });
+    const image = exact(images, "product_id", line.productId);
+    assert.ok(image?.image_attachment_id > 0, `${line.productionOrderNo} has no product thumbnail`);
+    if (pendingInspection) {
+      const inspection = await readPendingHandworkInspection(rpc, line);
+      const taskCode = await readFormSourceTaskPhoto(rpc, "quality", "quality_inspection", inspection.id,
+        "handoff_production_quality", product.id, image.image_attachment_id);
+      evidence.push({ kind: "QUALITY", stage: "AWAITING_QUALITY", orderNo: line.productionOrderNo,
+        receiptNo: null, workId: inspection.id, inspectionNo: inspection.inspection_no,
+        productCode: product.code, skuCode: sku.code, imageId: image.image_attachment_id, taskCode });
+      continue;
+    }
     const { items } = await rpc({ actor: "warehouse", domain: "production_wip", method: "list_warehouse_production_work", params: {
       ...filter, keyword: line.productionOrderNo, limit: 20, offset: 0,
     } });
@@ -802,9 +840,6 @@ export async function verifyFormCoverageWarehouseWork({ rpc, orders, sourceRepor
       ...filter, product_id: product.id, product_code: product.code, product_name: product.name,
       sku_code: sku.code, quantity: line.quantity, ...(line.receiptId ? { fact_id: line.receiptId, warehouse_id: line.warehouseId } : {}),
     });
-    const { images } = await rpc({ actor: "warehouse", domain: "attachment", method: "list_product_image_references", params: { product_ids: [line.productId] } });
-    const image = exact(images, "product_id", line.productId);
-    assert.ok(image?.image_attachment_id > 0, `${line.productionOrderNo} has no product thumbnail`);
     let taskCode;
     if (line.checkpoint === "pending-packaging") {
       const route = await rpc({ actor: "production", domain: "production_wip", method: "get_production_wip", params: { production_order_id: work.production_order_id } });
@@ -819,8 +854,9 @@ export async function verifyFormCoverageWarehouseWork({ rpc, orders, sourceRepor
 }
 
 async function readFormSourceTaskPhoto(rpc, role, sourceType, sourceId, group, productId, attachmentId) {
-  const { tasks } = await rpc({ actor: role, domain: "workflow", method: "list_tasks", params: { source_type: sourceType, source_id: sourceId, task_group: group, limit: 20 } });
-  const task = exact(tasks, "task_status_key", "ready");
+  const scope = { source_type: sourceType, source_id: sourceId, task_group: group };
+  const { tasks } = await rpc({ actor: role, domain: "workflow", method: "list_tasks", params: { ...scope, limit: 20 } });
+  const task = check(`${sourceType} ${sourceId}`, exact(tasks, "task_status_key", "ready"), { ...scope, owner_role_key: role });
   assert.ok(task?.display_context?.available && task.display_context.items.some((item) => item.kind === "product" && item.product_id === productId && item.image_attachment_id === attachmentId), `${sourceType} ${sourceId} has no ready task with its product photo`);
   return task.task_code;
 }

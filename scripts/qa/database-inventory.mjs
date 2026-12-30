@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -11,6 +10,7 @@ import {
   parseDatabaseURL,
   replaceDatabaseName,
 } from "./database-target.mjs";
+import { writeReport } from "./lib/database-report.mjs";
 
 export const DATABASE_INVENTORY_SCHEMA = "plush-database-inventory/v1";
 export const DATABASE_INVENTORY_URL_ENV = "LOCAL_DATABASE_ADMIN_URL";
@@ -309,18 +309,6 @@ export function findEvidenceReferences(repoRoot, databaseName) {
   ).slice(0, 50);
 }
 
-function writeReport(outPath, report) {
-  const absolutePath = path.resolve(outPath);
-  mkdirSync(path.dirname(absolutePath), { recursive: true });
-  const temporaryPath = `${absolutePath}.tmp-${process.pid}`;
-  writeFileSync(temporaryPath, `${JSON.stringify(report, null, 2)}\n`, {
-    mode: 0o600,
-  });
-  renameSync(temporaryPath, absolutePath);
-  chmodSync(absolutePath, 0o600);
-  return absolutePath;
-}
-
 export function runDatabaseInventory({
   databaseURL,
   generatedAt,
@@ -389,7 +377,7 @@ if (isDirectRun) {
       throw new Error(`${DATABASE_INVENTORY_URL_ENV} is required`);
     }
     const report = runDatabaseInventory({ databaseURL });
-    const outPath = writeReport(options.out, report);
+    const outPath = writeReport(options.out, report, 0o700);
     process.stdout.write(
       `[database-inventory] status=${report.status} databases=${report.summary.databaseCount} report=${path.relative(process.cwd(), outPath)}\n`,
     );

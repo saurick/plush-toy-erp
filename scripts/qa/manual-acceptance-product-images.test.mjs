@@ -109,8 +109,8 @@ test("all product photos must be valid before any missing product is created", a
   await assert.rejects(
     reconcileManualAcceptanceProductImages({
       products: [
-        { code: "YS9-CP-001", name: "云朵小熊" },
-        { code: "YS9-CP-002", name: "未登记款式" },
+        { code: "YS10-CP-001", name: "云朵小熊" },
+        { code: "YS10-CP-002", name: "未登记款式" },
       ],
       rpc: b.rpc,
       apply: true,
@@ -127,8 +127,8 @@ test("a failed photo readback stops creation of the next product", async () => {
   await assert.rejects(
     reconcileManualAcceptanceProductImages({
       products: [
-        { code: "YS9-CP-001", name: "云朵小熊" },
-        { code: "YS9-CP-002", name: "星星挂兔" },
+        { code: "YS10-CP-001", name: "云朵小熊" },
+        { code: "YS10-CP-002", name: "星星挂兔" },
       ],
       rpc: (request) => request.method === "download_attachment" ? {} : b.rpc(request),
       apply: true,
@@ -139,7 +139,7 @@ test("a failed photo readback stops creation of the next product", async () => {
     }),
     /product image attachment is missing/u,
   );
-  assert.deepEqual(created, ["YS9-CP-001"]);
+  assert.deepEqual(created, ["YS10-CP-001"]);
 });
 
 test("an explicit repair replaces only the exact downloaded repository placeholder and replays safely", async () => {
@@ -209,8 +209,8 @@ test("an explicit repair replaces only the exact downloaded repository placehold
 test("image apply persists the product slot, downloads bytes, and replays without writes", async () => {
   const b = backend();
   const products = [
-    { id: 7, code: "YS9-CP-001", name: "云朵小熊" },
-    { id: 8, code: "YS9-CP-002", name: "星星挂兔" },
+    { id: 7, code: "YS10-CP-001", name: "云朵小熊" },
+    { id: 8, code: "YS10-CP-002", name: "星星挂兔" },
   ];
   const applied = await reconcileManualAcceptanceProductImages({
     products,
@@ -243,7 +243,7 @@ test("image apply persists the product slot, downloads bytes, and replays withou
 
 test("an existing main is reused and an unrelated secondary or full album is never overwritten", async () => {
   const b = backend();
-  const product = { id: 7, code: "YS9-CP-001", name: "云朵小熊" };
+  const product = { id: 7, code: "YS10-CP-001", name: "云朵小熊" };
   const main = buildManualAcceptanceProductImage(product);
   await b.rpc({
     method: "upload_attachment",
@@ -306,7 +306,7 @@ test("an existing main is reused and an unrelated secondary or full album is nev
 
 test("readback refuses missing images, changed manual photos and corrupt downloads", async () => {
   const b = backend();
-  const products = [{ id: 7, code: "YS9-CP-001", name: "云朵小熊" }];
+  const products = [{ id: 7, code: "YS10-CP-001", name: "云朵小熊" }];
   await assert.rejects(
     reconcileManualAcceptanceProductImages({ products, rpc: b.rpc }),
     /missing/u,

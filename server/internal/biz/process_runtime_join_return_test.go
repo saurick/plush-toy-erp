@@ -48,14 +48,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskJoinAllWaitsForSources(t
 			},
 		},
 	}
-	workflowRepo := &stubWorkflowRepo{
-		currentTask: &WorkflowTask{
-			ID:                    99,
-			TaskStatusKey:         "done",
-			ProcessInstanceID:     &processID,
-			ProcessNodeInstanceID: &nodeID,
-		},
-	}
+	workflowRepo := completedWorkflowTaskRepo(&processID, &nodeID)
 	uc := NewProcessRuntimeUsecase(processRepo, workflowRepo)
 
 	_, err := uc.CompleteLinkedWorkflowTask(context.Background(), &ProcessLinkedWorkflowTaskCompletion{
@@ -76,13 +69,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskJoinAllActivatesTarget(t
 	processID := 10
 	nodeID := 20
 	processRepo := &memProcessRuntimeRepo{
-		process: &ProcessInstance{
-			ID:              processID,
-			Status:          ProcessStatusActive,
-			BusinessRefType: "sales_order",
-			BusinessRefID:   1001,
-			ConfigRevision:  "yoyoosun-rev-1",
-		},
+		process: activeSalesOrderProcess(processID),
 		nodes: []*ProcessNodeInstance{
 			{
 				ID:                nodeID,
@@ -115,14 +102,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskJoinAllActivatesTarget(t
 			},
 		},
 	}
-	workflowRepo := &stubWorkflowRepo{
-		currentTask: &WorkflowTask{
-			ID:                    99,
-			TaskStatusKey:         "done",
-			ProcessInstanceID:     &processID,
-			ProcessNodeInstanceID: &nodeID,
-		},
-	}
+	workflowRepo := completedWorkflowTaskRepo(&processID, &nodeID)
 	uc := NewProcessRuntimeUsecase(processRepo, workflowRepo)
 
 	_, err := uc.CompleteLinkedWorkflowTask(context.Background(), &ProcessLinkedWorkflowTaskCompletion{
@@ -150,13 +130,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskJoinAnyIsIdempotentAfter
 		"join_source_node_keys": []string{"quality_blocked", "warehouse_blocked"},
 	}
 	processRepo := &memProcessRuntimeRepo{
-		process: &ProcessInstance{
-			ID:              processID,
-			Status:          ProcessStatusActive,
-			BusinessRefType: "sales_order",
-			BusinessRefID:   1001,
-			ConfigRevision:  "yoyoosun-rev-1",
-		},
+		process: activeSalesOrderProcess(processID),
 		nodes: []*ProcessNodeInstance{
 			{
 				ID:                firstNodeID,

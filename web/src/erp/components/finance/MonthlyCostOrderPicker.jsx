@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Space } from 'antd'
 import BusinessModal from '../business-list/BusinessModal.jsx'
 import { getPageLoadErrorMessage } from '@/common/utils/errorMessage'
@@ -22,21 +22,29 @@ export default function MonthlyCostOrderPicker({ month, trials, onClose, onSelec
     const request = beginRequest('production-order')
     setResults(null)
     setFailure('')
-    setBusy(false)
     const term = value.trim()
-    if (!term) {
-      request.finish()
-      return
-    }
     setBusy(true)
     try {
-      const pages = await Promise.all([ProductionOrderStatus.RELEASED, ProductionOrderStatus.CLOSED].map((status) =>
-        listProductionOrders({ keyword: term, status, lifecycle_scope: 'all', limit: searchLimit, offset: 0 }, { signal: request.signal })
-      ))
+      // 发布月份只能从列表行核对。跳过较晚发布的订单，避免历史月份的首屏误报为空。
+      const pages = await Promise.all([ProductionOrderStatus.RELEASED, ProductionOrderStatus.CLOSED].map(async (status) => {
+        const orders = []
+        let offset = 0
+        let more
+        do {
+          const page = await listProductionOrders({
+            keyword: term, status, lifecycle_scope: 'all', limit: 50, offset,
+          }, { signal: request.signal })
+          if (!page.production_orders.length) break
+          orders.push(...page.production_orders.filter((order) => isCostSourceOrder(order, month)))
+          offset += page.production_orders.length
+          more = offset < page.total
+        } while (request.isCurrent() && more && orders.length < searchLimit)
+        return { orders: orders.slice(0, searchLimit), truncated: more || orders.length > searchLimit }
+      }))
       if (request.isCurrent()) {
         setResults({
-          orders: pages.flatMap((page) => page.production_orders).filter((order) => isCostSourceOrder(order, month)),
-          truncated: pages.some((page) => page.total > page.production_orders.length),
+          orders: pages.flatMap((page) => page.orders),
+          truncated: pages.some((page) => page.truncated),
         })
       }
     } catch (error) {
@@ -46,6 +54,10 @@ export default function MonthlyCostOrderPicker({ month, trials, onClose, onSelec
       request.finish()
     }
   }, [beginRequest, month])
+
+  useEffect(() => {
+    search('')
+  }, [search])
 
   async function select(id) {
     const request = beginRequest('production-order')
@@ -76,16 +88,15 @@ export default function MonthlyCostOrderPicker({ month, trials, onClose, onSelec
   }
 
   const columns = [
-    { title: '生产订单号', dataIndex: 'order_no', width: 164 },
-    { title: '订单状态', dataIndex: 'status', width: 104, render: (status) => PRODUCTION_ORDER_STATUS_META[status].label },
     {
-      title: '选择',
-      key: 'select',
-      width: 116,
-      render: (_, order) => trials.some(({ id }) => id === order.id)
-        ? '已纳入'
-        : <Button type="link" disabled={busy} aria-label={`选择 ${order.order_no}`} onClick={() => select(order.id)}>选择</Button>,
+      title: '生产订单号',
+      dataIndex: 'order_no',
+      width: 220,
+      render: (orderNo, order) => trials.some(({ id }) => id === order.id)
+        ? <Space>{orderNo}<span>已纳入</span></Space>
+        : <Button type="link" disabled={busy} aria-label={`选择 ${orderNo}`} onClick={() => select(order.id)}>{orderNo}</Button>,
     },
+    { title: '订单状态', dataIndex: 'status', width: 104, render: (status) => PRODUCTION_ORDER_STATUS_META[status].label },
   ]
 
   return (
@@ -107,7 +118,7 @@ export default function MonthlyCostOrderPicker({ month, trials, onClose, onSelec
           dataSource={results?.orders || []}
           loading={busy}
           pagination={false}
-          emptyDescription={results ? '没有可纳入该月份的已发布或已关闭工单' : '按生产订单号查找已发布的工单'}
+          emptyDescription={failure ? '请重新查询工单' : results ? '没有可纳入该月份的已发布或已关闭工单' : '正在查询可选工单…'}
         />
       </Space>
     </BusinessModal>

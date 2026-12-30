@@ -1,8 +1,8 @@
-import React, { useRef } from 'react'
+import React from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { WorkbenchSurface, WorkbenchToolbar } from './WorkbenchPattern.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
-import { ENGINEERING_DOCUMENT_VIEWS, VISUALIZATION_DOCUMENT_VIEWS } from '../config/devWorkspaceDocumentViews.mjs'
+import { VISUALIZATION_DOCUMENT_VIEWS } from '../config/devWorkspaceDocumentViews.mjs'
 import { returnToDevReadingSource } from './DevReadingNavigation.jsx'
 
 const PROJECT_DOCUMENT_VIEWS = [
@@ -15,6 +15,7 @@ function DocumentViewTabs({ ariaLabel, views, value, onChange, onReselect, prefi
     <WorkbenchSurface kind="operations" className="erp-dev-document-workspace__subnav">
       <WorkbenchToolbar
         className={prefix ? 'erp-dev-visualization__view-bar' : ''}
+        tools={toolsRef ? <div ref={toolsRef} className="erp-dev-visualization__tools" /> : null}
         view={(
           <>
             {prefix ? <span>{prefix}</span> : null}
@@ -30,9 +31,7 @@ function DocumentViewTabs({ ariaLabel, views, value, onChange, onReselect, prefi
         )}
       >
         {children}
-        {!prefix && toolsRef ? <div ref={toolsRef} className="erp-dev-skills-roles__tools" /> : null}
       </WorkbenchToolbar>
-      {prefix && toolsRef ? <div ref={toolsRef} /> : null}
     </WorkbenchSurface>
   )
 }
@@ -51,19 +50,12 @@ export function DevProjectDocumentNav({ hidden, mapOpen, onMapChange, children }
   )
 }
 
-export default function DevWorkspaceDocumentNav({ engineering = false, value, toolsRef }) {
+export default function DevWorkspaceDocumentNav({ value, toolsRef }) {
   const navigate = useNavigate()
   const location = useLocation()
   const currentParams = new URLSearchParams(location.search)
-  const readingPositions = useRef(new Map())
-  const readingFigure = !engineering && currentParams.has('figure')
-  const views = engineering ? ENGINEERING_DOCUMENT_VIEWS : VISUALIZATION_DOCUMENT_VIEWS
+  const readingFigure = currentParams.has('figure')
   const select = (key) => {
-    if (engineering) {
-      readingPositions.current.set(value, location.pathname + location.search + location.hash)
-      navigate(readingPositions.current.get(key) || key)
-      return
-    }
     const params = new URLSearchParams(currentParams)
     if (key === 'directory') {
       const frames = location.state?.flowReturnFrames || []
@@ -85,13 +77,13 @@ export default function DevWorkspaceDocumentNav({ engineering = false, value, to
   }
   return (
     <DocumentViewTabs
-      ariaLabel={engineering ? '工程规范内容' : '可视化内容'}
-      views={views}
+      ariaLabel="可视化内容"
+      views={VISUALIZATION_DOCUMENT_VIEWS}
       toolsRef={toolsRef}
       value={value}
       onChange={select}
       onReselect={readingFigure ? select : undefined}
-      prefix={engineering ? undefined : '可视化'}
+      prefix="可视化"
     />
   )
 }

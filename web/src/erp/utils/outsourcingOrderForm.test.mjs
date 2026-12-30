@@ -144,23 +144,30 @@ test('summary filters preserve source context and reset pagination after a filte
     'view=items&outsourcing_order_id=15&outsourcing.page=3&outsourcing.supplier=8&outsourcing.from=2026-09-01&outsourcing.to=2026-09-17'
   )
   const initial = readOutsourcingSummaryFilters(params)
+  assert.equal(initial.limit, 20)
   assert.equal(initial.offset, 40)
   assert.equal(initial.supplier_id, 8)
   assert.equal(initial.date_to, '2026-09-17T23:59:59+08:00')
-  const updated = updateOutsourcingSummarySearch(params, {
+  const resized = updateOutsourcingSummarySearch(params, { size: 50 })
+  assert.equal(readOutsourcingSummaryFilters(resized).offset, 0)
+  const paged = updateOutsourcingSummarySearch(resized, { page: 3 })
+  assert.equal(readOutsourcingSummaryFilters(paged).offset, 100)
+  const updated = updateOutsourcingSummarySearch(paged, {
     q: '耳*2',
     supplier: '',
   })
   assert.equal(updated.get('outsourcing_order_id'), '15')
+  assert.equal(readOutsourcingSummaryFilters(updated).limit, 50)
   assert.equal(readOutsourcingSummaryFilters(updated).offset, 0)
   assert.equal(readOutsourcingSummaryFilters(updated).keyword, '耳*2')
   assert.equal(readOutsourcingSummaryFilters(updated).supplier_id, undefined)
   const invalid = readOutsourcingSummaryFilters(
     new URLSearchParams(
-      'outsourcing.page=-1&outsourcing.process=1.5&outsourcing.from=2026-02-30&outsourcing.status=unknown'
+      'outsourcing.page=-1&outsourcing.size=500&outsourcing.process=1.5&outsourcing.from=2026-02-30&outsourcing.status=unknown'
     )
   )
   assert.equal(invalid.offset, 0)
+  assert.equal(invalid.limit, 20)
   assert.equal(invalid.date_from, undefined)
   assert.equal(invalid.process_id, undefined)
   assert.equal(invalid.lifecycle_status, '')

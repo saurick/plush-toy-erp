@@ -8,8 +8,10 @@ import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE, getBusinessPaginationParams } from '../../utils/businessPagination.mjs'
 import { BUSINESS_SEARCH_SCOPES } from '../../utils/businessSearchScopes.mjs'
 import { formatUnixDate } from '../../utils/masterDataOrderView.mjs'
-import { BusinessDataTable, BusinessOperationPanel, BusinessSearchInput } from '../business-list/BusinessListLayout.jsx'
-import PurchaseInvoiceCheckModal from '../purchase-receipts/PurchaseInvoiceCheckModal.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import useBusinessSingleSelection from '../business-list/useBusinessSingleSelection.js'
+import { SelectionActionBar, SelectionClearAction, BusinessDataTable, BusinessOperationPanel, BusinessPageLayout, BusinessSearchInput } from '../business-list/BusinessListLayout.jsx'
+import PurchaseInvoiceCheckEditor from '../purchase-receipts/PurchaseInvoiceCheckEditor.jsx'
 
 export default function FinanceInvoiceChecksPanel({ canSave }) {
   const { registerPageRefresh } = useBusinessPageContext()
@@ -19,9 +21,14 @@ export default function FinanceInvoiceChecksPanel({ canSave }) {
   const [receiptID, setReceiptID] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const { record, rowSelection, clear } = useBusinessSingleSelection(page.rows, 'id', loading)
+  const openCheck = (row) => {
+    if (!loading && row?.posted_lines) setReceiptID(row.id)
+  }
   const beginRequest = useLatestRequestCoordinator()
   const load = useCallback(async () => {
     const request = beginRequest('invoice-checks')
+    clear()
     setError('')
     setLoading(true)
     try {
@@ -43,7 +50,7 @@ export default function FinanceInvoiceChecksPanel({ canSave }) {
       if (request.isCurrent()) setLoading(false)
       request.finish()
     }
-  }, [beginRequest, keyword, pagination])
+  }, [beginRequest, clear, keyword, pagination])
 
   useEffect(() => { load() }, [load])
   useEffect(() => registerPageRefresh?.(load), [registerPageRefresh, load])
@@ -54,19 +61,11 @@ export default function FinanceInvoiceChecksPanel({ canSave }) {
     { title: '供应商', dataIndex: 'supplier_name', width: 220 },
     { title: '收货日期', dataIndex: 'received_at', width: 124, render: (value) => formatUnixDate(value) },
     { title: '已入库行数', dataIndex: 'posted_lines', width: 112 },
-    {
-      title: '供应商发票',
-      width: 130,
-      render: (_, row) => (
-        <Button size="small" disabled={loading || !row.posted_lines} onClick={() => setReceiptID(row.id)}>
-          {canSave ? '核对发票' : '查看核对'}
-        </Button>
-      ),
-    },
   ]
   return (
-    <>
+    <BusinessPageLayout inWorkspace>
       <BusinessOperationPanel
+        lineage={{ inline: true, pageKey: 'reconciliation', viewKey: 'invoice-checks' }}
         inWorkspace
         compact
         filters={(
@@ -79,7 +78,21 @@ export default function FinanceInvoiceChecksPanel({ canSave }) {
             }}
           />
         )}
-      />
+      >
+        <SelectionActionBar embedded selectedCount={record ? 1 : 0} selectedLabel={record?.receipt_no}>
+          <SelectionClearAction selectedCount={record ? 1 : 0} onClear={clear} />
+          <Button
+            data-business-action-role={canSave ? 'primary' : 'view'}
+            data-business-action-key="invoice-check"
+            icon={recordActionIcons.invoice}
+            disabled={loading || !record?.posted_lines}
+            title={record && !record.posted_lines ? '尚无已入库明细' : undefined}
+            onClick={() => openCheck(record)}
+          >
+            {canSave ? '核对发票' : '查看核对'}
+          </Button>
+        </SelectionActionBar>
+      </BusinessOperationPanel>
       {error && <Alert type="error" message={error} action={<Button onClick={load}>重新读取</Button>} />}
       <BusinessDataTable
         columns={columns}
@@ -87,14 +100,15 @@ export default function FinanceInvoiceChecksPanel({ canSave }) {
         rowKey="id"
         loading={loading}
         emptyDescription="暂无符合条件的已过账采购收货单"
-        scroll={{ x: 986 }}
+        rowSelection={rowSelection}
+        onOpenRecord={openCheck}
         pagination={createBusinessTablePagination({
           pagination,
           total: page.total,
           onChange: (current, pageSize) => setPagination({ current, pageSize }),
         })}
       />
-      {receiptID && <PurchaseInvoiceCheckModal receiptID={receiptID} canSave={canSave} onClose={() => setReceiptID(null)} />}
-    </>
+      <PurchaseInvoiceCheckEditor receiptID={receiptID} canSave={canSave} onClose={() => setReceiptID(null)} />
+    </BusinessPageLayout>
   )
 }

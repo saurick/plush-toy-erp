@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Space, Tag, Typography } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { DevReferenceLink } from './DevReadingNavigation.jsx'
 import { DevPageRefresh } from './DevPageHeader.jsx'
@@ -79,6 +80,7 @@ export default function DevBusinessRulesPanel({ navigation, report, reportCurren
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
+  const [detailView, setDetailView] = useState('tests')
   const [pagination, setPagination] = useState({ pageSize: DEFAULT_BUSINESS_PAGE_SIZE })
   const panelFocus = useWorkbenchPanelFocus()
   const filters = parseBusinessRuleSearch(params)
@@ -193,17 +195,23 @@ export default function DevBusinessRulesPanel({ navigation, report, reportCurren
         <Typography.Title level={4}>{entry.label}</Typography.Title>
         <p className={reading ? undefined : 'erp-workbench-record-context'}>{entry.standard}</p>
         <RuleChecks entry={entry} />
-        <section className="erp-dev-reading-section" key={entry.id}>
+        <Segmented
+          aria-label="关键规则查阅"
+          options={[{ value: 'tests', label: '具名用例' }, { value: 'diagram', label: '规则图' }]}
+          value={detailView}
+          onChange={setDetailView}
+        />
+        <section hidden={detailView !== 'diagram'} className="erp-dev-reading-section" key={entry.id}>
           <DiagramViewer notation="flowchart" graph={diagram} label={diagram.label} heading={{ title: diagram.label, section: true }} />
         </section>
-        <section className="erp-dev-business-rules__tests" key={`tests-${entry.id}`}>
+        <section hidden={detailView !== 'tests'} className="erp-dev-business-rules__tests" key={`tests-${entry.id}`}>
           <h3>技术依据 · {entry.tests.length} 项用例</h3>
           <WorkbenchFacts items={[
             { label: '规则标识', value: <code>{entry.id}</code> },
             { label: '业务领域', value: entry.domain },
           ]}
           />
-          <table data-table-lines="appearance" aria-label={`${entry.label}具名用例`}>
+          <AppReadTable aria-label={`${entry.label}具名用例`}>
             <thead>
               <tr><th scope="col">具名用例</th><th scope="col">验证门禁</th><th scope="col">执行结果</th><th scope="col">证据有效性</th></tr>
             </thead>
@@ -217,7 +225,7 @@ export default function DevBusinessRulesPanel({ navigation, report, reportCurren
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AppReadTable>
         </section>
         <section className="erp-dev-reading-section">
           <DevReferenceLink buttonType="default" to={buildDevDocsLocation({ path: 'docs/engineering/testing/自动化测试策略.md', headingId: 'business-correctness' })}>
@@ -248,77 +256,74 @@ export default function DevBusinessRulesPanel({ navigation, report, reportCurren
       </section>
     )
   }
-  const Controls = pageTabs ? WorkbenchSurface : React.Fragment
   const controls = (
-    <Controls {...(pageTabs ? { kind: 'operations' } : {})}>
-      {navigation && <WorkbenchToolbar>{navigation}</WorkbenchToolbar>}
-      <WorkbenchToolbar
-        className="erp-dev-business-rules__toolbar"
-        tools={(
-          <>
-            {pageTabs ? (
-              <Segmented
-                aria-label="验证结果视图"
-                value={showChart ? 'chart' : 'detail'}
-                onChange={(value) => update('ruleDisplay', value)}
-                options={[
-                  { value: 'chart', label: '图表' },
-                  { value: 'detail', label: '明细' },
-                ]}
-              />
-            ) : null}
-            {showChart ? (
-              <DevPageRefresh
-                label="更新证据"
-                loading={loading || reportReadStatus === 'pending'}
-                onClick={() => { onReload(); setReload((value) => value + 1) }}
-              />
-            ) : (
-              <>
-                {reloadControl}
-                <ToolbarButton aria-label="重读数据库" icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={() => setReload((value) => value + 1)}>重读数据库</ToolbarButton>
-              </>
-            )}
-          </>
-        )}
-      >
-        {pageTabs ? <FixedFilterPicker
-          className="erp-dev-business-rules__category"
-          label="关键规则专项"
-          value={filters.category || 'all'}
-          onChange={(value) => update('ruleCategory', value === 'all' ? '' : value)}
-          options={ruleCategories}
-        /> : <FilterChipGroup
-          allowClear
-          label="关键规则专项"
-          aria-label="关键规则专项"
-          value={filters.category}
-          onChange={(value) => update('ruleCategory', value)}
-          options={[
-            { value: '', label: '全部专项' },
-            ...BUSINESS_RULE_CATEGORIES.map(({ value, label }) => ({
-              value,
-              label,
-            })),
-          ]}
-        />}
-        {result ? <Tag closable onClose={() => update('ruleResult', '')}>{result.label}</Tag> : null}
-        <SearchInput
-          aria-label="搜索关键规则"
-          placeholder="搜规则、领域或用例"
-          value={filters.query}
-          onSearch={(value) => update('ruleQuery', value)}
-          allowClear
-        />
-      </WorkbenchToolbar>
-      <WorkbenchToolbar className="erp-dev-business-rules__context" tools={evidenceTools}>
-        {sourceControl}
-        <WorkbenchFacts items={[reportFact, databaseFact].filter(Boolean)} aria-live="polite" />
-      </WorkbenchToolbar>
-    </Controls>
+    <WorkbenchToolbar
+      surface={pageTabs}
+      className="erp-dev-business-rules__toolbar"
+      tools={(
+        <>
+          {pageTabs ? (
+            <Segmented
+              aria-label="验证结果视图"
+              value={showChart ? 'chart' : 'detail'}
+              onChange={(value) => update('ruleDisplay', value)}
+              options={[
+                { value: 'chart', label: '图表' },
+                { value: 'detail', label: '明细' },
+              ]}
+            />
+          ) : null}
+          {showChart ? (
+            <DevPageRefresh
+              label="更新证据"
+              loading={loading || reportReadStatus === 'pending'}
+              onClick={() => { onReload(); setReload((value) => value + 1) }}
+            />
+          ) : (
+            <>
+              {reloadControl}
+              <ToolbarButton aria-label="重读数据库" icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={() => setReload((value) => value + 1)}>重读数据库</ToolbarButton>
+            </>
+          )}
+        </>
+      )}
+    >
+      {navigation}
+      {sourceControl}
+      {pageTabs ? <FixedFilterPicker
+        className="erp-dev-business-rules__category"
+        label="关键规则专项"
+        value={filters.category || 'all'}
+        onChange={(value) => update('ruleCategory', value === 'all' ? '' : value)}
+        options={ruleCategories}
+      /> : <FilterChipGroup
+        allowClear
+        label="关键规则专项"
+        aria-label="关键规则专项"
+        value={filters.category}
+        onChange={(value) => update('ruleCategory', value)}
+        options={[
+          { value: '', label: '全部专项' },
+          ...BUSINESS_RULE_CATEGORIES.map(({ value, label }) => ({
+            value,
+            label,
+          })),
+        ]}
+      />}
+      {result ? <Tag closable onClose={() => update('ruleResult', '')}>{result.label}</Tag> : null}
+      <SearchInput
+        aria-label="搜索关键规则"
+        placeholder="搜规则、领域或用例"
+        value={filters.query}
+        onSearch={(value) => update('ruleQuery', value)}
+        allowClear
+      />
+      {evidenceTools}
+    </WorkbenchToolbar>
   )
   const feedback = (
     <>
+      <WorkbenchFacts items={[reportFact, databaseFact].filter(Boolean)} aria-live="polite" />
       {reportNotice}
       {error ? <WorkbenchNotice tone="error" title={error} /> : null}
     </>
@@ -333,10 +338,11 @@ export default function DevBusinessRulesPanel({ navigation, report, reportCurren
         controls={controls}
         chart={showChart && matching.length ? (
           <WorkbenchSurface>
+            {feedback}
             <DevRuleEvidenceChart rows={matching} onSelect={showDetails} />
           </WorkbenchSurface>
         ) : null}
-        beforeTable={feedback}
+        tableHeader={feedback}
         actionLabel="查看测试与门禁"
         selectedKey={selected?.id}
         onOpen={openRule}

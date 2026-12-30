@@ -7,7 +7,11 @@ import {
   isRpcAbortError,
   pauseAuthenticatedRpcCalls,
   requireRpcData,
+  requireRpcPage,
+  requireRpcEntity,
+  requireRpcArray,
 } from './jsonRpc.js'
+import { observeRpcContractFailures } from './rpcError.js'
 
 test('required RPC data distinguishes malformed payloads from valid empty objects', () => {
   for (const result of [
@@ -536,4 +540,60 @@ test('上传进度只启用于真实入口，传输结束后仍校验请求 ID�
   await rpc.call('list_attachments')
   assert.equal(harness.fetchCalls.length, 2)
   assert.equal(requests.length, 4)
+})
+
+test('successful responses keep separate request IDs through data validation without changing business data', async (t) => {
+  const harness = createJsonRpcHarness(t)
+  const rpc = new harness.JsonRpc({ url: 'inventory' })
+  const reports = []
+  t.after(observeRpcContractFailures((error) => reports.push(error.requestId)))
+  const ids = ['receipt-1', 'receipt-2', 'receipt-3', 'invalid id']
+  let n = 0
+  harness.setFetch(
+    async (_url, init) =>
+      new Response(
+        JSON.stringify({
+          id: JSON.parse(init.body).id,
+          jsonrpc: '2.0',
+          result: { code: 0, data: n === 0 ? null : {} },
+        }),
+        { headers: { 'X-Request-Id': ids[n++] } }
+      )
+  )
+  const operations = [
+    requireRpcData,
+    requireRpcEntity,
+    requireRpcArray,
+    requireRpcPage,
+  ]
+  const results = await Promise.all(
+    operations.map(() => rpc.call('post_inventory_operation'))
+  )
+  for (const i of [3, 0, 2, 1]) {
+    assert.deepEqual(Object.keys(results[i]), ['code', 'data'])
+    assert.throws(() => operations[i](results[i], 'inventory_operation'), {
+      requestId: i === 3 ? null : ids[i],
+      httpStatus: 200,
+      isInvalidResponse: true,
+    })
+  }
+  assert.deepEqual(reports, [null, 'receipt-1', 'receipt-3', 'receipt-2'])
+  assert.equal(n, 4)
+})
+
+test('late responses keep their own diagnostic ID but cannot report as a different account', async (t) => {
+  let token = 'first'
+  const harness = createJsonRpcHarness(t, { token: () => token })
+  const rpc = new harness.JsonRpc({ url: 'inventory' })
+  const reports = []
+  t.after(observeRpcContractFailures((error) => reports.push(error.requestId)))
+  harness.setFetch(async (_url, init) => {
+    token = 'second'
+    return new Response(JSON.stringify({
+      jsonrpc: '2.0', id: JSON.parse(init.body).id, result: { code: 0, data: {} },
+    }), { headers: { 'X-Request-Id': 'first-request' } })
+  })
+  const result = await rpc.call('post_inventory_operation')
+  assert.throws(() => requireRpcEntity(result, 'inventory_operation'), { requestId: 'first-request' })
+  assert.deepEqual(reports, [])
 })

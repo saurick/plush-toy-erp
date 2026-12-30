@@ -904,11 +904,7 @@ func (r *workflowRepo) ReassignWorkflowTask(
 		Where(predicates...).
 		AddVersion(1).
 		SetUpdatedBy(actorID)
-	if in.TargetAssigneeID == nil {
-		update.ClearAssigneeID()
-	} else {
-		update.SetAssigneeID(*in.TargetAssigneeID)
-	}
+	replaceOptional(in.TargetAssigneeID, update.SetAssigneeID, update.ClearAssigneeID)
 	updatedCount, err := update.Save(ctx)
 	if err != nil {
 		return nil, err

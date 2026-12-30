@@ -242,7 +242,7 @@ export default function MobileWorkbenchSummary({
     queryKey: key,
     refreshKey,
     getItemKey: kind === 'payments' ? (row) => row.currency : undefined,
-    errorLabel: '读取工作概览汇总',
+    errorLabel: '读取业务汇总',
     loadPage: ({ cursor = 0, signal }) => readSummary(kind, keyword, cursor, signal),
   })
 

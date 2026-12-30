@@ -1,4 +1,5 @@
 import { sha256 } from 'js-sha256'
+import { workflowTaskRouteRole } from '../common/utils/workflowRouteRole.mjs'
 import { getBusinessDocumentSectionKey, getBusinessDocumentTypeKey } from '../erp/config/businessModules.mjs'
 import { WorkCenterPaginationPolicy } from '../common/consts/policies.generated.mjs'
 import { WorkflowTaskAttention, WorkflowTaskBoardSort, WorkflowTaskStatus } from '../common/consts/statuses.generated.mjs'
@@ -194,7 +195,7 @@ function sortWorkbenchMockTasks(tasks, sort) {
 
 export function buildWorkflowWorkbenchMock(queues, params, snapshotAt) {
   const { queue_key, limit, offset, sort, keyword, attention } = params
-  let selected = queues[queue_key].filter((task) => matchesKeyword(task, keyword))
+  let selected = queues[queue_key].filter((task) => matchesKeyword(task, keyword) && matchesRoute(task, params))
   let attentionCounts
   if (queue_key === 'risk') {
     const overdue = selected.filter((task) => isTaskOverdue(task, snapshotAt))
@@ -241,6 +242,10 @@ export function buildWorkflowTaskDocumentPageMock({ candidates, visibleTasks, pa
   return { snapshot_at: snapshotAt, total: rows.length, rows: rows.slice(offset, offset + normalizeLimit(params.limit)) }
 }
 
+function matchesRoute(task, params) {
+  return !params.route_role || workflowTaskRouteRole(task).key === params.route_role
+}
+
 export function matchesWorkflowTaskMockListFilters(task, params, snapshotAt) {
   const status = normalizeText(params.status ?? params.status_key) || 'all'
   const sourceType = getBusinessDocumentTypeKey(params.source_type)
@@ -259,6 +264,7 @@ export function matchesWorkflowTaskMockListFilters(task, params, snapshotAt) {
     matchesStatus(task, status, snapshotAt) &&
     matchesDue(task, params.due || 'all', snapshotAt) &&
     (!assignee || (assignee === 'unassigned' ? !task.assignee_id : Number(assignee) === task.assignee_id)) &&
+    matchesRoute(task, params) &&
     (!params.stage_key || task.discovery?.stage_key === params.stage_key) &&
     (!params.module_key || task.discovery?.module_key === params.module_key) &&
     (!params.chain_key || task.discovery?.chain_key === params.chain_key) &&

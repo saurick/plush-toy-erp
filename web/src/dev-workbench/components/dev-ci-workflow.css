@@ -49,19 +49,7 @@
 }
 
 .erp-dev-ci-guide__table-scroll table {
-  width: 100%;
   min-width: 720px;
-  border-collapse: collapse;
-  font-size: var(--erp-font-small);
-}
-
-.erp-dev-ci-guide__table-scroll th,
-.erp-dev-ci-guide__table-scroll td {
-  padding: 10px;
-  border: 1px solid var(--erp-border);
-  vertical-align: top;
-  text-align: left;
-  overflow-wrap: anywhere;
 }
 
 .erp-dev-ci-guide__table-scroll caption {

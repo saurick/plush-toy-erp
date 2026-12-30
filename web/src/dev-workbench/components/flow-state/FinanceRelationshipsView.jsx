@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { CloseOutlined } from '@ant-design/icons'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
@@ -12,10 +12,9 @@ import {
   purchaseFinanceScenario,
 } from '../../config/devFinanceWorkbench.mjs'
 import { DEV_FLOW_STATE_QUERY_KEYS as keys } from '../../pages/devFlowStateQuery.mjs'
-import { WorkbenchFacts, WorkbenchSection } from '../WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar, WorkbenchSurface } from '../WorkbenchPattern.jsx'
 import { buildChainActionRelations } from '../../config/devFulfillmentRelations.mjs'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
-import { FlowDiagramPrintContext } from './FlowDiagramPrintContext.mjs'
 import './financeWorkbench.css'
 
 const FINANCE_TOPICS = [
@@ -37,11 +36,6 @@ const TERM_RELATIONSHIPS = [
   { from: 'terms-2', to: 'terms-3', label: '按往来方、币种和中国日期核对' },
 ]
 
-const READING_TABS = [
-  { value: 'detail', label: '办理说明' },
-  { value: 'rules', label: '财务口径' },
-]
-
 function FinanceSteps({
   nodes,
   label,
@@ -53,7 +47,6 @@ function FinanceSteps({
   legend,
 }) {
   const root = useRef(null)
-  const printing = useContext(FlowDiagramPrintContext)
   const { active: activeKey, setActive, onExpand } = preview
   const active = nodes.find((node) => node.key === activeKey)
   const noteId = active ? `finance-note-${active.key}` : undefined
@@ -108,7 +101,7 @@ function FinanceSteps({
     }
   }
   useEffect(() => {
-    if (!noteId || printing) return undefined
+    if (!noteId) return undefined
     const surface = root.current
     const outsidePress = (event) => {
       if (!surface.contains(event.target)) {
@@ -117,7 +110,7 @@ function FinanceSteps({
     }
     surface.ownerDocument.addEventListener('pointerdown', outsidePress, true)
     return () => surface.ownerDocument.removeEventListener('pointerdown', outsidePress, true)
-  }, [activeKey, noteId, printing, setActive])
+  }, [activeKey, noteId, setActive])
   return (
     <div
       ref={root}
@@ -140,36 +133,34 @@ function FinanceSteps({
           legend ?? '按登记的办理顺序阅读。首款、审批与事实过账分别判断。'
         }
       />
-      {!printing ? (
-        <section
-          id={noteId}
-          className="erp-dev-finance__node-note"
-          aria-label={active ? `${active.label}说明` : undefined}
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 说明过长时允许用键盘滚动。
-          tabIndex={active ? 0 : undefined}
-        >
-          {active ? (
-            <>
-              <div className="erp-dev-finance__note-copy" role="status">
-                <p><strong>{active.label}</strong> · {active.description || active.summary}</p>
-                {active.roles?.length ? <p>关联岗位：{active.roles.join('、')}</p> : null}
-              </div>
-              <div className="erp-dev-finance__note-actions">
-                {onExpand ? (
-                  <ToolbarButton onClick={() => onExpand(active, findStep(active.key))}>
-                    查看说明与规则
-                  </ToolbarButton>
-                ) : null}
-                <ToolbarButton
-                  aria-label="关闭步骤说明"
-                  icon={<CloseOutlined aria-hidden="true" />}
-                  onClick={close}
-                />
-              </div>
-            </>
-          ) : null}
-        </section>
-      ) : null}
+      <section
+        id={noteId}
+        className="erp-dev-finance__node-note"
+        aria-label={active ? `${active.label}说明` : undefined}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 说明过长时允许用键盘滚动。
+        tabIndex={active ? 0 : undefined}
+      >
+        {active ? (
+          <>
+            <div className="erp-dev-finance__note-copy" role="status">
+              <p><strong>{active.label}</strong> · {active.description || active.summary}</p>
+              {active.roles?.length ? <p>关联岗位：{active.roles.join('、')}</p> : null}
+            </div>
+            <div className="erp-dev-finance__note-actions">
+              {onExpand ? (
+                <ToolbarButton onClick={() => onExpand(active, findStep(active.key))}>
+                  查看说明与规则
+                </ToolbarButton>
+              ) : null}
+              <ToolbarButton
+                aria-label="关闭步骤说明"
+                icon={<CloseOutlined aria-hidden="true" />}
+                onClick={close}
+              />
+            </div>
+          </>
+        ) : null}
+      </section>
     </div>
   )
 }
@@ -199,14 +190,14 @@ function getTopicDetails(root, key) {
   return root?.querySelector(`[data-finance-detail="${key}"]`)
 }
 
-export default function FinanceRelationshipsView({ catalog }) {
+export default function FinanceRelationshipsView({ catalog, perspective }) {
   const [params, setParams] = useSearchParams()
   const { state: locationState } = useLocation()
-  const printing = useContext(FlowDiagramPrintContext)
-  const topic = params.get(keys.financeTopic)
+  const requestedTopic = params.get(keys.financeTopic)
+  const topic = requestedTopic === 'overview' ? null : requestedTopic
   const topicTab = FINANCE_TOPICS.find(({ key }) => key === topic)
   const activeTab = topicTab?.key ?? 'overview'
-  const showOverview = printing || activeTab === 'overview'
+  const showOverview = !topic
   const readingOpen = Boolean(topic)
   const root = useRef(null)
   const pendingFocus = useRef(
@@ -266,7 +257,7 @@ export default function FinanceRelationshipsView({ catalog }) {
     setActiveNode(null)
     setPanel('detail')
     update({
-      [keys.financeTopic]: key === 'overview' ? null : key,
+      [keys.financeTopic]: key,
       [keys.financeStep]: null,
     })
   }
@@ -296,9 +287,7 @@ export default function FinanceRelationshipsView({ catalog }) {
   if ((topic && !FINANCE_TOPIC_KEYS.includes(topic)) || !scenario) return null
 
   const overviewTopic = topicTab ? null : selected
-  const topics = printing
-    ? [...(overviewTopic ? [overviewTopic] : []), ...FINANCE_TOPICS]
-    : [topicTab || overviewTopic].filter(Boolean)
+  const topics = [topicTab || overviewTopic].filter(Boolean)
   const overviewPreview = {
     active: activeNode,
     setActive: setActiveNode,
@@ -322,37 +311,24 @@ export default function FinanceRelationshipsView({ catalog }) {
     <>
       {showOverview ? (
         <WorkbenchSection title="业务怎样连接财务" flat data-finance-overview>
-          {printing ? (
-            lanes.map((lane) => (
-              <section className="erp-dev-finance__print-lane" key={lane.key}>
-                <h3>{lane.label}</h3>
-                <FinanceSteps
-                  nodes={lane.nodes}
-                  label={`${lane.label}办理顺序`}
-                  preview={overviewPreview}
-                />
-              </section>
-            ))
-          ) : (
-            <FinanceSteps
-              label="跨模块财务关系图"
-              nodes={lanes.flatMap((lane) =>
-                lane.nodes.map((node) => ({
-                  ...node,
-                  lane: lane.key,
-                }))
-              )}
-              groups={overviewGroups}
-              edges={lanes.flatMap((lane) =>
-                lane.nodes.slice(1).map((node, index) => ({
-                  from: lane.nodes[index].key,
-                  to: node.key,
-                }))
-              )}
-              preview={overviewPreview}
-              legend="每行按箭头方向阅读。悬停、聚焦或点选步骤查看说明。"
-            />
-          )}
+          <FinanceSteps
+            label="跨模块财务关系图"
+            nodes={lanes.flatMap((lane) =>
+              lane.nodes.map((node) => ({
+                ...node,
+                lane: lane.key,
+              }))
+            )}
+            groups={overviewGroups}
+            edges={lanes.flatMap((lane) =>
+              lane.nodes.slice(1).map((node, index) => ({
+                from: lane.nodes[index].key,
+                to: node.key,
+              }))
+            )}
+            preview={overviewPreview}
+            legend="每行按箭头方向阅读。悬停、聚焦或点选步骤查看说明。"
+          />
           <div className="erp-dev-finance__boundary">
             <strong>账款与首款先独立，形成账款后再抵扣</strong>
             <p>
@@ -417,7 +393,7 @@ export default function FinanceRelationshipsView({ catalog }) {
                 onChange={updateScenario}
               />
             ) : null}
-            <FinanceSteps
+            {(panel === 'detail' || isPurchase) && <FinanceSteps
               nodes={topicSteps}
               label={`${label}流程图`}
               selected={expanded ? step : null}
@@ -429,7 +405,7 @@ export default function FinanceRelationshipsView({ catalog }) {
                   ? '月结到期日与期间对账各有自己的计算依据。'
                   : '点选步骤查看办理说明。'
               }
-            />
+            />}
             {expanded ? (
               <div
                 className="erp-dev-finance__detail"
@@ -437,19 +413,10 @@ export default function FinanceRelationshipsView({ catalog }) {
                 data-finance-detail={key}
                 id={detailID}
               >
-                <DevTaskNav
-                  ariaLabel="财务专题内容"
-                  idPrefix="finance-reading"
-                  boxed
-                  value={panel}
-                  onChange={setPanel}
-                  items={READING_TABS}
-                />
-                <div
-                  role="tabpanel"
-                  id={`finance-reading-panel-${panel}`}
-                  aria-labelledby={`finance-reading-tab-${panel}`}
-                >
+                <ToolbarButton onClick={() => setPanel(panel === 'detail' ? 'rules' : 'detail')}>
+                  {panel === 'detail' ? '财务口径' : '办理说明'}
+                </ToolbarButton>
+                <div>
                   {panel === 'rules' ? (
                     <FinanceRulesView
                       topic={key}
@@ -486,28 +453,37 @@ export default function FinanceRelationshipsView({ catalog }) {
 
   return (
     <div ref={root} className="erp-dev-finance" data-finance-relationships>
-      <DevTaskNav
-        ariaLabel="财务关联视图"
-        idPrefix="finance-section"
-        className="erp-dev-finance__tabs"
-        boxed
-        items={FINANCE_TABS}
-        value={activeTab}
-        onChange={changeTab}
-        onReselect={changeTab}
+      <WorkbenchToolbar
+        surface
+        className="erp-dev-flow-definition-selector"
+        actions={perspective}
+        view={(
+          <DevTaskNav
+            ariaLabel="财务关联视图"
+            idPrefix="finance-section"
+            className="erp-dev-finance__tabs"
+            boxed
+            items={FINANCE_TABS}
+            value={activeTab}
+            onChange={changeTab}
+            onReselect={changeTab}
+          />
+        )}
       />
-      {FINANCE_TABS.map(({ value }) => (
-        <div
-          key={value}
-          className="erp-dev-finance__tab-panel"
-          role="tabpanel"
-          id={`finance-section-panel-${value}`}
-          aria-labelledby={`finance-section-tab-${value}`}
-          hidden={value !== activeTab}
-        >
-          {value === activeTab ? content : null}
-        </div>
-      ))}
+      <WorkbenchSurface>
+        {FINANCE_TABS.map(({ value }) => (
+          <div
+            key={value}
+            className="erp-dev-finance__tab-panel"
+            role="tabpanel"
+            id={`finance-section-panel-${value}`}
+            aria-labelledby={`finance-section-tab-${value}`}
+            hidden={value !== activeTab}
+          >
+            {value === activeTab ? content : null}
+          </div>
+        ))}
+      </WorkbenchSurface>
     </div>
   )
 }

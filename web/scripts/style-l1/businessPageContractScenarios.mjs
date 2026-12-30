@@ -288,7 +288,7 @@ export function createBusinessPageContractScenarios({
       },
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await expectHeading(page, '历史记录中心')
+        await expectHeading(page, '业务历史查询')
         const historySelect = page.getByRole('combobox', {
           name: '历史记录类型',
         })

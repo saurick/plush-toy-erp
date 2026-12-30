@@ -185,3 +185,19 @@ test("动作审计覆盖全部场景，流程派发、系统联动、条件与�
   assert.deepEqual(root.interfaces, []);
   assert.equal(run(2, "--audit", "other").allowsActionExecution, false);
 });
+
+test("ERP 对应关系检验绑定方向、分发源码和存储", () => {
+  const { parity } = run(0, "--erp-parity");
+  assert.deepEqual(parity.problems, []);
+  assert.equal(parity.formulasVerified, 35);
+  assert.equal(parity.formulasTotal, 35);
+  assert.equal(parity.forbiddenDerivations, 6);
+  assert.equal(parity.nodes, 285);
+  assert.equal(parity.actions, 132);
+  assert.equal(parity.standardActionsMapped, 118);
+  assert.equal(parity.rpcVerified, parity.rpcTotal);
+  assert.equal(parity.permissionsVerified, parity.permissionsTotal);
+  assert.ok(parity.reverse["purchase.post_purchase_receipt"].includes("step:purchase_accepted:posts_fact:purchase_lot"));
+  assert.equal(parity.goSources["InventoryUsecase.PostPurchaseReceiptForAccess"], "server/internal/biz/purchase_receipt_access.go");
+  run(2, "--erp-parity", "unknown");
+});

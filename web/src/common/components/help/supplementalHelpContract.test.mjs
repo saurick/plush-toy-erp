@@ -12,13 +12,15 @@ const fullHelpEntries = new Map([
   ['dev-workbench/components/quality-gates/QualityGateRunView.jsx', /onClick=\{\(event\) => \{ helpFocus\.remember\(event\.currentTarget\); setHelpOpen\(true\) \}\}[\s\S]+<AppPanel\s+title="诊断说明"/u],
 ])
 
-test('ERP 页面用途和字段说明都从公共补充说明进入，完整指南仍可打开', async () => {
+test('页头直接打开完整指南，字段说明保留公共补充气泡', async () => {
   const source = await readFile(path.join(sourceRoot, 'erp/components/help/BusinessContextHelp.jsx'), 'utf8')
   assert.doesNotMatch(source, questionIcon)
   const pageTrigger = source.slice(source.indexOf('export function BusinessPageHelpTrigger'), source.indexOf('export function BusinessHelpLabel'))
-  assert.match(pageTrigger, /<BusinessHelpLabel\b/u)
+  assert.doesNotMatch(pageTrigger, /<BusinessHelpLabel\b|<SupplementalHelp\b|这页怎么用/u)
+  assert.match(pageTrigger, /aria-haspopup="dialog"/u)
+  assert.match(pageTrigger, /onClick=\{\(\) => \{\s*leaving\.current = false\s*setOpen\(true\)/u)
+  assert.match(pageTrigger, /afterClose=.*focus/u)
   assert.match(pageTrigger, /entry\.task/u)
-  assert.match(pageTrigger, /这页怎么用/u)
   assert.match(pageTrigger, /<PageGuideContent\b/u)
   assert.match(source.slice(source.indexOf('export function BusinessHelpLabel')), /<SupplementalHelp\b/u)
 })

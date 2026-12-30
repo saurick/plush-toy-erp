@@ -25,7 +25,7 @@ export function createPermissionRoleSwitchScenarios() {
       },
       verify: async (page) => {
         const permissionMenu = page.getByRole('menuitem', { name: '权限管理', exact: true })
-        const auditMenu = page.getByRole('menuitem', { name: '系统操作记录', exact: true })
+        const auditMenu = page.getByRole('menuitem', { name: '操作审计日志', exact: true })
         const assertLeftCleanly = async () => {
           await page.waitForURL('**/erp/system/audit-logs')
           assert.equal(await page.getByRole('dialog').count(), 0, '未编辑岗位时快速切换菜单不应出现放弃修改确认框')

@@ -18,7 +18,7 @@ next_event_id: 0,
 
 test('tracking shows actual assignee or role pool and does not invent a next handler', () => {
   const value = trackingFixture()
-  assert.equal(trackingHandoff(value.summary), '岗位：老板 · 处理人：审批负责人 · 待处理')
+  assert.equal(trackingHandoff(value.summary), '岗位：老板 · 办理人：审批负责人 · 待处理')
   value.summary.current_tasks[0].assignee_name = ''
   assert.equal(trackingHandoff(value.summary), '岗位：老板 · 待处理')
   value.summary.current_tasks = []
@@ -29,7 +29,7 @@ test('tracking shows actual assignee or role pool and does not invent a next han
   assert.doesNotMatch(trackingHandoff(value.summary), /出货|入账|过账/)
   const approval = { ...value.tasks[0], status: 'ready', required_capability_key: 'workflow.task.approve' }
   assert.equal(trackingResponsibility(approval), '岗位：老板 · 待审批')
-  assert.equal(trackingResponsibility({ ...approval, assignee_name: '张三' }), '岗位：老板 · 处理人：张三 · 待审批')
+  assert.equal(trackingResponsibility({ ...approval, assignee_name: '张三' }), '岗位：老板 · 办理人：张三 · 待审批')
   assert.equal(trackingResponsibility({ ...approval, status: 'done' }), '岗位：老板')
   const blocked = { ...approval, status: 'blocked' }
   assert.equal(trackingResponsibility(blocked), '岗位：老板 · 已阻塞')
@@ -176,7 +176,7 @@ test('current progress uses the current block and keeps parallel responsibility 
   assert.equal(progress[0].nodeID, 21)
   assert.equal(progress[0].reason, '待确认最新版资料')
   assert.deepEqual(progress[0].responsibility, ['岗位：工程', '由岗位人员处理'])
-  assert.match(progress[1].responsibility.join(' '), /处理人：审批负责人/u)
+  assert.match(progress[1].responsibility.join(' '), /办理人：审批负责人/u)
   assert.match(progress[0].nextStep, /解决受阻/u)
   assert.match(progress[1].nextStep, /提交办理结果/u)
 
@@ -274,7 +274,7 @@ rejected_by_name: '',
   assert.equal(stages[2].completedAt, null)
   const [active] = buildTrackingCurrentProgress(value)
   assert.equal(active.nodeID, 'finance_review')
-  assert.deepEqual(active.responsibility, ['岗位：财务', '处理人：财务核对人'])
+  assert.deepEqual(active.responsibility, ['岗位：财务', '办理人：财务核对人'])
 
   const missingBoss = structuredClone(value)
   missingBoss.material_review.boss_reviewed_at = null

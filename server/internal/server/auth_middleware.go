@@ -122,6 +122,9 @@ func AuthClaimsMiddleware(authUC *biz.AdminAuthUsecase, logger log.Logger) middl
 			}
 
 			// 对外仅区分过期与无效；细分原因只进入结构化日志，不泄露 token 或会话标识。
+			if biz.IsRequestCancellation(ctx, err) {
+				return next(biz.WithAuthState(ctx, biz.AuthCanceled), req)
+			}
 			state, reason := classifyAdminAuthFailure(err)
 			ctx = biz.WithAuthState(ctx, state)
 			helper.WithContext(ctx).Warnw(

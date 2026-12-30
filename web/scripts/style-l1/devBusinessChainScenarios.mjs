@@ -3,8 +3,7 @@ import { expect } from 'playwright/test'
 import { verifyReadingDivider } from './splitDividerAssertions.mjs'
 import { assertBusinessMermaidGraph, assertHighlightedEdge, readEdgeLabelPaint } from './mermaidGraphAssertions.mjs'
 import { DEV_FLOW_STATE_CATALOG as graphCatalog } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
-import { assertFulfillmentChainClickTargets, assertFulfillmentChainGeometry, assertFulfillmentViewer, assertFulfillmentDetailGeometry, openFulfillmentExceptionDirectory } from './fulfillmentChainAssertions.mjs'
-import { assertInactivePrintStylesDoNotHideApp } from './styleIsolationAssertions.mjs'
+import { assertFulfillmentChainClickTargets, assertFulfillmentChainGeometry, assertFulfillmentViewer, assertFulfillmentDetailGeometry } from './fulfillmentChainAssertions.mjs'
 
 export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOverflow, outputDir, path, observatoryPath, startNoWriteAudit }) {
   const verifyDiagram = async (page, diagrams) => {
@@ -25,7 +24,7 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         ['processes', 'dev-flow-process-select', 'process', '.erp-dev-flow-process-definition', '选择流程定义'],
         ['facts', 'dev-flow-fact-select', 'fact', '[data-selected-fact]', '选择事实定义'],
       ]) {
-        await page.goto(new URL(`/__dev/status-flows?view=${view}`, page.url()).href)
+        await page.goto(new URL(`/__dev/business-rules?view=${view}`, page.url()).href)
         const control = page.locator(`#${id}`)
         const menu = page.getByRole('dialog', { name: placeholder, exact: true })
         if (view === 'facts') {
@@ -40,6 +39,9 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         assert.equal(await page.locator(detail).count(), 0)
         await page.reload()
         await expect(control).toHaveText(placeholder)
+        const main = page.locator('[data-flow-state-view]')
+        await expect(main.locator('[data-workbench-area="operations"]')).toHaveCount(1)
+        await expect(main.locator('[data-workbench-area="content"], .erp-business-data-table-card').first()).toBeVisible()
         await control.click()
         await menu.locator('.erp-choice-popover__options button').first().click()
         await expect(menu).toBeHidden()
@@ -50,36 +52,6 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
   const workflowReads = new WeakMap()
   const writeRequestsByPage = new WeakMap()
   return [
-    {
-      name: 'dev-mermaid-print-readability',
-      path: '/__dev/status-flows?view=chain&chain=all',
-      viewport: { width: 1920, height: 1080 },
-      beforeNavigate: (page) => page.addInitScript(() => { window.__flowPrintCount = 0; window.print = () => { window.__flowPrintCount += 1 } }),
-      verify: async (page) => {
-        const overview = page.locator('[data-fulfillment-chain]')
-        await overview.locator('[data-chain-stage]').first().waitFor()
-        await overview.getByRole('button', { name: '放大订单履约总图', exact: true }).click()
-        const zoom = overview.locator('[data-diagram-zoom-label]')
-        await expect(zoom).not.toHaveText('100%')
-        const readingZoom = await zoom.innerText()
-        await page.getByRole('button', { name: '导出', exact: true }).hover()
-        await page.getByRole('menuitem', { name: '当前视图 · 打印 / 保存 PDF' }).click()
-        await page.waitForFunction(() => window.__flowPrintCount === 1)
-        await page.emulateMedia({ media: 'print' })
-        await writeFile(path.join(outputDir, 'print-geometry.json'), JSON.stringify(await page.locator('[data-fulfillment-chain]').evaluate((root) => ({
-          svg: root.querySelector('svg').getBoundingClientRect().toJSON(),
-          nodes: [...root.querySelectorAll('[data-chain-stage]')].map((node) => ({ key: node.dataset.chainStage, box: node.getBoundingClientRect().toJSON() })),
-          edges: [...root.querySelectorAll('[data-chain-wire]')].map((node) => ({ from: node.dataset.wireFrom, to: node.dataset.wireTo, d: node.getAttribute('d') })),
-        })), null, 2))
-        try { await assertFulfillmentChainGeometry(page.locator('[data-fulfillment-chain]')) }
-        finally { await page.pdf({ path: path.join(outputDir, 'order-print-readable.pdf'), preferCSSPageSize: true, printBackground: true }) }
-        await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
-        await page.emulateMedia({ media: 'screen' })
-        await expect(zoom).toHaveText(readingZoom)
-        await expect(page.locator('[data-flow-print-part]')).toHaveCount(0)
-        await expect(page.locator('[data-chain-stage]')).toHaveCount(17)
-      },
-    },
     {
       name: 'dev-mermaid-state-rule-coverage',
       path: '/__dev/business-rules?view=states',
@@ -493,10 +465,13 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
           await page.goBack()
           await expect.poll(() => page.url()).toBe(processUrl)
           await expect(processNode).toHaveAttribute('aria-pressed', 'true')
-          const restored = contracts.getByRole('table', { name: '审批流程节点合同', exact: true })
-          await expect(restored.locator('tr[aria-current="true"]')).toBeVisible()
+
           await expect(processViewer.locator('[data-diagram-zoom-action="fit"]')).toHaveAttribute('aria-pressed', 'true')
           await expect(stateRules).toBeFocused()
+          await page.getByRole('button', { name: '办理节点', exact: true }).click()
+          const restored = contracts.getByRole('table', { name: '审批流程节点合同', exact: true })
+          await expect(restored.locator('tr[aria-current="true"]')).toBeVisible()
+          await page.getByRole('button', { name: '审批流程图', exact: true }).click()
           await page.goBack()
           await expect.poll(() => page.url()).toBe(definitionUrl)
           await expect(processNode).toHaveAttribute('aria-pressed', 'false')
@@ -552,25 +527,22 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
       },
     },
     {
-    name: 'dev-business-chain-reading-and-export',
+    name: 'dev-business-chain-reading',
     path: observatoryPath,
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 2,
     beforeNavigate: async (page) => {
       startNoWriteAudit(page, writeRequestsByPage)
-      await page.addInitScript(() => { window.__flowPrintCount = 0; window.print = () => { window.__flowPrintCount += 1 } })
     },
     verify: async (page) => {
         await verifySelectionRecovery(page)
         await page.goto(new URL(observatoryPath, page.url()).href)
       await expect(page.getByRole('heading', { name: '建模工作台', level: 1, exact: true })).toBeVisible()
-      const root = page.locator('[data-dev-flow-state-observatory]')
+      const root = page.locator('.erp-dev-flow-explorer-page')
       const guide = page.locator('#task-fulfillment-guide')
-      const views = guide.getByRole('tablist', { name: '流程视图', exact: true })
       const panel = page.getByRole('region', { name: '流程详情', exact: true })
       await expect(root).toBeVisible()
       await expect(page.locator('#dev-flow-task-search')).toHaveCount(0)
-      await assertInactivePrintStylesDoNotHideApp(page)
       await assertFulfillmentChainGeometry(guide.locator('[data-fulfillment-chain]'))
       await page.screenshot({ path: path.join(outputDir, '订单全流程-4K.png'), fullPage: false })
       await assertFulfillmentChainClickTargets(guide.locator('[data-fulfillment-chain]'))
@@ -580,7 +552,7 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
       await assertFulfillmentDetailGeometry(panel)
       await guide.locator('[data-stage-exception="cutting_quality"]').click()
       await panel.locator('[data-graph-status="rendered"]').first().waitFor()
-      await panel.locator('[data-graph-node="original_rework"]').click()
+      await panel.locator('[data-handling-plan="original_rework"]').click()
       await panel.locator('[data-exception-plan="original_rework"] [data-graph-status="rendered"]').first().waitFor()
       await verifyDiagram(page, panel.locator('[data-business-flow]'))
       await assertFulfillmentChainGeometry(guide.locator('[data-fulfillment-chain]'))
@@ -589,8 +561,8 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
       await expect(related).toContainText('生产异常决策与执行')
       await expect(related.locator('a,button')).toHaveCount(0)
       await expect(panel.locator('[data-exception-plan="original_rework"]')).toBeVisible()
-      await openFulfillmentExceptionDirectory(guide)
-      await guide.getByRole('button', { name: /^异常类型：/u }).click()
+      await guide.locator('.erp-dev-chain__independent button').first().click()
+      await panel.getByRole('button', { name: /^异常类型：/u }).click()
       const types = page.getByRole('group', { name: '异常类型' })
       await expect(types.getByRole('button').filter({ hasNotText: '未指定类型' })).toHaveCount(6)
       await types.getByRole('button', { name: '裁片、皮套与成品不合格', exact: true }).click()
@@ -620,40 +592,10 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
       }
       await page.goto(chainReadingURL)
       await panel.locator('[data-exception-plan="remake"] [data-graph-status="rendered"]').first().waitFor()
-      await page.getByRole('button', { name: '导出', exact: true }).hover()
-      await page.getByRole('menuitem', { name: '当前视图 · 打印 / 保存 PDF' }).click()
-      await page.waitForFunction(() => window.__flowPrintCount === 1)
-      await page.emulateMedia({ media: 'print' })
-      assert.equal(await root.getAttribute('data-flow-print-current'), 'true')
-      assert.equal(await panel.locator('[data-graph-status="rendered"]').count(), await panel.locator('[data-business-flow]').count(), '打印保留当前范围的全部关系图')
-      assert(await panel.locator('[data-graph-node]').evaluateAll((nodes) => nodes.length > 0 && nodes.every((node) => node.getBoundingClientRect().width > 0)), '打印必须保留 Mermaid 图节点')
-      if (page.context().browser()?.browserType().name() === 'chromium') await page.pdf({ path: path.join(outputDir, 'exception-flow-current.pdf'), preferCSSPageSize: true, printBackground: true })
-      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
-      await page.emulateMedia({ media: 'screen' })
-      await views.getByRole('tab', { name: '订单全流程', exact: true }).click()
-      await assertFulfillmentChainGeometry(guide.locator('[data-fulfillment-chain]'))
-      const branchCount = await guide.locator('[data-stage-exception]').count()
-      await page.getByRole('button', { name: '导出', exact: true }).hover()
-      await page.getByRole('menuitem', { name: '当前视图 · 打印 / 保存 PDF' }).click()
-      await page.waitForFunction(() => window.__flowPrintCount === 2)
-      await page.emulateMedia({ media: 'print' })
-      assert(branchCount > 0)
-      assert.equal(await guide.locator('[data-stage-exception]:visible').count(), branchCount, '总图打印保留专项异常')
-      for (const label of ['委外产品回货拒收', '生产超领材料']) {
-        await expect(guide.getByRole('button', { name: label, exact: true })).toBeVisible()
-      }
-      await assertFulfillmentChainGeometry(guide.locator('[data-fulfillment-chain]'))
-      if (page.context().browser()?.browserType().name() === 'chromium') await page.pdf({ path: path.join(outputDir, 'order-current-with-exceptions.pdf'), preferCSSPageSize: true, printBackground: true })
-      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
-      await page.emulateMedia({ media: 'screen' })
-      await page.getByRole('button', { name: '导出', exact: true }).hover()
-      await page.getByRole('menuitem', { name: '客户校对稿…' }).click()
-      const review = page.getByRole('dialog', { name: '客户校对稿' })
-      await review.waitFor()
-      await review.getByRole('button', { name: /取\s*消/u }).click()
-      await review.waitFor({ state: 'hidden' })
+      await expect(page.getByRole('button', { name: '导出', exact: true })).toHaveCount(0)
       await assertNoHorizontalOverflow(page, 'flow-navigation-and-diagrams')
       await guide.getByRole('button', { name: '11 皮套检验', exact: true }).click()
+      await expect(panel.locator('[data-stage-normal="shell_quality"] .erp-task-pool')).toBeVisible()
       await verifyDiagram(page, panel.locator('[data-business-flow]'))
       await page.screenshot({ path: path.join(outputDir, 'business-chain-native-4k.png'), fullPage: true })
       await page.setViewportSize({ width: 1024, height: 768 })
@@ -664,7 +606,7 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
     },
   }, {
     name: 'dev-flow-state-invalid-links',
-    path: '/__dev/status-flows?view=tracking&chain=all&task_id=21',
+    path: '/__dev/business-rules?view=tracking&chain=all&task_id=21',
     viewport: { width: 1440, height: 900 },
     auth: 'admin',
     mockAdminRpc: true,
@@ -677,7 +619,7 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
     },
     verify: async (page) => {
       const original = new URL(page.url())
-      for (const query of [null, 'view=tracking', 'view=runtime&task_id=21', 'view=workflow&task_id=21', 'view=chain&task_filter=pending', 'view=states&task_id=21']) {
+      for (const query of [null, 'view=tracking', 'view=runtime&task_id=21', 'view=workflow&task_id=21', 'view=facts&task_filter=pending', 'view=states&task_id=21']) {
         if (query) {
           original.search = query
           await page.goto(original.href)
@@ -686,8 +628,8 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await expect(page.getByPlaceholder('搜单号或任务')).toHaveCount(0)
         await expect(page.getByText('按单核对', { exact: true })).toHaveCount(0)
       }
-      await page.getByRole('button', { name: '恢复到业务总图' }).click()
-      await expect(page.locator('#task-fulfillment-guide')).toBeVisible()
+      await page.getByRole('button', { name: '返回状态流转' }).click()
+      await expect(page.locator('#dev-flow-state-select')).toBeVisible()
       assert.deepEqual(workflowReads.get(page), [])
     },
   }]

@@ -8,6 +8,7 @@ import {
 } from './orderRpcMocks.mjs'
 import { styleRpcResult } from './rpcMockResult.mjs'
 import { validateProductionOrderAggregate } from '../../src/erp/utils/productionOrderModel.mjs'
+import { rpcMockCall } from '../test/rpcMockCall.mjs'
 
 const salesOrderItem = Object.freeze({
   id: 7,
@@ -28,25 +29,7 @@ async function orderMockHarness(routePattern) {
   }
   await installOrderRpcMocks(page, { nowUnix: () => 1_750_000_000 })
   const handler = handlers.get(routePattern)
-  assert.equal(typeof handler, 'function')
-
-  return async function call(method, params = {}) {
-    let responseBody = null
-    await handler({
-      request: () => ({
-        postDataJSON: () => ({
-          jsonrpc: '2.0',
-          id: method,
-          method,
-          params,
-        }),
-      }),
-      fulfill: async ({ body }) => {
-        responseBody = JSON.parse(body)
-      },
-    })
-    return responseBody
-  }
+  return rpcMockCall(handler)
 }
 
 test('sales order item L1 mock rejects the old unscoped list request', () => {

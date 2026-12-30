@@ -336,8 +336,8 @@ type ProductionReworkHandoverRepo interface {
 }
 
 func (uc *ProductionFactUsecase) ConfirmProductionReworkHandover(ctx context.Context, in *ProductionReworkHandover) (_ *ProductionFact, err error) {
-	ctx, finish := startBusinessTrace(ctx, "production.confirm_rework_handover")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "production.confirm_rework_handover")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || in == nil || in.ID <= 0 || in.ExpectedVersion <= 0 || in.ActorID <= 0 || in.WarehouseID <= 0 || in.LotID <= 0 || !in.CountedQuantity.IsPositive() {
 		return nil, ErrBadParam
 	}
@@ -349,8 +349,8 @@ func (uc *ProductionFactUsecase) ConfirmProductionReworkHandover(ctx context.Con
 }
 
 func (uc *ProductionFactUsecase) PostProductionFact(ctx context.Context, in *OperationalFactStatusMutation) (_ *ProductionFact, err error) {
-	ctx, finish := startBusinessTrace(ctx, "production.post_fact")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "production.post_fact")
+	defer endBusinessTrace(span, &err)
 	normalized, err := normalizeOperationalFactStatusMutation(in, false)
 	if uc == nil || uc.repo == nil || err != nil {
 		return nil, ErrBadParam
@@ -358,7 +358,9 @@ func (uc *ProductionFactUsecase) PostProductionFact(ctx context.Context, in *Ope
 	return uc.repo.PostProductionFact(ctx, normalized)
 }
 
-func (uc *ProductionFactUsecase) CancelPostedProductionFact(ctx context.Context, in *OperationalFactStatusMutation) (*ProductionFact, error) {
+func (uc *ProductionFactUsecase) CancelPostedProductionFact(ctx context.Context, in *OperationalFactStatusMutation) (_ *ProductionFact, err error) {
+	ctx, span := startBusinessTrace(ctx, "production.cancel_fact")
+	defer endBusinessTrace(span, &err)
 	normalized, err := normalizeOperationalFactStatusMutation(in, true)
 	if uc == nil || uc.repo == nil || err != nil {
 		return nil, ErrBadParam

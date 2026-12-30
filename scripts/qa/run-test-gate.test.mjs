@@ -29,6 +29,11 @@ test("Linux test supervision retains process groups, RSS and zombies across unus
   assert.deepEqual(parseLinuxProcessStat(stat("S", 768), 42, 4096), {
     pid: 42, ppid: 17, pgid: 31, rssMiB: 3, zombie: false, executable: "node) test\n(1)",
   });
+  const counters = ["42 (node) S", 17, 31, ...Array(8).fill(0), 18, 12, ...Array(6).fill(0), 4321, 0, 768].join(" ");
+  const sample = parseLinuxProcessStat(counters, 42, 4096, 100);
+  assert.equal(sample.started, "4321");
+  assert.equal(sample.cpuMs, 300);
+  assert.throws(() => parseLinuxProcessStat(counters.replace(" 18 ", " bad "), 42, 4096, 100), { code: "ERR_PROC_STAT" });
   const zombie = parseLinuxProcessStat(stat("Z", 32), 42, 65536);
   assert.equal(zombie.zombie, true);
   assert.equal(zombie.rssMiB, 2);

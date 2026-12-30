@@ -23,7 +23,7 @@ export function mobileTaskQueryScope(
   accessScope,
   { keyword = '', sortKey = 'newest', statusKey = '', period = '', dateFrom = '', dateTo = '', ...discovery } = {}
 ) {
-  const listFilters = normalizeTaskListFilters(sortKey === 'completed' ? { sourceType: discovery.sourceType } : discovery)
+  const listFilters = normalizeTaskListFilters(sortKey === 'completed' ? { ...discovery, due: undefined } : discovery)
   return `${accessScope}${Object.keys(listFilters).length ? `|filters:${JSON.stringify(listFilters)}` : ''}|search:${keyword}|sort:${sortKey}|status:${statusKey}${sortKey === 'completed' ? `|period:${period}|from:${dateFrom}|to:${dateTo}` : ''}`
 }
 
@@ -31,7 +31,7 @@ export function normalizeMobileTaskQueryOptions(value, history = false) {
   const options = value && typeof value === 'object' ? value : {}
   const statuses = history ? WORKFLOW_HISTORY_STATUS_OPTIONS : MOBILE_TASK_STATUS_OPTIONS
   return {
-    ...normalizeTaskListFilters(history ? { sourceType: options.sourceType } : options),
+    ...normalizeTaskListFilters(history ? { ...options, due: undefined } : options),
     keyword: String(options.keyword || '').trim().slice(0, 100),
     sortKey: history ? 'completed' : MOBILE_TASK_SORT_OPTIONS.some(({ value: key }) => key === options.sortKey) ? options.sortKey : 'newest',
     statusKey: statuses.some(({ value: key }) => key === options.statusKey) ? options.statusKey : '',
@@ -305,6 +305,7 @@ export function settleMobileRoleTaskRequest(
     append = false,
     errorMessage,
     accessLost = false,
+    invalidContinuation = false,
   } = {}
 ) {
   if (
@@ -328,6 +329,7 @@ export function settleMobileRoleTaskRequest(
           loading: false,
           error: append ? '' : errorMessage,
           appendError: append ? errorMessage : '',
+          restartPage: append && invalidContinuation,
         }
   return {
     ...state,
@@ -369,6 +371,9 @@ export function buildMobileRoleTaskQuery({
   if (normalizedKeyword === null || [...normalizedKeyword].length > 100) {
     throw new TypeError('搜索内容最多 100 个字')
   }
+  if (discovery.routeRole && discovery.routeRole !== 'all' && !normalizeTaskListFilters(discovery).routeRole) {
+    throw new TypeError('任务路线无效')
+  }
   if ((discovery.due && !WORKFLOW_TASK_DUE_OPTIONS.some(({ value }) => value === discovery.due)) || (discovery.sourceType && (typeof discovery.sourceType !== 'string' || [...discovery.sourceType].length > 64))) throw new TypeError('任务筛选条件无效')
   const history = normalizedViewKey === 'history'
   const statuses = history ? WORKFLOW_HISTORY_STATUS_OPTIONS : MOBILE_TASK_STATUS_OPTIONS
@@ -378,7 +383,7 @@ export function buildMobileRoleTaskQuery({
     throw new TypeError('任务筛选或排序无效')
   }
   return {
-    ...taskListFilterRequest(history ? { sourceType: discovery.sourceType } : discovery),
+    ...taskListFilterRequest(history ? { ...discovery, due: undefined } : discovery),
     ...(sortKey ? { sort_key: sortKey } : {}),
     ...(statusKey ? { status_key: statusKey } : {}),
     ...(period ? { period } : {}),

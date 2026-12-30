@@ -2,14 +2,11 @@ package data
 
 import (
 	"context"
-	"io"
 	"testing"
 	"time"
 
 	"server/internal/biz"
 	"server/internal/data/model/ent"
-
-	"github.com/go-kratos/kratos/v2/log"
 )
 
 func TestQualityInspectionPostgresShapeAndFlow(t *testing.T) {
@@ -62,17 +59,7 @@ func TestQualityInspectionPostgresShapeAndFlow(t *testing.T) {
 	assertPostgresCheckConstraint(t, data.sqldb, "quality_inspections", "quality_inspections_source_shape", "production_wip_batch_id IS NULL")
 	assertPostgresCheckConstraint(t, data.sqldb, "quality_inspections", "quality_inspections_production_gate_allowed", "gate_code IS NULL")
 
-	fixtures := createPurchaseOperationalPostgresFixtures(t, ctx, client)
-	uc := biz.NewInventoryUsecase(NewInventoryRepo(
-		data,
-		log.NewStdLogger(io.Discard),
-	))
-	invFixtures := inventoryTestFixtures{
-		unitID:      fixtures.unitID,
-		materialID:  fixtures.materialID,
-		productID:   fixtures.productID,
-		warehouseID: fixtures.warehouseID,
-	}
+	fixtures, uc, invFixtures := purchaseInventorySetup(t, ctx, data, client)
 
 	postedReceipt := createAndPostPurchaseReceipt(t, ctx, uc, "PG-QI-PASS-IN-"+fixtures.suffix, invFixtures, stringPtr("PG-QI-PASS-LOT-"+fixtures.suffix), mustDecimal(t, "10"))
 	receiptItem := postedReceipt.Items[0]

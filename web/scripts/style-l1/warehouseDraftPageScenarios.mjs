@@ -141,7 +141,11 @@ export function createWarehouseDraftPageScenarios(deps) {
           await page.getByRole('button', { name: '关闭「作业单号已复制」提示', exact: true }).click()
           await expect(row.locator('.erp-product-identity')).toHaveCount(0)
         }
-        const openDetail = row.getByRole('button', { name: '核对', exact: true })
+        const bar = page.locator('.erp-business-selection-action-bar:visible')
+        const openDetail = bar.getByRole('button', { name: '核对', exact: true })
+        await expect(openDetail).toBeDisabled()
+        await row.getByRole('radio').check()
+        await expect(bar).toContainText(record.operation_no)
         await openDetail.click()
         const detail = page.getByRole('dialog', { name: /库存作业明细/ })
         const directory = detail.getByRole('navigation', { name: '详情目录' })
@@ -159,7 +163,8 @@ export function createWarehouseDraftPageScenarios(deps) {
         }
         await detail.getByRole('button', { name: '关闭', exact: true }).click()
         await expect(detail).toBeHidden()
-        await row.getByRole('button', { name: '编辑草稿', exact: true }).click()
+        await row.getByRole('radio').check()
+        await bar.getByRole('button', { name: '编辑草稿', exact: true }).click()
         const editor = page.locator(
           '.erp-inventory-operation-modal.erp-business-form-page:not([hidden])'
         )
@@ -214,7 +219,8 @@ export function createWarehouseDraftPageScenarios(deps) {
         await expect(
           row.getByText('整页核对后的原因', { exact: true })
         ).toBeVisible()
-        await row.getByRole('button', { name: '编辑草稿', exact: true }).click()
+        await row.getByRole('radio').check()
+        await bar.getByRole('button', { name: '编辑草稿', exact: true }).click()
         await expect(
           editor.getByLabel(quantityLabel, { exact: true })
         ).toHaveValue(nextQuantity)
@@ -229,7 +235,8 @@ export function createWarehouseDraftPageScenarios(deps) {
         await confirmation.getByRole('button', { name: '放弃修改', exact: true }).click()
         await expect(confirmation).toBeHidden()
         await expect(editor).not.toBeVisible()
-        await row.getByRole('button', { name: '编辑草稿', exact: true }).click()
+        await row.getByRole('radio').check()
+        await bar.getByRole('button', { name: '编辑草稿', exact: true }).click()
         await expect(
           editor.getByLabel('业务原因', { exact: true })
         ).toHaveValue('整页核对后的原因')

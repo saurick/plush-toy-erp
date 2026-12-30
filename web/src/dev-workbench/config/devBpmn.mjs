@@ -1,19 +1,7 @@
-import { CONNECTION_TONES } from '../../common/components/diagram/diagramConnections.mjs'
 import { getRoleDisplayName } from '../../erp/utils/roleKeys.mjs'
 import { getPermissionCenterRoleName } from '../../erp/utils/permissionCenterAccess.mjs'
 import { SALES_ORDER_ACCEPTANCE_RUNTIME_OWNER_POOLS } from '../../../../config/catalog/customerPackageCatalog.mjs'
 import { getFulfillmentSubstepCopy } from './devFulfillmentPresentation.mjs'
-
-// 同一顺序流的路径含义控制画布和图例的配色，保持 BPMN 实线箭头。
-export const bpmnPathTypes = {
-  main: { name: '常规流转', color: CONNECTION_TONES.textMuted },
-  passed: { name: '通过与放行', color: CONNECTION_TONES.success },
-  branch: { name: '条件分支', color: CONNECTION_TONES.warning },
-  return: { name: '退回', color: CONNECTION_TONES.danger },
-  exception: { name: '拒绝与异常', color: CONNECTION_TONES.danger },
-  recovery: { name: '恢复与回接', color: CONNECTION_TONES.success },
-  idle: { name: '未经过的路径', color: CONNECTION_TONES.textMuted, weight: 1.2 },
-}
 
 // 只标注登记图形的读法。分支条件和去向必须来自流程原文，不能由标题或颜色推断。
 const parallelSplits = new Set(['sales_order/prepare'])
@@ -133,9 +121,9 @@ export function bpmnGraph(model, selectedRoute) {
   for (const edge of edges) {
     const lit = !active || selectedRoute.edges.some((e) => e.from === edge.from && e.to === edge.to)
     const tone = !lit ? 'idle' : edge.warning || negative.has(edge.label) ? 'exception'
-      : back.has(edge) || edge.kind === 'return' ? 'recovery'
+      : back.has(edge) || edge.kind === 'return' ? 'return'
         : positive.has(edge.label) ? 'passed'
-          : edge.label && split.has(edge.from) ? 'branch' : 'main'
+          : edge.label && split.has(edge.from) ? 'condition' : 'main'
     link(split.get(edge.from) || edge.from, join.get(edge) || edge.to, tone, edge.label, back.has(edge))
     wires.at(-1).description = edge.condition
   }

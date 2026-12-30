@@ -196,7 +196,7 @@ export function createAppearanceHelpScenarios({ desktop, outputDir }) {
     {
       ...desktop,
       name: 'workbench-appearance-help-scope',
-      path: '/__dev/product-engineering',
+      path: '/__dev/flow-explorer',
       viewport: { width: 1440, height: 1000 },
       verify: async (page) => {
         const before = await page.evaluate(() => localStorage.getItem('admin_erp_preferences'))

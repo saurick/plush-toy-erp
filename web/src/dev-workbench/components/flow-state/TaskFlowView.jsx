@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
@@ -51,18 +52,21 @@ function MaterialHandoff({ row, catalog, reading }) {
     : '退回时填写原因。工程修订后重新送审，新一轮从老板审核开始。'
   return (
     <>
-      <WorkbenchToolbar view={<strong>模拟路径</strong>}>
-        <Segmented
-          aria-label="模拟审批路径"
-          options={outcomes}
-          value={outcomes[index]}
-          onChange={(next) => {
-            const choice = outcomes.indexOf(next)
-            setIndex(choice)
-            select(choice === 1 ? 'boss_review' : choice === 2 ? 'finance_review' : row.relationRef.substepKey)
-          }}
-        />
-      </WorkbenchToolbar>
+      {reading.renderControls(
+        <>
+          <strong>模拟路径</strong>
+          <Segmented
+            aria-label="模拟审批路径"
+            options={outcomes}
+            value={outcomes[index]}
+            onChange={(next) => {
+              const choice = outcomes.indexOf(next)
+              setIndex(choice)
+              select(choice === 1 ? 'boss_review' : choice === 2 ? 'finance_review' : row.relationRef.substepKey)
+            }}
+          />
+        </>
+      )}
       <p role="status">{steps.get('material_submit').label}后交老板。{outcome}</p>
       <TaskSwimlanes {...reading.lanes} flow={model} index={index} selected={selected} onPick={select} />
       <WorkbenchFacts
@@ -94,18 +98,21 @@ function ApprovalRoute({ catalog, reference, reading }) {
     <>
       {route ? (
         <>
-          <WorkbenchToolbar view={<strong>登记审批路径</strong>}>
-            <FixedFilterPicker
-              label="办理分支"
-              value={String(choice)}
-              options={routes.map(({ label }, i) => ({ value: String(i), label }))}
-              onChange={(value) => {
-                const next = Number(value)
-                setChoice(next)
-                select(routes[next].steps.includes(node) ? node.key : null)
-              }}
-            />
-          </WorkbenchToolbar>
+          {reading.renderControls(
+            <>
+              <strong>登记审批路径</strong>
+              <FixedFilterPicker
+                label="办理分支"
+                value={String(choice)}
+                options={routes.map(({ label }, i) => ({ value: String(i), label }))}
+                onChange={(value) => {
+                  const next = Number(value)
+                  setChoice(next)
+                  select(routes[next].steps.includes(node) ? node.key : null)
+                }}
+              />
+            </>
+          )}
           <p role="status">模拟路径 · {route.label} · {route.steps.at(-1).label}
             {!route.steps.includes(node) && ` · 此分支不经过「${node.label}」`}
           </p>
@@ -165,15 +172,13 @@ function RelatedSteps({ steps, row, initial, reading, catalog }) {
   )
   return (
     <>
-      {steps.length > 1 && (
-        <WorkbenchToolbar>
-          <FixedFilterPicker
-            label="所属环节"
-            value={stage}
-            onChange={(key) => { change(key); select(undefined) }}
-            options={steps.map((item) => ({ value: item.stage, label: item.label }))}
-          />
-        </WorkbenchToolbar>
+      {steps.length > 1 && reading.renderControls(
+        <FixedFilterPicker
+          label="所属环节"
+          value={stage}
+          onChange={(key) => { change(key); select(undefined) }}
+          options={steps.map((item) => ({ value: item.stage, label: item.label }))}
+        />
       )}
       {diagram}
     </>
@@ -190,14 +195,17 @@ function ExceptionHandoff({ reference, catalog, reading }) {
   const selected = flow.nodes.find((item) => item.key === focus)
   return (
     <>
-      <WorkbenchToolbar view={<strong>{guide.label}</strong>}>
-        <FixedFilterPicker
-          label="处理方案"
-          options={plans.map(({ key, label }) => ({ value: key, label }))}
-          value={plan}
-          onChange={(key) => { change(key); select(node) }}
-        />
-      </WorkbenchToolbar>
+      {reading.renderControls(
+        <>
+          <strong>{guide.label}</strong>
+          <FixedFilterPicker
+            label="处理方案"
+            options={plans.map(({ key, label }) => ({ value: key, label }))}
+            value={plan}
+            onChange={(key) => { change(key); select(node) }}
+          />
+        </>
+      )}
       <p>{guide.source}</p>
       <BpmnFlow
         key={plan}
@@ -215,10 +223,12 @@ function ExceptionHandoff({ reference, catalog, reading }) {
   )
 }
 
-function Handoff({ row, catalog, initialAction, saved }) {
+function Handoff({ row, catalog, initialAction, saved, controlsHost }) {
   const viewport = useRef(null)
   const reading = {
     saved,
+    // 路径选择与图中节点共用各分支的状态，切换事项时一起卸载。
+    renderControls: (controls) => controlsHost && createPortal(controls, controlsHost),
     lanes: { viewportRef: viewport, initialViewport: saved?.viewport },
     graph: { readingViewportRef: viewport, initialReadingViewport: saved?.graph },
     capture: (selection) => ({
@@ -242,7 +252,7 @@ function Handoff({ row, catalog, initialAction, saved }) {
     <>
       {ref && (
         <>
-          {row.processRefs.length > 1 ? (
+          {row.processRefs.length > 1 ? reading.renderControls(
             <FixedFilterPicker
               label="适用流程"
               value={variant}
@@ -274,12 +284,13 @@ function Handoff({ row, catalog, initialAction, saved }) {
 
 export default function TaskFlowView({ catalog, stage, action }) {
   const { state } = useLocation()
+  const [controlsHost, setControlsHost] = useState(null)
   const [saved, setSaved] = useState(() => state?.flowRestoreFrame?.sourceContext?.taskFlow)
   const [key, choose] = useState(() => saved?.key || stage || TASK_HANDLING_ROWS.find((item) => item.relationRef?.substepKey === 'boss_review')?.key)
   const row = TASK_HANDLING_ROWS.find((item) => item.key === key)
   return (
     <section className="erp-task-flow" aria-label="任务流">
-      <WorkbenchToolbar surface>
+      <WorkbenchToolbar surface aria-label="任务流操作">
         <DefinitionSelect
           id="task-flow-step"
           label="选择办理事项"
@@ -288,9 +299,19 @@ export default function TaskFlowView({ catalog, stage, action }) {
           groups={taskFlowGroups}
           onChange={(value) => { setSaved(null); choose(value) }}
         />
+        <div ref={setControlsHost} className="erp-task-flow__options" />
       </WorkbenchToolbar>
       <WorkbenchSurface className="erp-task-handoff">
-        {row ? <Handoff key={key} row={row} saved={saved} catalog={catalog} initialAction={key === stage ? action : undefined} /> : <p>请选择要核对的办理事项。</p>}
+        {row ? (
+          <Handoff
+            key={key}
+            row={row}
+            saved={saved}
+            catalog={catalog}
+            controlsHost={controlsHost}
+            initialAction={key === stage ? action : undefined}
+          />
+        ) : <p>请选择要核对的办理事项。</p>}
       </WorkbenchSurface>
     </section>
   )

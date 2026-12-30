@@ -33,7 +33,7 @@ export default function WorkflowTaskPagination({
           pageSize={pageSize}
           total={total}
           disabled={loading}
-          showSizeChanger={{ 'aria-label': `每页${recordLabel}数`, showSearch: false }}
+          showSizeChanger={pageSizeOptions.length > 1 && { 'aria-label': `每页${recordLabel}数`, showSearch: false }}
           pageSizeOptions={pageSizeOptions}
           showTotal={(count, range) => renderPaginationStatus(count, range, statusText)}
           onChange={(page, nextPageSize) => onChange(nextPageSize === pageSize ? page : 1, nextPageSize)}

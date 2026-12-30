@@ -115,7 +115,7 @@ function fixture({ size = 9, foreignSource = false } = {}) {
     readPayments: async () => balances(),
     transitionPayment,
     writes: () => writes,
-    plan: { dataVersion: "2026.11.07-v9" },
+    plan: { dataVersion: "2026.12.29-v10" },
   };
 }
 

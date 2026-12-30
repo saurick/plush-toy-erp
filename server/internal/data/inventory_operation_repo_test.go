@@ -11,6 +11,10 @@ import (
 
 	"github.com/go-kratos/kratos/v2/log"
 	"github.com/shopspring/decimal"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 func TestInventoryOperationTransferPostCancelAndReplay(t *testing.T) {
@@ -53,6 +57,13 @@ func TestInventoryOperationTransferPostCancelAndReplay(t *testing.T) {
 	if err != nil || replay.ID != created.ID {
 		t.Fatalf("replay=%#v err=%v", replay, err)
 	}
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(tp)
+	defer func() { otel.SetTracerProvider(previous); _ = tp.Shutdown(t.Context()) }()
+	ctx, parent := tp.Tracer("test").Start(ctx, "inventory.transfer")
+	defer parent.End()
 	posted, err := operationUC.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: created.Version, ActorID: 2})
 	if err != nil || posted.Status != biz.InventoryOperationStatusPosted {
 		t.Fatalf("posted=%#v err=%v", posted, err)
@@ -74,6 +85,19 @@ func TestInventoryOperationTransferPostCancelAndReplay(t *testing.T) {
 	assertInventoryOperationLotBalance(t, ctx, uc, fixtures.materialID, to.ID, lot.ID, fixtures.unitID, "0")
 	if _, err := operationUC.CancelInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: posted.Version, ActorID: 2, Reason: "不同原因"}); !errors.Is(err, biz.ErrInventoryOperationVersionConflict) {
 		t.Fatalf("different-intent cancel replay err=%v", err)
+	}
+	spans := recorder.Ended()
+	if len(spans) != 5 {
+		t.Fatalf("expected one business span per attempt, got %d", len(spans))
+	}
+	for i, want := range []codes.Code{codes.Ok, codes.Ok, codes.Error, codes.Ok, codes.Error} {
+		name := "inventory.post_operation"
+		if i >= 3 {
+			name = "inventory.cancel_operation"
+		}
+		if spans[i].Name() != name || spans[i].Parent().SpanID() != parent.SpanContext().SpanID() || spans[i].Status().Code != want {
+			t.Fatalf("bad transfer span at attempt %d", i)
+		}
 	}
 }
 
@@ -236,14 +260,6 @@ func TestManualInventoryOperationDraftSaveStopsAfterProcessStart(t *testing.T) {
 		Items: []biz.InventoryOperationDraftItemSave{{ID: created.Items[0].ID, AdjustmentQuantity: decimal.NewFromInt(3)}},
 	}, 1); !errors.Is(err, biz.ErrProcessSourceLifecycleDependency) {
 		t.Fatalf("save after process start err=%v", err)
-	}
-}
-
-func assertInventoryOperationBalance(t *testing.T, ctx context.Context, uc *biz.InventoryUsecase, materialID, warehouseID, unitID int, want string) {
-	t.Helper()
-	got, err := uc.GetInventoryBalance(ctx, biz.InventoryBalanceKey{SubjectType: biz.InventorySubjectMaterial, SubjectID: materialID, WarehouseID: warehouseID, UnitID: unitID})
-	if err != nil || got.Quantity.String() != want {
-		t.Fatalf("balance warehouse=%d got=%v err=%v want=%s", warehouseID, got, err, want)
 	}
 }
 

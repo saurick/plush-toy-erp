@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
-import { SettingOutlined } from '@ant-design/icons'
-import { Alert, Button, Space, Tag, Typography } from 'antd'
+import { Alert, Button, Tag, Typography } from 'antd'
+import { WorkbenchSurface, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
@@ -84,20 +84,27 @@ export default function DevCustomerConfigPage() {
     }
   }, [releaseBatch, releaseBatchesState.status, route])
 
+  const scope = (
+    <section
+      className="erp-dev-workbench-scope erp-dev-customer-context"
+      aria-label="客户配置范围"
+    >
+      <CustomerPackageSelector
+        overview={overview}
+        onChange={route.selectCustomer}
+      />
+      {!isMissingCustomer ? (
+        <Tag>{overview.customerPackageSummary.status === 'draft' ? '工作区草案' : '工作区候选'}</Tag>
+      ) : null}
+    </section>
+  )
   return (
     <main className="erp-dev-customer-page erp-dev-workspace-page erp-dev-tool-page erp-dev-delivery-workspace">
       <DevPageNav />
       <DevPageHeader
         className="erp-dev-customer-header"
         title={
-          <div className="erp-dev-customer-header__copy">
-            <Space align="center" size={10}>
-              <SettingOutlined className="erp-dev-customer-header__icon" />
-              <Title className="erp-dev-customer-title" level={1}>
-                客户配置
-              </Title>
-            </Space>
-          </div>
+          <Title className="erp-dev-customer-title" level={1}>客户配置</Title>
         }
         primaryNavigation={isMissingCustomer}
         onWorkspaceViewChange={(view) => {
@@ -106,18 +113,6 @@ export default function DevCustomerConfigPage() {
         }}
       >
         <DevReadingReturn />
-        <section
-          className="erp-dev-workbench-header-context erp-dev-customer-context"
-          aria-label="客户配置范围"
-        >
-          <CustomerPackageSelector
-            overview={overview}
-            onChange={route.selectCustomer}
-          />
-          {!isMissingCustomer ? (
-            <Tag>{overview.customerPackageSummary.status === 'draft' ? '工作区草案' : '工作区候选'}</Tag>
-          ) : null}
-        </section>
       </DevPageHeader>
 
       <section
@@ -126,8 +121,13 @@ export default function DevCustomerConfigPage() {
         role={isMissingCustomer ? undefined : 'tabpanel'}
         aria-label={isMissingCustomer ? undefined : (route.activeSection === REVIEW_EXTENSIONS ? CUSTOMER_EXTENSION_VIEW : CUSTOMER_IMPACT_VIEW).label}
       >
-        {isMissingCustomer ? <MissingCustomerPanel overview={overview} /> : (
-          <CustomerConfigReview key={overview.customerKey} route={route}>
+        {isMissingCustomer ? (
+          <div className="erp-workbench-stack">
+            <WorkbenchToolbar surface>{scope}</WorkbenchToolbar>
+            <WorkbenchSurface><MissingCustomerPanel overview={overview} /></WorkbenchSurface>
+          </div>
+        ) : (
+          <CustomerConfigReview key={overview.customerKey} route={route} scope={scope}>
             {(controlsHost) => <CustomerConfigTaskContent route={route} operations={operations} controlsHost={controlsHost} />}
           </CustomerConfigReview>
         )}

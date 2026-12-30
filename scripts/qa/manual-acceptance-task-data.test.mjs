@@ -59,6 +59,7 @@ import {
   MANUAL_ACCEPTANCE_DATASET_KEY,
   manualAcceptanceTargetConfirmation,
 } from "./manual-acceptance-target-policy.mjs";
+import { runtimeIdentityResponse } from "./test-fixtures/runtime-identity.mjs";
 
 const NOW_SEC = 1_800_000_000;
 
@@ -120,8 +121,8 @@ const RUNTIME_ADMIN_ID = 100;
 
 test("manual acceptance runtime source report binds five exact forward-only sales order candidates to the same simulated dataset", () => {
   const plan = buildLocalTaskMutationPlan({
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
   });
   const candidates = Array.from({ length: 5 }, (_, index) => ({
     id: 100 + index,
@@ -232,21 +233,6 @@ function jsonResponse(data, code = 0, message = "OK") {
     status: 200,
     async json() {
       return { result: { code, message, data } };
-    },
-  };
-}
-
-function runtimeIdentityResponse() {
-  return {
-    ok: true,
-    status: 200,
-    redirected: false,
-    headers: {
-      get: (name) =>
-        name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-    },
-    async text() {
-      return "runtime identity matched";
     },
   };
 }
@@ -599,8 +585,8 @@ function createSalesOrderRuntimeEvidenceMock(sources) {
 
 test("runtime evidence advances five simulated sales orders through the formal process path", async () => {
   const plan = buildLocalTaskMutationPlan({
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
   });
   const sources = Array.from({ length: 5 }, (_, index) => ({
     id: 201 + index,
@@ -1463,15 +1449,15 @@ test("long-lived workbench keeps thirty stable actionable tasks for every role",
 
 test("warehouse scenarios stay in the trial namespace and never fill the formal shipping release page", () => {
   const plan = buildManualAcceptanceTaskDataPlan({
-    runId: "20261107-V9",
-    dataVersion: "2026.11.07-v9",
+    runId: "20261229-V10",
+    dataVersion: "2026.12.29-v10",
     nowSec: NOW_SEC,
   });
   const warehouseTasks = plan.tasks.filter(
     (task) => task.roleKey === "warehouse",
   );
 
-  assert.equal(TASK_COPY_REVISION, "PLAIN9");
+  assert.equal(TASK_COPY_REVISION, "PLAIN10");
   assert.equal(warehouseTasks.length, 90);
   assert.equal(plan.summary.byTaskGroup.trial_warehouse_work, 90);
   assert.equal(plan.summary.byTaskGroup.shipment_finance_approval, undefined);
@@ -1755,7 +1741,7 @@ test("CLI documents and parses the output report boundary", () => {
     help.stdout,
     /--database-name plush_erp_acceptance_20260728_delivery_dev/u,
   );
-  assert.match(help.stdout, /--run-id 20261107-V9/u);
+  assert.match(help.stdout, /--run-id 20261229-V10/u);
   assert.doesNotMatch(help.stdout, /127\.0\.0\.1:8300/u);
   assert.match(help.stdout, /MANUAL_ACCEPTANCE_ADMIN_PASSWORD/u);
   assert.match(help.stdout, /used only for debug\.capabilities/u);
@@ -2074,13 +2060,13 @@ test("applies and safely resumes the 810-task batch through current CAS action c
 test("long-lived workbench retains its old retirement scope but rejects preparing tasks without sources", async () => {
   const previousPlan = buildLocalTaskMutationPlan({
     runId: LONG_LIVED_WORKBENCH_BATCH_RUN_ID,
-    dataVersion: "2026.11.07-v9",
+    dataVersion: "2026.12.29-v10",
     nowSec: NOW_SEC,
     taskProfile: TASK_PROFILE_LONG_LIVED_WORKBENCH,
   });
   const currentPlan = buildLocalTaskMutationPlan({
-    runId: "20261107-V9",
-    dataVersion: "2026.11.07-v9",
+    runId: "20261229-V10",
+    dataVersion: "2026.12.29-v10",
     nowSec: NOW_SEC + 86_400,
     taskProfile: TASK_PROFILE_LONG_LIVED_WORKBENCH,
   });
@@ -2261,7 +2247,7 @@ test("legacy retirement rebinds the immutable keep batch schedule before validat
 
 test("long-lived workbench supersession is a no-op only when the whole legacy batch is absent", async () => {
   const keepPlan = buildLocalTaskMutationPlan({
-    runId: "20261107-V9",
+    runId: "20261229-V10",
     nowSec: NOW_SEC,
     taskProfile: TASK_PROFILE_LONG_LIVED_WORKBENCH,
   });
@@ -2355,7 +2341,7 @@ test("legacy retirement rejects overlapping keep task codes before runtime acces
 
 test("PLAIN6 legacy references retain the short visible code scheme for future retirement", () => {
   const legacyBatch = buildLegacyManualAcceptanceTaskBatchReference({
-    runId: "20261107-V9",
+    runId: "20261229-V10",
     copyRevision: "PLAIN6",
   });
   assert.equal(legacyBatch.codeScheme, "short-v5");
@@ -2386,8 +2372,8 @@ test("customer-trial-133 task apply binds exact attestation and live debug capab
   const plan = buildManualAcceptanceTaskDataPlan({
     target: CUSTOMER_TRIAL_133_TARGET,
     backendURL: CUSTOMER_TRIAL_133_ORIGIN,
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
     nowSec: NOW_SEC,
   });
   const mock = createMockRuntime({
@@ -2406,8 +2392,8 @@ test("customer-trial-133 task apply binds exact attestation and live debug capab
 
   assert.equal(report.target, CUSTOMER_TRIAL_133_TARGET);
   assert.equal(report.datasetKey, MANUAL_ACCEPTANCE_DATASET_KEY);
-  assert.equal(report.dataVersion, "2026.11.07-v9");
-  assert.equal(report.runId, "20261107-V9");
+  assert.equal(report.dataVersion, "2026.12.29-v10");
+  assert.equal(report.runId, "20261229-V10");
   assert.equal(report.summary.persisted, 810);
   assert.deepEqual(report.runtime.targetAttestation, {
     source: "out-of-band",
@@ -2426,8 +2412,8 @@ test("customer-trial-133 accepts a later immutable release when the CAS migratio
   const plan = buildManualAcceptanceTaskDataPlan({
     target: CUSTOMER_TRIAL_133_TARGET,
     backendURL: CUSTOMER_TRIAL_133_ORIGIN,
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
     nowSec: NOW_SEC,
   });
   const laterRelease = "56ecf873796ffafc53f12a3cd5f8b7adb0214581";
@@ -2452,8 +2438,8 @@ test("customer-trial-133 rejects an old Workflow migration before login or write
   const plan = buildManualAcceptanceTaskDataPlan({
     target: CUSTOMER_TRIAL_133_TARGET,
     backendURL: CUSTOMER_TRIAL_133_ORIGIN,
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
     nowSec: NOW_SEC,
   });
   let fetchCount = 0;

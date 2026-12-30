@@ -54,6 +54,7 @@ import {
   filterShipmentProductSKUOptions,
 } from '../../utils/businessLineItems.mjs'
 import { numeric20Scale6Units } from '../../utils/numeric20Scale6.mjs'
+import BusinessCellStack from '../business-list/BusinessCellStack.jsx'
 import { PRODUCT_SKU_LABEL, inventoryLotOption, productReferenceLabel, referenceLabel, uniqueReferenceOptions } from '../../utils/referenceSelectOptions.mjs'
 import {
   calculateShipmentLineNetWeightG,
@@ -1151,7 +1152,7 @@ function ShipmentItemsTable({
       dataSource={items}
       pagination={false}
       locale={{ emptyText: <Empty description="暂无出货明细" /> }}
-      scroll={{ x: hasFinalShipmentWeight(status) ? 1340 : 1040 }}
+      scroll={{ x: hasFinalShipmentWeight(status) ? 1770 : 1450 }}
       columns={[
         {
           title: '销售订单行',
@@ -1181,16 +1182,18 @@ function ShipmentItemsTable({
         },
         {
           align: 'left',
-          title: '仓库 / 批次 / 单位',
-          width: 260,
-          render: (_, record) =>
-            [
-              referenceLabel(warehouseOptions, record.warehouse_id, '仓库'),
-              referenceLabel(inventoryLotOptions, record.lot_id, '批次'),
-              referenceLabel(unitOptions, record.unit_id, '单位'),
-            ].join(' '),
+          title: '仓库与批次',
+          key: 'warehouseLot',
+          width: 210,
+          render: (_, record) => (
+            <BusinessCellStack
+              primary={referenceLabel(warehouseOptions, record.warehouse_id, '仓库', { emptyText: '' })}
+              secondary={referenceLabel(inventoryLotOptions, record.lot_id, '批次', { emptyText: '' })}
+            />
+          ),
         },
         { align: 'right', title: '数量', dataIndex: 'quantity', width: 120 },
+        { title: '单位', dataIndex: 'unit_id', width: 80, render: (value) => referenceLabel(unitOptions, value, '单位') },
         {
           align: 'left',
           title: '包装说明',

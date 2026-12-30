@@ -1,21 +1,13 @@
 import { openBusinessTableTool } from './businessTableTools.mjs'
-import { BUSINESS_USABILITY_CATALOG, getBusinessHelpItem } from '../../src/erp/config/businessUsabilityCatalog.mjs'
+import { BUSINESS_USABILITY_CATALOG, getBusinessHelpItem, getBusinessUsabilityEntry } from '../../src/erp/config/businessUsabilityCatalog.mjs'
 import { PURCHASE_RECEIPT_STEPS } from '../../src/common/consts/purchaseReceiptSteps.mjs'
 
 export async function openBusinessPageGuide(page, trigger, { keyboard = false, touch = false } = {}) {
   if (keyboard) await trigger.press('Enter')
   else if (touch) await trigger.tap()
   else await trigger.click()
-  const preview = page.locator('.erp-supplemental-help-popover:visible .erp-business-page-help-preview')
-  const open = preview.getByRole('button', { name: '这页怎么用', exact: true })
-  await open.waitFor()
-  if (keyboard) {
-    await trigger.press('Tab')
-    await page.waitForFunction(() => document.activeElement?.closest('.erp-business-page-help-preview'))
-    await page.keyboard.press('Enter')
-  } else if (touch) await open.tap()
-  else await open.click()
-  await preview.waitFor({ state: 'hidden' })
+  await page.locator('.erp-business-page-help-modal[role="dialog"]').waitFor()
+  await page.locator('.erp-supplemental-help-popover:visible').waitFor({ state: 'hidden' })
 }
 
 export function createBusinessPageHelpScenarios({ assert, assertNoHorizontalOverflow, customerRuntimeEffectiveSession, outputDir, path }) {
@@ -63,16 +55,24 @@ export function createBusinessPageHelpScenarios({ assert, assertNoHorizontalOver
             exact: true,
           })
           await trigger.hover()
-          const preview = page.locator('.erp-supplemental-help-popover:visible .erp-business-page-help-preview')
-          await preview.getByText(entry.task, { exact: true }).waitFor()
+          const preview = page.locator('.erp-supplemental-help-popover:visible')
+          assert.equal(await preview.count(), 0)
+          assert.equal(await trigger.getAttribute('aria-haspopup'), 'dialog')
           assert.equal(await trigger.locator('[data-icon="info-circle"]').count(), 1)
-          assert.equal(await trigger.getAttribute('aria-expanded'), 'true')
+          assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
           assert.equal(await page.getByRole('dialog').count(), 0)
           await openBusinessPageGuide(page, trigger)
           const dialog = page.getByRole('dialog', {
             name: `${entry.title}怎么用`,
             exact: true,
           })
+          // 弹窗打开时背景对辅助技术隐藏，只有此处需要检查背景按钮状态。
+          const backgroundTrigger = page.getByRole('button', {
+            name: `查看${entry.title}页面说明`, exact: true, includeHidden: true,
+          })
+          assert.equal(await backgroundTrigger.getAttribute('aria-expanded'), 'true')
+          await dialog.getByText(entry.task, { exact: true }).waitFor()
+          assert.equal(await dialog.getByRole('button', { name: '这页怎么用' }).count(), 0)
           assert.equal(new URL(page.url()).pathname, entry.path, '页内帮助保留来源页面')
           if (entry.key === 'inbound') {
             await verifyPurchaseReceiptGuide(page, dialog)
@@ -86,7 +86,18 @@ export function createBusinessPageHelpScenarios({ assert, assertNoHorizontalOver
               await explanations.first().getByText(entry.items[0].explanation, { exact: true }).waitFor()
             }
           }
-          assert.equal(await dialog.getByRole('link').count(), 0)
+          const viewKey = { inventory: 'balances', inbound: 'purchase', 'accessories-purchase': 'list', 'processing-contracts': 'contracts' }[entry.key]
+          const view = getBusinessUsabilityEntry(entry.key, viewKey)
+          await dialog.getByText(`数据来源：${view.sourceHint}`, { exact: true }).waitFor()
+          const nodes = [...view.upstreamPageKeys, ...view.downstreamPageKeys]
+          const flow = dialog.getByRole('region', { name: '上下游来源' })
+          assert.equal(await flow.count(), Number(nodes.length > 0))
+          if (nodes.length) {
+            assert.equal(await flow.locator('[aria-current="step"] b').textContent(), view.viewTitle || view.title)
+          }
+          const expectedLinks = nodes.filter((key) => customerRuntimeEffectiveSession.pages.includes(key))
+            .map((key) => getBusinessUsabilityEntry(key).path)
+          assert.deepEqual(await dialog.getByRole('link').evaluateAll((items) => items.map((item) => item.getAttribute('href'))), expectedLinks)
           await assertNoHorizontalOverflow(page, `${entry.key} 页内帮助`)
           await dialog.getByRole('button', { name: '我知道了', exact: true }).focus()
           await page.keyboard.press('Escape')
@@ -135,6 +146,7 @@ export function createBusinessPageHelpScenarios({ assert, assertNoHorizontalOver
         await openBusinessPageGuide(page, trigger, { keyboard: true })
         const dialog = page.getByRole('dialog', { name: '入库办理怎么用', exact: true })
         await verifyPurchaseReceiptGuide(page, dialog)
+        assert.equal(await dialog.getByRole('link').count(), 0)
         await dialog.getByRole('button', { name: '我知道了', exact: true }).click()
         await dialog.waitFor({ state: 'hidden' })
         await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '查看入库办理页面说明')

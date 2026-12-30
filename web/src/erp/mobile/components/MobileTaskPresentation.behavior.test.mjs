@@ -177,7 +177,7 @@ test('手机回执去重相同意见，同时保留不同说明、未知结果�
   assert.ok(fields().includes('仓库尚未复核。'))
   assert.equal(document.querySelector('[data-outcome="failed"]').getAttribute('role'), 'alert')
   assert.match(document.querySelector('[data-outcome="failed"]').textContent, /本次操作未完成/u)
-  assert.equal(document.querySelectorAll('[data-step-key]').length, 3)
+  assert.deepEqual([...document.querySelectorAll('[data-step-key]')].map((tab) => tab.textContent), ['任务资料', '处理记录'])
 })
 
 test('手机最近记录与完整记录共用事件表达，审计详情保留精确时间与版本', async (t) => {

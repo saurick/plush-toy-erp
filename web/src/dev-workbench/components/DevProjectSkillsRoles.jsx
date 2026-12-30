@@ -1,19 +1,18 @@
-import React, { useCallback, useRef } from 'react'
-import { createPortal } from 'react-dom'
-import { useOutletContext } from 'react-router-dom'
-import { Alert } from 'antd'
-import {
-  ArrowDownOutlined, ArrowUpOutlined, CheckOutlined,
-} from '@ant-design/icons'
+import React, { useCallback, useState } from 'react'
+import { CheckOutlined } from '@ant-design/icons'
+import { ReadingSwitch } from './WorkbenchReadingViews.jsx'
+import DevProjectSkillsState from './DevProjectSkillsState.jsx'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import { DevPageRefresh } from './DevPageHeader.jsx'
+import DevProjectSkillsRoleFlow from './DevProjectSkillsRoleFlow.jsx'
 import DevProjectSkillsSubagents from './DevProjectSkillsSubagents.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import SearchInput from '@/common/components/SearchInput'
-import { WorkbenchSection, WorkbenchSurface, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
+import { WorkbenchSection, WorkbenchSurface, WorkbenchToolbar, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
 import { DevDocumentReferenceLink } from './DevReadingNavigation.jsx'
 import { CHAT_EFFORTS, NODE_RULES_REFERENCE, filterAgentTasks, roleColumns } from '../config/devProjectSkillsRoles.mjs'
 import '../styles/dev-project-skills-roles.css'
@@ -44,18 +43,17 @@ const stages = [
   ['boundary', '调用限制'],
 ]
 
-function EntryRoutes({ roles, rulesRef, onReturn }) {
+function EntryRoutes({ roles }) {
   // 两端共用同一行标题，长短不同的规则也能按阶段横向核对。
   const routes = entries.map(({ label }) => roles.entryRoutes.find(({ entry }) => entry === label))
   return (
-    <div ref={rulesRef} tabIndex={-1} className="erp-dev-skills-roles__rules">
+    <div className="erp-dev-skills-roles__rules">
       <WorkbenchSection
         flat
         title="起手与授权规则"
         aria-label="起手路线对照"
-        tools={<ToolbarButton icon={<ArrowUpOutlined aria-hidden="true" />} onClick={onReturn}>返回任务表</ToolbarButton>}
       >
-        <table className="erp-dev-tool-table erp-dev-skills-roles__routes" data-table-lines="appearance" aria-label="按阶段对照起手规则">
+        <AppReadTable className="erp-dev-tool-table erp-dev-skills-roles__routes" aria-label="按阶段对照起手规则">
           <thead>
             <tr>
               <th>核对项</th>
@@ -70,16 +68,18 @@ function EntryRoutes({ roles, rulesRef, onReturn }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </AppReadTable>
         <dl className="erp-dev-skills-roles__notice">
-          <dt>单一写入者</dt><dd>{roles.boundaryRule}</dd>
+          <dt>Codex 模型</dt><dd>{roles.codexRule}</dd>
+          <dt>Gemini 模型</dt><dd>{roles.geminiRule}</dd>
+          <dt>调用边界</dt><dd>{roles.boundaryRule}</dd>
           <dt>跨会话复核</dt>
           <dd>
-            交接同版差异、测试回执与实页证据，由接收方独立只读复核。业务节点按
+            同版差异、回执与实页由接收方独立复核。按
             <DevDocumentReferenceLink path={NODE_RULES_REFERENCE.path} headingId={NODE_RULES_REFERENCE.headingId}>业务节点驱动规范</DevDocumentReferenceLink>
-            核对输入、条件、执行、提交与输出。用 CLI Harness <code>{NODE_RULES_REFERENCE.command}</code> 查节点分类、连线规则和业务链。
+            核对节点，用 <code>{NODE_RULES_REFERENCE.command}</code> 查分类、连线与业务链。
           </dd>
-          <dt>网页选档</dt><dd>{roles.webRule}发送前核实目标、模型、档位和速度。</dd>
+          <dt>网页选档（仅 Codex）</dt><dd>默认使用 {roles.model} {roles.defaultEffort}。{roles.webRule}发送前核实目标、模型、档位和速度。</dd>
           <dt>联合裁定</dt><dd>{roles.jointRule}</dd>
         </dl>
       </WorkbenchSection>
@@ -142,7 +142,7 @@ function RoleTable({ tasks, columns, selected, onSelect, selectedTrigger }) {
   const visible = columns.filter((key) => key !== 'chat' && key !== 'start')
   return (
     <div className="erp-dev-tool-table-wrap">
-      <table className="erp-dev-tool-table erp-dev-skills-roles__table" data-table-lines="appearance" aria-label="按任务对照协作分工">
+      <AppReadTable className="erp-dev-tool-table erp-dev-skills-roles__table" aria-label="按任务对照协作分工">
         <thead>
           <tr>
             <th>任务场景</th>
@@ -178,23 +178,14 @@ function RoleTable({ tasks, columns, selected, onSelect, selectedTrigger }) {
             )
           })}
         </tbody>
-      </table>
+      </AppReadTable>
     </div>
   )
 }
 
-export default function DevProjectSkillsRoles({ roles, params, updateQuery, onReload, loading }) {
-  const tools = useOutletContext()
-  const rulesRef = useRef(null)
-  const returnRef = useRef(null)
-  const showRules = () => {
-    rulesRef.current.scrollIntoView({ block: 'start' })
-    rulesRef.current.focus({ preventScroll: true })
-  }
-  const returnToTasks = () => {
-    returnRef.current?.scrollIntoView({ block: 'center' })
-    returnRef.current?.focus({ preventScroll: true })
-  }
+export default function DevProjectSkillsRoles({ roles, params, updateQuery, onReload, loading, health }) {
+  const [reading, setReading] = useState('tasks')
+  const showTasks = reading === 'tasks'
   const { remember, close, afterOpenChange } = useWorkbenchPanelFocus()
   // 从深链接或刷新恢复详情时，也要能回到当前任务。
   const selectedTrigger = useCallback((node) => {
@@ -202,46 +193,49 @@ export default function DevProjectSkillsRoles({ roles, params, updateQuery, onRe
   }, [remember])
   if (!roles?.model || !roles.tasks?.length || !roles.entryRoutes?.length) {
     return (
-      <Alert
-        type="error"
-        showIcon
-        message="Agent 分工暂时无法读取"
+      <DevProjectSkillsState
+        title="Agent 分工暂时无法读取"
         description="请核对协作 Skill 的场景选档、起手路线、分工表和开发服务版本。"
-        action={<ToolbarButton onClick={onReload}>重新读取</ToolbarButton>}
+        onReload={onReload}
       />
     )
   }
-  const view = views.find(({ value }) => value === params.get('lead'))?.value || ''
+  const { value: view } = views.find(({ value }) => value === params.get('lead')) ?? views[0]
   const columns = roleColumns(view)
   const keyword = params.get('q') || ''
-  const categories = [...new Set(roles.tasks.map((task) => task.category))]
   const tasks = filterAgentTasks(roles, view, keyword)
   const selected = tasks.find((task) => task.name === params.get('task'))
   const switchView = (value) => {
     const keep = selected && filterAgentTasks(roles, value, keyword).includes(selected)
     updateQuery({ lead: value }, keep ? [] : ['task'])
   }
-  const settings = (
-    <>
-      <span>网页模型 · {roles.model}</span>
-      {categories.map((category) => (
-        <span key={category}>{category} · {roles.tasks.filter((task) => task.category === category).length} 项</span>
-      ))}
-      <ToolbarButton ref={returnRef} icon={<ArrowDownOutlined aria-hidden="true" />} onClick={showRules}>起手与授权规则</ToolbarButton>
-    </>
-  )
   return (
     <>
-      {tools && createPortal(settings, tools)}
-      <DevPageRefresh label="重新读取 Skill" loading={loading} onClick={onReload} />
-      <WorkbenchSurface className="erp-workbench-stack erp-dev-skills-roles">
-        {import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)
-          ? <DevProjectSkillsSubagents refreshing={loading} /> : null}
-        <WorkbenchSection
-          flat
-          title="协作分工"
-          description={<span role="status">{tasks.length} 项 · Codex 与 Gemini（Antigravity）均可统筹全场景，独立完成高保真原型与可视化。</span>}
-          tools={
+      <WorkbenchSurface kind="operations">
+        <WorkbenchToolbar
+          view={
+            <ReadingSwitch
+              label="分工查阅方式"
+              value={reading}
+              onChange={setReading}
+              options={[
+                { value: 'tasks', label: '协作分工' },
+                { value: 'flow', label: '协作流程' },
+                { value: 'rules', label: '起手与授权规则' },
+              ]}
+            />
+          }
+          tools={showTasks && view !== 'Gemini' && (
+            <span className="erp-dev-skills-roles__tools">网页默认 · {roles.model} {roles.defaultEffort}</span>
+          )}
+          actions={
+            <>
+              {health}
+              <DevPageRefresh local label="重新读取 Skill" loading={loading} onClick={onReload} />
+            </>
+          }
+        >
+          {showTasks && (
             <>
               <FilterChipGroup aria-label="选择分工视图" options={views} value={view} onChange={switchView} />
               <SearchInput
@@ -254,29 +248,41 @@ export default function DevProjectSkillsRoles({ roles, params, updateQuery, onRe
                 onFilter={(value) => updateQuery({ q: value }, ['task'])}
               />
             </>
-          }
-        >
-          {tasks.length ? (
-            <RoleTable
-              tasks={tasks}
-              columns={columns}
-              selected={selected?.name}
-              selectedTrigger={selectedTrigger}
-              onSelect={(task) => updateQuery({ task })}
-            />
+          )}
+        </WorkbenchToolbar>
+        {import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)
+          ? <DevProjectSkillsSubagents refreshing={loading} /> : null}
+      </WorkbenchSurface>
+      <WorkbenchSurface className="erp-workbench-stack erp-dev-skills-roles">
+        {reading === 'rules' && <EntryRoutes roles={roles} />}
+        {reading === 'flow' && <DevProjectSkillsRoleFlow />}
+        {showTasks && (
+          <WorkbenchSection
+            flat
+            title="协作分工"
+            description={<span role="status">{tasks.length} 项 · 点选行查看交接与验收依据</span>}
+          >
+            {tasks.length ? (
+              <RoleTable
+                tasks={tasks}
+                columns={columns}
+                selected={selected?.name}
+                selectedTrigger={selectedTrigger}
+                onSelect={(task) => updateQuery({ task })}
+              />
           ) : (
             <Empty description="没有匹配的任务">
               <ToolbarButton onClick={() => updateQuery({}, ['lead', 'q', 'task'])}>清除筛选</ToolbarButton>
             </Empty>
           )}
-        </WorkbenchSection>
-        <EntryRoutes roles={roles} rulesRef={rulesRef} onReturn={returnToTasks} />
+          </WorkbenchSection>
+        )}
       </WorkbenchSurface>
       <AppPanel
         title="协作交接"
         closable={{ placement: 'end', 'aria-label': '关闭协作交接' }}
         sidePanel={{ purpose: 'agent-handoff', minOther: 1000 }}
-        open={Boolean(selected)}
+        open={reading === 'tasks' && Boolean(selected)}
         destroyOnHidden
         onClose={() => { close(); updateQuery({ task: '' }) }}
         afterOpenChange={afterOpenChange}

@@ -3,6 +3,7 @@
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { CommandError } from "../lib/cli.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const defaultBackendURL = "http://127.0.0.1:8300";
@@ -23,13 +24,7 @@ const usage = `用法:
   该探针只做无 Authorization 的 get_effective_session 只读请求，用来确认后端可达和未登录 / 缺真实凭据边界。
   它不读取 token、不登录、不调用 publish / activate / rollback、不写数据库、不证明 active revision 已读回。`;
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 export function parseArgs(argv) {
   const options = {

@@ -46,7 +46,7 @@ test('submission responsibility retries, explains amount rules and clears stale 
   assert.doesNotMatch(container.textContent, /老板/)
   fail = false
   await act(async () => container.querySelector('button').click())
-  assert.match(container.textContent, /需审批时：岗位：老板 · 处理人：审批负责人甲 · 待审批/)
+  assert.match(container.textContent, /需审批时：岗位：老板 · 办理人：审批负责人甲 · 待审批/)
   assert.equal(container.querySelector('.erp-workflow-responsibilities__role').textContent, '岗位：老板')
   assert.match(container.textContent, /CNY 5,000 起需审批/)
   let resolve

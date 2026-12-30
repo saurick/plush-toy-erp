@@ -85,7 +85,6 @@ import { createWorkflowModuleSelectionScenarios } from './workflowModuleSelectio
 import { createBusinessDetailsScenarios } from './businessDetailsScenarios.mjs'
 import { createDevFlowStateObservatoryScenarios } from './devFlowStateObservatoryScenarios.mjs'
 import { createDevPurchaseChainVerificationScenarios } from './devPurchaseChainVerificationScenarios.mjs'
-import { createDevBusinessChainPrintScenarios } from './devBusinessChainPrintScenarios.mjs'
 import { createDevDrillRecoveryScenarios } from './devDrillRecoveryScenarios.mjs'
 import { createDevQualityGateScenarios } from './devQualityGateScenarios.mjs'
 import { createDevQualityGateLayoutScenarios } from './devQualityGateLayoutScenarios.mjs'
@@ -520,6 +519,7 @@ export function createStyleL1Scenarios(deps) {
       customerRuntimeEffectiveSession,
     }),
     ...createDevWorkbenchDesktopScenarios({
+      outputDir,
       assert,
       assertNoHorizontalOverflow,
       expectHeading,
@@ -572,13 +572,6 @@ export function createStyleL1Scenarios(deps) {
       assertNoHorizontalOverflow,
       clickERPThemeOption,
       expectHeading,
-      outputDir,
-      path,
-    }),
-    ...createDevBusinessChainPrintScenarios({
-      assert,
-      assertNoHorizontalOverflow,
-      expectText,
       outputDir,
       path,
     }),

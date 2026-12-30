@@ -64,7 +64,7 @@ function restoreReadingPosition(position, card, container) {
 }
 
 // Desktop lists scroll on the page or split pane. Dialog and bounded tables stay local.
-export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef) {
+export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef, measureHeaderRef) {
   const visible = useOverlayScope()?.visible !== false
   const split = useBusinessSplit()
   const splitOpen = split?.open === true
@@ -105,6 +105,14 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
     const page = sharedToolbar ? workspace : card?.closest('[data-page-table-region], .erp-business-page-layout')
     const toolbar = sharedToolbar || page?.querySelector('[data-page-table-toolbar], :scope > .erp-business-operation-panel')
     const container = getContainer()
+    // 文档流中的主表只吸顶列名，筛选区随页面滚走，不参与 ERP 分栏的偏移测量。
+    if (enabled && container === window && page?.dataset.pageTableRegion === 'document') {
+      const desktop = window.matchMedia(DESKTOP_QUERY)
+      const sync = () => setSticky(desktop.matches ? { offsetHeader: 0, getContainer } : false)
+      sync()
+      desktop.addEventListener('change', sync)
+      return () => desktop.removeEventListener('change', sync)
+    }
     if (!enabled || !toolbar || container === window) {
       setSticky((current) => current === false ? current : false)
       return
@@ -209,8 +217,15 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
     const unregisterBeforeCollapse = registerBeforeCollapse?.(saveReadingPosition)
     desktop.addEventListener('change', schedule)
     scheduleRef.current = schedule
+    // 动作分组会改变工具栏高度。只让当前可见的主表在同一次布局中校准吸顶位置。
+    const measureNow = () => {
+      cancelAnimationFrame(frame)
+      measure()
+    }
+    if (sharedToolbar && measureHeaderRef) measureHeaderRef.current = measureNow
     measure()
     return () => {
+      if (measureHeaderRef?.current === measureNow) measureHeaderRef.current = null
       observer.disconnect()
       cancelAnimationFrame(frame)
       cancelAnimationFrame(readingFrame)
@@ -226,7 +241,7 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
       }
       page.style.removeProperty('--erp-list-scroll-padding')
     }
-  }, [cardRef, enabled, toolbarRef, getContainer, registerBeforeCollapse, visible])
+  }, [cardRef, enabled, toolbarRef, measureHeaderRef, getContainer, registerBeforeCollapse, visible])
 
   return { sticky }
 }

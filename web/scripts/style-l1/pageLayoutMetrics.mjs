@@ -68,8 +68,10 @@ export function measurePageMetrics(root, selectors) {
     check(box.top - root.getBoundingClientRect().top, outer, '页头上边距', 1)
     check(parseFloat(getComputedStyle(root).fontSize), text, '正文字号')
     check(parseFloat(getComputedStyle(root).lineHeight), text * 1.5, '正文行高')
-    const tabs = title.matches('[data-business-tool-header], [data-quality-tool-header]')
-    padding(title, '页头', tabs ? 0 : 4, inline)
+    padding(title, '页头', 0, inline)
+    for (const tab of title.querySelectorAll(".erp-dev-workspace-tool-views > [role='tab']")) {
+      check(parseFloat(getComputedStyle(tab).minHeight), 45, '一级页签最小高度')
+    }
     check(parseFloat(getComputedStyle(title).minHeight), topbar, '页头最小高度')
   } else {
     const body = title.querySelector(':scope > .ant-card-body')
@@ -111,6 +113,9 @@ export function measurePageMetrics(root, selectors) {
   }
   const controls = new Set()
   const standardControls = [
+    '[data-workbench-area="operations"] .erp-navigation-tabs--boxed > [role="tab"]',
+    '[data-workbench-area="operations"] .erp-formula-ref',
+    '[data-workbench-area="operations"] .erp-business-toolbar-button:not(.ant-btn-sm,.ant-btn-lg)',
     '.erp-dev-workspace-search__trigger',
     '.erp-search-input.ant-input-affix-wrapper',
     '.ant-select-single:not(.ant-select-sm,.ant-select-lg) .ant-select-selector',

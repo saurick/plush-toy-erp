@@ -1,12 +1,11 @@
-import React, { useContext, useId, useImperativeHandle, useMemo, useRef } from 'react'
+import React, { useId, useImperativeHandle, useMemo, useRef } from 'react'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { ConnectionStroke, ConnectionTarget } from '@/common/components/diagram/DiagramConnections.jsx'
 import { WorkbenchDiagramCanvas } from '../WorkbenchDiagramCanvas.jsx'
 import { taskLaneDiagram } from '../../config/devTaskSwimlanes.mjs'
-import { bpmnGraph, bpmnPathTypes, handoffGraph } from '../../config/devBpmn.mjs'
+import { bpmnPathTypes } from '@/common/components/diagram/diagramConnections.mjs'
+import { bpmnGraph, handoffGraph } from '../../config/devBpmn.mjs'
 import { layoutBpmn, taskLines } from '../../config/devBpmnLayout.mjs'
-import { FlowDiagramPrintContext } from './FlowDiagramPrintContext.mjs'
-import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
 import './taskFlow.css'
 import { bpmnSymbolTypes, Gateway, TaskMarker } from './BpmnLegend.jsx'
 
@@ -35,7 +34,8 @@ function Arrow({ edge, onSelectEdge }) {
 function Step({ node, selected, onPick }) {
   const { x, y, kind, label, active, key, gateway, matches } = node
   const activity = !['gateway', 'start', 'end'].includes(kind)
-  const parts = taskLines(label)
+  const parts = node.lines || taskLines(label)
+  const halfWidth = node.halfWidth ?? 90
   const height = (node.halfHeight || 24) * 2
   const pick = () => onPick(key)
   const interactive = (activity || node.selectable) && {
@@ -63,8 +63,8 @@ function Step({ node, selected, onPick }) {
       {kind === 'gateway' ? <Gateway kind={gateway || 'exclusive'} x={0} y={0} />
         : activity ? (
           <>
-            <rect x={-90} y={-height / 2} width={180} height={height} rx="8" />
-            {kind !== 'task' && <g transform={`translate(-84 ${6 - height / 2})`}><TaskMarker kind={kind} /></g>}
+            <rect x={-halfWidth} y={-height / 2} width={halfWidth * 2} height={height} rx="8" />
+            {kind !== 'task' && <g transform={`translate(${6 - halfWidth} ${6 - height / 2})`}><TaskMarker kind={kind} /></g>}
             {parts.map((part, i) => <text key={i} x={kind === 'task' ? 0 : 10} y={(i - (parts.length - 1) / 2) * 18}>{part}</text>)}
           </>
         ) : (
@@ -160,7 +160,6 @@ export function TaskLaneViewer({ title, metadata, layouts, scope, selected, onPi
 
 // 完整审批定义和办理视角共用同一个图模型。纸张分页沿用现有的分段打印合同。
 export function BpmnFlow({ model, toolbar, inline, metadata, flow, stage, label, role, matchingKeys, selectedKey, onSelect, onSelectEdge, viewportRef, readingViewportRef, initialViewport }) {
-  const printing = useContext(FlowDiagramPrintContext)
   const viewport = useRef(null)
   useImperativeHandle(readingViewportRef, () => ({ read: () => viewport.current?.readViewport() }), [])
   const layouts = useMemo(() => {
@@ -170,7 +169,6 @@ export function BpmnFlow({ model, toolbar, inline, metadata, flow, stage, label,
     }
     return { LR: layoutBpmn(graph, false), TB: layoutBpmn(graph, true) }
   }, [flow, stage, model, matchingKeys, role])
-  if (printing && flow) return <BusinessFlowDiagram notation="flowchart" flow={flow} label={label} role={role} matchingKeys={matchingKeys} selectedKey={selectedKey} />
   return (
     <TaskLaneViewer
       title={label}

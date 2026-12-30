@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { PURCHASE_RECEIPT_STEPS } from '../../common/consts/purchaseReceiptSteps.mjs'
 import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
+import { buildBusinessScenes } from './devBusinessScenes.mjs'
+import { layoutScenarioRoute } from '../components/flow-state/businessScenarioMapLayout.mjs'
 import { buildBusinessChainDesignLibrary } from './devBusinessChainDesign.mjs'
 import { checkBusinessPath, inspectConnection } from './devBusinessComposition.mjs'
 import { BUSINESS_CONNECTION_RULES_PATH, checkBusinessConnectionRule, readBusinessConnectionRules } from './devBusinessConnectionRules.mjs'
@@ -108,4 +110,34 @@ test('质检按序办理，包装汇合沿已登记的两路取证，组合列�
   const loopRule = inspectConnection(library, 'node:production_plan_adjustment', returnStep, undefined, rules).ruleCheck
   assert.equal(loopRule.rule.key, 'loop')
   assert.match(loopRule.checks.find(({ key }) => key === 'exit').value, /登记普通领料/u)
+})
+
+test('生产异常沿原阶段分流，横竖图各出口连续且互不相交', () => {
+  const scene = buildBusinessScenes(DEV_FLOW_STATE_CATALOG, library).find((item) => item.key === 'production_exception')
+  for (const vertical of [false, true]) {
+    const cards = {}
+    const slots = new Set()
+    for (const { key, branch } of scene.sections) {
+      const index = scene.routes.findIndex((item) => item.key === (branch?.at || key))
+      const side = branch ? (branch.side === 'above' ? -1 : 1) : 0
+      const slot = [index, side].join()
+      assert(index >= 0 && !slots.has(slot))
+      slots.add(slot)
+      const [x, y] = (vertical ? [side + 1, index] : [index, side + 1]).map((n) => 100 + 200 * n)
+      cards[key] = { x, y, left: x - 72, right: x + 72, top: y - 54, bottom: y + 54 }
+    }
+    const { wires } = layoutScenarioRoute(scene, cards, {}, { width: 1400, height: 1400 }, vertical)
+    assert.equal(wires.length, scene.sections.length - 1)
+    const boxes = []
+    for (const wire of wires) {
+      assert.equal(wire.d.match(/M/gu).length, 1)
+      assert.equal(wire.segments.length, 1)
+      const [[[x, y], [u, v]]] = wire.segments
+      const box = { left: Math.min(x, u), right: Math.max(x, u), top: Math.min(y, v), bottom: Math.max(y, v) }
+      for (const other of boxes) {
+        assert(box.left > other.right || box.right < other.left || box.top > other.bottom || box.bottom < other.top, wire.d)
+      }
+      boxes.push(box)
+    }
+  }
 })

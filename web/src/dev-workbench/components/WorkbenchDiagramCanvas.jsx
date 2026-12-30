@@ -1,15 +1,17 @@
 import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
-import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom, MERMAID_ZOOM, normalizeMermaidZoom, preferredDiagramDirection } from '@/common/components/diagram/mermaidViewport.mjs'
+import { DEFAULT_DIAGRAM_ZOOM_MODE, DIAGRAM_READING_MODE, fitNativeDiagramZoom, MERMAID_ZOOM, normalizeMermaidZoom, preferredDiagramDirection } from '@/common/components/diagram/mermaidViewport.mjs'
 import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagramCanvas.js'
 import { ConnectionSurface } from '@/common/components/diagram/DiagramConnections.jsx'
+import useDiagramReadingZoom from '@/common/components/diagram/useDiagramReadingZoom.js'
 import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
 
 const initialView = { mode: DEFAULT_DIAGRAM_ZOOM_MODE, zoom: 1 }
 
-export function WorkbenchDiagramCanvas({ ViewControls, title, heading, layout, layoutSizes, directionBreakpoint = 0, fixedLayoutReason, download = downloadDiagramCanvas, exportTriggerRef, back, initialViewport, viewportRef, onMeasured, children }) {
+export function WorkbenchDiagramCanvas({ ViewControls, title, heading, formulaSlot, legendItems, layout, layoutSizes, directionBreakpoint = 0, fixedLayoutReason, download = downloadDiagramCanvas, exportTriggerRef, back, initialViewport, viewportRef, onMeasured, selectedEdgeKey, children }) {
   const surface = useRef(null)
   const viewport = useRef(null)
   const sheet = useRef(null)
+  const legendRef = useRef(null)
   const fullscreenButton = useRef(null)
   const inlineViewport = useRef(null)
   const pendingPosition = useRef(initialViewport)
@@ -32,10 +34,13 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, layout, l
     const measure = () => {
       const style = getComputedStyle(area)
       const natural = getComputedStyle(drawing)
+      const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
       const next = {
         width: parseFloat(natural.width),
         height: parseFloat(natural.height),
-        viewportWidth: area.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        viewportWidth: area.clientWidth - padding,
+        // 分栏给图纸预留布局断点和画布边距，避免图例把横向职责图挤成纵向。
+        inset: padding + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth),
         viewportHeight: style.getPropertyValue('--erp-figure-fit-height').trim() === 'none'
           ? Infinity
           : area.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
@@ -80,10 +85,11 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, layout, l
     return () => document.removeEventListener('fullscreenchange', handleFullscreen)
   }, [])
 
-  const zoom = size && view.mode === DEFAULT_DIAGRAM_ZOOM_MODE ? fitNativeDiagramZoom(size)
+  const requested = size && (view.mode === DIAGRAM_READING_MODE || view.mode === DEFAULT_DIAGRAM_ZOOM_MODE) ? fitNativeDiagramZoom(size)
     : size && view.mode === 'fit-width' ? fitNativeDiagramZoom({ ...size, viewportHeight: Infinity })
       : view.zoom
-  const automaticDirection = size && layoutSizes && size.viewportWidth < size.viewportHeight
+  const zoom = useDiagramReadingZoom(view.mode, requested, sheet, children, fullscreen)
+  const automaticDirection = size && layoutSizes && Number.isFinite(size.viewportHeight)
     ? preferredDiagramDirection({
         LR: fitNativeDiagramZoom({ ...size, width: layoutSizes.LR.width, height: layoutSizes.LR.height }),
         TB: fitNativeDiagramZoom({ ...size, width: layoutSizes.TB.width, height: layoutSizes.TB.height }),
@@ -99,11 +105,11 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, layout, l
   }
   const switchLayout = () => {
     setDirection(nextDirection)
-    changeView('fit-all')
+    changeView(DEFAULT_DIAGRAM_ZOOM_MODE)
   }
   const exportDrawing = () => {
     try {
-      download(sheet.current, title)
+      download(sheet.current, title, legendRef.current)
       setExportFailed(false)
     } catch {
       setExportFailed(true)
@@ -132,6 +138,9 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, layout, l
       heading={heading}
       zoom={zoom}
       zoomMode={view.mode}
+      readingCanvas={sheet}
+      readingViewport={viewport}
+      drawing={children}
       minZoom={MERMAID_ZOOM.min}
       maxZoom={MERMAID_ZOOM.max}
       onFit={changeView}
@@ -147,6 +156,7 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, layout, l
     />
   )
 
+  const toolbar = back ? <div className="erp-dev-visualization__figure-toolbar">{back}{tools}</div> : tools
   return (
     <div
       ref={surface}
@@ -155,10 +165,20 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, layout, l
       data-direction={direction}
       style={directionBreakpoint ? { '--erp-figure-breakpoint': `${directionBreakpoint}px` } : undefined}
     >
-      {back ? <div className="erp-dev-visualization__figure-toolbar">{back}{tools}</div> : tools}
+      {formulaSlot ? (
+        <div className="erp-dev-visualization__formula">
+          {toolbar}
+          {formulaSlot}
+        </div>
+      ) : toolbar}
       {exportFailed && <p role="alert">SVG 导出失败，请重试。</p>}
       {fullscreenError && <p role="alert">当前浏览器无法切换全屏。</p>}
-      <ConnectionSurface>
+      <ConnectionSurface
+        selectedEdgeKey={selectedEdgeKey}
+        legendItems={legendItems}
+        legendRef={legendRef}
+        minPlotWidth={directionBreakpoint + (size?.inset ?? 0)}
+      >
         {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- 画布可聚焦，便于使用键盘滚动。 */}
         <div
           ref={viewport}

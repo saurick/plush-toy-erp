@@ -41,6 +41,8 @@ import {
 } from "./manual-acceptance-account-identities.mjs";
 
 import { MANUAL_ACCEPTANCE_PRODUCT_STYLES, reconcileManualAcceptanceProductImages } from "./manual-acceptance-product-images.mjs";
+import { CommandError, optionalText } from "../lib/cli.mjs";
+import { callManualSource } from "./lib/manual-acceptance-rpc.mjs";
 
 const DEFAULT_BACKEND_URL = "http://127.0.0.1:8300";
 const DEFAULT_OUT_DIR = "output/qa/manual-acceptance/source-data";
@@ -188,18 +190,7 @@ function assertSourceRoleUsers(plan) {
   }
 }
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
-
-function optionalText(value) {
-  const text = String(value ?? "").trim();
-  return text || undefined;
-}
+class CliError extends CommandError {}
 
 function requiredText(value, name) {
   const text = optionalText(value);
@@ -292,11 +283,15 @@ function isoDate(offsetDays = 0, base = new Date()) {
 
 function sourceDataAnchorDate(dataVersion, explicitAnchorDate) {
   const raw = optionalText(explicitAnchorDate);
+  const currentAnchor = dataVersion === MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion
+    ? MANUAL_ACCEPTANCE_CORE_CONTRACT.anchorDateUtc.slice(0, 10)
+    : undefined;
   const versionDate = String(dataVersion || "").match(
     /^(\d{4})[.-](\d{2})[.-](\d{2})(?:$|[-._])/u,
   );
   const candidate =
     raw ||
+    currentAnchor ||
     (versionDate
       ? `${versionDate[1]}-${versionDate[2]}-${versionDate[3]}`
       : undefined);
@@ -307,6 +302,9 @@ function sourceDataAnchorDate(dataVersion, explicitAnchorDate) {
   const parsed = new Date(`${candidate}T12:00:00.000Z`);
   if (Number.isNaN(parsed.valueOf()) || isoDate(0, parsed) !== candidate) {
     throw new CliError("anchorDate must be a real calendar date");
+  }
+  if (currentAnchor && candidate > currentAnchor) {
+    throw new CliError(`anchorDate must not exceed the batch date ${currentAnchor}`, 2);
   }
   return candidate;
 }
@@ -358,6 +356,9 @@ function buildSalesOrderAcceptanceReplayContract(salesOrders) {
 
 export function manualAcceptanceVisibleSourcePrefix(dataVersion) {
   const version = String(dataVersion || "").trim();
+  if (version === MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion) {
+    return MANUAL_ACCEPTANCE_CORE_CONTRACT.visiblePrefix;
+  }
   const match = version.match(/(?:^|[-._])v(\d+)$/iu);
   return match ? `YS${Number(match[1])}` : "YS-CS";
 }
@@ -590,6 +591,7 @@ function buildProducts(prefix, count, skusPerProduct) {
     const product = {
       code: `${prefix}-CP-${pad(index, 3)}`,
       name: animals[offset % animals.length],
+      ...(index % 10 ? { hs_code: "9503002100" } : {}),
       style_no: `${27000 + index}${index % 4 === 0 ? "-1" : "#"}`,
       unitKey: unitKeys[offset % unitKeys.length],
       isActive: index <= count - Math.min(3, count - 1),
@@ -879,7 +881,8 @@ function buildPurchaseOrders(
         buyerAddress: "收货路 1 号",
         buyerSigner: "采购部",
       },
-      purchase_date: isoDate(-index + 2, anchorDate),
+      purchase_purpose: ["regular", "supplement", "stock"][offset % 3],
+      purchase_date: isoDate(Math.min(0, 2 - index), anchorDate),
       expected_arrival_date: isoDate(5 + (index % 15), anchorDate),
       note: longBusinessNote(index),
       targetStatus: lifecycleAt(index, statuses),
@@ -975,7 +978,7 @@ function buildOutsourcingOrders(
         buyerSigner: "采购部",
       },
       source_order_no: sourceOrder.customer_order_no,
-      order_date: isoDate(-index + 4, anchorDate),
+      order_date: isoDate(Math.min(0, 4 - index), anchorDate),
       expected_return_date: isoDate(7 + (index % 18), anchorDate),
       note: longBusinessNote(index),
       targetStatus: lifecycleAt(index, statuses),
@@ -1520,45 +1523,8 @@ export function parseManualAcceptanceSourceDataArgs(argv) {
   return options;
 }
 
-function rpcURL(backendURL, domain) {
-  return new URL(`/rpc/${domain}`, `${backendURL}/`).toString();
-}
-
-async function rpcCall({
-  backendURL,
-  domain,
-  method,
-  params = {},
-  token,
-  fetchImpl = fetch,
-}) {
-  const response = await fetchImpl(rpcURL(backendURL, domain), {
-    method: "POST",
-    redirect: "error",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: `manual-acceptance-${domain}-${method}-${Date.now()}`,
-      method,
-      params: manualAcceptanceRPCParams(domain, method, params),
-    }),
-  });
-  if (response.redirected === true) {
-    throw new CliError(`${domain}.${method} refused a redirected response`);
-  }
-  if (!response.ok)
-    throw new CliError(`${domain}.${method} HTTP ${response.status}`);
-  const json = await response.json();
-  if (json?.result?.code !== 0) {
-    throw new CliError(
-      `${domain}.${method} code=${json?.result?.code} message=${json?.result?.message}`,
-    );
-  }
-  return json.result.data || {};
+function rpcCall(request) {
+  return callManualSource(request, CliError, "manual-acceptance", manualAcceptanceRPCParams);
 }
 
 async function loginRole({ backendURL, username, password, fetchImpl }) {
@@ -2427,6 +2393,7 @@ async function createMissingMasterRecords({ plan, tokens, fetchImpl, report }) {
           "name",
           "style_no",
           "customer_style_no",
+          "hs_code",
           "default_unit_id",
         ],
       });
@@ -3984,6 +3951,7 @@ async function createSourceDocuments({
       "supplier_snapshot",
       "contract_party_snapshot",
       "purchase_date",
+      "purchase_purpose",
       "expected_arrival_date",
       "note",
     ],
@@ -5115,6 +5083,7 @@ export async function applyManualAcceptanceSourceData(
         id: refs.materials.get(record.code).id,
         name: record.name,
         supplierId: refs.suppliers.get(record.supplierRef).id,
+        stockCategory: record.stock_category,
         unitKey: record.unitKey,
         unitId: refs.unitsByKey[record.unitKey].id,
         unitCode: refs.unitsByKey[record.unitKey].code,

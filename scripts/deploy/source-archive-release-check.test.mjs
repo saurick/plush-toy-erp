@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import {
   chmodSync,
   copyFileSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -412,7 +411,7 @@ test("current documentation navigation remains closed in an export-ignored sourc
         if (!resolved) continue;
         const target = path.relative(repoRoot, resolved);
         if (candidates.has(target) &&
-            /^(?:scripts|web|server)\/.*\.(?:go|mjs|py|sh|jsx?)$/u.test(target)) {
+            /^(?:scripts|web|server)\/.*\.(?:go|mjs|py|sh|jsx?|css|sql)$/u.test(target)) {
           inputs.add(target);
         }
       }

@@ -1,4 +1,5 @@
 import React from 'react'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 
 const REQUIREMENT_LABELS = {
@@ -15,6 +16,7 @@ export default function DevControlUsageTable({
   label = title,
   hint,
   activeTarget,
+  locationKey,
   onLocate,
   dialogTargets,
   children,
@@ -26,7 +28,7 @@ export default function DevControlUsageTable({
         {hint && <span>{hint}</span>}
       </div>
       <div className="erp-control-table-scroll">
-        <table className="erp-control-table erp-control-usage-table" data-table-lines="fixed">
+        <AppReadTable className="erp-control-table erp-control-usage-table">
           <thead>
             <tr>
               <th scope="col" className="erp-control-usage-item">检查项</th>
@@ -42,6 +44,8 @@ export default function DevControlUsageTable({
               return (
                 <tr
                   key={item}
+                  data-usage-location={locationKey}
+                  data-usage-target={target}
                   data-usage-selected={selected ? '' : undefined}
                   aria-current={canLocate ? selected : undefined}
                   {...(canLocate && recordRowAction((trigger) => onLocate(target, trigger), {
@@ -60,7 +64,7 @@ export default function DevControlUsageTable({
               )
             })}
           </tbody>
-        </table>
+        </AppReadTable>
       </div>
       {children}
     </section>

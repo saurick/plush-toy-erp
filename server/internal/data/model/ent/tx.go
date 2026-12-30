@@ -46,6 +46,8 @@ type Tx struct {
 	FinanceCreditNote *FinanceCreditNoteClient
 	// FinanceFact is the client for interacting with the FinanceFact builders.
 	FinanceFact *FinanceFactClient
+	// FinanceMonthReview is the client for interacting with the FinanceMonthReview builders.
+	FinanceMonthReview *FinanceMonthReviewClient
 	// FinancePayment is the client for interacting with the FinancePayment builders.
 	FinancePayment *FinancePaymentClient
 	// HelpFeedback is the client for interacting with the HelpFeedback builders.
@@ -90,6 +92,8 @@ type Tx struct {
 	Product *ProductClient
 	// ProductSKU is the client for interacting with the ProductSKU builders.
 	ProductSKU *ProductSKUClient
+	// ProductionCostReview is the client for interacting with the ProductionCostReview builders.
+	ProductionCostReview *ProductionCostReviewClient
 	// ProductionExceptionDecision is the client for interacting with the ProductionExceptionDecision builders.
 	ProductionExceptionDecision *ProductionExceptionDecisionClient
 	// ProductionFact is the client for interacting with the ProductionFact builders.
@@ -325,6 +329,7 @@ func (tx *Tx) init() {
 	tx.FinanceAllocation = NewFinanceAllocationClient(tx.config)
 	tx.FinanceCreditNote = NewFinanceCreditNoteClient(tx.config)
 	tx.FinanceFact = NewFinanceFactClient(tx.config)
+	tx.FinanceMonthReview = NewFinanceMonthReviewClient(tx.config)
 	tx.FinancePayment = NewFinancePaymentClient(tx.config)
 	tx.HelpFeedback = NewHelpFeedbackClient(tx.config)
 	tx.HelpSupplement = NewHelpSupplementClient(tx.config)
@@ -347,6 +352,7 @@ func (tx *Tx) init() {
 	tx.ProcessNodeInstance = NewProcessNodeInstanceClient(tx.config)
 	tx.Product = NewProductClient(tx.config)
 	tx.ProductSKU = NewProductSKUClient(tx.config)
+	tx.ProductionCostReview = NewProductionCostReviewClient(tx.config)
 	tx.ProductionExceptionDecision = NewProductionExceptionDecisionClient(tx.config)
 	tx.ProductionFact = NewProductionFactClient(tx.config)
 	tx.ProductionOrder = NewProductionOrderClient(tx.config)

@@ -68,7 +68,12 @@ const rejectNodes = fixedChains[0].nodes
 export function inventoryCheck(data = catalog, model = library) {
   const points = data.businessChains.flatMap((chain) =>
     chain.acceptanceScenarios.flatMap((scene) =>
-      scene.stepKeys.map((step) => ({ chain: chain.key, id: `step:${step}`, scenario: scene.label }))
+      scene.stepKeys.map((step, position) => ({
+        chain: chain.key,
+        id: `step:${step}`,
+        scenario: scene.label,
+        key: JSON.stringify([chain.key, scene.kind, position, step]),
+      }))
     )
   )
   const missing = points.filter((point) => model.byId.get(point.id)?.chainKey !== point.chain)
@@ -419,35 +424,94 @@ export function simulateReview(rows, mode, settings) {
   })
 }
 
+const gapGuidance = {
+  stale: ['重跑当前版本', '按当前版本重新执行，再核对结果。'],
+  unwired: ['核对接入条件', '补齐适配器与沙箱，检查幂等和超时回查。'],
+  failed: ['定位失败', '查看首个失败断言和运行证据。'],
+  unavailable: ['重新读取', '重读证据，读取失败不代表测试失败。'],
+  blocked: ['排查前置条件', '核对前置条件和受阻原因。'],
+  attention: ['核对约束', '对照登记依据与核心断言，核对缺失或冲突的条件。'],
+  unverified: ['查本批记录', '核对本批场景和检查点，确认哪些环节缺少通过依据。'],
+  partial: ['补查检查点', '对照本批已通过和未覆盖的检查点，核对剩余环节。'],
+  skipped: ['查跳过原因', '核对跳过原因和适用条件，再决定是否重跑。'],
+  undeclared: ['核对配置', '查阅配置声明与适用范围。'],
+}
+
 export function reviewGaps(rows, mappings, inventory) {
   const items = []
-  const add = (type, label, target, advice, more = {}) => items.push({ type, label, target, advice, ...more })
-  for (const item of inventory.missing) add('关联缺失', item.scenario, item.id, '按原链路修正检查点引用。')
-  for (const item of inventory.unresolved) add('端点缺失', item.from, item.to, '核对登记的输入与输出。')
+  for (const point of inventory.missing) {
+    items.push({
+      key: `point:${point.key}`,
+      kind: 'point',
+      type: '关联缺失',
+      label: point.scenario,
+      target: point.id,
+      direction: '查原链路',
+      advice: '按原链路修正检查点引用。',
+    })
+  }
+  for (const edge of inventory.unresolved) {
+    items.push({
+      key: `relation:${JSON.stringify([edge.from, edge.to, edge.kind, edge.key])}`,
+      kind: 'relation',
+      type: '端点缺失',
+      label: edge.from,
+      target: edge.to,
+      direction: '查关系端点',
+      advice: '核对登记的输入与输出。',
+    })
+  }
   for (const rule of mappings) {
     if (!rule.nodes.length || !rule.tests.length) {
-      add(
-        '待关联',
-        rule.label,
-        rule.id,
-        rule.nodes.length ? '补充具名用例。' : '核对是否属于跨模块规则，不能自动归给相邻动作。',
-        { rule: rule.id }
-      )
+      items.push({
+        key: `rule:${rule.id}`,
+        kind: 'rule',
+        type: '待关联',
+        label: rule.label,
+        target: rule.id,
+        direction: rule.nodes.length ? '补充用例' : '核对适用范围',
+        advice: rule.nodes.length ? '补充具名用例。' : '核对是否属于跨模块规则，不能自动归给相邻动作。',
+        rule,
+      })
     }
   }
   for (const row of rows) {
     if (['matched', 'passed', 'covered', 'reference', 'pending'].includes(row.status)) continue
-    const advice =
-      row.reason ||
-      {
-        stale: '按当前版本重新执行，再核对结果。',
-        unwired: '补齐适配器与沙箱，检查幂等和超时回查。',
-        failed: '查看首个失败断言和运行证据。',
-        unavailable: '重读证据，读取失败不代表测试失败。',
-        blocked: '核对前置条件和受阻原因。',
-      }[row.status] ||
-      '核对当前版本的执行记录和缺失依据。'
-    add(reviewStatuses[row.status][0], row.label, row.number, advice, { item: row.key })
+    const [direction, advice] = row.reason
+      ? ['核对推演条件', row.reason]
+      : gapGuidance[row.status] || ['查执行记录', '核对当前版本的执行记录和缺失依据。']
+    items.push({
+      key: row.key,
+      kind: row.status,
+      type: reviewStatuses[row.status][0],
+      label: row.label,
+      target: row.number,
+      direction,
+      advice,
+      check: row,
+    })
   }
   return items
+}
+
+// 先查全部来源，再按类型计数。切换类型时其余选项保持可见。
+export function filterReviewGaps(gaps, query, kind) {
+  const term = query.trim().toLowerCase()
+  const counts = new Map()
+  const matches = []
+  let total = 0
+  for (const gap of gaps) {
+    const { rule, check } = gap
+    if (!counts.has(gap.kind)) counts.set(gap.kind, { value: gap.kind, label: gap.type, count: 0 })
+    if (term && ![
+      gap.type, gap.label, gap.target, gap.direction, gap.advice, rule?.standard,
+      ...(rule?.tests || []).map((test) => test.name),
+      check?.basis, check?.expected, check?.scopeName,
+      ...(check?.nodes || rule?.nodes || []).map((id) => library.byId.get(id)?.label),
+    ].join(' ').toLowerCase().includes(term)) continue
+    total++
+    counts.get(gap.kind).count++
+    if (!kind || gap.kind === kind) matches.push(gap)
+  }
+  return { matches, options: [{ value: '', label: '全部', count: total }, ...counts.values()] }
 }

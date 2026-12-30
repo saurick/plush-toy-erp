@@ -17,23 +17,11 @@ import {
   readDatabaseRebuildPlan,
 } from "./database-rebuild-controller.mjs";
 import { resolveDeliveryOperationStore } from "./delivery-operation-store.mjs";
-import { releaseManifestFixture } from "./release-catalog-test-fixtures.mjs";
+import { releaseManifestFixture, classifyRelation } from "./release-catalog-test-fixtures.mjs";
 
 const SHA = "a".repeat(40);
 const IDEMPOTENCY_KEY =
   "rebuild-database:customer-test-133:123e4567-e89b-42d3-a456-426614174000";
-
-function classifyRelation({ currentGitSha, candidateGitSha }) {
-  const current = currentGitSha === candidateGitSha;
-  return {
-    schemaVersion: "plush.git-ancestry-relation/v1",
-    currentGitSha,
-    candidateGitSha,
-    relation: current ? "current" : "diverged",
-    actionClass: current ? "current" : "blocked",
-    actionReason: current ? "exact_sha_current" : "git_histories_diverged",
-  };
-}
 
 function releaseManifest() {
   return releaseManifestFixture({

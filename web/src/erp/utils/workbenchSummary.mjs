@@ -1,8 +1,11 @@
+import { canOpenRelatedDocumentPath } from './relatedDocumentNavigation.mjs'
+import { progressBoardAccess } from './progressBoardAccess.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { FinancePaymentDirection, FinancePaymentStatus, WorkbenchSummarySort } from '../../common/consts/statuses.generated.mjs'
 import { hasActionPermission } from './masterDataOrderView.mjs'
 import { canListEngineeringMaterial } from './engineeringMaterialTask.mjs'
 import { formatNumeric20Scale6Summary, numeric20Scale6AggregateUnits, numeric20Scale6TextFromUnits } from './numeric20Scale6.mjs'
+import { normalizeWorkCenterPageSize } from './workCenterPagination.mjs'
 import { currentBusinessDate } from './businessDate.mjs'
 
 export function getWorkbenchSummaryOptions(profile) {
@@ -20,10 +23,23 @@ export function getWorkbenchSummaryOptions(profile) {
     options.push({ value: 'sales-orders', label: '销售订单汇总' })
   }
   if (canListEngineeringMaterial(profile)) {
-    options.push({ value: 'materials', label: '材料汇总' })
+    options.push({ value: 'materials', label: '材料核对' })
   }
   if (hasActionPermission(profile, PermissionCode.FINANCE_PAYMENT_READ)) {
     options.push({ value: 'payments', label: '收付款汇总' })
+  }
+  return options
+}
+
+// 统计沿用全局看板与来源页面授权，手机汇总不承接统计宽表。
+export function desktopSummaryOptions(profile, allowedMenuPaths) {
+  const options = getWorkbenchSummaryOptions(profile)
+  if (!profile?.effective_session?.pages?.includes('global-dashboard')) return options
+  const access = progressBoardAccess(profile)
+  const canOpen = (path) => canOpenRelatedDocumentPath({ path, adminProfile: profile, allowedMenuPaths })
+  if (access.global && ((access.sales && canOpen('/erp/sales/project-orders/sales-orders')) ||
+    (access.finance && canOpen('/erp/finance/receivables')))) {
+    options.push({ value: 'statistics', label: '经营统计' })
   }
   return options
 }
@@ -177,6 +193,7 @@ export function readSalesSummaryFilters(params) {
   const customerID = /^[1-9]\d*$/u.test(customerParam) ? Number(customerParam) : 0
   const hasCustomerID = customerID > 0 && Number.isSafeInteger(customerID)
   const ownerName = (params.get('sales.owner_name') || '').trim()
+  const limit = normalizeWorkCenterPageSize(params.get('sales.size'))
   const status = text('status')
   const dateFrom = summaryDate(text('from'))
   const dateTo = summaryDate(text('to'))
@@ -198,8 +215,8 @@ export function readSalesSummaryFilters(params) {
         : 'order_date',
     ...(dateFrom ? { date_from: `${dateFrom}T00:00:00+08:00` } : {}),
     ...(dateTo ? { date_to: `${dateTo}T23:59:59+08:00` } : {}),
-    limit: 20,
-    offset: (summaryPage(params.get('sales.page')) - 1) * 20,
+    limit,
+    offset: (summaryPage(params.get('sales.page')) - 1) * limit,
   }
 }
 

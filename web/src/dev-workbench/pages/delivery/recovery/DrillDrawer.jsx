@@ -12,6 +12,7 @@ export function DrillDrawer({
   selectedDrillKey,
   backup,
   backupMatched,
+  backupIssue,
   onClose,
   onAfterOpen,
   stale,
@@ -39,11 +40,11 @@ export function DrillDrawer({
         .map((drill) => (
           <DrillDetail
             key={drill.key}
-            drill={backup && !backupMatched ? {
+            drill={backup && (backupIssue || !backupMatched) ? {
               ...drill,
               status: 'guarded',
               statusPresentation: devDrillStatusPresentation('guarded'),
-              evidenceState: { status: 'guarded', note: '该份备份没有匹配的恢复回执。' },
+              evidenceState: { status: 'guarded', note: backupIssue || '该份备份没有匹配的恢复回执。' },
             } : drill}
             refreshing={loading || refreshing}
             disabled={!customerReady}

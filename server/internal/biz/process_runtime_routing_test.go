@@ -41,14 +41,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskActivatesNextWaitingNode
 			},
 		},
 	}
-	workflowRepo := &stubWorkflowRepo{
-		currentTask: &WorkflowTask{
-			ID:                    99,
-			TaskStatusKey:         "done",
-			ProcessInstanceID:     &processID,
-			ProcessNodeInstanceID: &nodeID,
-		},
-	}
+	workflowRepo := completedWorkflowTaskRepo(&processID, &nodeID)
 	uc := NewProcessRuntimeUsecase(processRepo, workflowRepo, &stubProcessOwnerRoleResolver{
 		explanation: &WorkflowTaskCandidateExplanation{
 			ConfigRevision:         "yoyoosun-rev-1",
@@ -220,14 +213,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskRejectsUnregisteredBranc
 			},
 		},
 	}
-	workflowRepo := &stubWorkflowRepo{
-		currentTask: &WorkflowTask{
-			ID:                    99,
-			TaskStatusKey:         "done",
-			ProcessInstanceID:     &processID,
-			ProcessNodeInstanceID: &nodeID,
-		},
-	}
+	workflowRepo := completedWorkflowTaskRepo(&processID, &nodeID)
 	uc := NewProcessRuntimeUsecase(processRepo, workflowRepo)
 
 	_, err := uc.CompleteLinkedWorkflowTask(context.Background(), &ProcessLinkedWorkflowTaskCompletion{
@@ -353,14 +339,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskDoesNotCreateTaskForNonH
 			},
 		},
 	}
-	workflowRepo := &stubWorkflowRepo{
-		currentTask: &WorkflowTask{
-			ID:                    99,
-			TaskStatusKey:         "done",
-			ProcessInstanceID:     &processID,
-			ProcessNodeInstanceID: &nodeID,
-		},
-	}
+	workflowRepo := completedWorkflowTaskRepo(&processID, &nodeID)
 	uc := NewProcessRuntimeUsecase(processRepo, workflowRepo)
 
 	_, err := uc.CompleteLinkedWorkflowTask(context.Background(), &ProcessLinkedWorkflowTaskCompletion{
@@ -381,33 +360,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskCompletesEndNodeAndProce
 	processID := 10
 	nodeID := 20
 	endNodeID := 21
-	processRepo := &memProcessRuntimeRepo{
-		process: &ProcessInstance{
-			ID:              processID,
-			Status:          ProcessStatusActive,
-			BusinessRefType: "sales_order",
-			BusinessRefID:   1001,
-			ConfigRevision:  "yoyoosun-rev-1",
-		},
-		nodes: []*ProcessNodeInstance{
-			{
-				ID:                nodeID,
-				ProcessInstanceID: processID,
-				NodeKey:           "engineering_release_approval",
-				NodeType:          ProcessNodeTypeApproval,
-				Status:            ProcessNodeStatusActive,
-				Version:           3,
-			},
-			{
-				ID:                endNodeID,
-				ProcessInstanceID: processID,
-				NodeKey:           "engineering_release_end",
-				NodeType:          ProcessNodeTypeEnd,
-				Status:            ProcessNodeStatusWaiting,
-				Version:           1,
-			},
-		},
-	}
+	processRepo := approvalToEndRepo(processID, nodeID, endNodeID)
 	workflowRepo := &stubWorkflowRepo{
 		currentTask: &WorkflowTask{
 			ID:                    99,
@@ -484,14 +437,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskDoesNotSkipNonWaitingNex
 			},
 		},
 	}
-	workflowRepo := &stubWorkflowRepo{
-		currentTask: &WorkflowTask{
-			ID:                    99,
-			TaskStatusKey:         "done",
-			ProcessInstanceID:     &processID,
-			ProcessNodeInstanceID: &nodeID,
-		},
-	}
+	workflowRepo := completedWorkflowTaskRepo(&processID, &nodeID)
 	uc := NewProcessRuntimeUsecase(processRepo, workflowRepo)
 
 	_, err := uc.CompleteLinkedWorkflowTask(context.Background(), &ProcessLinkedWorkflowTaskCompletion{

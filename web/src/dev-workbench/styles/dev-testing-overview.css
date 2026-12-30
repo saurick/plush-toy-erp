@@ -1,72 +1,101 @@
-.erp-dev-testing-scenario-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-business-card-radius);
-  background: var(--erp-border);
+.erp-dev-acceptance-report,
+.erp-dev-acceptance-results {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: var(--erp-page-gap);
 }
 
-.erp-dev-testing-scenario-summary > div {
-  display: grid;
-  gap: 2px;
-  align-content: center;
-  padding: 8px 12px;
-  background: var(--erp-surface-bg);
+.erp-dev-acceptance-report {
+  column-gap: 24px;
+  align-items: center;
+}
+
+.erp-dev-acceptance-results {
+  column-gap: 8px;
+  justify-content: space-between;
+  align-items: start;
+}
+
+.erp-dev-acceptance-report > .erp-dev-testing-coverage-toolbar {
+  flex: 3 1 auto;
+  min-width: 0;
+}
+
+.erp-dev-acceptance-identity {
+  flex: auto;
+  inline-size: 17em;
+  min-width: 0;
+}
+
+/* 五组入口和状态能完整并排时才与报告来源共用一行。 */
+.erp-dev-acceptance-report > .erp-dev-testing-coverage-reading {
+  flex: 1 1 55em;
+  min-width: 0;
+}
+
+.erp-dev-acceptance-report > .erp-workbench-notice {
+  flex-basis: 100%;
+}
+
+.erp-dev-acceptance-results > article {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 计数和阻断说明随所属证据换行，不用长说明的宽度挤走相邻入口。 */
+.erp-dev-acceptance-results > article > :is(p, .erp-dev-testing-coverage-card__counts) {
+  contain: inline-size;
+  flex-basis: 100%;
+}
+
+.erp-dev-acceptance-results > article > p {
+  order: 1;
+}
+
+.erp-dev-testing-scenarios {
+  container: testing-scenarios / inline-size;
+}
+
+.erp-dev-testing-coverage-view + .erp-dev-testing-scenarios {
+  margin-block-start: var(--erp-page-gap);
+  padding-block-start: var(--erp-page-gap);
+  border-block-start: 1px solid var(--erp-border);
 }
 
 .erp-dev-testing-scenario-summary dd {
-  font-size: var(--erp-font-emphasis);
   font-weight: 650;
 }
 
+/* 仅在七列放不下时开启横向滚动，避免宽表外框截住相对正文吸顶的列名。 */
+@container testing-scenarios (width < 656px) {
+  .erp-dev-testing-scenario-wrap {
+    overflow-x: auto;
+  }
+}
+
 .erp-dev-testing-scenario-matrix {
-  width: 100%;
   min-width: 656px;
-  border-collapse: collapse;
-  text-align: start;
-}
-
-.erp-dev-testing-scenario-matrix :is(th, td) {
-  padding: 4px 6px;
-  border-block-end: 1px solid var(--erp-border);
-}
-
-.erp-dev-testing-scenario-matrix thead th {
-  background: var(--erp-surface-bg-soft);
-  text-align: center;
+  table-layout: fixed;
 }
 
 .erp-dev-testing-scenario-matrix th:first-child {
   width: 22%;
-  text-align: start;
 }
 
 .erp-dev-testing-scenario-cell {
-  --dev-scenario-accent: var(--erp-text-muted);
-
-  display: grid;
-  align-content: center;
-  gap: 2px;
-  width: 100%;
-  min-height: 36px;
-  padding: 3px 5px;
-  border: 1px solid color-mix(in srgb, var(--dev-scenario-accent) 19%, var(--erp-border));
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--dev-scenario-accent) 8%, var(--erp-surface-bg));
-  color: var(--dev-scenario-accent);
-  text-align: center;
-  line-height: 1.25;
-  cursor: pointer;
+  color: var(--dev-scenario-accent, var(--erp-text));
 }
 
 .erp-dev-testing-scenario-cell small {
+  color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
 }
 
-.erp-dev-testing-scenario-cell[data-result='covered'] {
+.erp-dev-testing-scenario-cell[data-result='independent'] {
   --dev-scenario-accent: var(--erp-visual-success-text);
 }
 
@@ -76,25 +105,6 @@
 
 .erp-dev-testing-scenario-cell:is([data-result='partial'], [data-result='unverified']) {
   --dev-scenario-accent: var(--erp-warning-text);
-}
-
-.erp-dev-testing-scenario-cell:is(:hover, :focus-visible, [aria-expanded='true']) {
-  border-color: var(--erp-primary);
-}
-
-.erp-dev-testing-scenario-cell[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--erp-primary) 10%, var(--erp-surface-bg));
-}
-
-.erp-dev-testing-scenario-cell:focus-visible {
-  outline: 2px solid var(--erp-primary);
-  outline-offset: 1px;
-}
-
-@media (width <= 767px) {
-  .erp-dev-testing-scenario-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .erp-dev-testing-overview__results {
@@ -177,6 +187,8 @@
   }
 
   .erp-dev-testing-overview__results tbody tr {
+    height: auto;
+    --erp-table-column-shadow: none;
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     align-items: center;
@@ -221,7 +233,6 @@
   white-space: normal;
 }
 
-.erp-dev-testing-chain__batch,
 .erp-dev-testing-chain__batch-status,
 .erp-dev-testing-chain__select,
 .erp-dev-testing-chain__detail-heading,
@@ -231,10 +242,6 @@
   align-items: center;
   gap: 6px 12px;
   min-width: 0;
-}
-
-.erp-dev-testing-chain__batch {
-  padding-block: 2px 4px;
 }
 
 .erp-dev-testing-chain__select .ant-select {

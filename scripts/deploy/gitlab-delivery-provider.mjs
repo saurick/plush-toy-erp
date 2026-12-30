@@ -885,6 +885,12 @@ export function createGitlabDeliveryProvider({
       };
     },
 
+    async readBrowserLaneReceipt(jobId) {
+      if (!Number.isSafeInteger(jobId) || jobId < 1) throw new Error("GitLab browser Job identity is invalid");
+      return requestJson(request, env,
+        `/projects/${PROJECT_ID}/jobs/${jobId}/artifacts/output/ci/browser-lanes/boundary_entry_print.json`);
+    },
+
     async readCiEvidencePackage({ sha, pipeline }) {
       if (pipeline?.gitSha !== sha || pipeline.workflow !== "ci" ||
           pipeline.status !== "completed" || pipeline.conclusion !== "success") {

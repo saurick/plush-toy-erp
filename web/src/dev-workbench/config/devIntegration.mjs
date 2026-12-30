@@ -476,8 +476,9 @@ export function integrationAccessLabel({ domain, method, inspection }) {
   return '按业务对象核权'
 }
 
-// 区分业务查询与变更。导出、校验和试算只读，生成草稿、会话或验证码属于写入。
+// 读取导出数据属于查询，独立登记导出审计会追加记录。
 function integrationOperation(method) {
+  if (method === RpcMethod.admin.RECORD_LIST_EXPORT) return '写入'
   if (/^(?:get|list|export|download|check|preview|validate|explain)(?:_|$)/u.test(method) ||
       ['audit_logs', 'me', 'effective_role_access', 'legal_notice_status', 'rbac_options',
         'ping', 'version', 'capabilities', 'metadata'].includes(method)) return '查询'

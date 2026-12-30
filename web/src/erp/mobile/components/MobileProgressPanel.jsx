@@ -22,7 +22,7 @@ import { useSalesDeliveryWorkspace } from '../../components/sales-orders/useSale
 import { progressBoardViews, scopeProgressBoardQuery } from '../../utils/progressBoardAccess.mjs'
 import BusinessCard from '@/common/components/layout/BusinessCard.jsx'
 import { ProgressIdentity,
-  ProgressMetrics, ProgressDelivery, ProgressAttention, ProgressDocumentNumber, ProgressLineProduct, ProgressLineRemaining, ProgressLineStatus } from '../../components/business-visualizations/ProgressCompactContent.jsx'
+  ProgressMetrics, ProgressDelivery, ProgressDocumentNumber, ProgressLineProduct, ProgressLineRemaining, ProgressLineStatus } from '../../components/business-visualizations/ProgressCompactContent.jsx'
 import {
   progressQueryFromURL,
   progressExtraFilters,
@@ -129,7 +129,7 @@ export default function MobileProgressPanel({
   const restoreScroll = useRef(initial.scrollTop)
   const viewScrolls = useRef({})
   const scrollHistoryTimer = useRef(null)
-  const views = progressBoardViews(access, false)
+  const views = progressBoardViews(access)
   const view = views.some(({ value }) => value === values.view) ? values.view : mobileProgressDefaultView(roleKey, access)
   const hasView = Boolean(view)
   const listActive = active && hasView
@@ -365,7 +365,10 @@ export default function MobileProgressPanel({
         </BusinessCard>
       )
     }
-    const taskSummary = mobileProgressTaskSummary(row, roleLabel)
+    const taskSummary = cardData.access.tasks ? mobileProgressTaskSummary(row, roleLabel) : { title: '任务无查看权限' }
+    const summary = row.blocked && cardData.access.tasks
+      ? `受阻 · ${attention.reason || taskSummary.title}`
+      : [taskSummary.title, taskSummary.detail].filter(Boolean).join(' · ')
     const directTaskID = onOpenTask ? taskSummary.taskID : null
     return (
       <BusinessCard
@@ -391,24 +394,18 @@ export default function MobileProgressPanel({
               }
             }}
           >
-            <ProgressAttention
-              row={row}
-              access={cardData.access}
-              compact
-              waiting={!row.overdue}
-              suffix={<RightOutlined aria-hidden="true" />}
-            />
+            <span className="mobile-progress-blocker">{summary}</span><RightOutlined aria-hidden />
           </button>
         ) : (
           <div className="mobile-progress-task-entry mobile-progress-task-entry--empty">
-            <ProgressAttention row={row} access={cardData.access} compact />
+            <span className="mobile-progress-blocker">{summary}</span>
           </div>
         )}
         label={`查看 ${row.order_no} 进度`}
         onOpen={() => open(row)}
       >
         <span className="mobile-progress-card-identity">
-          <ProgressIdentity row={row} loadGalleryProducts={loadDocumentGalleryProducts} />
+          <ProgressIdentity row={row} showStatus={!row.active} loadGalleryProducts={loadDocumentGalleryProducts} />
         </span>
         {matchedOwner && <span>业务负责人：<SearchMatch>{row.sales_owner}</SearchMatch></span>}
         <ProgressMetrics
@@ -449,7 +446,7 @@ export default function MobileProgressPanel({
       hidden={!active}
       className="mobile-progress-panel erp-mobile-controls"
       data-refreshing={loading || loadingMore}
-      aria-label="手机进度看板"
+      aria-label="手机交付进度"
       data-testid="mobile-progress-panel"
     >
       <div className="mobile-progress-views">

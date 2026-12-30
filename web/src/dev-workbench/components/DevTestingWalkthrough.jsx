@@ -171,8 +171,8 @@ export function GrowthWalkthrough({ table, guide: { choice, update }, onRead }) 
           title="验证时序示意"
           headingLevel={3}
           description="仅演示核对顺序，未执行"
-          tools={<Segmented aria-label="时序示例" value={sequence} options={Object.keys(sequences)} onChange={(value) => update({ sequence: value, growthStep: 0 })} />}
         >
+          <Segmented aria-label="时序示例" value={sequence} options={Object.keys(sequences)} onChange={(value) => update({ sequence: value, growthStep: 0 })} />
           <div className="erp-dev-test-sequence">
             <div>{headers.map((header) => <strong key={header}>{header}</strong>)}</div>
             {steps.map(([left, middle, right], i) => (

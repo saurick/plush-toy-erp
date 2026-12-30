@@ -51,7 +51,7 @@ export function createBusinessSplitOverlayScenarios({ assert, customerRuntimeEff
         const right = page.locator('.erp-split-pane--right')
         const picker = right.getByRole('combobox', { name: '选择右栏页面' })
         await picker.click()
-        await page.locator('.ant-select-dropdown:visible').getByText('系统操作记录', { exact: true }).click()
+        await page.locator('.ant-select-dropdown:visible').getByText('操作审计日志', { exact: true }).click()
         await right.locator('.erp-audit-records-page tr[data-row-key]').first().waitFor()
         await right.locator('.erp-audit-records-page tr[data-row-key]').first().click()
         const drawer = page.locator('.erp-audit-detail-drawer')

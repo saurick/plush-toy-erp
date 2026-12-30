@@ -32,6 +32,7 @@ export function readBusinessChainDiagram(surface) {
     id: element.dataset.designNode,
     type: element.dataset.type || 'group',
     domain: element.dataset.domain,
+    routeRole: element.dataset.routeRole,
     terminal: element.hasAttribute('data-terminal'),
     exception: element.hasAttribute('data-exception-node'),
   }))
@@ -107,4 +108,38 @@ export function businessChainLegend(diagram) {
 
 export function businessChainTypeKey(type, terminal) {
   return `type:${businessChainNodeOutline(type, terminal)}:${type}${type === 'record' && terminal ? ':end' : ''}`
+}
+
+// 同一订单的四个办理片段。分组和条件使用关联线，不表示自动派单。
+const fragments = {
+  mainline: [
+    ['sales', 'document', '生效订单'],
+    ['quality', 'group', '成品检验', 'directedAssociation'],
+    ['delivery', 'result', '待发成品', 'directedAssociation'],
+  ],
+  blocking_branch: [
+    ['engineering', 'rule', '齐套有缺口'],
+    ['purchase', 'task', '跟进补料', 'directedAssociation'],
+    ['production', 'system', '入库后复查齐套', 'main'],
+  ],
+  non_blocking_branch: [
+    ['inventory', 'master', '物料资料'],
+    ['production', 'business_action', '登记余料退仓', 'dataAssociation'],
+    ['inventory', 'record', '退仓草稿', 'dataAssociation'],
+  ],
+  exception_route: [
+    ['finance', 'task', '财务驳回放行'],
+    ['delivery', 'record', '驳回记录', 'dataAssociation', true],
+    ['delivery', 'result', '本次放行终止', 'directedAssociation', true],
+  ],
+}
+export const chainLegendExamples = Object.entries(fragments).flatMap(([key, row]) => row.map(([domain, type, label, wire, terminal]) =>
+  ({ id: label, domain, type, wire, terminal, routeRole: key })))
+
+export function businessChainNodeItems(nodes) {
+  return nodes.flatMap(({ id, domain, type, terminal, routeRole }) => {
+    const kinds = [`domain:${domain}`, businessChainTypeKey(type, terminal)]
+    if (routeRole) kinds.push(`route:${routeRole}`)
+    return kinds.map((kind) => ({ key: JSON.stringify([id, kind]), kind, nodeKey: id }))
+  })
 }

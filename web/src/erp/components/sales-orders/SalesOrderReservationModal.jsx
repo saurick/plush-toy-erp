@@ -110,21 +110,15 @@ export default function SalesOrderReservationModal({
   const initializeOpenForm = (visible) => {
     if (!visible) return
     const firstItem = itemChoices.find((item) => !item.disabled)
-    const firstBalance = balanceChoices.find((item) => !item.disabled)
     form.resetFields()
     form.setFieldsValue({
       sales_order_item_id: firstItem?.value,
-      balance_id: firstBalance?.value,
-      quantity: defaultSalesOrderReservationQuantity(firstItem, firstBalance),
       reserved_at: formatLocalDateTimeInputValue(),
     })
-    if (firstItem?.value) {
-      onItemChange?.(firstItem.item)
-    }
   }
 
   useEffect(() => {
-    if (!open) return
+    if (!open || loading || !selectedChoice || form.getFieldValue('balance_id') != null) return
     const firstBalance = balanceChoices.find((item) => !item.disabled)
     form.setFieldsValue({
       balance_id: firstBalance?.value,
@@ -133,7 +127,7 @@ export default function SalesOrderReservationModal({
         firstBalance
       ),
     })
-  }, [balanceChoices, form, open, selectedChoice])
+  }, [balanceChoices, form, loading, open, selectedChoice])
 
   const submit = async () => {
     const values = await form.validateFields()

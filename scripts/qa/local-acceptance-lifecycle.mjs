@@ -7,10 +7,16 @@ import {
   closeSync,
   createReadStream,
   existsSync,
+  lstatSync,
   mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmdirSync,
   openSync,
   readFileSync,
   renameSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import net from "node:net";
@@ -834,7 +840,44 @@ function relativeRepoPath(repoRoot, filePath) {
   return relative.split(path.sep).join("/");
 }
 
+// 验收程序属于本次构建。只在成功回执持久化后移除该文件，失败现场仍能复核。
+export function buildAcceptanceProgram(outputDir, build) {
+  if (realpathSync(outputDir) !== outputDir) throw new Error("验收输出路径不明确");
+  const dir = mkdtempSync(path.join(outputDir, ".acceptance-build-"));
+  const binary = path.join(dir, "plush-acceptance-server");
+  const owner = lstatSync(dir);
+  try {
+    build(binary);
+  } catch (error) {
+    // 编译中断时只收走我们新建的空目录，保留诊断文件。
+    if (realpathSync(dir) === dir && lstatSync(dir).ino === owner.ino && !readdirSync(dir).length) {
+      rmdirSync(dir);
+    }
+    throw error;
+  }
+  const built = lstatSync(binary);
+  if (!built.isFile() || built.nlink !== 1) throw new Error("验收程序身份异常");
+  return {
+    binary,
+    finish(report) {
+      if (report.status !== "passed" || report.cleanup?.complete !== true) return false;
+      const current = lstatSync(binary);
+      const parent = lstatSync(dir);
+      if (
+        realpathSync(dir) !== dir || owner.dev !== parent.dev || owner.ino !== parent.ino ||
+        readdirSync(dir).length !== 1 || !current.isFile() || current.nlink !== 1 ||
+        ["dev", "ino", "size", "ctimeMs"].some((key) => current[key] !== built[key])
+      ) throw new Error("验收程序或目录发生变化，保留现场");
+      unlinkSync(binary);
+      rmdirSync(dir);
+      if (existsSync(dir)) throw new Error("验收构建目录仍然存在");
+      return true;
+    },
+  };
+}
+
 export function createDirectRuntime(context) {
+  let program;
   let backend = null;
   let web = null;
   let activeDatabase = "";
@@ -864,6 +907,7 @@ export function createDirectRuntime(context) {
     ).trim();
 
   return {
+    finishProgram(report) { return program?.finish(report) ?? false; },
     async preflight(identity) {
       const head = runCommand("git", ["rev-parse", "HEAD"], {
         cwd: context.repoRoot,
@@ -885,21 +929,21 @@ export function createDirectRuntime(context) {
           label: `${command} availability`,
         });
       }
-      runCommand(
+      program = buildAcceptanceProgram(context.outputDir, (binary) => runCommand(
         "go",
         [
           "build",
           "-ldflags",
           `-X main.Version=${identity.commit}`,
           "-o",
-          context.backendBinary,
+          binary,
           "./cmd/server",
         ],
         {
           cwd: path.join(context.repoRoot, "server"),
           label: "acceptance backend build",
         },
-      );
+      ));
       writePrivateJSON(
         context.previewManifest,
         buildRuntimePreviewManifest(yoyoosunCustomerPackage),
@@ -960,7 +1004,7 @@ export function createDirectRuntime(context) {
       if (backend) throw new Error("acceptance backend is already running");
       activeDatabase = databaseName;
       backend = startLoggedService({
-        command: context.backendBinary,
+        command: program.binary,
         args: ["-conf", "./configs/dev/config.yaml"],
         cwd: path.join(context.repoRoot, "server"),
         env: {
@@ -1410,7 +1454,6 @@ async function buildDirectContext({
       identity.runID,
     ),
     previewManifest: path.join(outputDir, "customer-config-preview.json"),
-    backendBinary: path.join(outputDir, "plush-acceptance-server"),
     backendURL: `http://127.0.0.1:${httpPort}`,
     webURL: `http://127.0.0.1:${webPort}`,
     httpPort,
@@ -1520,10 +1563,11 @@ if (isDirectRun) {
         repoRoot,
         runID: options.runID,
       });
+      const runtime = createDirectRuntime(context);
       const report = await runLocalAcceptanceLifecycle({
         commit: options.commit,
         runID: options.runID,
-        runtime: createDirectRuntime(context),
+        runtime,
         signal: controller.signal,
         sourceScaleProfile: options.sourceScaleProfile,
         taskInformationOnly: options.taskInformationOnly,
@@ -1532,9 +1576,10 @@ if (isDirectRun) {
         path.join(context.outputDir, "receipt.json"),
         report,
       );
+      const programRemoved = runtime.finishProgram(report);
       const scopeLabel = options.taskInformationOnly ? " scope=task-information" : "";
       process.stdout.write(
-        `[local-acceptance-lifecycle] status=${report.status} run=${report.runID} cleanup=${report.cleanup.complete ? "complete" : "failed"} report=${relativeRepoPath(repoRoot, reportPath)}${scopeLabel}\n`,
+        `[local-acceptance-lifecycle] status=${report.status} run=${report.runID} cleanup=${report.cleanup.complete ? "complete" : "failed"} report=${relativeRepoPath(repoRoot, reportPath)}${scopeLabel} binaryRemoved=${programRemoved}\n`,
       );
       if (report.status !== "passed") process.exitCode = 1;
     }

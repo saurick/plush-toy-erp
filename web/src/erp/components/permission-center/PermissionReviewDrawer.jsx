@@ -163,7 +163,7 @@ export default function PermissionReviewDrawer({
           </span>
         </BusinessFormSection>
         <div className="erp-role-review__note">
-          保存后可查「系统操作记录」→「岗位设置变更」
+          保存后可查「操作审计日志」→「岗位设置变更」
         </div>
       </div>
     </AppPanel>

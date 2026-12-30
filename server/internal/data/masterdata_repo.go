@@ -141,14 +141,26 @@ func (r *masterDataRepo) ListCustomers(ctx context.Context, filter biz.MasterDat
 }
 
 func (r *masterDataRepo) SetCustomerActive(ctx context.Context, id int, active bool) (*biz.Customer, error) {
-	row, err := r.data.postgres.Customer.UpdateOneID(id).SetIsActive(active).Save(ctx)
-	if err != nil {
+	return masterWrite(ctx, r, func(client *ent.Client) (*biz.Customer, error) {
+		previous, err := client.Customer.Query().Where(customer.ID(id), masterDataUpdateLock).Only(ctx)
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrCustomerNotFound
 		}
-		return nil, err
-	}
-	return entCustomerToBiz(row), nil
+		if err != nil {
+			return nil, err
+		}
+		row, err := client.Customer.UpdateOneID(id).SetIsActive(active).Save(ctx)
+		if err != nil {
+			if ent.IsNotFound(err) {
+				return nil, biz.ErrCustomerNotFound
+			}
+			return nil, err
+		}
+		if err := appendMasterChange(ctx, client, "customer", row.ID, row.Code, "", customerSnapshot(previous), customerSnapshot(row)); err != nil {
+			return nil, err
+		}
+		return entCustomerToBiz(row), nil
+	})
 }
 
 func (r *masterDataRepo) CustomerExists(ctx context.Context, id int) (bool, error) {
@@ -322,6 +334,13 @@ func (r *masterDataRepo) SetSupplierActive(ctx context.Context, id int, active b
 		return nil, err
 	}
 	defer func() { rollbackEntTx(ctx, tx, r.log) }()
+	previous, err := tx.Supplier.Query().Where(supplier.ID(id), masterDataUpdateLock).Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, biz.ErrSupplierNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
 	row, err := tx.Supplier.UpdateOneID(id).SetIsActive(active).Save(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
@@ -334,6 +353,9 @@ func (r *masterDataRepo) SetSupplierActive(ctx context.Context, id int, active b
 		return nil, err
 	}
 	if err := syncSupplierPayableTasks(ctx, tx.Client(), row); err != nil {
+		return nil, err
+	}
+	if err := appendMasterChange(ctx, tx.Client(), "supplier", row.ID, row.Code, "", supplierSnapshot(previous), supplierSnapshot(row)); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -357,7 +379,7 @@ func (r *masterDataRepo) CreateMaterial(ctx context.Context, in *biz.MaterialMut
 		return nil, err
 	}
 	defer func() { rollbackEntTx(ctx, tx, r.log) }()
-	if err := validateMaterialWarehouseChange(ctx, tx.Client(), 0, in); err != nil {
+	if err := validateMaterialWarehouseChange(ctx, tx.Client(), nil, in); err != nil {
 		return nil, err
 	}
 	row, err := tx.Client().Material.Create().
@@ -373,6 +395,9 @@ func (r *masterDataRepo) CreateMaterial(ctx context.Context, in *biz.MaterialMut
 		SetDefaultUnitID(in.DefaultUnitID).
 		Save(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := appendMasterChange(ctx, tx.Client(), "material", row.ID, row.Code, "", nil, materialSnapshot(row)); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -392,7 +417,14 @@ func (r *masterDataRepo) UpdateMaterial(ctx context.Context, id int, in *biz.Mat
 		return nil, err
 	}
 	defer func() { rollbackEntTx(ctx, tx, r.log) }()
-	if err := validateMaterialWarehouseChange(ctx, tx.Client(), id, in); err != nil {
+	previous, err := tx.Material.Query().Where(material.ID(id), masterDataUpdateLock).Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, biz.ErrMaterialNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := validateMaterialWarehouseChange(ctx, tx.Client(), previous, in); err != nil {
 		return nil, err
 	}
 	update := tx.Client().Material.UpdateOneID(id).
@@ -400,41 +432,20 @@ func (r *masterDataRepo) UpdateMaterial(ctx context.Context, id int, in *biz.Mat
 		SetStockCategory(in.StockCategory).
 		SetName(in.Name).
 		SetDefaultUnitID(in.DefaultUnitID)
-	if in.DefaultWarehouseID == nil {
-		update.ClearDefaultWarehouseID()
-	} else {
-		update.SetDefaultWarehouseID(*in.DefaultWarehouseID)
-	}
-	if in.SupplierID == nil {
-		update.ClearSupplierID()
-	} else {
-		update.SetSupplierID(*in.SupplierID)
-	}
-	if in.SupplierItemNo == nil {
-		update.ClearSupplierItemNo()
-	} else {
-		update.SetSupplierItemNo(*in.SupplierItemNo)
-	}
-	if in.Category == nil {
-		update.ClearCategory()
-	} else {
-		update.SetCategory(*in.Category)
-	}
-	if in.Spec == nil {
-		update.ClearSpec()
-	} else {
-		update.SetSpec(*in.Spec)
-	}
-	if in.Color == nil {
-		update.ClearColor()
-	} else {
-		update.SetColor(*in.Color)
-	}
+	replaceOptional(in.DefaultWarehouseID, update.SetDefaultWarehouseID, update.ClearDefaultWarehouseID)
+	replaceOptional(in.SupplierID, update.SetSupplierID, update.ClearSupplierID)
+	replaceOptional(in.SupplierItemNo, update.SetSupplierItemNo, update.ClearSupplierItemNo)
+	replaceOptional(in.Category, update.SetCategory, update.ClearCategory)
+	replaceOptional(in.Spec, update.SetSpec, update.ClearSpec)
+	replaceOptional(in.Color, update.SetColor, update.ClearColor)
 	row, err := update.Save(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrMaterialNotFound
 		}
+		return nil, err
+	}
+	if err := appendMasterChange(ctx, tx.Client(), "material", row.ID, row.Code, "", materialSnapshot(previous), materialSnapshot(row)); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -508,14 +519,26 @@ func (r *masterDataRepo) validateMaterialSupplier(ctx context.Context, id *int) 
 }
 
 func (r *masterDataRepo) SetMaterialActive(ctx context.Context, id int, active bool) (*biz.Material, error) {
-	row, err := r.data.postgres.Material.UpdateOneID(id).SetIsActive(active).Save(ctx)
-	if err != nil {
+	return masterWrite(ctx, r, func(client *ent.Client) (*biz.Material, error) {
+		previous, err := client.Material.Query().Where(material.ID(id), masterDataUpdateLock).Only(ctx)
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrMaterialNotFound
 		}
-		return nil, err
-	}
-	return entMaterialToBiz(row), nil
+		if err != nil {
+			return nil, err
+		}
+		row, err := client.Material.UpdateOneID(id).SetIsActive(active).Save(ctx)
+		if err != nil {
+			if ent.IsNotFound(err) {
+				return nil, biz.ErrMaterialNotFound
+			}
+			return nil, err
+		}
+		if err := appendMasterChange(ctx, client, "material", row.ID, row.Code, "", materialSnapshot(previous), materialSnapshot(row)); err != nil {
+			return nil, err
+		}
+		return entMaterialToBiz(row), nil
+	})
 }
 
 func (r *masterDataRepo) ListUnits(ctx context.Context, filter biz.MasterDataFilter) ([]*biz.Unit, int, error) {
@@ -628,21 +651,9 @@ func (r *masterDataRepo) UpdateProcess(ctx context.Context, id int, in *biz.Proc
 		SetName(in.Name).
 		SetOutsourcingEnabled(in.OutsourcingEnabled).
 		SetInhouseEnabled(in.InhouseEnabled)
-	if in.ProductionRouteOperationCode == nil {
-		update.ClearProductionRouteOperationCode()
-	} else {
-		update.SetProductionRouteOperationCode(*in.ProductionRouteOperationCode)
-	}
-	if in.Category == nil {
-		update.ClearCategory()
-	} else {
-		update.SetCategory(*in.Category)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
+	replaceOptional(in.ProductionRouteOperationCode, update.SetProductionRouteOperationCode, update.ClearProductionRouteOperationCode)
+	replaceOptional(in.Category, update.SetCategory, update.ClearCategory)
+	replaceOptional(in.Note, update.SetNote, update.ClearNote)
 	row, err := update.Save(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
@@ -713,60 +724,57 @@ func (r *masterDataRepo) UnitIsActive(ctx context.Context, id int) (bool, error)
 }
 
 func (r *masterDataRepo) CreateProduct(ctx context.Context, in *biz.ProductMutation) (*biz.Product, error) {
-	row, err := r.data.postgres.Product.Create().
-		SetCode(in.Code).
-		SetName(in.Name).
-		SetNillableStyleNo(in.StyleNo).
-		SetNillableCustomerStyleNo(in.CustomerStyleNo).
-		SetNillableEnglishName(in.EnglishName).
-		SetNillableHsCode(in.HSCode).
-		SetNillableUnitNetWeightG(in.UnitNetWeightG).
-		SetDefaultUnitID(in.DefaultUnitID).
-		Save(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return entProductToBiz(row), nil
+	return masterWrite(ctx, r, func(client *ent.Client) (*biz.Product, error) {
+		row, err := client.Product.Create().
+			SetCode(in.Code).
+			SetName(in.Name).
+			SetNillableStyleNo(in.StyleNo).
+			SetNillableCustomerStyleNo(in.CustomerStyleNo).
+			SetNillableEnglishName(in.EnglishName).
+			SetNillableHsCode(in.HSCode).
+			SetNillableUnitNetWeightG(in.UnitNetWeightG).
+			SetDefaultUnitID(in.DefaultUnitID).
+			Save(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := appendMasterChange(ctx, client, "product", row.ID, row.Code, "", nil, productSnapshot(row)); err != nil {
+			return nil, err
+		}
+		return entProductToBiz(row), nil
+	})
 }
 
 func (r *masterDataRepo) UpdateProduct(ctx context.Context, id int, in *biz.ProductMutation) (*biz.Product, error) {
-	update := r.data.postgres.Product.UpdateOneID(id).
-		SetCode(in.Code).
-		SetName(in.Name).
-		SetDefaultUnitID(in.DefaultUnitID)
-	if in.StyleNo == nil {
-		update.ClearStyleNo()
-	} else {
-		update.SetStyleNo(*in.StyleNo)
-	}
-	if in.CustomerStyleNo == nil {
-		update.ClearCustomerStyleNo()
-	} else {
-		update.SetCustomerStyleNo(*in.CustomerStyleNo)
-	}
-	if in.EnglishName == nil {
-		update.ClearEnglishName()
-	} else {
-		update.SetEnglishName(*in.EnglishName)
-	}
-	if in.HSCode == nil {
-		update.ClearHsCode()
-	} else {
-		update.SetHsCode(*in.HSCode)
-	}
-	if in.UnitNetWeightG == nil {
-		update.ClearUnitNetWeightG()
-	} else {
-		update.SetUnitNetWeightG(*in.UnitNetWeightG)
-	}
-	row, err := update.Save(ctx)
-	if err != nil {
+	return masterWrite(ctx, r, func(client *ent.Client) (*biz.Product, error) {
+		previous, err := client.Product.Query().Where(product.ID(id), masterDataUpdateLock).Only(ctx)
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrProductNotFound
 		}
-		return nil, err
-	}
-	return entProductToBiz(row), nil
+		if err != nil {
+			return nil, err
+		}
+		update := client.Product.UpdateOneID(id).
+			SetCode(in.Code).
+			SetName(in.Name).
+			SetDefaultUnitID(in.DefaultUnitID)
+		replaceOptional(in.StyleNo, update.SetStyleNo, update.ClearStyleNo)
+		replaceOptional(in.CustomerStyleNo, update.SetCustomerStyleNo, update.ClearCustomerStyleNo)
+		replaceOptional(in.EnglishName, update.SetEnglishName, update.ClearEnglishName)
+		replaceOptional(in.HSCode, update.SetHsCode, update.ClearHsCode)
+		replaceOptional(in.UnitNetWeightG, update.SetUnitNetWeightG, update.ClearUnitNetWeightG)
+		row, err := update.Save(ctx)
+		if err != nil {
+			if ent.IsNotFound(err) {
+				return nil, biz.ErrProductNotFound
+			}
+			return nil, err
+		}
+		if err := appendMasterChange(ctx, client, "product", row.ID, row.Code, "", productSnapshot(previous), productSnapshot(row)); err != nil {
+			return nil, err
+		}
+		return entProductToBiz(row), nil
+	})
 }
 
 func (r *masterDataRepo) GetProduct(ctx context.Context, id int) (*biz.Product, error) {
@@ -812,14 +820,26 @@ func (r *masterDataRepo) ListProducts(ctx context.Context, filter biz.MasterData
 }
 
 func (r *masterDataRepo) SetProductActive(ctx context.Context, id int, active bool) (*biz.Product, error) {
-	row, err := r.data.postgres.Product.UpdateOneID(id).SetIsActive(active).Save(ctx)
-	if err != nil {
+	return masterWrite(ctx, r, func(client *ent.Client) (*biz.Product, error) {
+		previous, err := client.Product.Query().Where(product.ID(id), masterDataUpdateLock).Only(ctx)
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrProductNotFound
 		}
-		return nil, err
-	}
-	return entProductToBiz(row), nil
+		if err != nil {
+			return nil, err
+		}
+		row, err := client.Product.UpdateOneID(id).SetIsActive(active).Save(ctx)
+		if err != nil {
+			if ent.IsNotFound(err) {
+				return nil, biz.ErrProductNotFound
+			}
+			return nil, err
+		}
+		if err := appendMasterChange(ctx, client, "product", row.ID, row.Code, "", productSnapshot(previous), productSnapshot(row)); err != nil {
+			return nil, err
+		}
+		return entProductToBiz(row), nil
+	})
 }
 
 func (r *masterDataRepo) ProductIsActive(ctx context.Context, id int) (bool, error) {
@@ -827,81 +847,62 @@ func (r *masterDataRepo) ProductIsActive(ctx context.Context, id int) (bool, err
 }
 
 func (r *masterDataRepo) CreateProductSKU(ctx context.Context, in *biz.ProductSKUMutation) (*biz.ProductSKU, error) {
-	create := r.data.postgres.ProductSKU.Create().
-		SetProductID(in.ProductID).
-		SetSkuCode(in.SKUCode).
-		SetNillableSkuName(in.SKUName).
-		SetNillableBarcode(in.Barcode).
-		SetNillableCustomerSku(in.CustomerSKU).
-		SetNillableColor(in.Color).
-		SetNillableColorNo(in.ColorNo).
-		SetNillableSize(in.Size).
-		SetNillablePackagingVersion(in.PackagingVersion).
-		SetNillableDefaultUnitID(in.DefaultUnitID).
-		SetNillableUnitNetWeightG(in.UnitNetWeightG)
-	row, err := create.Save(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return entProductSKUToBiz(row), nil
+	return masterWrite(ctx, r, func(client *ent.Client) (*biz.ProductSKU, error) {
+		create := client.ProductSKU.Create().
+			SetProductID(in.ProductID).
+			SetSkuCode(in.SKUCode).
+			SetNillableSkuName(in.SKUName).
+			SetNillableBarcode(in.Barcode).
+			SetNillableCustomerSku(in.CustomerSKU).
+			SetNillableColor(in.Color).
+			SetNillableColorNo(in.ColorNo).
+			SetNillableSize(in.Size).
+			SetNillablePackagingVersion(in.PackagingVersion).
+			SetNillableDefaultUnitID(in.DefaultUnitID).
+			SetNillableUnitNetWeightG(in.UnitNetWeightG)
+		row, err := create.Save(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := appendMasterChange(ctx, client, "product_sku", row.ID, row.SkuCode, "", nil, skuSnapshot(row)); err != nil {
+			return nil, err
+		}
+		return entProductSKUToBiz(row), nil
+	})
 }
 
 func (r *masterDataRepo) UpdateProductSKU(ctx context.Context, id int, in *biz.ProductSKUMutation) (*biz.ProductSKU, error) {
-	update := r.data.postgres.ProductSKU.UpdateOneID(id).
-		SetSkuCode(in.SKUCode)
-	if in.SKUName == nil {
-		update.ClearSkuName()
-	} else {
-		update.SetSkuName(*in.SKUName)
-	}
-	if in.Barcode == nil {
-		update.ClearBarcode()
-	} else {
-		update.SetBarcode(*in.Barcode)
-	}
-	if in.CustomerSKU == nil {
-		update.ClearCustomerSku()
-	} else {
-		update.SetCustomerSku(*in.CustomerSKU)
-	}
-	if in.Color == nil {
-		update.ClearColor()
-	} else {
-		update.SetColor(*in.Color)
-	}
-	if in.ColorNo == nil {
-		update.ClearColorNo()
-	} else {
-		update.SetColorNo(*in.ColorNo)
-	}
-	if in.Size == nil {
-		update.ClearSize()
-	} else {
-		update.SetSize(*in.Size)
-	}
-	if in.PackagingVersion == nil {
-		update.ClearPackagingVersion()
-	} else {
-		update.SetPackagingVersion(*in.PackagingVersion)
-	}
-	if in.DefaultUnitID == nil {
-		update.ClearDefaultUnitID()
-	} else {
-		update.SetDefaultUnitID(*in.DefaultUnitID)
-	}
-	if in.UnitNetWeightG == nil {
-		update.ClearUnitNetWeightG()
-	} else {
-		update.SetUnitNetWeightG(*in.UnitNetWeightG)
-	}
-	row, err := update.Save(ctx)
-	if err != nil {
+	return masterWrite(ctx, r, func(client *ent.Client) (*biz.ProductSKU, error) {
+		previous, err := client.ProductSKU.Query().Where(productsku.ID(id), masterDataUpdateLock).Only(ctx)
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrProductSKUNotFound
 		}
-		return nil, err
-	}
-	return entProductSKUToBiz(row), nil
+		if err != nil {
+			return nil, err
+		}
+		update := client.ProductSKU.UpdateOneID(id).
+			SetSkuCode(in.SKUCode)
+		replaceOptional(in.SKUName, update.SetSkuName, update.ClearSkuName)
+		replaceOptional(in.Barcode, update.SetBarcode, update.ClearBarcode)
+		replaceOptional(in.CustomerSKU, update.SetCustomerSku, update.ClearCustomerSku)
+		replaceOptional(in.Color, update.SetColor, update.ClearColor)
+		replaceOptional(in.ColorNo, update.SetColorNo, update.ClearColorNo)
+		replaceOptional(in.Size, update.SetSize, update.ClearSize)
+		replaceOptional(in.PackagingVersion, update.SetPackagingVersion, update.ClearPackagingVersion)
+		replaceOptional(in.DefaultUnitID, update.SetDefaultUnitID, update.ClearDefaultUnitID)
+		replaceOptional(in.UnitNetWeightG, update.SetUnitNetWeightG, update.ClearUnitNetWeightG)
+		row, err := update.Save(ctx)
+		if err != nil {
+			if ent.IsNotFound(err) {
+				return nil, biz.ErrProductSKUNotFound
+			}
+			return nil, err
+		}
+		if err := appendMasterChange(ctx, client, "product_sku", row.ID, row.SkuCode, "", skuSnapshot(previous), skuSnapshot(row)); err != nil {
+			return nil, err
+		}
+		return entProductSKUToBiz(row), nil
+	})
 }
 
 func (r *masterDataRepo) GetProductSKU(ctx context.Context, id int) (*biz.ProductSKU, error) {
@@ -955,14 +956,26 @@ func (r *masterDataRepo) ListProductSKUs(ctx context.Context, filter biz.Product
 }
 
 func (r *masterDataRepo) SetProductSKUActive(ctx context.Context, id int, active bool) (*biz.ProductSKU, error) {
-	row, err := r.data.postgres.ProductSKU.UpdateOneID(id).SetIsActive(active).Save(ctx)
-	if err != nil {
+	return masterWrite(ctx, r, func(client *ent.Client) (*biz.ProductSKU, error) {
+		previous, err := client.ProductSKU.Query().Where(productsku.ID(id), masterDataUpdateLock).Only(ctx)
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrProductSKUNotFound
 		}
-		return nil, err
-	}
-	return entProductSKUToBiz(row), nil
+		if err != nil {
+			return nil, err
+		}
+		row, err := client.ProductSKU.UpdateOneID(id).SetIsActive(active).Save(ctx)
+		if err != nil {
+			if ent.IsNotFound(err) {
+				return nil, biz.ErrProductSKUNotFound
+			}
+			return nil, err
+		}
+		if err := appendMasterChange(ctx, client, "product_sku", row.ID, row.SkuCode, "", skuSnapshot(previous), skuSnapshot(row)); err != nil {
+			return nil, err
+		}
+		return entProductSKUToBiz(row), nil
+	})
 }
 
 func (r *masterDataRepo) CreateContact(ctx context.Context, in *biz.ContactMutation) (*biz.Contact, error) {
@@ -1030,31 +1043,11 @@ func (r *masterDataRepo) UpdateContact(ctx context.Context, id int, in *biz.Cont
 	if restrictPrimary {
 		update.Where(contact.IsPrimary(in.IsPrimary))
 	}
-	if in.Phone == nil {
-		update.ClearPhone()
-	} else {
-		update.SetPhone(*in.Phone)
-	}
-	if in.Mobile == nil {
-		update.ClearMobile()
-	} else {
-		update.SetMobile(*in.Mobile)
-	}
-	if in.Email == nil {
-		update.ClearEmail()
-	} else {
-		update.SetEmail(*in.Email)
-	}
-	if in.Title == nil {
-		update.ClearTitle()
-	} else {
-		update.SetTitle(*in.Title)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
+	replaceOptional(in.Phone, update.SetPhone, update.ClearPhone)
+	replaceOptional(in.Mobile, update.SetMobile, update.ClearMobile)
+	replaceOptional(in.Email, update.SetEmail, update.ClearEmail)
+	replaceOptional(in.Title, update.SetTitle, update.ClearTitle)
+	replaceOptional(in.Note, update.SetNote, update.ClearNote)
 	row, err := update.Save(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
@@ -1158,7 +1151,7 @@ func createCustomerWithClient(ctx context.Context, client *ent.Client, sqlDialec
 		return nil, err
 	}
 
-	return client.Customer.Create().
+	row, err := client.Customer.Create().
 		SetCode(in.Code).
 		SetName(in.Name).
 		SetNillableShortName(in.ShortName).
@@ -1171,10 +1164,17 @@ func createCustomerWithClient(ctx context.Context, client *ent.Client, sqlDialec
 		SetNillableDefaultDeliveryAddress(in.DefaultDeliveryAddress).
 		SetNillableNote(in.Note).
 		Save(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := appendMasterChange(ctx, client, "customer", row.ID, row.Code, "", nil, customerSnapshot(row)); err != nil {
+		return nil, err
+	}
+	return row, nil
 }
 
 func updateCustomerWithClient(ctx context.Context, client *ent.Client, sqlDialect string, id int, in *biz.CustomerMutation) (*ent.Customer, error) {
-	previous, err := client.Customer.Get(ctx, id)
+	previous, err := client.Customer.Query().Where(customer.ID(id), masterDataUpdateLock).Only(ctx)
 	if ent.IsNotFound(err) {
 		return nil, biz.ErrCustomerNotFound
 	}
@@ -1188,56 +1188,23 @@ func updateCustomerWithClient(ctx context.Context, client *ent.Client, sqlDialec
 	update := client.Customer.UpdateOneID(id).
 		SetCode(in.Code).
 		SetName(in.Name)
-	if in.ShortName == nil {
-		update.ClearShortName()
-	} else {
-		update.SetShortName(*in.ShortName)
-	}
-	if in.DefaultPaymentMethod == nil {
-		update.ClearDefaultPaymentMethod()
-	} else {
-		update.SetDefaultPaymentMethod(*in.DefaultPaymentMethod)
-	}
-	if in.DefaultPaymentTermDays == nil {
-		update.ClearDefaultPaymentTermDays()
-	} else {
-		update.SetDefaultPaymentTermDays(*in.DefaultPaymentTermDays)
-	}
-	if in.TaxNo == nil {
-		update.ClearTaxNo()
-	} else {
-		update.SetTaxNo(*in.TaxNo)
-	}
-	if in.CountryRegion == nil {
-		update.ClearCountryRegion()
-	} else {
-		update.SetCountryRegion(*in.CountryRegion)
-	}
-	if in.DefaultDeliveryRecipient == nil {
-		update.ClearDefaultDeliveryRecipient()
-	} else {
-		update.SetDefaultDeliveryRecipient(*in.DefaultDeliveryRecipient)
-	}
-	if in.DefaultDeliveryPhone == nil {
-		update.ClearDefaultDeliveryPhone()
-	} else {
-		update.SetDefaultDeliveryPhone(*in.DefaultDeliveryPhone)
-	}
-	if in.DefaultDeliveryAddress == nil {
-		update.ClearDefaultDeliveryAddress()
-	} else {
-		update.SetDefaultDeliveryAddress(*in.DefaultDeliveryAddress)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
+	replaceOptional(in.ShortName, update.SetShortName, update.ClearShortName)
+	replaceOptional(in.DefaultPaymentMethod, update.SetDefaultPaymentMethod, update.ClearDefaultPaymentMethod)
+	replaceOptional(in.DefaultPaymentTermDays, update.SetDefaultPaymentTermDays, update.ClearDefaultPaymentTermDays)
+	replaceOptional(in.TaxNo, update.SetTaxNo, update.ClearTaxNo)
+	replaceOptional(in.CountryRegion, update.SetCountryRegion, update.ClearCountryRegion)
+	replaceOptional(in.DefaultDeliveryRecipient, update.SetDefaultDeliveryRecipient, update.ClearDefaultDeliveryRecipient)
+	replaceOptional(in.DefaultDeliveryPhone, update.SetDefaultDeliveryPhone, update.ClearDefaultDeliveryPhone)
+	replaceOptional(in.DefaultDeliveryAddress, update.SetDefaultDeliveryAddress, update.ClearDefaultDeliveryAddress)
+	replaceOptional(in.Note, update.SetNote, update.ClearNote)
 	row, err := update.Save(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrCustomerNotFound
 		}
+		return nil, err
+	}
+	if err := appendMasterChange(ctx, client, "customer", row.ID, row.Code, "", customerSnapshot(previous), customerSnapshot(row)); err != nil {
 		return nil, err
 	}
 	return row, nil
@@ -1263,11 +1230,18 @@ func createSupplierWithClient(ctx context.Context, client *ent.Client, sqlDialec
 	if len(in.ProcessIDs) > 0 {
 		create.AddProcessCapabilityIDs(in.ProcessIDs...)
 	}
-	return create.Save(ctx)
+	row, err := create.Save(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := appendMasterChange(ctx, client, "supplier", row.ID, row.Code, "", nil, supplierSnapshot(row)); err != nil {
+		return nil, err
+	}
+	return row, nil
 }
 
 func updateSupplierWithClient(ctx context.Context, client *ent.Client, sqlDialect string, id int, in *biz.SupplierMutation) (*ent.Supplier, error) {
-	previous, err := client.Supplier.Get(ctx, id)
+	previous, err := client.Supplier.Query().Where(supplier.ID(id), masterDataUpdateLock).Only(ctx)
 	if ent.IsNotFound(err) {
 		return nil, biz.ErrSupplierNotFound
 	}
@@ -1282,46 +1256,14 @@ func updateSupplierWithClient(ctx context.Context, client *ent.Client, sqlDialec
 		SetCode(in.Code).
 		SetName(in.Name).
 		SetDefaultPaymentTermDays(in.DefaultPaymentTermDays)
-	if in.ShortName == nil {
-		update.ClearShortName()
-	} else {
-		update.SetShortName(*in.ShortName)
-	}
-	if in.SupplierType == nil {
-		update.ClearSupplierType()
-	} else {
-		update.SetSupplierType(*in.SupplierType)
-	}
-	if in.Address == nil {
-		update.ClearAddress()
-	} else {
-		update.SetAddress(*in.Address)
-	}
-	if in.TaxNo == nil {
-		update.ClearTaxNo()
-	} else {
-		update.SetTaxNo(*in.TaxNo)
-	}
-	if in.DefaultPaymentMethod == nil {
-		update.ClearDefaultPaymentMethod()
-	} else {
-		update.SetDefaultPaymentMethod(*in.DefaultPaymentMethod)
-	}
-	if in.DefaultInvoiceRequired == nil {
-		update.ClearDefaultInvoiceRequired()
-	} else {
-		update.SetDefaultInvoiceRequired(*in.DefaultInvoiceRequired)
-	}
-	if in.DefaultInvoiceCategory == nil {
-		update.ClearDefaultInvoiceCategory()
-	} else {
-		update.SetDefaultInvoiceCategory(*in.DefaultInvoiceCategory)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
+	replaceOptional(in.ShortName, update.SetShortName, update.ClearShortName)
+	replaceOptional(in.SupplierType, update.SetSupplierType, update.ClearSupplierType)
+	replaceOptional(in.Address, update.SetAddress, update.ClearAddress)
+	replaceOptional(in.TaxNo, update.SetTaxNo, update.ClearTaxNo)
+	replaceOptional(in.DefaultPaymentMethod, update.SetDefaultPaymentMethod, update.ClearDefaultPaymentMethod)
+	replaceOptional(in.DefaultInvoiceRequired, update.SetDefaultInvoiceRequired, update.ClearDefaultInvoiceRequired)
+	replaceOptional(in.DefaultInvoiceCategory, update.SetDefaultInvoiceCategory, update.ClearDefaultInvoiceCategory)
+	replaceOptional(in.Note, update.SetNote, update.ClearNote)
 	if in.ProcessIDs != nil {
 		update.ClearProcessCapabilities()
 		if len(in.ProcessIDs) > 0 {
@@ -1333,6 +1275,9 @@ func updateSupplierWithClient(ctx context.Context, client *ent.Client, sqlDialec
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrSupplierNotFound
 		}
+		return nil, err
+	}
+	if err := appendMasterChange(ctx, client, "supplier", row.ID, row.Code, "", supplierSnapshot(previous), supplierSnapshot(row)); err != nil {
 		return nil, err
 	}
 	return row, nil
@@ -1450,31 +1395,11 @@ func updateContactWithClient(ctx context.Context, client *ent.Client, id int, in
 	if restrictPrimary {
 		update.Where(contact.IsPrimary(in.IsPrimary))
 	}
-	if in.Phone == nil {
-		update.ClearPhone()
-	} else {
-		update.SetPhone(*in.Phone)
-	}
-	if in.Mobile == nil {
-		update.ClearMobile()
-	} else {
-		update.SetMobile(*in.Mobile)
-	}
-	if in.Email == nil {
-		update.ClearEmail()
-	} else {
-		update.SetEmail(*in.Email)
-	}
-	if in.Title == nil {
-		update.ClearTitle()
-	} else {
-		update.SetTitle(*in.Title)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
+	replaceOptional(in.Phone, update.SetPhone, update.ClearPhone)
+	replaceOptional(in.Mobile, update.SetMobile, update.ClearMobile)
+	replaceOptional(in.Email, update.SetEmail, update.ClearEmail)
+	replaceOptional(in.Title, update.SetTitle, update.ClearTitle)
+	replaceOptional(in.Note, update.SetNote, update.ClearNote)
 	row, err := update.Save(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {

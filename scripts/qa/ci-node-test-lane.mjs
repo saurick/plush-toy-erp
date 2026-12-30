@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { lstatSync, readFileSync, readdirSync } from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { sha256File } from "../lib/file-digest.mjs";
 import { buildNodeTestArgs, catalogNodeTests } from "./run-node-tests.mjs";
 import { nodeTestProcessArgs, NODE_TEST_SUITE_TIMEOUT_MS } from "./lib/node-test-process.mjs";
 import { verifyNodeTestSummary } from "./verify-node-test-summary.mjs";
 import { stableSha256 } from "../lib/stable-json.mjs";
 import {
+  assertBaseGitLabIdentity,
+  parseLaneArgs,
+  safeLaneFailure,
+  readCiPlan,
   writeCiReceiptJson,
   readCiReceiptJson,
   runCiReceiptGit,
@@ -94,59 +97,6 @@ export const CI_NODE_TEST_LANES = Object.freeze({
   }),
 });
 
-const SHA_PATTERN = /^[0-9a-f]{40}$/u;
-const RANGE_PATTERN = /^(?:[0-9a-f]{40}|HEAD\^)\.\.\.?HEAD$/u;
-
-function safeFailure(error) {
-  return String(error?.message || error || "Node test lane failed")
-    .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s]+/giu, "<redacted-url>")
-    .replace(/\/(?:Users|home|builds|private|tmp)\/[^\s]+/gu, "<redacted-path>")
-    .slice(0, 500);
-}
-
-function assertBaseGitLabIdentity(root, env) {
-  if (
-    env.GITLAB_CI !== "true" ||
-    env.CI_PROJECT_PATH !== "saurick/plush-toy-erp" ||
-    env.CI_DEFAULT_BRANCH !== "main" ||
-    env.CI_COMMIT_BRANCH !== "main" ||
-    env.CI_COMMIT_REF_PROTECTED !== "true" ||
-    !["push", "web"].includes(env.CI_PIPELINE_SOURCE) ||
-    !SHA_PATTERN.test(String(env.CI_COMMIT_SHA || "")) ||
-    !/^\d+$/u.test(String(env.CI_PIPELINE_ID || "")) ||
-    !/^\d+$/u.test(String(env.CI_PIPELINE_IID || "")) ||
-    !/^\d+$/u.test(String(env.CI_JOB_ID || "")) ||
-    env.RELEASE_SHA
-  ) {
-    throw new Error("Node test lane GitLab identity is untrusted");
-  }
-  if (
-    runCiReceiptGit(root, ["rev-parse", "HEAD"]) !== env.CI_COMMIT_SHA ||
-    runCiReceiptGit(root, ["rev-parse", "origin/main"]) !== env.CI_COMMIT_SHA ||
-    runCiReceiptGit(root, ["status", "--porcelain=v1", "--untracked-files=all"])
-  ) {
-    throw new Error("Node test lane requires clean exact protected main");
-  }
-}
-
-function readPlan(root, planFile, rangeFile) {
-  const absolutePlan = path.resolve(root, planFile);
-  const absoluteRange = path.resolve(root, rangeFile);
-  const plan = JSON.parse(readFileSync(absolutePlan, "utf8"));
-  const range = readFileSync(absoluteRange, "utf8").trim();
-  if (
-    plan?.schemaVersion !== "plush.ci-plan/v2" ||
-    plan?.effectiveMode !== "full" ||
-    !RANGE_PATTERN.test(range)
-  ) {
-    throw new Error("Node test lane CI plan is invalid");
-  }
-  return Object.freeze({
-    range,
-    planSha256: sha256File(absolutePlan),
-    rangeSha256: sha256File(absoluteRange),
-  });
-}
 
 function laneTestFiles(lane) {
   const definition = CI_NODE_TEST_LANES[lane];
@@ -347,11 +297,11 @@ export function aggregateCiNodeTestLanes({
   rangeFile = "output/ci/range.txt",
   env = process.env,
 } = {}) {
-  assertBaseGitLabIdentity(root, env);
+  assertBaseGitLabIdentity(root, env, "Node");
   if (env.CI_JOB_NAME !== "quality_node") {
     throw new Error("Node test fan-in job identity is untrusted");
   }
-  const plan = readPlan(root, planFile, rangeFile);
+  const plan = readCiPlan(root, planFile, rangeFile, "Node test lane");
   const aggregate = loadCiNodeTestLaneSet({
     root,
     directory,
@@ -407,12 +357,12 @@ export function runCiNodeTestLane({
   out = `output/ci/node-lanes/${lane}.json`,
   env = process.env,
 } = {}) {
-  assertBaseGitLabIdentity(root, env);
+  assertBaseGitLabIdentity(root, env, "Node");
   const definition = CI_NODE_TEST_LANES[lane];
   if (!definition || env.CI_JOB_NAME !== definition.job) {
     throw new Error("Node test lane job identity is untrusted");
   }
-  const plan = readPlan(root, planFile, rangeFile);
+  const plan = readCiPlan(root, planFile, rangeFile, "Node test lane");
   const startedEpoch = Date.now();
   const startedAt = new Date(startedEpoch).toISOString();
   const profileTimings = [];
@@ -535,7 +485,7 @@ export function runCiNodeTestLane({
     durationMs: Math.max(0, Date.parse(finishedAt) - startedEpoch),
     profileTimings,
     summary,
-    failure: failure ? safeFailure(failure) : null,
+    failure: failure ? safeLaneFailure(failure, "Node") : null,
     runtime: {
       node: process.version,
       platform: process.platform,
@@ -554,48 +504,13 @@ export function runCiNodeTestLane({
   return receipt;
 }
 
-function parseArgs(argv) {
-  const options = {
-    aggregate: false,
-    lane: "",
-    directory: "output/ci/node-lanes",
-    out: "",
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    if (arg === "--aggregate") {
-      options.aggregate = true;
-      continue;
-    }
-    if (["--lane", "--dir", "--out"].includes(arg)) {
-      const value = argv[index + 1];
-      if (!value || value.startsWith("--")) {
-        throw new Error(`${arg} requires a value`);
-      }
-      if (arg === "--lane") options.lane = value;
-      if (arg === "--dir") options.directory = value;
-      if (arg === "--out") options.out = value;
-      index += 1;
-      continue;
-    }
-    throw new Error(`unknown argument: ${arg}`);
-  }
-  if (options.aggregate === Boolean(options.lane)) {
-    throw new Error("choose exactly one Node lane or fan-in mode");
-  }
-  if (options.lane && !Object.hasOwn(CI_NODE_TEST_LANES, options.lane)) {
-    throw new Error("--lane is invalid");
-  }
-  return options;
-}
-
 const isDirectRun =
   process.argv[1] &&
   pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 
 if (isDirectRun) {
   try {
-    const options = parseArgs(process.argv.slice(2));
+    const options = parseLaneArgs(process.argv.slice(2), "Node", CI_NODE_TEST_LANES);
     if (options.aggregate) {
       aggregateCiNodeTestLanes({ directory: options.directory });
     } else {
@@ -607,7 +522,7 @@ if (isDirectRun) {
     }
   } catch (error) {
     process.stderr.write(
-      `[ci-node-test-lane] status=blocked reason=${safeFailure(error)}\n`,
+      `[ci-node-test-lane] status=blocked reason=${safeLaneFailure(error, "Node")}\n`,
     );
     process.exitCode = 2;
   }

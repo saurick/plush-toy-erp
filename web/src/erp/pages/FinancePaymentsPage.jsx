@@ -241,6 +241,7 @@ function FinancePaymentRecords() {
   })
 
   const { paymentColumns } = useFinancePaymentColumns({
+    direction: paymentDirectionFilter,
     customers,
     suppliers,
   })

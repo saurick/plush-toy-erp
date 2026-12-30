@@ -32,8 +32,8 @@ type ProductionMaterialReturnRepo interface {
 }
 
 func (uc *ProductionFactUsecase) CreateProductionMaterialReturn(ctx context.Context, in *ProductionMaterialReturnCreate) (_ *ProductionFact, err error) {
-	ctx, finish := startBusinessTrace(ctx, "production.create_material_return")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "production.create_material_return")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || in == nil || in.SourceIssueID <= 0 {
 		return nil, ErrBadParam
 	}

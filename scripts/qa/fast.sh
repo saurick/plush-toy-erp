@@ -202,7 +202,7 @@ web_tests=(
   "$ROOT_DIR/web/src/erp/config/menuPermissions.test.mjs"
   "$ROOT_DIR/web/src/erp/config/seedData.test.mjs"
   "$ROOT_DIR/web/src/erp/config/workflowStatus.test.mjs"
-  "$ROOT_DIR/web/src/dev-workbench/config/devHub.test.mjs"
+  "$ROOT_DIR/web/src/dev-workbench/config/devWorkspaceTools.test.mjs"
   "$ROOT_DIR/web/src/dev-workbench/config/devCoverageOperation.test.mjs"
   "$ROOT_DIR/web/src/dev-workbench/config/devTestingOperation.test.mjs"
   "$ROOT_DIR/web/src/dev-workbench/config/devTesting.test.mjs"

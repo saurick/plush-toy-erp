@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
+import { BUSINESS_CHAIN_GROUPS, DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 import {
-  buildBusinessChainSelectOptions,
   buildFactDefinitionSelectOptions,
   buildProcessDefinitionSelectOptions,
   buildStateDefinitionSelectOptions,
@@ -14,22 +13,13 @@ function flattenOptions(options) {
   return options.flatMap((option) => option.options || [option])
 }
 
-test('business topic selector pins the overview and uses the canonical chain groups', () => {
-  const options = buildBusinessChainSelectOptions(DEV_FLOW_STATE_CATALOG)
-  const { lanes } = DEV_FLOW_STATE_CATALOG.businessChainOverview
-
-  assert.equal(options[0].value, 'all')
-  assert.equal(options[0].label, '订单全流程（销售到出货）')
-  assert.equal(options[0].options, undefined)
-  assert.deepEqual(
-    options.slice(1).map(({ key, label, options }) => ({ key, label, chainKeys: options.map((option) => option.value) })),
-    lanes.map(({ key, label, chainKeys }) => ({ key, label: `${label} · ${chainKeys.length}`, chainKeys }))
-  )
-  assert(
-    flattenOptions(options.slice(1)).every(
-      (option) => !option.label.includes('业务主链') && !option.machineKey
-    )
-  )
+test('建模目录按登记业务链分组，履约总图不占业务链名额', () => {
+  const groups = BUSINESS_CHAIN_GROUPS
+  assert.deepEqual(groups.map(({ key, label, options }) => ({
+    key, label, chainKeys: options.map(({ value }) => value),
+  })), DEV_FLOW_STATE_CATALOG.businessChainOverview.lanes.map(({ key, label, chainKeys }) => ({ key, label, chainKeys })))
+  assert.equal(flattenOptions(groups).length, DEV_FLOW_STATE_CATALOG.businessChains.length)
+  assert.ok(flattenOptions(groups).every((item) => item.value !== 'all'))
 })
 
 test('fact definition select uses four explicit navigation groups with exact coverage', () => {

@@ -463,11 +463,15 @@ test("workflow business role filters use shared role display names", () => {
     source,
     /function workflowRoleOption\(value\) \{[\s\S]*getRoleDisplayName\(value, '责任岗位'\)/u,
   );
-  const productionRoles = ["pmc", "production", "warehouse", "boss"];
+  const productionRoles = ["pmc", "production", "warehouse"];
+  const exceptionPage = readFileSync(path.join(erpSourceRoot, "pages/ProductionExceptionsPage.jsx"), "utf8");
+  assert.match(exceptionPage, /canReadProductionExceptionDecisions\(adminProfile\)[\s\S]*<ProductionExceptionDecisionPanel/u);
+  const contracts = readFileSync(path.join(repoRoot, "server/internal/biz/customer_process_contracts.go"), "utf8");
+  assert.match(contracts, /"production_exception_decision_approval",\s*ProcessNodeTypeApproval,\s*"boss",\s*PermissionProductionExceptionApprove/u);
   assert.deepEqual(
     [...source.matchAll(/workflowRoleOption\('([a-z_]+)'\)/gu)].map((match) => match[1]),
     productionRoles,
-    "Production workflow filters must follow the scheduling and exception responsibility roles",
+    "The scheduling filter must keep its three roles and leave exception approval on its own page",
   );
   for (const roleKey of productionRoles) {
     assert(
@@ -801,31 +805,31 @@ test("workflow task post-success refresh failures stay separate from mutation re
   const mobile = readFileSync(path.join(erpSourceRoot, "mobile/hooks/useMobileRoleTaskActions.js"), "utf8");
   assert.equal(mobile.match(/refreshAfterSuccess\(confirmedTask\)/gu)?.length, 2);
   assert.match(mobile, /const refreshAfterSuccess = async[\s\S]*?try \{[\s\S]*?await currentView\.current\.loadTasks\([\s\S]*?canonicalTask: confirmedTask[\s\S]*?refreshList: true[\s\S]*?catch \{\s*warnIfCurrent\('操作已成功但列表刷新失败，请手动刷新'\)/u);
-  const expectations = [
-    {
-      relativePath: "web/src/erp/pages/DashboardPage.jsx",
-      refreshCall: "reloadTaskData()",
-      expectedCount: 1,
-    },
-    {
-      relativePath: "web/src/erp/pages/WorkflowBusinessModulePage.jsx",
-      refreshCall: "loadWorkflowTasks()",
-      expectedCount: 5,
-    },
-    {
-      relativePath:
-        "web/src/erp/components/workflow/useSourceOrderWorkflowActions.mjs",
-      refreshCall: "loadWorkflowTasks()",
-      expectedCount: 5,
-    },
-  ];
-
-  for (const expectation of expectations) {
-    const source = readFileSync(
-      path.join(repoRoot, expectation.relativePath),
-      "utf8",
-    );
-    assertPostSuccessRefreshIsolated({ source, ...expectation });
+  const dashboard = "web/src/erp/pages/DashboardPage.jsx";
+  assertPostSuccessRefreshIsolated({
+    source: readFileSync(path.join(repoRoot, dashboard), "utf8"),
+    relativePath: dashboard,
+    refreshCall: "reloadTaskData()",
+    expectedCount: 1,
+  });
+  for (const file of ["pages/WorkflowBusinessModulePage.jsx", "components/workflow/useSourceOrderWorkflowActions.mjs"]) {
+    const source = readFileSync(path.join(erpSourceRoot, file), "utf8");
+    for (const action of ["block", "reject", "resume"]) {
+      const binding = new RegExp("runTaskReasonAction\\(\\w+, '" + action + "', " + action + "WorkflowTaskAction,", "u");
+      assert.match(source, binding, file + " must bind " + action + " to its own API");
+    }
+    for (const action of ["completeWorkflowTask", "runTaskReasonAction", file.startsWith("pages/") ? "urgeWorkflowTaskFromPage" : "urgeSourceWorkflowTask"]) {
+      const start = source.indexOf("  const " + action);
+      assert.notEqual(start, -1, file + " " + action);
+      const handler = source.slice(start, source.indexOf("\n  )\n", start));
+      assert.match(handler, /message\.success\(/u);
+      if (file.startsWith("pages/")) {
+        assert.match(handler, /message\.success\([^\n]+\)\s+await refreshAfterWrite\(\)\s+return true/u);
+        assert.match(source, /const refreshAfterWrite = useCallback\(async \(\) => \{\s*try \{\s*await loadWorkflowTasks\(true\)\s*\} catch \{\s*message\.warning\('操作已成功但列表刷新失败，请手动刷新'\)/u);
+      } else {
+        assertPostSuccessRefreshIsolated({ source: handler, relativePath: file, refreshCall: "loadWorkflowTasks()", expectedCount: 1 });
+      }
+    }
   }
 });
 

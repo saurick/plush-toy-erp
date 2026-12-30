@@ -211,9 +211,8 @@ export async function captureBusinessView(page, panel, name, width, outputDir) {
   await assertBusinessTextContrast(panel, name, width, outputDir)
   const metrics = await panel.evaluate((element) => {
     const bounds = element.getBoundingClientRect()
-    return [
-      ...element.querySelectorAll('.erp-arrival-calendar__followup-toolbar button'),
-    ].map((button) => {
+    const buttons = element.querySelectorAll('.erp-arrival-calendar__followup-toolbar button')
+    return Array.from(buttons, (button) => {
       const rect = button.getBoundingClientRect()
       return {
         label: button.textContent,
@@ -222,6 +221,7 @@ export async function captureBusinessView(page, panel, name, width, outputDir) {
       }
     })
   })
+  if (name === 'purchase-view') assert.ok(metrics.length >= 2, '采购跟进必须包含总览和采购阶段')
   assert.ok(
     metrics.every((metric) => metric.left >= 0 && metric.right >= 0),
     `${name}-${width}: 跟进分类和操作不能被视图边界裁掉: ${JSON.stringify(metrics)}`

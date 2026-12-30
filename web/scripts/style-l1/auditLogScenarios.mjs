@@ -1,8 +1,9 @@
-import { verifyColumnDivider } from './splitDividerAssertions.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
+import { verifyColumnDivider } from './splitDividerAssertions.mjs'
 import { assertBusinessTextContrast } from './businessViewDetailAssertions.mjs'
 import { dateFilterButton, manualDateInputs, openDateFilter } from './dateFilterActions.mjs'
 import { currentBusinessDate } from '../../src/erp/utils/businessDate.mjs'
+import { auditSources } from '../../src/erp/utils/auditActionFilters.mjs'
 import { openBusinessTableTool, readListWorkbook } from './businessTableTools.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 
@@ -218,45 +219,37 @@ export function createAuditLogScenarios({
 }) {
   const verifyPageHelp = async (page) => {
     const header = page.locator('.erp-audit-records-page .erp-business-page-header-card')
-    const trigger = header.getByRole('button', { name: '查看系统操作记录页面说明' })
+    const trigger = header.getByRole('button', { name: '查看操作审计日志页面说明' })
     const compact = page.viewportSize().width < 768
     const requests = page.auditRequests.length
     const hint = page.locator('.erp-supplemental-help-popover:visible')
-    const example = hint.getByRole('button', { name: '这页怎么用' })
     assert.equal(await trigger.locator('[data-icon="info-circle"]').count(), 1)
-    assert.equal(await header.locator('.erp-business-page-help-trigger').count(), 0)
+    assert.equal(await trigger.getAttribute('aria-haspopup'), 'dialog')
     const bounds = await trigger.boundingBox()
     assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width)
     if (compact) {
       assert(bounds.width >= 44 && bounds.height >= 44)
       await trigger.click()
-      await example.waitFor()
-      await trigger.click()
-      await hint.waitFor({ state: 'hidden' })
-      await trigger.click()
     } else {
       await trigger.hover()
-      await hint.getByText(/按账号、姓名或单号查找记录/u).waitFor()
-      await page.keyboard.press('Escape')
-      await hint.waitFor({ state: 'hidden' })
+      assert.equal(await hint.count(), 0)
       await trigger.press('Enter')
     }
-    await example.waitFor()
-    assert.equal(await trigger.getAttribute('aria-expanded'), 'true')
-    assert.equal(await page.getByRole('dialog', { name: '系统操作记录怎么用' }).count(), 0)
-    if (compact) await example.click()
-    else {
-      await trigger.press('Tab')
-      assert(await example.evaluate((el) => el === document.activeElement))
-      await page.keyboard.press('Enter')
-    }
-    const guide = page.getByRole('dialog', { name: '系统操作记录怎么用' })
+    const guide = page.getByRole('dialog', { name: '操作审计日志怎么用' })
     const sources = guide.getByRole('table', { name: '这里可以查什么？' })
     const changes = guide.getByRole('table', { name: '变更前后对照示例' })
     await sources.waitFor()
+    await guide.getByText(/按账号、姓名或单号查找记录/u).waitFor()
+    const backgroundTrigger = header.getByRole('button', {
+      name: '查看操作审计日志页面说明', exact: true, includeHidden: true,
+    })
+    assert.equal(await backgroundTrigger.getAttribute('aria-expanded'), 'true')
     await hint.waitFor({ state: 'hidden' })
     await page.waitForFunction(() => Boolean(document.activeElement?.closest('.erp-business-page-help-modal')))
-    assert.equal(await sources.locator('tbody tr').count(), 6)
+    assert.deepEqual(
+      await sources.locator('tbody tr > :first-child').allTextContents(),
+      [...Object.values(auditSources).map(({ label }) => label), '业务单据']
+    )
     await guide.getByText(/查看该单全部操作/u).waitFor()
     assert.deepEqual(await changes.locator('tbody tr').first().locator('th, td').allTextContents(), ['手工取消销售订单', '已生效', '已取消'])
     assert.equal(await guide.getByText('完成后交给谁').count(), 0)
@@ -265,7 +258,7 @@ export function createAuditLogScenarios({
     if (compact) await guide.getByRole('button', { name: '我知道了' }).click()
     else await page.keyboard.press('Escape')
     await guide.waitFor({ state: 'hidden', timeout: 5000 })
-    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '查看系统操作记录页面说明')
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '查看操作审计日志页面说明')
     assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
     assert.equal(await hint.count(), 0)
     assert.equal(page.auditRequests.length, requests, '打开和关闭帮助不重新查询操作记录')
@@ -519,6 +512,9 @@ export function createAuditLogScenarios({
     await table.getByText('审批退回', { exact: true }).waitFor()
     assert.equal(await number.inputValue(), '')
     assert.equal(await actor.inputValue(), '')
+    assert.equal(page.auditRequests.at(-1).target_type, 'sales_order')
+    assert.equal(page.auditRequests.at(-1).actor_key, undefined)
+    assert.equal(page.auditRequests.at(-1).target_key, undefined)
     await filters.getByRole('button', { name: '高风险', exact: true }).click()
     await filters.getByRole('button', { name: '收起', exact: true }).click()
     await table.getByText('手工取消', { exact: true }).waitFor()
@@ -565,7 +561,7 @@ export function createAuditLogScenarios({
     viewport: { width: 1440, height: 900 },
     beforeNavigate: installAuditRoute,
     verify: async (page) => {
-      await expectHeading(page, '系统操作记录')
+      await expectHeading(page, '操作审计日志')
       await page.locator('.ant-table-tbody tr[data-row-key]').first().waitFor()
       assert.equal(
         await page.locator('.ant-table-tbody tr[data-row-key]').count(),
@@ -778,7 +774,7 @@ export function createAuditLogScenarios({
       viewport: { width, height },
       themeMode,
       verify: async (page) => {
-        await expectHeading(page, '系统操作记录')
+        await expectHeading(page, '操作审计日志')
         await page
           .locator('.ant-table-tbody tr[data-row-key]')
           .first()

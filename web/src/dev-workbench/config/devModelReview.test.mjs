@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import { createElement as h } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
+import { summarizeModelErpParity } from './devModelErpBindings.mjs'
+import { composition, scenes } from './devModelIndex.mjs'
 import { modelLibrary } from './devModelLibrary.mjs'
 import {
   distinctResultCount,
@@ -12,6 +14,7 @@ import {
   simulateReview,
   reviewSettings,
   reviewGaps,
+  filterReviewGaps,
   reviewScopes,
 } from './devModelReview.mjs'
 import { buildBusinessRuleRows, businessTestKey } from './devBusinessRules.mjs'
@@ -35,19 +38,22 @@ const base = { rules, settings, chain: {}, interfaces, connectionRules }
 const baseline = reviewCases(base)
 
 test('用例与门禁保留专题入口，客户配置只保留两个新专题，旧任务并入差异与影响', () => {
-  const tools = DEV_WORKSPACE_TOOLS.filter((t) => t.reviews)
+  const tools = DEV_WORKSPACE_TOOLS.filter((t) => t.views.some((view) => view.review))
   assert.equal(tools.length, 2)
-  assert.equal(tools.flatMap((t) => t.reviews).length, 4)
-  assert.equal(tools.flatMap((t) => t.subviews).filter((v) => v.review).length, 5)
-  assert.equal(DEV_WORKSPACE_TOOLS.filter((t) => !t.reviews).length, 14)
+  assert.equal(tools.flatMap((t) => t.views.filter((view) => view.review)).length, 4)
+  assert.equal(tools.flatMap((t) => t.subviews).filter((v) => v.review).length, 1)
+  assert.deepEqual(DEV_WORKSPACE_TOOLS.filter((t) => !t.views.some((view) => view.review)).map((t) => t.key).sort(), [
+    'business-rules', 'customer-config', 'delivery', 'docs', 'drill-recovery', 'execution', 'flow-explorer',
+    'infrastructure', 'integration', 'product-core', 'project-skills', 'quality', 'task-handling', 'ui-design', 'version-center',
+  ])
   const customer = DEV_WORKSPACE_TOOLS.find((t) => t.key === 'customer-config')
   assert.equal(customer.search, '?review=impact')
   assert.deepEqual(customer.views.map((v) => v.search), ['?review=impact', '?review=extensions'])
   assert.deepEqual(customer.subviews.map((v) => v.label), ['配置字段', '配置声明', '流程与策略', '整包校验', '发布交接'])
   assert(customer.subviews.every((v) => v.primaryLabel === '配置差异与影响'))
   for (const item of tools) {
-    assert.equal(item.search, item.reviews[0].search)
-    for (const view of item.subviews.filter((v) => v.review)) {
+    assert.equal(item.search, item.views[0].search)
+    for (const view of [...item.views, ...item.subviews].filter((v) => v.review)) {
       const url = new URL(modelReviewURL(view.review, { origin: firstReceiptAction }), 'http://localhost')
       assert.equal(resolveDevWorkspaceTool(url.pathname, url.search).view, view)
       assert.equal(url.searchParams.get('origin'), firstReceiptAction)
@@ -78,10 +84,10 @@ test('业务用例按节点映射支持直达和原有带规则范围的书签�
   const mapping = resolveDevWorkspaceTool(route, '?review=mapping')
   assert.equal(mapping.view.review, 'mapping')
   assert.equal(mapping.primaryView.label, '业务用例')
-  assert(!mapping.tool.reviews.includes(mapping.view))
+  assert(!mapping.tool.views.includes(mapping.view))
   assert.equal(resolveDevWorkspaceTool(route, '?view=coverage&coverage=rules&review=mapping&item=order').view, mapping.view)
   for (const key of ['matrix', 'drift']) {
-    assert.equal(modelReviewURL(key), `${route}?view=coverage&coverage=rules&review=${key}`)
+    assert.equal(modelReviewURL(key), `${route}?view=${key}`)
     assert.equal(resolveDevWorkspaceTool(route, `?review=${key}&item=order`).view.review, key)
     for (const suffix of ['&review=matrix', '&view=coverage', '&coverage=rules', '&view=archive', '&reportSource=snapshot']) {
       assert.equal(resolveDevWorkspaceTool(route, `?review=${key}${suffix}`).view.review, undefined)
@@ -109,7 +115,7 @@ test('业务用例三个索引共用一级选中项，从专题返回时进入�
   }, h(Navigation)))
   const tabs = [...container.querySelectorAll('[role="tab"]')]
   assert.deepEqual(tabs.map((tab) => tab.textContent), [
-    '六类验证矩阵', '缺口与漂移', '业务用例', '业务覆盖', '代码覆盖', '验收要求',
+    '六类验证矩阵', '缺口与漂移', '业务用例', '业务覆盖', '代码覆盖', '验收要求', '测试指引',
   ])
   const choose = async (label) => {
     const button = [...tabs, ...container.querySelectorAll('[aria-label="业务用例索引"] label')]
@@ -208,6 +214,11 @@ test('从质量共享路由切到按节点映射，进入登记的测试路由�
 
 test('同源盘点覆盖目录全部类型，检查端点缺失和跨链误绑，保留目录筛选键', () => {
   const inventory = inventoryCheck()
+  const parity = summarizeModelErpParity(DEV_FLOW_STATE_CATALOG, modelLibrary, composition, scenes)
+  assert.equal(parity.nodes, inventory.total)
+  assert.equal(parity.standardActionsMapped, inventory.directory.standard)
+  assert.equal(parity.objectsMapped, inventory.directory.entries.object)
+  assert.deepEqual(parity.problems, [])
   assert.equal(inventory.total, 285)
   assert.deepEqual(inventory.roles, { all: 285, action: 132, carrier: 153 })
   assert.deepEqual(inventory.directory.entries, { object: 69, action: 87, flow: 129 })
@@ -256,8 +267,36 @@ test('六类矩阵按真实用例身份去重。未实际执行、仅静态匹�
   assert(rows.every((row) => row.nodes.every((id) => modelLibrary.byId.has(id))))
   assert(rows.some((r) => r.status === 'matched'))
   const gaps = reviewGaps(rows, mappings, inventoryCheck())
-  for (const { id } of mappings.filter((r) => !r.nodes.length)) assert(gaps.some((g) => g.rule === id))
+  for (const { id } of mappings.filter((r) => !r.nodes.length)) assert(gaps.some((g) => g.rule?.id === id))
   assert(gaps.some((g) => g.type === '未接入'))
+})
+test('缺口按全部来源检索后计数，证据变化和推演保留同一对象身份', () => {
+  const { rows, mappings } = baseline
+  const inventory = {
+    missing: [{ key: 'case-a', scenario: '跨链场景', id: 'missing-step' }],
+    unresolved: [{ from: 'first-step', to: 'missing-step' }],
+  }
+  const gaps = reviewGaps(rows, mappings, inventory)
+  assert.equal(new Set(gaps.map((gap) => gap.key)).size, gaps.length)
+  const search = (term, kind = '') => filterReviewGaps(gaps, term, kind)
+  const filtered = search(' MISSING-step ', 'point')
+  assert.equal(filtered.matches.length, 1)
+  assert.equal(filtered.matches[0].label, '跨链场景')
+  assert.deepEqual(filtered.options.map((option) => option.count).filter(Boolean), [2, 1, 1])
+  const rule = gaps.find((gap) => gap.rule?.tests.length)
+  for (const term of [rule.target, rule.rule.standard, rule.rule.tests[0].name]) {
+    assert(search(term, 'rule').matches.includes(rule))
+  }
+  assert.equal(search('无匹配的缺口编号').matches.length, 0)
+  assert.equal(search('QMS', 'rule').matches.length, 0)
+  const external = search('QMS', 'unwired').matches.find((gap) => gap.check.config === 'external-qms')
+  assert.equal(search(external.target).matches[0].key, external.key)
+  const updated = reviewGaps(simulateReview(rows, 'qms', settings), [], inventoryCheck())
+  const selected = updated.find((gap) => gap.key === external.key)
+  assert.equal(selected.check.actual, 'unwired')
+  assert.equal(selected.direction, '核对推演条件')
+  assert.match(selected.advice, /历史结果/u)
+  assert.equal(search('', 'unverified').matches.length, rows.filter((row) => row.status === 'unverified').length)
 })
 test('反例推演不改写实测，仓库只读不污染未关联节点。取消后恢复原始证据', () => {
   const sample = baseline.rows.map((r) =>
@@ -320,4 +359,17 @@ test('只有当批接口用例执行通过且清理完毕才显示通过。未�
   assert.equal(unknown.valid, false)
   assert.deepEqual(unknown.nodes, [])
   assert(settings.filter((x) => x.category === 'fixed').every((x) => !x.mode))
+})
+
+test('每个侧栏工具的一级页签与实际页头逐项一致，默认只选首项', async (t) => {
+  const { container, render } = await createReactTestHarness(t)
+  const { DevWorkspaceNavigation, DevPageHeaderNavigation } = await import('../components/DevPageNav.jsx')
+  for (const tool of DEV_WORKSPACE_TOOLS) {
+    const navigation = h(DevWorkspaceNavigation, null, h(DevPageHeaderNavigation))
+    await render(h(MemoryRouter, { key: tool.key, initialEntries: [tool.route + tool.search] }, navigation))
+    const tabs = [...container.querySelectorAll('[role="tab"]')]
+    const labels = tool.views.length === 1 ? [] : tool.views.map((view) => view.label)
+    assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-label') || tab.textContent), labels, tool.key)
+    assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-selected')), labels.map((_, i) => String(i === 0)), tool.key)
+  }
 })

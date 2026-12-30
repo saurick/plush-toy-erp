@@ -267,6 +267,8 @@ func (d *jsonrpcDispatcher) operationalFactErrorResult(ctx context.Context, err 
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该历史生产订单缺少完整的物料需求快照，请复核后再领料"}
 	case errors.Is(err, biz.ErrProductionOrderInvalidState):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "生产订单当前状态不允许登记或确认生产记录"}
+	case errors.Is(err, biz.ErrProductionWIPInvalidTransition):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "在制批次尚未检验放行或状态已变化，不能办理成品收仓，请刷新后核对检验结果"}
 	case errors.Is(err, biz.ErrProductionOrderQuantityExceeded):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "本次完工将超过生产订单明细剩余可完工数量"}
 	case errors.Is(err, biz.ErrProductionReworkSourceInvalid):

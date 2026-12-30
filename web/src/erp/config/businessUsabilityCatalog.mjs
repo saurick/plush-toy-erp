@@ -226,6 +226,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   'production-scheduling': guide({
+    sourceHint: '生产订单发布后，计划人员收到排产确认任务。',
     task: '核对能否按计划生产，再确认排产。',
     completion:
       '排产待办已完成，计划、责任人和预计日期可查；不代表已领料或完工。',
@@ -256,6 +257,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   'production-progress': guide({
+    sourceHint: '生产订单下达后，领料、退料、完工和返工办理形成生产记录。',
     task: '记录实际领料、返工和完工入库。',
     completion:
       '对应记录已过账且数量可查；成品收仓草稿须由仓库确认入库后才增加库存。',
@@ -294,6 +296,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   'production-exceptions': guide({
+    sourceHint: '生产和质检发现的报废、超领或让步事项提交处置申请后在这里跟进。',
     task: '由业务确定并跟进返工、补料重做、报废、在制让步或超领方案。',
     completion:
       '来源、原因和审批结果可查；需要执行的处置还须核对正式执行结果。',
@@ -332,6 +335,11 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   outbound: guide({
+    views: {
+      reservations: { viewTitle: '库存预留', sourceHint: '销售订单占用可用库存，释放预留不改变账面数量。' },
+      'material-issue': { viewTitle: '生产领料', sourceHint: '按生产订单的用料需求办理领料。' },
+      'outsourcing-issue': { viewTitle: '委外发料', sourceHint: '按委外订单明细办理发料。' },
+    },
     task: '选择销售出货、生产领料、委外发料或库存预留，按原业务来源办理。',
     completion:
       '出货、发料与预留来源、数量和状态可查；审批放行不代表已出库，实际发货或发料过账后才减少账面库存。',
@@ -373,6 +381,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   receivables: guide({
+    sourceHint: '从已出货的出货单登记应收。',
     task: '从实际出货登记应收，跟进收款结果。',
     completion:
       '应收已过账且来源、客户、币种、金额可查；结清以正式核销或红冲结果为准。',
@@ -416,6 +425,10 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   payables: guide({
+    views: {
+      'source-adjustments': { viewTitle: '采购待调整', sourceHint: '按已过账的采购退货和数量变更核对应付差额。' },
+    },
+    sourceHint: '从已入库的采购收货单、委外回货或验收完成的工序委外合同登记应付。',
     task: '从符合条件的采购入库、普通委外回货或工序委外合同办理应付。',
     completion:
       '应付已过账且来源、往来方、币种、金额可查；结清以正式核销或红冲结果为准。',
@@ -475,6 +488,11 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   reconciliation: guide({
+    views: {
+      statement: { viewTitle: '期间对账', sourceHint: '按往来方和期间汇总账款及收付款记录。' },
+      'invoice-checks': { viewTitle: '三单核对', sourceHint: '按收货单核对采购、应付与来票差异。' },
+    },
+    sourceHint: '从已确认的应收、应付或发票记录发起单笔核对。',
     task: '核对单笔记录、往来余额或采购订单与入库、供应商发票的差异。',
     completion:
       '当前对账记录已完成核对，来源和核对结果可查；不表示已收款或付款。',
@@ -519,6 +537,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   invoices: guide({
+    sourceHint: '从已出货的出货单登记业务发票，实际开票结果另行核实。',
     task: '按实际出货登记发票业务记录。',
     completion:
       '发票业务记录已过账，来源、客户、币种和金额可查；实际开票结果另行核实。',
@@ -689,6 +708,25 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   'accessories-purchase': guide({
+    views: {
+      list: { viewTitle: '订单列表', sourceHint: '采购按供应商和材料下单，也可承接工程用料需求。' },
+      followup: {
+        title: '采购跟进',
+        barHint: '自动汇总采购交期、缺价与收货卡点。',
+        parentLabel: '订单列表',
+        sourceHint: '采购单汇集待到货和缺价明细，收货单汇集待检、拒收、待入库和待核对应付事项。',
+        task: '按交期催货、补价，或核对到货后还需谁办理。',
+        flowSteps: [
+          '先选交期与缺价，按需打开 14 天日历。筛选中可选交期来源或指定日期。',
+          '再选收货后卡点。按收货单核对质检、拒收处置、入库和应付。',
+          '按行内提示打开原单办理，回到清单刷新核实结果。',
+        ],
+        completion: '相应岗位已在原单办妥，刷新后核实剩余事项。',
+        handoff: '采购跟进供货或处置拒收，质检、仓库和财务分别办理对应事项。',
+        boundary: '同一明细可能有多项待办。日历只计有交期的待到货明细，待核对应付按整单列出。',
+        items: [],
+      },
+    },
     completion:
       '采购单号、供应商、材料、数量、单价、预计到货日期和状态都能查到；审批通过只代表采购承诺成立，不代表已经到货。',
     handoff:
@@ -752,6 +790,13 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   inbound: guide({
+    sourceHint: '按来源办理采购收货、成品入库、委外回货或工序回货。',
+    views: {
+      purchase: { viewTitle: '采购收货', sourceHint: '从已审核采购订单登记收货，按质检和拒收处置结果办理入库。' },
+      completion: { viewTitle: '成品入库', sourceHint: '生产完工后，仓库按收仓单核对实收数量。' },
+      'process-return': { viewTitle: '工序回货', sourceHint: '从生产执行中的工序回仓记录核对实收。' },
+      'outsourcing-return': { viewTitle: '委外回货', sourceHint: '从委外订单登记回货，按验收结果办理入库。' },
+    },
     completion:
       '选择采购收货、成品入库、委外回货或工序回货，核对来源、实收数量、仓库、批次与当前去向；成品先质检放行，再入库和查货包装。',
     handoff:
@@ -797,6 +842,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   'quality-inspections': guide({
+    sourceHint: '按收货、生产工序和出货送检记录汇总检验任务。',
     completion:
       '检验来源、批次、逐项要求、实际情况、全检或抽检范围、判定及附件都能查到；下游岗位可以据此办理。',
     handoff:
@@ -869,6 +915,12 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   inventory: guide({
+    sourceHint: '库存数据来自已过账的入库、出库和库存作业。',
+    views: {
+      balances: { viewTitle: '库存余额', sourceHint: '各仓库的账面结存来自已过账的库存变动，预留另计。' },
+      lots: { viewTitle: '库存批次', sourceHint: '批次来自入库和库存作业，批次余量随出入库过账更新。' },
+      txns: { viewTitle: '库存变动记录', sourceHint: '采购、生产、委外、出货和库存作业过账后形成逐笔变动。' },
+    },
     completion:
       '材料或产品、规格、仓库、单位、批次、账面数量、已预留、未预留、可领用、受限和可发货数量及来源变动都能查到；库存作业只有过账后才改变库存。',
     handoff:
@@ -932,6 +984,20 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   'processing-contracts': guide({
+    views: {
+      contracts: { viewTitle: '委外订单', sourceHint: '按加工厂和加工项目建立委外订单。' },
+      items: {
+        title: '加工明细',
+        barHint: '自动汇总已保存合同的加工明细。',
+        parentLabel: '委外订单',
+        sourceHint: '每行来自委外订单的加工项目，发料和回货进度随实际办理更新。',
+        task: '按项目核对委外数量和回货进度。',
+        flowSteps: ['按合同或加工项目查找明细。', '核对加工厂、工序和待回数量。', '回到委外订单办理发料或回货。'],
+        completion: '加工项目与合同、实际发料和回货记录一致。',
+        handoff: '差异由委外经办人回到原合同核实。',
+        items: [],
+      },
+    },
     completion:
       '加工合同号、加工厂、产品、工序、数量、单价、金额和状态都能查到；确认合同只表示约定成立，发料和回货仍需分别办理。',
     handoff:
@@ -1100,13 +1166,14 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   'production-monthly-cost': guide({
+    sourceHint: '从生产订单选取工单，按本月用料和费用试算，已保存的核对按月份查阅。',
     completion: '已纳入工单的金额和来源均补齐，可核对归集金额、期末在制、完工成本及计划差额。',
     handoff: '让成本会计和仓库从月末检查打开同月试算，继续核对本月应纳入的工单范围。',
     requiredHelpTypes: [BUSINESS_HELP_TYPES.FORMULA, BUSINESS_HELP_TYPES.SOURCE],
     flowSteps: [
       '选核算月份，按生产订单号查找并添加已发布或已关闭的工单。',
       '录入期末进度、已核对的费用和来源。无发生额明确填 0。',
-      '应用试算后，在工单行点「用料核对」。核对差异和成本依据后，进入同月的月末检查。',
+      '应用试算后，选中工单，在表格上方点「用料核对」。在「实耗计价」确认数量和计价，核对「费用与在制」，在底部重新试算并保存核对版本。需要月末检查时，在「财务管理 → 月末检查」选择同一月份。',
     ],
     items: [
       helpItem(
@@ -1125,21 +1192,28 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
         '费用及来源怎么填',
         '用已过账领退料的计价依据、委外验收与确认加工单价及财务认可的分配表。正金额须填写可追溯的单据或表号。',
         {
-          effect: '试算资料只保留在当前登录的页面会话。刷新或退出前需另行保留正式来源资料。',
+          effect: '应用试算只在当前页面会话保留。保存成本核对后可在所选月份的记录中查看快照，原始凭证仍由各岗位保管。',
         }
       ),
     ],
   }),
   'finance-month-end-check': guide({
-    completion: '能查看各岗位的核对事项、当月工单的试算就绪情况和正式办理去向。',
+    sourceHint: '按月汇集应收、应付、收付款、对账和工单成本核对结果。',
+    completion: '能查到本月往来核对与出纳交接的依据、办理人和时间，查明待核原因及成本试算进度。',
     handoff: '往来会计和出纳继续用业务列表核对。总账、折旧和申报在现有财务或税务系统办理。',
     requiredHelpTypes: [BUSINESS_HELP_TYPES.SOURCE],
     flowSteps: [
       '选检查月份，查看事项、责任岗位和当前状态。',
-      '打开待核事项，沿当前权限进入收付款、对账或月度成本。',
-      '核对来源后把需办理的事项交给总账、资产或税务岗位。',
+      '核对往来、出纳、来源与三单及工单成本，暂存差异，在业务页面处理后，返回月末检查，点页头的「刷新」。',
+      '经办人填依据并提交，另一人复核。四项通过后到月末汇交复核登记三份交接回执。',
     ],
     items: [
+      helpItem(
+        BUSINESS_HELP_TYPES.SOURCE,
+        'month-check-review-source',
+        '为什么需要重新核对',
+        '按本月入账、冲销和未办单据检查往来与收付款，往来还核对期初。补录或冲销后请刷新，依据变化须重核。银行流水和接收回执由出纳核实。'
+      ),
       helpItem(
         BUSINESS_HELP_TYPES.SOURCE,
         'month-check-cost-source',
@@ -1210,7 +1284,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
 
 function pageLabels(pageKeys = []) {
   return pageKeys
-    .map((pageKey) => getBusinessModule(pageKey)?.label || '')
+    .map((pageKey) => getBusinessModule(pageKey)?.title || '')
     .filter(Boolean)
 }
 
@@ -1226,6 +1300,20 @@ export const BUSINESS_USABILITY_CATALOG = Object.freeze(
       sectionTitle: businessModule?.sectionTitle || '',
       title: moduleItem.title,
       path: moduleItem.path,
+      sourceHint: pageGuide?.sourceHint || (lineage.upstreamPageKeys.length
+        ? `关联${pageLabels(lineage.upstreamPageKeys).join('、')}。`
+        : '由本页维护基础资料。'),
+      views: Object.freeze(Object.fromEntries(Object.entries(pageGuide?.views || {}).map(([key, view]) => {
+        const links = lineage.views[key] || lineage
+        return [key, Object.freeze({
+          ...view,
+          viewKey: key,
+          upstreamPageKeys: links.upstreamPageKeys,
+          downstreamPageKeys: links.downstreamPageKeys,
+          upstreamLabels: Object.freeze(pageLabels(links.upstreamPageKeys)),
+          downstreamLabels: Object.freeze(pageLabels(links.downstreamPageKeys)),
+        })]
+      }))),
       task: pageGuide?.task || moduleItem.description || '',
       boundary: moduleItem.boundary || '',
       completion: pageGuide?.completion || '',
@@ -1255,6 +1343,8 @@ const auditPageHelp = Object.freeze({
   task: '按账号、姓名或单号查找记录，核对谁在何时做了什么、操作前后有哪些变化。可查范围取决于当前账号的权限。',
   lookup: {
     sources: [
+      [auditSources.security.label, '哪些登录成功或失败了？哪些访问因权限不足被拒绝？'],
+      [auditSources.masterdata.label, '谁修改了客户结算条件、供应商资料或 BOM 用料？'],
       [auditSources.admin_manage.label, '谁调整了员工岗位、权限或仓库范围？'],
       [auditSources.customer_config.label, '谁调整了审批责任或回滚了设置？'],
       [auditSources.server_bootstrap.label, '系统准备是否完成？'],
@@ -1286,8 +1376,10 @@ const BUSINESS_USABILITY_BY_KEY = new Map(
   [...BUSINESS_HANDBOOK_PAGES, auditPageHelp].map((entry) => [entry.key, entry])
 )
 
-export function getBusinessUsabilityEntry(pageKey = '') {
-  return BUSINESS_USABILITY_BY_KEY.get(String(pageKey || '').trim()) || null
+export function getBusinessUsabilityEntry(pageKey = '', viewKey = '') {
+  const entry = BUSINESS_USABILITY_BY_KEY.get(String(pageKey || '').trim()) || null
+  if (!entry?.views || !Object.hasOwn(entry.views, viewKey)) return entry
+  return Object.freeze({ ...entry, ...entry.views[viewKey] })
 }
 
 export function getBusinessPagePresentation(pageKey = '') {

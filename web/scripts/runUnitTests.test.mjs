@@ -56,7 +56,13 @@ async function fixture(t, sources = passingSources) {
 async function runPnpmTest(root, args = []) {
   return execFileAsync('pnpm', ['test', '--test-reporter=tap', ...args], {
     cwd: root,
-    env: { ...process.env, NODE_TEST_CONTEXT: undefined, GIT_OPTIONAL_LOCKS: '0' },
+    // 嵌套的 pnpm、测试运行器和微型夹具共享外层套件的原生内存预算。
+    env: {
+      ...process.env,
+      NODE_TEST_CONTEXT: undefined,
+      GIT_OPTIONAL_LOCKS: '0',
+      PLUSH_NODE_GUARD_MEMORY_MIB: '256',
+    },
   })
 }
 

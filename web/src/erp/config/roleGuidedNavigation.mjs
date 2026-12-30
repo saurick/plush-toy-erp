@@ -11,9 +11,9 @@ export const ROLE_NAVIGATION_MODES = Object.freeze({
 })
 const HISTORY_RECORDS_PATH = '/erp/history'
 const DASHBOARD_PATHS = Object.freeze([
-  '/erp/dashboard',
   '/erp/task-board',
   '/erp/business-dashboard',
+  '/erp/dashboard',
 ])
 const DASHBOARD_PATH_SET = new Set(DASHBOARD_PATHS)
 const RESERVED_PATH_SET = new Set([

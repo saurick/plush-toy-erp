@@ -146,6 +146,7 @@ test("identity rejects untracked symlinks and oversized files without leaking pa
   await writeFile(path.join(symlinkRoot, "target.txt"), "target\n", "utf8");
   await symlink("target.txt", path.join(symlinkRoot, "link.txt"));
   await assert.rejects(readRepositoryIdentity(symlinkRoot), (error) => {
+    assert.equal(error.reason, "unsupported_entry");
     assert.match(error.message, /symbolic links/u);
     assert.doesNotMatch(error.message, /link\.txt|target\.txt|Users/u);
     return true;
@@ -161,9 +162,20 @@ test("identity rejects untracked symlinks and oversized files without leaking pa
   await assert.rejects(
     readRepositoryIdentity(oversizedRoot, { maxUntrackedFileBytes: 4 }),
     (error) => {
+      assert.equal(error.reason, "size_limit");
       assert.match(error.message, /oversized untracked file/u);
       assert.doesNotMatch(error.message, /large\.bin|nested|Users/u);
       return true;
     },
   );
+});
+
+test("Git snapshot failures distinguish output limits from inaccessible repositories", async (t) => {
+  const root = await createRepository(t);
+  await assert.rejects(readRepositoryIdentity(root, { maxGitOutputBytes: 4 }), { reason: "size_limit" });
+  await assert.rejects(readRepositoryIdentity(path.join(root, "missing")), (error) => {
+    assert.equal(error.reason, "git_read");
+    assert.doesNotMatch(error.message, /missing|plush-repository-identity/u);
+    return true;
+  });
 });

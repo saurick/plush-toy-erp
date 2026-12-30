@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Flex } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import SearchInput from '@/common/components/SearchInput.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
@@ -66,7 +67,7 @@ function useEvidence(scene, mappings) {
     const requests = [archive]
     if (scene.key === PRODUCTION_SCENE) {
       requests.push(read(`${FLOW_API}/${CYCLE_ACTION}`, signal).then(({ runs }) =>
-        runs.map(({ plan, run, finishedAt }) => ({ plan, run, value: `cycle:${run}`, label: `100 只熊 · ${date(finishedAt)}` }))))
+        runs.map(({ plan, run, finishedAt }) => ({ plan, run, value: `cycle:${run}`, label: `生产整单试跑回执 · ${date(finishedAt)}` }))))
     }
     Promise.allSettled(requests).then((results) => {
       if (signal.aborted) return
@@ -188,7 +189,7 @@ export default function SceneActionMapping({ scene, composition, section, row, s
         {batch && '所属步骤的结果不代表每个子动作都已执行。'}
       </span>
       <TableScrollRegion useToolbar stickyHeader className="erp-scene__scroll" role="region" tabIndex={0} aria-label="场景动作对应关系">
-        <table data-table-lines="appearance" className="erp-scene__grid erp-scene__model erp-scene__mapping">
+        <AppReadTable className="erp-scene__grid erp-scene__model erp-scene__mapping">
           <thead>
             <tr>
               <th scope="col">环节与动作{batch && ' · 本批记录'}</th>
@@ -230,7 +231,7 @@ export default function SceneActionMapping({ scene, composition, section, row, s
             ))}
             {!rows.length && <tr><td colSpan={3}>没有匹配的动作</td></tr>}
           </tbody>
-        </table>
+        </AppReadTable>
       </TableScrollRegion>
     </>
   )

@@ -36,7 +36,7 @@ export function progressFixtureRow(index = 0, view = 'orders') {
           ? '98765432.1256'
           : '400'
         : null,
-    remaining_quantity: view === 'orders' && index!==2 ? (index===6 ? '24691356.9978' : '400') : null,
+    remaining_quantity: view === 'orders' && index !== 2 ? (index === 6 ? '24691356.9978' : '400') : null,
     completed_quantity: view === 'production' && index !== 2 ? '560' : null,
     delivery_known: view === 'orders',
     engineering_total: 1,
@@ -75,6 +75,47 @@ function sortedProgressRows(rows, params) {
     if (primary) return primary
     return a.line ? a.order_no.localeCompare(b.order_no) || a.line.line_no - b.line.line_no || a.id - b.id : b.id - a.id
   })
+}
+
+function orderLineageFixture(row, restricted) {
+  const doc = (type, number, parent, status, extra = {}) => ({
+    id: row.id,
+    document_type: type,
+    number,
+    upstream_number: parent,
+    status,
+    business_date: '2026-09-21',
+    detail: '',
+    ...extra,
+  })
+  const stage = (key, documents, readable = true) => ({
+    stage_key: key,
+    readable,
+    documents,
+    document_count: documents.length,
+    truncated: false,
+  })
+  return {
+    finance_visible: !restricted,
+    procurement_amounts_visible: !restricted,
+    sales_amounts_visible: false,
+    settlement_amounts_visible: !restricted,
+    stages: [
+      stage('sales_order', [doc('sales_order', row.order_no, '', row.status)]),
+      stage('procurement', restricted ? [] : [
+        doc('material_review', '', row.order_no, 'APPROVED'),
+        doc('purchase_order', 'PO-LINK-01', row.order_no, 'approved', { amount_text: 'CNY 950' }),
+        doc('purchase_receipt', 'RCV-LINK-01', 'PO-LINK-01', 'POSTED', { quantity: '80', unit: '米' }),
+      ], !restricted),
+      stage('production', restricted ? [] : [doc('production_order', 'MO-LINK-01', row.order_no, 'RELEASED')], !restricted),
+      stage('quality_inbound', restricted ? [] : [doc('production_inspection', 'QI-LINK-01', 'WIP-LINK-01', 'PASSED', { detail: 'PASS' })], !restricted),
+      stage('shipment', [doc('shipment', 'SHP-LINK-01', row.order_no, 'SHIPPED', { detail: 'APPROVED', quantity: '400', unit: '只' })]),
+      ...(restricted ? [] : [stage('finance', [
+        doc('receivable', 'AR-LINK-01', 'SHP-LINK-01', 'POSTED', { amount_text: 'CNY 800', balance_text: 'CNY 200' }),
+        doc('allocation', 'PAY-LINK-01', 'AR-LINK-01', 'POSTED', { amount_text: 'CNY 600', detail: 'POSTED' }),
+      ])]),
+    ],
+  }
 }
 
 export function progressFixtureData(
@@ -166,7 +207,12 @@ export function progressFixtureData(
         ],
       })
     }
-    return { row, sections, task_total: sections.tasks?.length || 0, has_more: {}, snapshot_at, access }
+    const result = { row, sections, task_total: sections.tasks?.length || 0, has_more: {}, snapshot_at, access }
+    if (view === 'orders') {
+      Object.assign(record, { production_base: '806', sample_quantity: '6' })
+      result.lineage = orderLineageFixture(row, restricted)
+    }
+    return result
   }
   if (params.display === 'lines') {
     const base = Array.from({ length: 24 }, (_, i) => {
@@ -184,13 +230,17 @@ export function progressFixtureData(
         due_date: i % 2 ? '2026-09-26' : '2026-09-22',
         overdue: i % 2 === 0 && i !== 4,
         due_soon: i % 2 === 1,
-        line: { sales_order_id: order.id, line_no: i % 2 + 1, customer_product_no: i === 0 ? 'STYLE-0001' : '',
+        line: {
+          sales_order_id: order.id,
+          line_no: i % 2 + 1,
+          customer_product_no: i === 0 ? 'STYLE-0001' : '',
           delivery_status: i === 4 ? 'unknown' : delivery_status,
-          remaining_quantity: i === 4 ? null : i % 2 ? '120' : '72' },
+          remaining_quantity: i === 4 ? null : i % 2 ? '120' : '72',
+        },
       }
     }).filter((row) =>
       (!params.id || row.line.sales_order_id === params.id) &&
-      (!params.keyword || [row.product, row.order_no, row.customer].some(s => s.includes(params.keyword)))
+      (!params.keyword || [row.product, row.order_no, row.customer].some((s) => s.includes(params.keyword)))
     )
     const count = (key) => base.filter((row) => row.line.delivery_status === key).length
     const matched = !params.delivery_status || params.delivery_status === 'all'
@@ -213,7 +263,7 @@ export function progressFixtureData(
     }
   }
   const records = boardRows ?? Array.from({ length: 25 }, (_, i) =>
-    ({ ...progressFixtureRow(i, view), ...(view === 'orders' && i===2 ? { delivered_line_count: 0 } : {}) })
+    ({ ...progressFixtureRow(i, view), ...(view === 'orders' && i === 2 ? { delivered_line_count: 0 } : {}) })
   )
   const base = records.filter(
     (row) =>

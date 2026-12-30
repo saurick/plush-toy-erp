@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Descriptions, Space, Tag, Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
@@ -238,7 +239,7 @@ export function GateExecutionFlow({ summary, operation, profile, stages, standal
         已通过 {passed} 项 · 未通过 {failed} 项 · 其他 {stages.length - passed - failed} 项
       </Text>
       <div className="erp-dev-quality-flow__table-wrap" hidden={display === 'chart'}>
-        <table className="erp-dev-quality-flow__table" data-table-lines="appearance">
+        <AppReadTable className="erp-dev-quality-flow__table">
           <thead>
             <tr>
               <th scope="col">阶段</th>
@@ -280,7 +281,7 @@ export function GateExecutionFlow({ summary, operation, profile, stages, standal
               })}
             </tbody>
           ))}
-        </table>
+        </AppReadTable>
       </div>
       <AppPanel key={selectedStageID} title={selectedStage?.label || '阶段详情'} width={760} open={Boolean(selectedStage)} onClose={() => setSelectedStageID('')} destroyOnHidden>
         {selectedStage ? <StageDetails stage={selectedStage} operation={operation} /> : null}

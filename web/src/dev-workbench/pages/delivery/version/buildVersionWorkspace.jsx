@@ -1,3 +1,4 @@
+import { ClearOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useState } from 'react'
 import { Alert, Space, Tag, Typography } from 'antd'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
@@ -19,15 +20,15 @@ import {
   DEV_VERSION_CENTER_VIEW_TOPOLOGY,
   DEV_VERSION_CENTER_VIEW_VERSIONS,
   deliveryReadOnlyReleasePresentation,
+  deliveryVersionsUnavailable,
   formatDeliveryDuration,
   formatDeliveryText,
   shortGitSha,
 } from '../../../config/devDelivery.mjs'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
-import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../../../components/WorkbenchPattern.jsx'
-import { buildDevRecoveryOverview } from '../../../config/devRecovery.mjs'
-import { DEV_DRILL_RECOVERY_ROUTE, DEV_TESTING_ROUTE } from '../../../config/devRoutes.mjs'
+import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar, useWorkbenchPanelFocus } from '../../../components/WorkbenchPattern.jsx'
+import { DEV_DELIVERY_ROUTE } from '../../../config/devRoutes.mjs'
 
 const { Text } = Typography
 
@@ -36,6 +37,7 @@ const VERSION_ARTIFACTS_ID = 'version-release-artifacts'
 
 function VersionRecords({ columns, dataSource, loading, ...props }) {
   const [sha, setSha] = useState(null)
+  const focus = useWorkbenchPanelFocus()
   const current = !loading && dataSource.find((row) => row.gitSha === sha)
   if (sha && !current) setSha(null)
   return (
@@ -46,13 +48,14 @@ function VersionRecords({ columns, dataSource, loading, ...props }) {
         dataSource={dataSource}
         loading={loading}
         selectedKey={current?.gitSha}
-        onOpen={(row) => setSha(row.gitSha)}
+        onOpen={(row, trigger) => { focus.remember(trigger); setSha(row.gitSha) }}
         actionLabel="查看版本与制品"
       />
       <AppPanel
         title={current && `版本与制品 · ${current.version}`}
         open={Boolean(current)}
-        onClose={() => setSha(null)}
+        onClose={() => { focus.close(); setSha(null) }}
+        afterOpenChange={focus.afterOpenChange}
         destroyOnHidden
       >
         {current && (
@@ -119,7 +122,6 @@ export function buildVersionWorkspace({
   historyPagination,
   clearOperationHistoryFilters,
   environmentSearch,
-  recoverySearch,
   deliveryProviderName,
   filteredHistoryOperations,
   hasOperationHistoryFilters,
@@ -160,14 +162,6 @@ export function buildVersionWorkspace({
   const runtime = target?.remote?.runtime
   const running = versionRows.find(({ gitSha }) => gitSha === runtime?.serverSha)
   const { preflightPresentation, entryPresentation } = checks
-  const recovery = summary && buildDevRecoveryOverview(summary)
-  const recoveryDrill = recovery?.target.key === selectedTargetDefinition.key
-    ? recovery.drills.find(({ key }) => key === 'backup-restore-isolated')
-    : null
-  const recoveryNote = initialLoading ? '正在核对' : !summaryFresh && recoveryDrill ? '上次读回，待重新核对' : recoveryDrill?.evidenceState.note || '尚未取得此目标的隔离恢复回执'
-  const recoveryLink = recoverySearch ? (
-    <DevReadingLink buttonType="default" to={`${DEV_DRILL_RECOVERY_ROUTE}?${recoverySearch}`} fromLabel="候选资格">查看恢复回执</DevReadingLink>
-  ) : null
   const historyStatistics = (
     <div
       className="erp-dev-operation-history-summary"
@@ -200,50 +194,37 @@ export function buildVersionWorkspace({
       ) : null}
     </div>
   )
-  const historyControls = activeView === DEV_VERSION_CENTER_VIEW_HISTORY ? (
+  const refreshLabel = ['failure', 'stale'].includes(operationHistoryState) ? '重试读取' : '刷新记录'
+  const viewControls = activeView === DEV_VERSION_CENTER_VIEW_VERSIONS ? (
+    <>
+      <FilterChipGroup
+        aria-label="制品范围"
+        value={versionFilters.value}
+        options={versionFilters.options}
+        onChange={versionFilters.onChange}
+      />
+      <SearchInput
+        className="erp-dev-version-artifact-search"
+        aria-controls={VERSION_ARTIFACTS_ID}
+        aria-label="搜索版本或提交"
+        placeholder="版本 / SHA"
+        searchHint="可搜索：版本号、提交 SHA，支持部分内容"
+        value={versionFilters.query}
+        maxLength={128}
+        allowClear
+        submitOnClear
+        onSearch={versionFilters.onSearch}
+      />
+    </>
+  ) : activeView === DEV_VERSION_CENTER_VIEW_HISTORY ? (
     <WorkbenchToolbar
       className="erp-dev-operation-history-filters"
       role="search"
       aria-label="筛选发布与部署记录"
-      actions={
-        <>
-          <div className="erp-dev-operation-history-filter-field erp-dev-operation-history-filter-field--keyword">
-            <SearchInput
-              aria-label="搜索版本、SHA 或操作 ID"
-              placeholder="版本 / SHA / 操作 ID"
-              searchHint="可搜索：版本、SHA、操作 ID，支持完整内容或前缀"
-              value={operationHistoryFilters.keyword}
-              maxLength={128}
-              allowClear
-              onSearch={(value) =>
-                updateOperationHistoryFilter(
-                  DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS.keyword,
-                  value,
-                  { replace: true }
-                )
-              }
-            />
-          </div>
-          <div className="erp-dev-operation-history-actions">
-            <ToolbarButton onClick={retryHistory} disabled={historyLoading}>
-              {['failure', 'stale'].includes(operationHistoryState)
-                ? '重试读取'
-                : '刷新记录'}
-            </ToolbarButton>
-            <ToolbarButton
-              disabled={!hasOperationHistoryFilters}
-              onClick={clearOperationHistoryFilters}
-            >
-              清空筛选
-            </ToolbarButton>
-          </div>
-        </>
-      }
     >
       <div className="erp-dev-operation-history-result">
-        <Text type="secondary">结果</Text>
-        <FilterChipGroup
-          aria-label="筛选结果"
+        <FixedFilterPicker
+          label="结果"
           value={operationHistoryFilters.result}
           options={OPERATION_HISTORY_RESULT_OPTIONS}
           onChange={(value) =>
@@ -286,6 +267,39 @@ export function buildVersionWorkspace({
           }
         />
       </div>
+      <div className="erp-dev-operation-history-filter-field erp-dev-operation-history-filter-field--keyword">
+        <SearchInput
+          aria-label="搜索版本、SHA 或操作 ID"
+          placeholder="版本 / SHA / 操作 ID"
+          searchHint="可搜索：版本、SHA、操作 ID，支持完整内容或前缀"
+          value={operationHistoryFilters.keyword}
+          maxLength={128}
+          allowClear
+          onSearch={(value) =>
+            updateOperationHistoryFilter(
+              DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS.keyword,
+              value,
+              { replace: true }
+            )
+          }
+        />
+      </div>
+      <div className="erp-dev-operation-history-actions">
+        <ToolbarButton
+          icon={<ReloadOutlined />}
+          aria-label={refreshLabel}
+          title={refreshLabel}
+          onClick={retryHistory}
+          disabled={historyLoading}
+        />
+        <ToolbarButton
+          icon={<ClearOutlined />}
+          aria-label="清空筛选"
+          title="清空筛选"
+          disabled={!hasOperationHistoryFilters}
+          onClick={clearOperationHistoryFilters}
+        />
+      </div>
     </WorkbenchToolbar>
   ) : null
   const items = [
@@ -300,15 +314,14 @@ export function buildVersionWorkspace({
           {activeView === DEV_VERSION_CENTER_VIEW_VERSIONS ? notices : null}
           <WorkbenchSection
             flat
+            className="erp-dev-version-summary"
             title="当前候选与目标"
             description={summary && !summaryFresh ? '上次读回 · 正在等待最新核对' : undefined}
             tools={environmentSearch && (
-              <DevReadingLink buttonType="default" to={`${DEV_TESTING_ROUTE}?${environmentSearch}`} fromLabel="版本与部署">核对环境</DevReadingLink>
+              <DevReadingLink buttonType="default" to={`${DEV_DELIVERY_ROUTE}?${environmentSearch}`} fromLabel="版本与部署">核对环境</DevReadingLink>
             )}
-          >
-            <WorkbenchFacts
-              className="erp-dev-delivery-summary"
-              items={[
+            actions={(
+              <WorkbenchFacts items={[
                 {
                   label: '工作区',
                   value: repository?.commit ? (
@@ -316,7 +329,7 @@ export function buildVersionWorkspace({
                       <code title={repository.commit}>{shortGitSha(repository.commit)}</code>
                       {repository.dirty ? <Tag color="warning">未提交改动</Tag>
                         : candidate ? <Tag>{candidate.version}{candidate.retention?.state === 'cleaned' ? ' · 已清理' : ''}</Tag>
-                          : <Tag>无对应制品</Tag>}
+                          : <Tag>{deliveryVersionsUnavailable(summary) ? '制品待核对' : '无对应制品'}</Tag>}
                     </Space>
                   ) : '尚未读回',
                 },
@@ -334,9 +347,10 @@ export function buildVersionWorkspace({
                 { label: '公网入口', value: <Tag color={entryPresentation.color}>{entryPresentation.label}</Tag> },
                 { label: '目标库结构', value: runtime?.migrationVersion || '尚未读回' },
               ]}
-            />
-          </WorkbenchSection>
-          <div ref={versionTableRef} id={VERSION_ARTIFACTS_ID} tabIndex={-1} className="erp-dev-version-artifacts">
+              />
+            )}
+          />
+          <div ref={versionTableRef} id={VERSION_ARTIFACTS_ID} tabIndex={-1} className="erp-dev-version-artifacts" data-page-table-region="document">
             <WorkbenchSection
               flat
               aria-label="版本与制品"
@@ -345,39 +359,19 @@ export function buildVersionWorkspace({
               <VersionRecords
                 aria-label="版本与制品清单"
                 embeddedTitle="版本与制品"
-                filters={(
-                  <Space wrap size={[12, 6]}>
-                    <FilterChipGroup
-                      aria-label="制品范围"
-                      value={versionFilters.value}
-                      options={versionFilters.options}
-                      onChange={versionFilters.onChange}
-                    />
-                    <SearchInput
-                      aria-label="搜索版本或提交"
-                      placeholder="版本 / SHA"
-                      searchHint="可搜索：版本号、提交 SHA，支持部分内容"
-                      value={versionFilters.query}
-                      maxLength={128}
-                      allowClear
-                      submitOnClear
-                      onSearch={versionFilters.onSearch}
-                    />
-                  </Space>
-                )}
                 key={JSON.stringify([selectedTargetDefinition.key, versionFilters.value, versionFilters.query, versionPagination.current, versionPagination.pageSize])}
                 rowKey="gitSha"
                 columns={versionColumns}
                 dataSource={filteredVersions}
                 loading={initialLoading}
                 pagination={versionPagination}
+                scroll={{ x: 'max(100%, 720px)' }}
                 emptyDescription={
                   versionRows.length ? '没有匹配的版本，请调整范围或搜索内容'
                     : loadError && !summary ? '版本读取失败，请刷新重试'
                       : summary?.releaseVersionPolicy ? formatDeliveryText(`尚无完整${deliveryProviderName}不可变发布版本`)
                         : deliveryReadOnlyReleasePresentation(summary).title
                 }
-                scroll={{ y: 'max(240px, calc(100dvh - 420px))' }}
               />
             </WorkbenchSection>
           </div>
@@ -413,18 +407,6 @@ export function buildVersionWorkspace({
         >
           {notices}
           {versionOverview}
-          <WorkbenchSection flat className="erp-dev-version-prerequisites" title="准备条件" tools={recoveryLink}>
-            <div className="erp-dev-tool-table-wrap">
-              <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="准备条件清单">
-                <thead><tr><th scope="col">核对项</th><th scope="col">现有证据</th></tr></thead>
-                <tbody>
-                  <tr><th scope="row">成套备份与隔离恢复</th><td>{recoveryNote}</td></tr>
-                  <tr><th scope="row">期初库存与未结账款</th><td>承接真实存量时另行对账，当前未接入对账回执。</td></tr>
-                  <tr><th scope="row">岗位验收与签收</th><td>待取证 · 以固定版本的客户岗位实办与签收记录为准。</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </WorkbenchSection>
         </section>
       ) : null,
     },
@@ -526,5 +508,5 @@ export function buildVersionWorkspace({
       ),
     },
   ]
-  return { items, historyControls }
+  return { items, viewControls }
 }

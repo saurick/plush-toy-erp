@@ -133,43 +133,14 @@ test('product table headers keep the shared single-line browser regression', () 
   assert.match(scenario, /business-table-headers-single-line-dark-narrow\.png/u)
 })
 
-test('production exception workflow scenario follows the current approval empty state', () => {
-  const source = readScenarioSource('productionRecordScenarios')
-
-  assert.match(source, /expectText\(page, '暂无待审批的生产异常处置申请。'\)/u)
-  assert.doesNotMatch(source, /expectText\(page, '暂无生产异常任务。'\)/u)
-  assert.match(source, /getByRole\('tab', \{\s*name: '异常处理'/u)
-  assert.match(source, /getByRole\('tab', \{\s*name: '待审批'/u)
-  assert.match(source, /暂无生产异常处置申请/u)
-  assert.match(source, /异常处理申请已刷新/u)
-  assert.match(source, /异常处理任务已刷新/u)
-  assert.match(source, /business-production-exceptions-decisions-tab\.png/u)
-  assert.match(source, /business-production-exceptions-tasks-tab\.png/u)
-  assert.match(source, /business-production-exception-tabs-desktop/u)
-  assert.match(source, /tabOutsideCurrentTableCard/u)
-  assert.match(source, /tabBeforeCurrentTable/u)
-  assert.match(source, /currentOperationPanelExists/u)
-  assert.match(source, /currentWorkspaceRenderedGap/u)
-  assert.match(source, /decisionFilterLabels/u)
-  assert.match(source, /\['异常类型', '审批状态', '业务状态'\]/u)
-  assert.match(source, /currentActionVisible/u)
-  assert.match(source, /clearSelectionDisabled/u)
-  assert.match(source, /expectText\(page, '全部异常类型'\)/u)
-  assert.match(source, /expectText\(page, '全部审批状态'\)/u)
-  assert.match(source, /expectText\(page, '全部业务状态'\)/u)
-  assert.match(source, /expectText\(page, '当前操作'\)/u)
-  assert.match(source, /expectText\(page, '请选择一条记录'\)/u)
-  assert.match(
-    source,
-    /business-production-exceptions-decisions-tab-dark\.png/u
-  )
-  assert.match(
-    source,
-    /business-production-exceptions-decisions-tab-mobile\.png/u
-  )
-  assert.match(source, /business-production-exceptions-tasks-tab-mobile\.png/u)
-  assert.match(source, /taskWorkspaceRowGap/u)
-  assert.match(source, /taskWorkspaceRenderedGap/u)
+test('生产异常与生产订单各有可直接运行的刷新场景', async () => {
+  const { createProductionRecordScenarios } = await import('./productionRecordScenarios.mjs')
+  const cases = createProductionRecordScenarios({ customerRuntimeEffectiveSession: { actions: [] } })
+  for (const path of ['/erp/production/exceptions', '/erp/production/orders']) {
+    const matching = cases.filter((scenario) => scenario.path === path)
+    assert.equal(matching.length, 1)
+    assert.equal(typeof matching[0].verify, 'function')
+  }
 })
 
 test('business-core detail and lineage checks are scoped to their surfaces', () => {
@@ -268,7 +239,7 @@ test('quality table assertion includes defect-rate and WIP lineage columns', () 
   const source = readScenarioSource('businessCoreQualityChecks')
 
   assert.match(source, /'估算不良比例'/u)
-  assert.match(source, /'产品 \/ 材料 \/ 在制品（WIP）'/u)
+  assert.match(source, /'状态',\s*'判定',\s*'记录效力',\s*'检验对象',\s*'批次'/u)
   assert.match(source, /unsortableHeaders: \['估算不良比例', '判定备注'\]/u)
   assert.doesNotMatch(source, /'检验对象 \/ 批次'/u)
 })

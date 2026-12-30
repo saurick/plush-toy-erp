@@ -234,6 +234,19 @@
   margin-bottom: 22px;
 }
 
+.erp-control-library-heading[data-editor] {
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.erp-control-editor-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .erp-control-library-heading h2 {
   margin: 0 0 8px;
   font-size: 20px;
@@ -403,7 +416,7 @@
 .erp-control-business-editor:not([hidden]) {
   display: flex;
   min-width: 0;
-  block-size: clamp(430px, calc(100dvh - 240px), 680px);
+  block-size: clamp(430px, calc(100dvh - 312px), 680px);
 }
 
 .erp-control-business-editor__simulation {
@@ -433,25 +446,6 @@
 .erp-control-table-scroll {
   max-width: 100%;
   overflow-x: auto;
-}
-
-.erp-control-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--erp-font-small);
-  line-height: 1.7;
-}
-
-.erp-control-table :is(th, td) {
-  padding: 10px 12px;
-  border: 1px solid var(--erp-border);
-  text-align: left;
-  vertical-align: top;
-}
-
-.erp-control-table th {
-  background: var(--erp-surface-bg-soft);
-  font-weight: 600;
 }
 
 .erp-control-usage {
@@ -485,11 +479,6 @@
 .erp-control-usage-heading span {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-small);
-}
-
-.erp-control-usage-table :is(th, td) {
-  padding: 7px 9px;
-  overflow-wrap: anywhere;
 }
 
 .erp-control-usage-item {
@@ -544,16 +533,8 @@
 }
 
 .erp-control-legend-usage table {
-  width: 100%;
   table-layout: fixed;
-  border-collapse: collapse;
   margin-block-end: 8px;
-  font: inherit;
-}
-
-.erp-control-legend-usage :is(th, td) {
-  padding: 5px 8px;
-  border-width: 0 0 1px;
 }
 
 .erp-control-legend-usage th[scope="row"] {
@@ -572,6 +553,8 @@
 
 @container (max-width: 360px) {
   .erp-control-legend-usage tr {
+    height: auto;
+    --erp-table-column-shadow: none;
     display: grid;
   }
 
@@ -613,7 +596,7 @@
 }
 
 [data-sample-usage-highlight],
-.erp-dev-toolbar-example [data-toolbar-part] {
+:where(.erp-dev-toolbar-example) [data-toolbar-part] {
   scroll-margin: 8px;
   --erp-control-usage-offset: 1px;
 }
@@ -634,9 +617,16 @@
   outline-offset: var(--erp-control-usage-offset, 1px);
 }
 
+/* Keep the annotation inside scroll clips and the record bar's overflow boundary. */
+.erp-dev-toolbar-example [data-toolbar-part='record'][data-highlighted='true'],
 .erp-control-usage-highlight:where(.app-panel-content, .app-panel-header, .ant-modal-header, .ant-modal-body, .ant-modal-footer),
 .erp-feedback-alert-part--frame,
 [data-sample-usage-highlight]:where(
+  .erp-business-selection-action-bar__actions button,
+  .erp-record-action-summary,
+  .app-pagination,
+  .ant-pagination,
+  [role='tabpanel'],
   .ant-select-item-group,
   .ant-select-item-option,
   thead th,
@@ -652,6 +642,7 @@
   .erp-filter-date-actions > button,
   .erp-business-date-picker-quick-options > button,
   .erp-business-form-page__footer,
+  .erp-control-business-editor .erp-line-item-table__more,
   .erp-control-business-editor [data-sample-part~='form-line-actions'],
   .erp-control-business-editor [data-form-section='备注'] .ant-input-textarea-affix-wrapper,
   .erp-control-input-field .erp-filter-field > legend,
@@ -686,6 +677,11 @@
 
 [data-sample-usage-highlight]:where(.erp-source-import-picker__selection-items > .ant-typography, .erp-task-line-card__label) {
   --erp-control-usage-offset: -2px;
+}
+
+/* The active tab indicator occupies the bottom edge of its own rail. */
+[data-sample-usage-highlight]:where(.erp-sliding-tab-list) {
+  --erp-control-usage-offset: -5px;
 }
 
 [data-sample-usage-highlight]:where(.ant-select-open) {
@@ -735,21 +731,7 @@
 }
 
 .erp-control-library-catalog table {
-  width: 100%;
-  border-collapse: collapse;
   margin-block: 16px;
-  font-size: var(--erp-font-small);
-}
-
-.erp-control-library-catalog :is(th, td) {
-  padding: 10px 12px;
-  border: 1px solid var(--erp-border);
-  text-align: left;
-  vertical-align: top;
-}
-
-.erp-control-library-catalog th {
-  background: var(--erp-surface-bg-soft);
 }
 
 .erp-control-library-catalog :is(p, .erp-control-example-row) {
@@ -1029,6 +1011,12 @@
   gap: var(--erp-page-gap);
   padding: var(--erp-page-padding);
   background: var(--erp-page-bg);
+}
+
+.erp-workbench-layout-example > [data-demo-workbench-area="title"] {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
 }
 
 .erp-workbench-layout-example__steps {

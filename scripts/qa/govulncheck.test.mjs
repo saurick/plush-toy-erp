@@ -10,7 +10,7 @@ const SCRIPT = path.join(ROOT_DIR, "scripts/qa/govulncheck.sh");
 
 async function runFakeGovulncheck(
   statuses,
-  { strict = true, timeoutSeconds = 2, version = "v1.6.0" } = {},
+  { strict = true, timeoutSeconds = 2, version = "v1.11.0" } = {},
 ) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "plush-govulncheck-"));
   const bin = path.join(directory, "bin");
@@ -112,7 +112,7 @@ test("govulncheck rejects a scanner version that differs from the release pin", 
   assert.equal(result.status, 1);
   assert.equal(result.attempts, 0);
   assert.equal(result.telemetryChild, "2");
-  assert.match(result.output, /版本不匹配，要求 v1\.6\.0/u);
+  assert.match(result.output, /版本不匹配，要求 v1\.11\.0/u);
   assert.match(result.output, /GOVULNCHECK_STRICT=1，阻断/u);
 });
 
@@ -163,11 +163,11 @@ test("govulncheck keeps the release scanner pin and default timeout documented",
     readFile(path.join(ROOT_DIR, "scripts/qa/README.md"), "utf8"),
   ]);
 
-  assert.match(script, /required_version="v1\.6\.0"/u);
+  assert.match(script, /required_version="v1\.11\.0"/u);
   assert.match(
     script,
     /timeout_seconds="\$\{GOVULNCHECK_TIMEOUT_SECONDS:-300\}"/u,
   );
-  assert.match(readme, /govulncheck v1\.6\.0/u);
+  assert.match(readme, /govulncheck v1\.11\.0/u);
   assert.match(readme, /单次默认限时 300 秒/u);
 });

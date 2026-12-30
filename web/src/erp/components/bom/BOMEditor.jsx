@@ -109,7 +109,7 @@ function BOMContextLine({ form, products, units, onChange, disabled }) {
     <div className="erp-bom-context">
       <div className="erp-bom-context__product">
         {id ? <ProductThumbnail productId={id} name={product?.name} code={product?.code} /> : null}
-        <span>产品 / 款号</span>
+        <span>产品与款号</span>
         <strong>{product?.name || (id ? '已关联产品' : '请在版本信息选择产品')}</strong>
         <span>{product?.style_no || product?.code}</span>
       </div>

@@ -50,6 +50,7 @@ import {
 } from "./manual-acceptance-source-data.mjs";
 import { manualAcceptanceOutsourcingInventoryCoverageIsComplete } from "./manual-acceptance-fact-report-contract.mjs";
 import {
+  MANUAL_ACCEPTANCE_CORE_CONTRACT,
   MANUAL_ACCEPTANCE_CORE_UNITS,
   MANUAL_ACCEPTANCE_CORE_WAREHOUSES,
 } from "./manual-acceptance-core-contract.mjs";
@@ -481,10 +482,8 @@ export function deriveManualAcceptanceDatasetIdentity(
   value = DEFAULT_MANUAL_ACCEPTANCE_DATA_VERSION,
 ) {
   const dataVersion = normalizeManualAcceptanceDataVersion(value);
-  const [, year, month, day, version] = dataVersion.match(DATA_VERSION_PATTERN);
-  const compactDate = `${year}${month}${day}`;
-  const dateAnchorUtc = `${year}-${month}-${day}T12:00:00.000Z`;
-  const runId = `${compactDate}-V${version}`;
+  const { runId, anchorDateUtc: dateAnchorUtc, visiblePrefix } =
+    MANUAL_ACCEPTANCE_CORE_CONTRACT;
   return {
     datasetKey: DATASET_KEY,
     dataVersion,
@@ -492,8 +491,8 @@ export function deriveManualAcceptanceDatasetIdentity(
     dateAnchorUtc,
     dateAnchorUnix: Math.floor(Date.parse(dateAnchorUtc) / 1000),
     prefixes: {
-      core: `YS${version}`,
-      source: `YS${version}`,
+      core: visiblePrefix,
+      source: visiblePrefix,
       task: `SIM-YOYOOSUN-UAT-TASK-${runId}`,
       purchaseQuality: `SIM-YOYOOSUN-PQ-${runId}`,
       facts: `SIM-YOYOOSUN-UAT-FACT-${runId}`,

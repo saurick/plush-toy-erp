@@ -1,4 +1,4 @@
-import { EditOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ReloadOutlined } from '@ant-design/icons'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, Checkbox, Space } from 'antd'
 import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
@@ -14,8 +14,11 @@ import { isRpcAbortError } from '@/common/utils/jsonRpc'
 import { listInventoryOperations } from '../../api/inventoryApi.mjs'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator.js'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
-import { BusinessDataTable, BusinessOperationPanel } from '../business-list/BusinessListLayout.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import useBusinessSingleSelection from '../business-list/useBusinessSingleSelection.js'
+import { SelectionActionBar, SelectionClearAction, BusinessDataTable, BusinessOperationPanel } from '../business-list/BusinessListLayout.jsx'
 import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
+import { formatDateTime } from '../../utils/businessDate.mjs'
 
 const TYPE_LABELS = Object.freeze({
   CYCLE_COUNT: '库存盘点',
@@ -43,19 +46,6 @@ const STATUS_OPTIONS = [
   { label: '全部状态', value: '' },
   ...Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label })),
 ]
-
-function formatDateTime(value) {
-  const timestamp = Number(value)
-  if (!Number.isFinite(timestamp) || timestamp <= 0) return '-'
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date(timestamp * 1000))
-}
 
 function statusTag(value) {
   const status = String(value || '').toUpperCase()
@@ -85,6 +75,10 @@ export default function InventoryOperationRecordsModal({
   const [pagination, setPagination] = useState({ current: 1, pageSize: 20 })
   const [loading, setLoading] = useState(false)
   const [actionKey, setActionKey] = useState('')
+  const busy = loading || Boolean(actionKey)
+  const { record, rowSelection, clear } = useBusinessSingleSelection(rows, 'id', busy)
+  const canEdit = canCreate && record?.status === InventoryOperationStatus.DRAFT &&
+    Number(currentAdminID) > 0 && Number(record?.created_by || 0) === Number(currentAdminID || 0)
   const beginLatestRequest = useLatestRequestCoordinator()
   const { current: currentPage, pageSize } = pagination
 
@@ -115,6 +109,8 @@ export default function InventoryOperationRecordsModal({
       setTotal(Number(result?.total || 0))
     } catch (error) {
       if (isRpcAbortError(error) || !request.isCurrent()) return
+      setRows([])
+      setTotal(0)
       message.error(getActionErrorMessage(error, '读取库存作业记录'))
     } finally {
       if (request.isCurrent()) {
@@ -132,6 +128,8 @@ export default function InventoryOperationRecordsModal({
     pageSize,
     status,
   ])
+
+  useEffect(clear, [clear, open, currentAdminID, operationType, status, onlyMine, currentPage, pageSize])
 
   useEffect(() => {
     if (!open) {
@@ -187,46 +185,38 @@ export default function InventoryOperationRecordsModal({
         width: 170,
         render: formatDateTime,
       },
-      {
-        align: 'center',
-        title: '操作',
-        key: 'actions',
-        fixed: 'right',
-        width: 160,
-        render: (_, record) => {
-          const canEdit =
-            canCreate &&
-            record?.status === InventoryOperationStatus.DRAFT &&
-            Number(record?.created_by || 0) === Number(currentAdminID || 0)
-          return (
-            <Space size="small">
-              <Button
-                size="small"
-                loading={actionKey === `select:${record.id}`}
-                disabled={Boolean(actionKey)}
-                onClick={() => runRecordAction('select', record, onSelect)}
-              >
-                核对
-              </Button>
-              {canEdit ? (
-                <Button
-                  icon={<EditOutlined aria-hidden="true" />}
-                  className="erp-action-button"
-                  type="primary"
-                  size="small"
-                  loading={actionKey === `edit:${record.id}`}
-                  disabled={Boolean(actionKey)}
-                  onClick={() => runRecordAction('edit', record, onEdit)}
-                >
-                  编辑草稿
-                </Button>
-              ) : null}
-            </Space>
-          )
-        },
-      },
     ],
-    [actionKey, canCreate, currentAdminID, onEdit, onSelect, runRecordAction]
+    []
+  )
+
+  const recordActions = (
+    <SelectionActionBar embedded selectedCount={record ? 1 : 0} selectedLabel={record?.operation_no}>
+      <SelectionClearAction selectedCount={record ? 1 : 0} onClear={clear} />
+      <Button
+        data-business-action-role="view"
+        data-business-action-key="check-operation"
+        icon={recordActionIcons.inspect}
+        loading={actionKey === `select:${record?.id}`}
+        disabled={busy || !record}
+        onClick={() => runRecordAction('select', record, onSelect)}
+      >
+        核对
+      </Button>
+      {canCreate && onEdit && (
+        <Button
+          data-business-action-role="edit"
+          data-business-action-key="edit-operation"
+          icon={recordActionIcons.edit}
+          type="primary"
+          loading={actionKey === `edit:${record?.id}`}
+          disabled={busy || !canEdit}
+          title={!canEdit ? '仅可编辑本人创建的草稿' : undefined}
+          onClick={() => runRecordAction('edit', record, onEdit)}
+        >
+          编辑草稿
+        </Button>
+      )}
+    </SelectionActionBar>
   )
 
   const filters = (
@@ -284,14 +274,17 @@ export default function InventoryOperationRecordsModal({
           viewSwitch={<div className="erp-inventory-operation-filters">{filters}</div>}
           actions={note}
           primaryAction={onCreate ? <Button type="primary" onClick={onCreate}>选择库存登记盘点、调拨或调整</Button> : null}
-        />
+        >
+          {recordActions}
+        </BusinessOperationPanel>
       ) : (
-        <>{note}<Space wrap style={{ margin: '16px 0' }}>{filters}{refreshAction}</Space></>
+        <>{note}<Space wrap style={{ margin: '16px 0' }}>{filters}{refreshAction}</Space>{recordActions}</>
       )}
       <TableComponent
         rowKey="id"
         size="small"
-        scroll={{ x: 980 }}
+        rowSelection={rowSelection}
+        scroll={{ x: 864 }}
         loading={loading}
         columns={columns}
         dataSource={rows}
@@ -302,8 +295,8 @@ export default function InventoryOperationRecordsModal({
         }}
         onChange={(next) =>
           setPagination({
-            current: next.current || 1,
-            pageSize: next.pageSize || 20,
+            current: next.pageSize === pageSize ? next.current : 1,
+            pageSize: next.pageSize,
           })
         }
       />

@@ -5,24 +5,26 @@ import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
-import Select from '@/common/components/select/AppSelect.jsx'
 import { QUALITY_GATE_FLOWS } from '../config/devQualityGateGuide.mjs'
-import { WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
+import { WorkbenchSection } from './WorkbenchPattern.jsx'
 
 export function ChangePicker({ guide: { change, selection, update } }) {
+  return change ? (
+    <FixedFilterPicker
+      label="本次改动"
+      value={change.label}
+      options={selection.options.map(({ label }) => ({ label, value: label }))}
+      onChange={(label) => update({ change: label, method: null, tool: null })}
+    />
+  ) : null
+}
+
+export function ChangeAdvice({ guide: { change, update } }) {
   if (!change) return <Alert type="warning" message="选测关联不完整，请在测试方式页核对正式策略。" showIcon />
   const jump = (method) => update({ method, tool: null }, 'methods')
   return (
     <div className="erp-dev-test-pick">
-      <WorkbenchToolbar>
-        <FixedFilterPicker
-          label="本次改动"
-          value={change.label}
-          options={selection.options.map(({ label }) => ({ label, value: label }))}
-          onChange={(label) => update({ change: label, method: null, tool: null })}
-        />
-        <span>{change.hint}</span>
-      </WorkbenchToolbar>
+      <span>{change.hint}</span>
       <div className="erp-dev-test-pick__methods">
         <strong>建议方式 · {change.methods.length}</strong>
         {change.methods.map((method) => (
@@ -87,7 +89,7 @@ function GateTopic({ flow, process, current, onStep, onReady }) {
 }
 
 export default function DevTestingProcessRoute({
-  tree, groups, groupCount, group, selection, process, orderLabel, onGroup, onProcess, onStep, onReset, onReady, children,
+  tree, groups, groupCount, group, selection, process, orderLabel, onGroup, onStep, onReset, onReady, children,
 }) {
   const catalogId = useId()
   const gate = group?.id === 'gates' && process?.id.startsWith('flow-')
@@ -123,20 +125,6 @@ export default function DevTestingProcessRoute({
         <ToolbarButton onClick={onReset} data-map-node="root">测试流程总览</ToolbarButton>
       </Directory>
       <div className="erp-dev-test-route__body">
-        {group ? (
-          <div className="erp-dev-test-route__topic">
-            <label htmlFor="testing-process">{group.label}</label>
-            <Select
-              id="testing-process"
-              showSearch
-              optionFilterProp="label"
-              allowClear={false /* 不可清空：步骤和回执必须对应已选专题。 */}
-              value={process?.id}
-              options={group.processes.map(({ id, label }) => ({ value: id, label }))}
-              onChange={onProcess}
-            />
-          </div>
-        ) : null}
         {gate?.paths ? (
           <GateOverview paths={gate.paths} process={process} current={selection.step} onStep={onStep} />
         ) : null}

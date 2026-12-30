@@ -222,7 +222,8 @@ export async function showLogs({ port, lines = 50, once, pid, full = false }, { 
       activeFile?.watcher.close()
       resolve()
     })
-    refresh()
+    // 订阅刚建立时文件系统可能合并第一批追加事件。和后续写入一样，补读一次完整尾行。
+    changed()
     if (pid && activeFile) write(`[日志] 正在跟随端口 ${port}，PID=${pid}。按 Ctrl+C 仅退出查看`, { tone: 'detail' })
   })
 }

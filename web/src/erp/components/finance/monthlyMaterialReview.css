@@ -1,7 +1,5 @@
 .cost-review {
-  flex: none;
   min-width: 0;
-  container-type: inline-size;
 }
 .cost-review-tools {
   display: flex;
@@ -9,9 +7,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-block: 6px;
 }
-.cost-review-panels,
+.cost-review-tools + .cost-review-tools {
+  margin-block-start: var(--erp-page-gap);
+}
+.cost-review-footer {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .cost-review-evidence {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -20,29 +23,33 @@
 }
 .cost-review-grid {
   overflow-x: auto;
-  margin-block: 6px;
+  margin-block-start: var(--erp-page-gap);
 }
 .cost-review-grid table {
-  width: 100%;
-  border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
 .cost-review-grid :is(td, th) {
   text-align: right;
   white-space: nowrap;
-  padding: var(--erp-table-cell-padding-block, 6px) 10px;
-  border-bottom: 1px solid var(--erp-border);
 }
 .cost-review-grid :is(td, th):first-child {
   text-align: left;
 }
-.cost-review-grid th {
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text-muted);
-  font-weight: 500;
+.cost-report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--erp-page-gap);
+  margin-block-start: var(--erp-page-gap);
 }
-@container (min-width: 1020px) {
-  .cost-review-panels--split {
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  }
+
+.cost-report .cost-review-grid td:has(input) {
+  min-width: 110px;
+}
+
+.cost-report .cost-review-grid td:has(input[inputmode="text"]) {
+  min-width: 200px;
+}
+
+.cost-report .cost-review-grid td:has(input[type="checkbox"]) {
+  min-width: 60px;
 }

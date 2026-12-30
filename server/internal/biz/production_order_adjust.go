@@ -54,8 +54,8 @@ type ProductionOrderPlanAdjustRepo interface {
 }
 
 func (uc *ProductionOrderUsecase) AdjustProductionOrderPlan(ctx context.Context, in *ProductionOrderPlanAdjust) (_ *ProductionOrderAggregate, err error) {
-	ctx, finish := startBusinessTrace(ctx, "production.adjust_order_plan")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "production.adjust_order_plan")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || in == nil || in.ID <= 0 || in.ItemID <= 0 || in.ExpectedVersion <= 0 || in.ActorID <= 0 {
 		return nil, ErrBadParam
 	}

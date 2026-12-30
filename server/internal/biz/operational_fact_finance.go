@@ -180,8 +180,8 @@ func (uc *FinanceFactUsecase) shipmentFinancePaymentTermSnapshot(ctx context.Con
 }
 
 func (uc *FinanceFactUsecase) PostFinanceFact(ctx context.Context, in *OperationalFactStatusMutation) (_ *FinanceFact, err error) {
-	ctx, finish := startBusinessTrace(ctx, "finance.post_fact")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "finance.post_fact")
+	defer endBusinessTrace(span, &err)
 	normalized, err := normalizeOperationalFactStatusMutation(in, false)
 	if uc == nil || uc.repo == nil || err != nil {
 		return nil, ErrBadParam
@@ -190,8 +190,8 @@ func (uc *FinanceFactUsecase) PostFinanceFact(ctx context.Context, in *Operation
 }
 
 func (uc *FinanceFactUsecase) SettleFinanceFact(ctx context.Context, in *OperationalFactStatusMutation) (_ *FinanceFact, err error) {
-	ctx, finish := startBusinessTrace(ctx, "finance.settle_fact")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "finance.settle_fact")
+	defer endBusinessTrace(span, &err)
 	normalized, err := normalizeOperationalFactStatusMutation(in, false)
 	if uc == nil || uc.repo == nil || err != nil {
 		return nil, ErrBadParam
@@ -207,7 +207,9 @@ func (uc *FinanceFactUsecase) SettleFinanceFact(ctx context.Context, in *Operati
 	return uc.repo.SettleFinanceFact(ctx, normalized)
 }
 
-func (uc *FinanceFactUsecase) CancelPostedFinanceFact(ctx context.Context, in *OperationalFactStatusMutation) (*FinanceFact, error) {
+func (uc *FinanceFactUsecase) CancelPostedFinanceFact(ctx context.Context, in *OperationalFactStatusMutation) (_ *FinanceFact, err error) {
+	ctx, span := startBusinessTrace(ctx, "finance.cancel_fact")
+	defer endBusinessTrace(span, &err)
 	normalized, err := normalizeOperationalFactStatusMutation(in, true)
 	if uc == nil || uc.repo == nil || err != nil {
 		return nil, ErrBadParam

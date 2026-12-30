@@ -66,6 +66,8 @@ export function createERPAntdTheme({ isDark, accent, density, mobile = false, wo
         cellPaddingBlock,
         cellPaddingBlockMD: cellPaddingBlock,
         cellPaddingBlockSM: cellPaddingBlock,
+        cellPaddingInline: layoutSpacing.smallCellInline,
+        cellPaddingInlineMD: layoutSpacing.smallCellInline,
         cellPaddingInlineSM: layoutSpacing.smallCellInline,
         headerBg: palette.surfaceSoft,
         headerColor: palette.textMuted,

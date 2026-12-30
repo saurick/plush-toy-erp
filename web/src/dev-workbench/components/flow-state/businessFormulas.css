@@ -1,0 +1,297 @@
+.erp-business-formulas,
+.erp-business-formulas__details,
+.erp-business-formulas__chart,
+.erp-business-formulas__choices,
+.erp-business-formulas__search {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.erp-business-formulas__filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+  gap: 8px 12px;
+}
+
+.erp-business-formulas__sections {
+  flex: none;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.erp-model-guide__decision {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+
+@media (min-width: 1200px) {
+  .erp-model-guide__decision {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+}
+
+.erp-business-formulas__search {
+  flex: 0 1 190px;
+}
+
+.erp-business-formulas__count {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+
+@media (min-width: 1280px) {
+  .erp-business-formulas__filters {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .erp-business-formulas__search {
+    min-width: 120px;
+  }
+}
+
+.erp-business-formulas__chart > p {
+  margin: 0;
+}
+
+.erp-business-formulas__choices {
+  flex: 1 1 720px;
+}
+
+.erp-business-formulas__list {
+  min-width: 0;
+  max-height: min(64dvh, 760px);
+  overflow-y: auto;
+}
+
+.erp-business-formulas .erp-dev-tool-table {
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.erp-business-formulas .erp-dev-tool-table :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.erp-business-formulas__list th:first-child {
+  width: 52px;
+}
+
+.erp-business-formulas__list thead {
+  position: sticky;
+  top: 0;
+  background: var(--erp-surface-bg-soft);
+}
+
+.erp-business-formulas__list tr[aria-selected="true"] {
+  background: var(--erp-primary-soft);
+  color: var(--erp-primary-strong);
+  font-weight: 600;
+}
+
+.erp-business-formulas__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.erp-business-formulas__expression {
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--erp-border);
+  border-radius: 8px;
+  background: var(--erp-surface-bg-soft);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+.erp-business-formulas__chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-business-formulas__chart > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.erp-business-formulas__details dt {
+  margin-block-start: 12px;
+  font-weight: 600;
+}
+
+.erp-business-formulas__details dd {
+  margin: 4px 0 12px;
+}
+
+.erp-formula-example,
+.erp-formula-limits {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.erp-formula-limits__result,
+.erp-formula-limits__axis,
+.erp-formula-limits__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.erp-formula-limits__result {
+  padding: 8px 12px;
+  background: var(--erp-surface-bg-soft);
+  border-radius: 7px;
+  justify-content: flex-start;
+}
+.erp-formula-limits__result strong {
+  color: var(--erp-visual-success-text);
+}
+.erp-formula-limits [data-short='true'] {
+  color: var(--erp-visual-danger-text);
+}
+.erp-formula-limits__axis {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  padding: 0 13px;
+  font-size: var(--erp-font-caption);
+}
+.erp-business-formulas__expression button,
+.erp-formula-steps button {
+  color: var(--erp-primary-strong);
+  background: var(--erp-surface-bg);
+  border: 1px solid var(--erp-border);
+  border-radius: 6px;
+  padding: 2px 5px;
+  font: inherit;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.erp-formula-steps button {
+  padding: 8px;
+}
+
+.erp-business-formulas__expression button[aria-pressed='true'],
+.erp-formula-steps button[aria-pressed='true'] {
+  border-color: var(--erp-primary);
+  background: var(--erp-primary-softer);
+  text-decoration: underline;
+}
+
+.erp-formula-limits > button {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 9px 12px;
+  text-align: left;
+  font: inherit;
+  background: var(--erp-surface-bg);
+  color: inherit;
+  cursor: pointer;
+}
+.erp-formula-limits > button:hover {
+  background: var(--erp-surface-bg-soft);
+}
+.erp-formula-limits > button[aria-pressed='true'] {
+  background: var(--erp-primary-softer);
+  border-color: var(--erp-primary);
+}
+.erp-formula-limits__explain strong {
+  color: var(--erp-primary-strong);
+}
+.erp-formula-limits__bar {
+  display: block;
+  margin: 4px 0;
+}
+.erp-formula-limits__explain {
+  border-top: 1px solid var(--erp-border);
+  padding: 9px 2px 0;
+  min-height: 5.6em;
+}
+.erp-formula-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: decimal inside;
+}
+.erp-business-formulas__chart g[aria-pressed='true'] > rect {
+  stroke: var(--erp-text);
+  stroke-width: 2px;
+}
+
+.erp-formula-steps li {
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--erp-surface-bg-soft);
+}
+.erp-formula-steps strong {
+  display: block;
+  color: var(--erp-primary-strong);
+  margin-top: 4px;
+}
+.erp-formula-limits__axis span:last-child {
+  text-align: end;
+}
+.erp-formula-limits > button[aria-pressed='true'] strong {
+  color: var(--erp-primary-strong);
+}
+
+.erp-formula-reading {
+  display: block;
+  color: var(--erp-primary-strong);
+  line-height: 1.6;
+  min-height: 1.6em;
+}
+.erp-business-formulas__chart g[role='button'] {
+  cursor: pointer;
+}
+.erp-business-formulas__chart g[aria-pressed='true'] text {
+  text-decoration: underline;
+  font-weight: 600;
+}
+@media (width <= 600px) {
+  .erp-formula-reading {
+    min-height: 3.2em;
+  }
+}
+
+.erp-model-guide__terms {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.erp-model-term {
+  font: inherit;
+  color: var(--erp-primary-strong);
+  background: var(--erp-surface-bg);
+  border: 1px solid var(--erp-border);
+  border-radius: 6px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.erp-model-term[aria-pressed='true'] {
+  font-weight: 700;
+  text-decoration: underline;
+  background: var(--erp-primary-softer);
+}

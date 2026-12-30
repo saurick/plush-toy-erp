@@ -129,10 +129,6 @@ const RISK_RULES = Object.freeze([
   }),
 ]);
 
-function unique(values) {
-  return [...new Set(values)];
-}
-
 function percentile(values, ratio) {
   if (values.length === 0) return null;
   const sorted = [...values].sort((left, right) => left - right);
@@ -408,8 +404,4 @@ export function buildQualityGateGovernance({
     rows,
     complexity,
   });
-}
-
-export function qualityGateCatalogSourceKeys() {
-  return unique(QUALITY_GATE_CATALOG.flatMap((gate) => gate.sources));
 }

@@ -1,32 +1,10 @@
 import assert from 'node:assert/strict'
 
-export function isGreenFocusColor(color) {
-  const match = String(color || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i)
-  if (!match) return false
-  const [, red, green, blue] = match.map(Number)
-  return green > red && green >= blue
-}
-
 export function isDarkControlBackground(color) {
   const match = String(color || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i)
   if (!match) return false
   const [, red, green, blue] = match.map(Number)
   return red <= 32 && green <= 44 && blue <= 64
-}
-
-export function isLightReadonlyDisabledBackground(color) {
-  const match = String(color || '').match(
-    /rgba\((\d+),\s*(\d+),\s*(\d+),\s*([.\d]+)\)/i
-  )
-  if (!match) return false
-  const [, red, green, blue, alpha] = match
-  return (
-    Number(red) <= 16 &&
-    Number(green) <= 16 &&
-    Number(blue) <= 16 &&
-    Number(alpha) > 0 &&
-    Number(alpha) <= 0.08
-  )
 }
 
 export function isDarkNeutralBorderColor(color) {
@@ -116,23 +94,6 @@ export function assertNoUnconfiguredFocusStyle(metrics, scenarioName) {
       !hasBlueFocusRing(metrics.sourceBorderColor),
     `${scenarioName} ${metrics.label} focus 仍残留组件库默认 ring 或边框: ${JSON.stringify(metrics)}`
   )
-}
-
-export function isNeutralModalControlBorderColor(color) {
-  const rgb = parseRgb(color)
-  if (!rgb) return false
-  const [red, green, blue] = rgb
-  const maxChannelGap = Math.max(
-    Math.abs(red - green),
-    Math.abs(red - blue),
-    Math.abs(green - blue)
-  )
-  return red >= 185 && red <= 230 && maxChannelGap <= 18
-}
-
-export function isTailwindFormsResetBorderColor(color) {
-  const normalized = String(color || '').replaceAll(' ', '')
-  return normalized === 'rgb(107,114,128)' || normalized === 'rgba(0,0,0,0.88)'
 }
 
 export function isAcceptedFocusBorder(metrics) {

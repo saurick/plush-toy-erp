@@ -17,7 +17,6 @@ type JsonrpcService struct {
 	v1.UnimplementedJsonrpcServer
 
 	dispatcher *jsonrpcDispatcher
-	log        *log.Helper
 }
 
 func NewJsonrpcService(
@@ -68,7 +67,6 @@ func NewJsonrpcService(
 			customerConfigUC,
 			adminReader,
 		),
-		log: log.NewHelper(log.With(logger, "module", "service.jsonrpc.transport")),
 	}
 	service.dispatcher.businessProgressUC = businessProgressUC
 	service.dispatcher.partnerUC = partnerReadUC
@@ -81,11 +79,6 @@ func (s *JsonrpcService) PostJsonrpc(ctx context.Context, req *v1.PostJsonrpcReq
 	if claims, ok := biz.GetClaimsFromContext(ctx); ok && claims != nil {
 		pkglogger.SetRequestActor(ctx, claims.UserID)
 	}
-	s.log.WithContext(ctx).Debugf(
-		"PostJsonrpc: url=%s jsonrpc=%s method=%s id=%s",
-		req.GetUrl(), req.GetJsonrpc(), req.GetMethod(), req.GetId(),
-	)
-
 	id, result, bizErr := s.dispatcher.Handle(
 		ctx,
 		req.GetUrl(),

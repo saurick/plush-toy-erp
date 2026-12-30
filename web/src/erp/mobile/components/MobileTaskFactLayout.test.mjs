@@ -39,7 +39,20 @@ source_id: 91,
   let business
   function Frame() {
     const [selected, setSelected] = React.useState(task)
-    return createElement(Panels, { scopeKey: `${profile.id}:${selected.id}`, version: selected.version, activeStep: 'action' }, createElement(router.Outlet, { context: { taskFactHandling: { task: selected, profile, roleKey: 'warehouse', registerLeaveGuard: (guard) => { leave = guard }, onTaskRead: (value) => { reads += 1; setSelected(value) }, render: ({ content, footer }) => createElement('div', null, content, footer), onReceipt: (value) => { receipt = value }, onOpenTask: () => {}, onBack: () => {} } } }))
+    const taskFactHandling = {
+      task: selected,
+      profile,
+      roleKey: 'warehouse',
+      registerLeaveGuard: (guard) => { leave = guard },
+      onTaskRead: (value) => { reads += 1; setSelected(value) },
+      render: ({ content, footer, businessResult }) => {
+        receipt = businessResult
+        return createElement('div', null, content, footer)
+      },
+      onOpenTask: () => {},
+      onBack: () => {},
+    }
+    return createElement(Panels, { scopeKey: `${profile.id}:${selected.id}`, version: selected.version, activeStep: 'action' }, createElement(router.Outlet, { context: { taskFactHandling } }))
   }
   function Source() {
     const context = router.useOutletContext()
@@ -73,7 +86,8 @@ source_id: 91,
   assert.equal(calls.length, readCount, 'ordinary step navigation does not request data')
   assert.equal(reads, 0, 'navigation cannot refresh the task list')
   await click('业务结果')
-  await click('查看办理结果')
+  assert.equal(receipt.taskReadState, 'ready')
+  assert.equal(container.textContent.includes('查看办理结果'), false)
   assert.equal(receipt.task.task_status_key, 'ready')
   assert.equal(receipt.recordNo, 'PR-91')
   assert.equal(calls.filter((method) => method === 'get_task').length, 2)

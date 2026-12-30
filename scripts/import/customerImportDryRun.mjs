@@ -5,8 +5,6 @@ import {
 } from "./customerImportDryRunNormalize.mjs";
 
 import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { writeDryRunPackage } from "./customerImportDryRunReport.mjs";
 import {
@@ -34,7 +32,8 @@ import {
   normalizeFields,
   normalizeSourceType,
 } from "./customerImportDryRunNormalize.mjs";
-import { CliError, parseSnapshotCliArgs } from "./customerSnapshotCliArgs.mjs";
+import { CliError, parseSnapshotCliArgs, quoteArg } from "./customerSnapshotCliArgs.mjs";
+import { runEvidenceCli } from "../lib/cli.mjs";
 
 const USAGE = `Customer import dry-run tooling
 
@@ -649,6 +648,41 @@ function applyFieldBoundaryRules(row, context) {
   }
 }
 
+function duplicatePartner(row, context, match, code, name, party, ownerRole) {
+  const model = `${party}s`;
+  addDuplicate(context, row, {
+    targetModel: model,
+    duplicateType: match.duplicateType,
+    key: match.key,
+    existingIds: match.matches.map(
+      (item) => item.id ?? item.code ?? item.name,
+    ),
+    reason:
+      `Existing ${model} contain multiple matches; dry-run cannot choose one.`,
+  });
+  addUnresolved(context, row, {
+    unresolvedType:
+      match.duplicateType === "code" ? "duplicate code" : "duplicate name",
+    sourceField: match.duplicateType,
+    sourceValue: match.key,
+    targetCandidate: model,
+    severity: "block",
+    ownerRole,
+    resolution: `merge, recode, or choose a confirmed existing ${party}`,
+    reason: `Duplicate existing ${model} must be resolved manually.`,
+  });
+  return buildCandidate(row, {
+    targetModel: model,
+    actionCandidate: "review",
+    confidence: "Low",
+    matchedExistingId: null,
+    targetFields: { code, name },
+    reason:
+      `Duplicate existing ${party} match blocks automatic create/update.`,
+    warnings: row.normalizationWarnings,
+  });
+}
+
 function evaluateCustomer(row, existingIndex, context) {
   const match = findExistingMatch(
     existingIndex.customers,
@@ -663,37 +697,7 @@ function evaluateCustomer(row, existingIndex, context) {
   const code = pickFirst(row.normalizedFields, CUSTOMER_ALIASES.code);
   const name = pickFirst(row.normalizedFields, CUSTOMER_ALIASES.name);
   if (match.status === "duplicate") {
-    addDuplicate(context, row, {
-      targetModel: "customers",
-      duplicateType: match.duplicateType,
-      key: match.key,
-      existingIds: match.matches.map(
-        (item) => item.id ?? item.code ?? item.name,
-      ),
-      reason:
-        "Existing customers contain multiple matches; dry-run cannot choose one.",
-    });
-    addUnresolved(context, row, {
-      unresolvedType:
-        match.duplicateType === "code" ? "duplicate code" : "duplicate name",
-      sourceField: match.duplicateType,
-      sourceValue: match.key,
-      targetCandidate: "customers",
-      severity: "block",
-      ownerRole: "Sales / Data Import",
-      resolution: "merge, recode, or choose a confirmed existing customer",
-      reason: "Duplicate existing customers must be resolved manually.",
-    });
-    return buildCandidate(row, {
-      targetModel: "customers",
-      actionCandidate: "review",
-      confidence: "Low",
-      matchedExistingId: null,
-      targetFields: { code, name },
-      reason:
-        "Duplicate existing customer match blocks automatic create/update.",
-      warnings: row.normalizationWarnings,
-    });
+    return duplicatePartner(row, context, match, code, name, "customer", "Sales / Data Import");
   }
   if (match.status === "matched") {
     recordConflictsForUpdate(
@@ -781,37 +785,7 @@ function evaluateSupplier(row, existingIndex, context) {
     },
   );
   if (match.status === "duplicate") {
-    addDuplicate(context, row, {
-      targetModel: "suppliers",
-      duplicateType: match.duplicateType,
-      key: match.key,
-      existingIds: match.matches.map(
-        (item) => item.id ?? item.code ?? item.name,
-      ),
-      reason:
-        "Existing suppliers contain multiple matches; dry-run cannot choose one.",
-    });
-    addUnresolved(context, row, {
-      unresolvedType:
-        match.duplicateType === "code" ? "duplicate code" : "duplicate name",
-      sourceField: match.duplicateType,
-      sourceValue: match.key,
-      targetCandidate: "suppliers",
-      severity: "block",
-      ownerRole: "Purchase / Data Import",
-      resolution: "merge, recode, or choose a confirmed existing supplier",
-      reason: "Duplicate existing suppliers must be resolved manually.",
-    });
-    return buildCandidate(row, {
-      targetModel: "suppliers",
-      actionCandidate: "review",
-      confidence: "Low",
-      matchedExistingId: null,
-      targetFields: { code, name },
-      reason:
-        "Duplicate existing supplier match blocks automatic create/update.",
-      warnings: row.normalizationWarnings,
-    });
+    return duplicatePartner(row, context, match, code, name, "supplier", "Purchase / Data Import");
   }
   if (hasFactorySignal) {
     addUnresolved(context, row, {
@@ -1826,28 +1800,6 @@ export async function runCli(argv = process.argv.slice(2)) {
   return 0;
 }
 
-function quoteArg(arg) {
-  if (/^[A-Za-z0-9_./:=,-]+$/.test(arg)) {
-    return arg;
-  }
-  return JSON.stringify(arg);
-}
-
-const currentFile = fileURLToPath(import.meta.url);
-if (process.argv[1] && path.resolve(process.argv[1]) === currentFile) {
-  runCli()
-    .then((code) => {
-      process.exitCode = code;
-    })
-    .catch((error) => {
-      if (error instanceof CliError) {
-        console.error(error.message);
-        process.exitCode = error.exitCode;
-        return;
-      }
-      console.error(error);
-      process.exitCode = 1;
-    });
-}
+runEvidenceCli(import.meta.url, runCli, CliError);
 
 export { OUTPUT_FILES, USAGE };

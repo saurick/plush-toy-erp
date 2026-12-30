@@ -17,10 +17,10 @@ import {
   addNumeric20Scale6Units,
   compareNumeric20Scale6Units,
   normalizePositiveNumeric20Scale6,
-  numeric20Scale6TextFromUnits,
   numeric20Scale6Units,
   subtractNumeric20Scale6Units,
 } from './numeric20Scale6.mjs'
+import { factActionInput } from './factActionInput.mjs'
 
 export const OUTSOURCING_SOURCE_ACTIONS = Object.freeze({
   MATERIAL_ISSUE: 'MATERIAL_ISSUE',
@@ -55,26 +55,9 @@ function requiredID(value) {
   return parsed
 }
 
-function invalidContract(message = '委外业务内容不完整，请重新核对') {
-  const error = new Error(message)
-  error.isInvalidResponse = true
-  return error
-}
-
-function requiredText(value, maxLength = 128) {
-  if (typeof value !== 'string') throw invalidContract()
-  const text = value.trim()
-  if (!text || [...text].length > maxLength) throw invalidContract()
-  return text
-}
-
-function optionalText(value, maxLength = 255) {
-  if (value === undefined || value === null || value === '') return undefined
-  if (typeof value !== 'string') throw invalidContract()
-  const text = value.trim()
-  if (!text || [...text].length > maxLength) throw invalidContract()
-  return text
-}
+const { invalidContract, requiredText, optionalText } = factActionInput(
+  '委外业务内容不完整，请重新核对'
+)
 
 function normalizedActionType(value) {
   const actionType = String(value || '')
@@ -132,21 +115,6 @@ export function isOutsourcingSourceActionEligible(
       String(item?.subject_type || '').toUpperCase() ===
         expectedSubjectType(normalizedAction)
   )
-}
-
-export function outsourcingSourceActionProcessedQuantity(
-  actionType,
-  order = {},
-  item = {},
-  facts = []
-) {
-  const units = outsourcingSourceActionProcessedUnits(
-    actionType,
-    order,
-    item,
-    facts
-  )
-  return Number(numeric20Scale6TextFromUnits(units))
 }
 
 function outsourcingSourceActionProcessedUnits(

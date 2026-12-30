@@ -385,9 +385,18 @@ export function expandBusinessChainView(
   return { ...draft, nodes: [...nodes.values()], edges: [...edges.values()] }
 }
 
-export function arrangeBusinessChainGraph(graph) {
+export function arrangeBusinessChainGraph(graph, library) {
+  // 局部展开或混合粒度没有完整分组时，资料随宿主停靠。入口单据与首个办理动作同列，
+  // 办理产出的资料只传递宿主列号，后续办理才推进一列。
+  const activity = (id) => {
+    if (!library) return true
+    const item = library.byId.get(id)
+    if (!item) throw new Error('链路排布缺少已登记节点')
+    return isBusinessChainStep(item) || (item.type === 'result' && Boolean(item.terminal))
+  }
   const outgoing = new Map(graph.nodes.map(({ id }) => [id, []]))
   for (const edge of graph.edges) {
+    if (!outgoing.has(edge.from) || !outgoing.has(edge.to)) throw new Error('链路排布缺少已登记端点')
     if (edge.kind !== 'unknown') outgoing.get(edge.from).push(edge)
   }
   const active = new Set()
@@ -406,17 +415,17 @@ export function arrangeBusinessChainGraph(graph) {
     ordered.unshift(id)
   }
   graph.nodes.forEach(({ id }) => visit(id))
-  const levels = new Map(graph.nodes.map(({ id }) => [id, 0]))
+  const levels = new Map(graph.nodes.map(({ id }) => [id, activity(id) ? 0 : -1]))
   for (const id of ordered) {
     for (const edge of outgoing.get(id)) {
       if (!back.has(edge.key)) {
-        levels.set(edge.to, Math.max(levels.get(edge.to), levels.get(id) + 1))
+        levels.set(edge.to, Math.max(levels.get(edge.to), levels.get(id) + Number(activity(edge.to))))
       }
     }
   }
   const columns = new Map()
   for (const node of graph.nodes) {
-    const column = levels.get(node.id)
+    const column = Math.max(0, levels.get(node.id))
     if (!columns.has(column)) columns.set(column, [])
     columns.get(column).push(node.id)
   }

@@ -292,7 +292,9 @@ func (uc *CustomerConfigUsecase) ApplyApprovalSettingsRevision(
 	ctx context.Context,
 	in ApprovalSettingsRevisionInput,
 	actorID int,
-) (*CustomerConfigRevision, error) {
+) (_ *CustomerConfigRevision, err error) {
+	ctx, span := startBusinessTrace(ctx, "customer_config.apply_approval_settings")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || actorID <= 0 {
 		return nil, ErrBadParam
 	}
@@ -848,7 +850,7 @@ func (uc *CustomerConfigUsecase) explainApprovalSettingsAtRevision(
 				item.BlockedReasons = append(item.BlockedReasons, "no_eligible_approver")
 			}
 		}
-		item.BlockedReasons = normalizeStringList(item.BlockedReasons)
+		item.BlockedReasons = NormalizeConfigKeys(item.BlockedReasons)
 		out.Items = append(out.Items, item)
 	}
 	return out, nil

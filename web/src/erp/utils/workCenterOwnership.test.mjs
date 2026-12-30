@@ -22,17 +22,18 @@ const workflowData = 'hooks/useWorkflowDashboardData.js'
 
 // 约束清单的挂载点和取数边界。共用面板可以展示本单、本流程的上下文。
 const owners = new Map(Object.entries({
+  useBusinessStatistics: [home],
   useWorkflowDashboardData: [desk],
   DocumentTaskPanel: [desk],
   WorkflowTrackingPanel: [desk],
   WorkflowExceptionPanel: [desk, trackingDrawer],
-  BusinessProgressDrawer: [board],
+  BusinessProgressDrawer: [board, home],
   OrderInlineProgress: [drawer],
   OrderProcessTracking: [drawer],
   ProgressRelatedTasks: [drawer, `${flow}LinkedDocumentTasks.jsx`],
   getWorkflowTaskBoard: [workflowData, 'hooks/useDesktopTaskCount.js', 'hooks/useWorkflowTaskAssignees.js'],
   getWorkflowTaskDocumentPage: [`${flow}DocumentTaskPanel.jsx`],
-  getWorkflowWorkbench: [workflowData, home],
+  getWorkflowWorkbench: [workflowData],
   listWorkflowExceptions: [`${flow}WorkflowExceptionPanel.jsx`],
   listWorkflowTracking: [tracking, orderFlow, `${flow}WorkflowSourceProgressButton.jsx`, `${flow}TrackingRelatedWork.jsx`],
   getWorkflowTracking: [trackingDrawer, `${flow}ProcessSubmissionReceipt.jsx`, `${flow}TrackingRelatedWork.jsx`, 'pages/AuditLogsPage.jsx'],
@@ -66,6 +67,7 @@ const relevant = new RegExp([...owners.keys(), ...raw.keys(), 'WorkflowTrackingD
 
 const required = {
   [desk]: ['WorkflowTrackingPanel', 'WorkflowExceptionPanel', 'DocumentTaskPanel'],
+  [home]: ['BusinessProgressDrawer'],
   [board]: ['BusinessProgressDrawer'],
   [drawer]: ['OrderInlineProgress', 'OrderProcessTracking', 'ProgressRelatedTasks'],
   [tracking]: ['WorkflowTrackingDetailPane'],
@@ -104,18 +106,14 @@ function inspect(file, source) {
     if (raw.has(key) && raw.get(key) !== file) fail(node, `${key} 不得绕过共用接口`)
     if (file === home && ['MemberExpression', 'OptionalMemberExpression', 'ObjectProperty'].includes(node.type)) {
       const property = node.property || node.key
-      if ((property.name || property.value) === 'items') fail(node, '工作概览只呈现任务数量和入口')
-    }
-    if (file === home && node.type === 'CallExpression' && names.get(node.callee.name) === 'getWorkflowWorkbench') {
-      const limit = node.arguments[0]?.properties?.find((p) => p.key?.name === 'limit')
-      if (limit?.value.value !== 1) fail(node, '工作概览不得拉取任务预览清单')
+      if ((property.name || property.value) === 'items') fail(node, '业务汇总只组合授权面板')
     }
     if (file === desk && node.type === 'VariableDeclarator' && node.id.name === 'TASK_BOARD_SCOPE_OPTIONS') {
       const options = node.init.type === 'CallExpression' ? node.init.arguments[0] : node.init
       taskTabs = options.elements?.map((item) => item.properties?.find((p) => p.key?.name === 'value')?.value.value)
     }
   })
-  if (file === desk && taskTabs?.join() !== 'todo,approval,risk,all') errors.push('任务管理只保留办理、审批、风险和查询')
+  if (file === desk && taskTabs?.join() !== 'todo,approval,risk,all,flow,exceptions') errors.push('任务管理固定六项，风险任务与异常事件分别查询')
   for (const name of required[file] || []) {
     if (!mounted.has(name)) errors.push(`${file} 缺少共用组件 ${name}`)
   }
@@ -124,7 +122,7 @@ function inspect(file, source) {
 
 test('工作中心的任务、流程、异常和业务进度只在对应入口组织完整清单', () => {
   assert.deepEqual(TRACKING_VIEW_OPTIONS.map((item) => item.value), ['flow', 'exceptions'])
-  assert.deepEqual(progressBoardViews({ global: true, sales: true, production: true }).map((item) => item.value), ['orders', 'production', 'statistics'])
+  assert.deepEqual(progressBoardViews({ global: true, sales: true, production: true }).map((item) => item.value), ['orders', 'production'])
   const files = globSync('**/*.{js,jsx,mjs,tsx,ts}', { cwd: root, exclude: ['mobile/**', '**/*.test.*', '**/*.generated.*'] })
   for (const file of [home, ...Object.keys(required)]) assert.ok(files.includes(file), `未检查 ${file}`)
   const failures = files.flatMap((file) => inspect(file, readFileSync(path.join(root, file), 'utf8')))
@@ -132,13 +130,18 @@ test('工作中心的任务、流程、异常和业务进度只在对应入口�
 })
 
 test('反例能拦住清单别名、绕开组件直接取数、概览预览和复制的详情', () => {
+  const view = readFileSync(path.join(root, home), 'utf8')
   for (const source of [
     "import { listWorkflowTracking as read } from '../api/workflowApi.mjs'",
     "import Extra from './WorkflowTrackingPanel.jsx'; const view = <Extra />",
     "rpc.call('get_task_board', {})",
     'rpc.call(RpcMethod.workflow.LIST_TRACKING, {})',
+    "import { getWorkflowWorkbench } from '../api/workflowApi.mjs'",
     'const rows = page.items.map(toRow)',
-  ]) assert.ok(inspect(home, source).length, source)
+  ]) assert.ok(inspect(home, `${view}\n${source}`).length, source)
+  assert.doesNotMatch(view, /WorkbenchTaskCounts|desktopTodoCount/u)
+  assert.match(view, /useBusinessStatistics\(\{/u)
+  assert.doesNotMatch(readFileSync(path.join(root, board), 'utf8'), /useBusinessStatistics/u)
   const dashboard = readFileSync(path.join(root, desk), 'utf8')
   assert.ok(inspect(desk, dashboard.replace("value: 'all'", "value: 'all' }, { value: 'task'")).some((error) => error.includes('任务管理')))
   const text = readFileSync(path.join(root, orderFlow), 'utf8')

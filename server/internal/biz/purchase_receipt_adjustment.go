@@ -105,17 +105,6 @@ type PurchaseReceiptAdjustmentFilter struct {
 	Offset            int
 }
 
-func (uc *InventoryUsecase) CreatePurchaseReceiptAdjustmentDraft(ctx context.Context, in *PurchaseReceiptAdjustmentCreate) (*PurchaseReceiptAdjustment, error) {
-	if uc == nil || uc.repo == nil || in == nil {
-		return nil, ErrBadParam
-	}
-	normalized, err := normalizePurchaseReceiptAdjustmentCreate(*in)
-	if err != nil {
-		return nil, err
-	}
-	return uc.repo.CreatePurchaseReceiptAdjustmentDraft(ctx, &normalized)
-}
-
 func (uc *InventoryUsecase) CreatePurchaseReceiptAdjustmentFromReceipt(ctx context.Context, in *PurchaseReceiptAdjustmentFromReceiptCreate) (*PurchaseReceiptAdjustment, error) {
 	if uc == nil || uc.repo == nil || in == nil {
 		return nil, ErrBadParam
@@ -210,7 +199,7 @@ func (uc *InventoryUsecase) CreatePurchaseReceiptAdjustmentFromReceipt(ctx conte
 			CorrectionGroup:       requested.CorrectionGroup,
 			Note:                  requested.Note,
 		}
-		normalized, err := normalizePurchaseReceiptAdjustmentItemCreateForAdjustment(item, false)
+		normalized, err := normalizePurchaseReceiptAdjustmentItemCreate(item)
 		if err != nil {
 			return nil, err
 		}
@@ -222,25 +211,18 @@ func (uc *InventoryUsecase) CreatePurchaseReceiptAdjustmentFromReceipt(ctx conte
 	return uc.repo.CreatePurchaseReceiptAdjustmentWithItems(ctx, &header, items)
 }
 
-func (uc *InventoryUsecase) AddPurchaseReceiptAdjustmentItem(ctx context.Context, in *PurchaseReceiptAdjustmentItemCreate) (*PurchaseReceiptAdjustmentItem, error) {
-	if uc == nil || uc.repo == nil || in == nil {
-		return nil, ErrBadParam
-	}
-	normalized, err := normalizePurchaseReceiptAdjustmentItemCreate(*in)
-	if err != nil {
-		return nil, err
-	}
-	return uc.repo.AddPurchaseReceiptAdjustmentItem(ctx, &normalized)
-}
-
-func (uc *InventoryUsecase) PostPurchaseReceiptAdjustment(ctx context.Context, adjustmentID int) (*PurchaseReceiptAdjustment, error) {
+func (uc *InventoryUsecase) PostPurchaseReceiptAdjustment(ctx context.Context, adjustmentID int) (_ *PurchaseReceiptAdjustment, err error) {
+	ctx, span := startBusinessTrace(ctx, "inventory.post_receipt_adjustment")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || adjustmentID <= 0 {
 		return nil, ErrBadParam
 	}
 	return uc.repo.PostPurchaseReceiptAdjustment(ctx, adjustmentID)
 }
 
-func (uc *InventoryUsecase) CancelPostedPurchaseReceiptAdjustment(ctx context.Context, adjustmentID int) (*PurchaseReceiptAdjustment, error) {
+func (uc *InventoryUsecase) CancelPostedPurchaseReceiptAdjustment(ctx context.Context, adjustmentID int) (_ *PurchaseReceiptAdjustment, err error) {
+	ctx, span := startBusinessTrace(ctx, "inventory.cancel_receipt_adjustment")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || adjustmentID <= 0 {
 		return nil, ErrBadParam
 	}
@@ -296,10 +278,6 @@ func normalizePurchaseReceiptAdjustmentCreate(in PurchaseReceiptAdjustmentCreate
 }
 
 func normalizePurchaseReceiptAdjustmentItemCreate(in PurchaseReceiptAdjustmentItemCreate) (PurchaseReceiptAdjustmentItemCreate, error) {
-	return normalizePurchaseReceiptAdjustmentItemCreateForAdjustment(in, true)
-}
-
-func normalizePurchaseReceiptAdjustmentItemCreateForAdjustment(in PurchaseReceiptAdjustmentItemCreate, requireAdjustmentID bool) (PurchaseReceiptAdjustmentItemCreate, error) {
 	in.AdjustType = strings.ToUpper(strings.TrimSpace(in.AdjustType))
 	in.SourceLineNo = normalizeOptionalString(in.SourceLineNo)
 	in.CorrectionGroup = normalizeOptionalString(in.CorrectionGroup)
@@ -307,8 +285,7 @@ func normalizePurchaseReceiptAdjustmentItemCreateForAdjustment(in PurchaseReceip
 	if in.LotID != nil && *in.LotID <= 0 {
 		in.LotID = nil
 	}
-	if (requireAdjustmentID && in.AdjustmentID <= 0) ||
-		in.PurchaseReceiptItemID <= 0 ||
+	if in.PurchaseReceiptItemID <= 0 ||
 		!IsValidPurchaseReceiptAdjustmentType(in.AdjustType) ||
 		in.MaterialID <= 0 ||
 		in.WarehouseID <= 0 ||

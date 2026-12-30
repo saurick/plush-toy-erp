@@ -109,7 +109,7 @@ export function getWorkflowTaskActionOutcomeHint({
   const processLinked = Number(task?.process_instance_id || 0) > 0
 
   if (normalizedActionMode === 'assign') {
-    return '确认后只改变处理人，负责岗位和流程保持不变。'
+    return '确认后只改变办理人，负责岗位和流程保持不变。'
   }
   if (normalizedActionMode === 'urge') {
     return `确认后只提醒${ownerLabel}，不会改变任务状态或业务单据。`

@@ -43,12 +43,12 @@ const otherSections = (model) =>
 const navigationSections = [
   {
     key: 'dashboards',
-    title: '看板中心',
+    title: '工作中心',
     items: [
       {
         key: 'global-dashboard',
         sidebarArea: 'work',
-        label: '工作概览',
+        label: '业务汇总',
         path: '/erp/dashboard',
       },
     ],
@@ -186,7 +186,7 @@ test('explicit role-guided presentation shows complete recommended navigation', 
   assert.equal(model.effectivePageCount, 5)
   assert.deepEqual(
     groupItems(model, 'work').map((item) => item.label),
-    ['工作概览']
+    ['业务汇总']
   )
   assert.deepEqual(
     groupItems(model, 'primary').map((item) => item.label),
@@ -401,7 +401,7 @@ test('default sectioned presentation ignores saved role layout and uses current 
       section.items.map((item) => item.label),
     ]),
     [
-      ['工作中心', ['工作概览']],
+      ['工作中心', ['业务汇总']],
       ['业务模块', ['基础资料', '销售管理', '出货管理', '仓储管理']],
     ]
   )
@@ -542,7 +542,7 @@ test('current customer configuration projects four sidebar areas and keeps page 
   assert.equal(model.totalItemCount, 10)
   assert.deepEqual(
     groupItems(model, 'tools').map((item) => item.label),
-    ['模板打印中心', '历史记录中心']
+    ['模板打印中心', '业务历史查询']
   )
 
   const hiddenSales = buildPermissionRelationshipNavigationModel({
@@ -563,4 +563,18 @@ test('current customer configuration projects four sidebar areas and keeps page 
   )
   assert.equal(hiddenSales.effectivePageCount, 12)
   assert.equal(hiddenSales.totalItemCount, 9)
+})
+
+test('有效权限预览按实际授权展示工作中心三个正式入口', () => {
+  const paths = ['/erp/dashboard', '/erp/task-board', '/erp/business-dashboard']
+  const model = buildPermissionRelationshipNavigationModel({
+    targetKey: 'sales',
+    roles,
+    customerMenuConfig: yoyoosunMenuConfig,
+    accessByRoleKey: {
+      sales: { ...accessByRoleKey.sales, pages: paths.map((path) => ({ path, effective: true })) },
+    },
+  })
+  assert.deepEqual(model.sections.find((section) => section.title === '工作中心').items.map((item) => item.label),
+    ['任务管理', '交付进度', '业务汇总'])
 })

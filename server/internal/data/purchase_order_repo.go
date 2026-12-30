@@ -100,51 +100,15 @@ func (r *purchaseOrderRepo) UpdatePurchaseOrder(ctx context.Context, id int, in 
 		SetSupplierSnapshot(in.SupplierSnapshot).
 		SetContractPartySnapshot(in.ContractPartySnapshot).
 		SetPurchaseDate(in.PurchaseDate)
-	if in.PaymentMethod == nil {
-		update.ClearPaymentMethod()
-	} else {
-		update.SetPaymentMethod(*in.PaymentMethod)
-	}
-	if in.InvoiceRequired == nil {
-		update.ClearInvoiceRequired()
-	} else {
-		update.SetInvoiceRequired(*in.InvoiceRequired)
-	}
-	if in.InvoiceCategory == nil {
-		update.ClearInvoiceCategory()
-	} else {
-		update.SetInvoiceCategory(*in.InvoiceCategory)
-	}
-	if in.PurchasePurpose == nil {
-		update.ClearPurchasePurpose()
-	} else {
-		update.SetPurchasePurpose(*in.PurchasePurpose)
-	}
-	if in.SupplierPurchaseOrderNo == nil {
-		update.ClearSupplierPurchaseOrderNo()
-	} else {
-		update.SetSupplierPurchaseOrderNo(*in.SupplierPurchaseOrderNo)
-	}
-	if in.ExpectedArrivalDate == nil {
-		update.ClearExpectedArrivalDate()
-	} else {
-		update.SetExpectedArrivalDate(*in.ExpectedArrivalDate)
-	}
-	if in.SupplierConfirmedArrivalDate == nil {
-		update.ClearSupplierConfirmedArrivalDate()
-	} else {
-		update.SetSupplierConfirmedArrivalDate(*in.SupplierConfirmedArrivalDate)
-	}
-	if in.DeliveryAddress == nil {
-		update.ClearDeliveryAddress()
-	} else {
-		update.SetDeliveryAddress(*in.DeliveryAddress)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
+	replaceOptional(in.PaymentMethod, update.SetPaymentMethod, update.ClearPaymentMethod)
+	replaceOptional(in.InvoiceRequired, update.SetInvoiceRequired, update.ClearInvoiceRequired)
+	replaceOptional(in.InvoiceCategory, update.SetInvoiceCategory, update.ClearInvoiceCategory)
+	replaceOptional(in.PurchasePurpose, update.SetPurchasePurpose, update.ClearPurchasePurpose)
+	replaceOptional(in.SupplierPurchaseOrderNo, update.SetSupplierPurchaseOrderNo, update.ClearSupplierPurchaseOrderNo)
+	replaceOptional(in.ExpectedArrivalDate, update.SetExpectedArrivalDate, update.ClearExpectedArrivalDate)
+	replaceOptional(in.SupplierConfirmedArrivalDate, update.SetSupplierConfirmedArrivalDate, update.ClearSupplierConfirmedArrivalDate)
+	replaceOptional(in.DeliveryAddress, update.SetDeliveryAddress, update.ClearDeliveryAddress)
+	replaceOptional(in.Note, update.SetNote, update.ClearNote)
 	row, err := update.Save(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
@@ -872,28 +836,7 @@ func (r *purchaseOrderRepo) AddPurchaseOrderItem(ctx context.Context, in *biz.Pu
 	if err := preparePurchaseItemPrintSnapshots(ctx, r.data.postgres, in, nil); err != nil {
 		return nil, err
 	}
-	row, err := r.data.postgres.PurchaseOrderItem.Create().
-		SetPurchaseOrderID(in.PurchaseOrderID).
-		SetLineNo(in.LineNo).
-		SetDisplayOrder(in.LineNo).
-		SetMaterialID(in.MaterialID).
-		SetUnitID(in.UnitID).
-		SetNillableMaterialSpecSnapshot(in.MaterialSpecSnapshot).
-		SetNillableSupplierItemNoSnapshot(in.SupplierItemNoSnapshot).
-		SetNillableUnitNameSnapshot(in.UnitNameSnapshot).
-		SetNillableMaterialCodeSnapshot(in.MaterialCodeSnapshot).
-		SetNillableMaterialNameSnapshot(in.MaterialNameSnapshot).
-		SetNillableColorSnapshot(in.ColorSnapshot).
-		SetNillableProductOrderNoSnapshot(in.ProductOrderNoSnapshot).
-		SetNillableProductNoSnapshot(in.ProductNoSnapshot).
-		SetNillableProductNameSnapshot(in.ProductNameSnapshot).
-		SetPurchasedQuantity(in.PurchasedQuantity).
-		SetNillableUnitPrice(in.UnitPrice).
-		SetNillableAmount(in.Amount).
-		SetNillableExpectedArrivalDate(in.ExpectedArrivalDate).
-		SetLineStatus(biz.PurchaseOrderItemStatusOpen).
-		SetNillableNote(in.Note).
-		Save(ctx)
+	row, err := createPurchaseOrderItem(ctx, r.data.postgres, in.LineNo, in)
 	if err != nil {
 		return nil, err
 	}
@@ -908,82 +851,8 @@ func (r *purchaseOrderRepo) UpdatePurchaseOrderItem(ctx context.Context, id int,
 	if err := preparePurchaseItemPrintSnapshots(ctx, r.data.postgres, in, current); err != nil {
 		return nil, err
 	}
-	update := r.data.postgres.PurchaseOrderItem.UpdateOneID(id).
-		SetPurchaseOrderID(in.PurchaseOrderID).
-		SetLineNo(in.LineNo).
-		SetMaterialID(in.MaterialID).
-		SetUnitID(in.UnitID).
-		SetPurchasedQuantity(in.PurchasedQuantity)
-	if in.MaterialSpecSnapshot == nil {
-		update.ClearMaterialSpecSnapshot()
-	} else {
-		update.SetMaterialSpecSnapshot(*in.MaterialSpecSnapshot)
-	}
-	if in.SupplierItemNoSnapshot == nil {
-		update.ClearSupplierItemNoSnapshot()
-	} else {
-		update.SetSupplierItemNoSnapshot(*in.SupplierItemNoSnapshot)
-	}
-	if in.UnitNameSnapshot == nil {
-		update.ClearUnitNameSnapshot()
-	} else {
-		update.SetUnitNameSnapshot(*in.UnitNameSnapshot)
-	}
-	if in.MaterialCodeSnapshot == nil {
-		update.ClearMaterialCodeSnapshot()
-	} else {
-		update.SetMaterialCodeSnapshot(*in.MaterialCodeSnapshot)
-	}
-	if in.MaterialNameSnapshot == nil {
-		update.ClearMaterialNameSnapshot()
-	} else {
-		update.SetMaterialNameSnapshot(*in.MaterialNameSnapshot)
-	}
-	if in.ColorSnapshot == nil {
-		update.ClearColorSnapshot()
-	} else {
-		update.SetColorSnapshot(*in.ColorSnapshot)
-	}
-	if in.ProductOrderNoSnapshot == nil {
-		update.ClearProductOrderNoSnapshot()
-	} else {
-		update.SetProductOrderNoSnapshot(*in.ProductOrderNoSnapshot)
-	}
-	if in.ProductNoSnapshot == nil {
-		update.ClearProductNoSnapshot()
-	} else {
-		update.SetProductNoSnapshot(*in.ProductNoSnapshot)
-	}
-	if in.ProductNameSnapshot == nil {
-		update.ClearProductNameSnapshot()
-	} else {
-		update.SetProductNameSnapshot(*in.ProductNameSnapshot)
-	}
-	if in.UnitPrice == nil {
-		update.ClearUnitPrice()
-	} else {
-		update.SetUnitPrice(*in.UnitPrice)
-	}
-	if in.Amount == nil {
-		update.ClearAmount()
-	} else {
-		update.SetAmount(*in.Amount)
-	}
-	if in.ExpectedArrivalDate == nil {
-		update.ClearExpectedArrivalDate()
-	} else {
-		update.SetExpectedArrivalDate(*in.ExpectedArrivalDate)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
-	row, err := update.Save(ctx)
+	row, err := savePurchaseOrderItemUpdate(ctx, r.data.postgres, id, nil, in)
 	if err != nil {
-		if ent.IsNotFound(err) {
-			return nil, biz.ErrPurchaseOrderItemNotFound
-		}
 		return nil, err
 	}
 	return entPurchaseOrderItemToBiz(row), nil
@@ -1086,51 +955,15 @@ func (r *purchaseOrderRepo) SavePurchaseOrderWithItems(ctx context.Context, id i
 			SetContractPartySnapshot(in.ContractPartySnapshot).
 			SetPurchaseDate(in.PurchaseDate).
 			SetVersion(in.ExpectedVersion + 1)
-		if in.PaymentMethod == nil {
-			update.ClearPaymentMethod()
-		} else {
-			update.SetPaymentMethod(*in.PaymentMethod)
-		}
-		if in.InvoiceRequired == nil {
-			update.ClearInvoiceRequired()
-		} else {
-			update.SetInvoiceRequired(*in.InvoiceRequired)
-		}
-		if in.InvoiceCategory == nil {
-			update.ClearInvoiceCategory()
-		} else {
-			update.SetInvoiceCategory(*in.InvoiceCategory)
-		}
-		if in.PurchasePurpose == nil {
-			update.ClearPurchasePurpose()
-		} else {
-			update.SetPurchasePurpose(*in.PurchasePurpose)
-		}
-		if in.SupplierPurchaseOrderNo == nil {
-			update.ClearSupplierPurchaseOrderNo()
-		} else {
-			update.SetSupplierPurchaseOrderNo(*in.SupplierPurchaseOrderNo)
-		}
-		if in.ExpectedArrivalDate == nil {
-			update.ClearExpectedArrivalDate()
-		} else {
-			update.SetExpectedArrivalDate(*in.ExpectedArrivalDate)
-		}
-		if in.SupplierConfirmedArrivalDate == nil {
-			update.ClearSupplierConfirmedArrivalDate()
-		} else {
-			update.SetSupplierConfirmedArrivalDate(*in.SupplierConfirmedArrivalDate)
-		}
-		if in.DeliveryAddress == nil {
-			update.ClearDeliveryAddress()
-		} else {
-			update.SetDeliveryAddress(*in.DeliveryAddress)
-		}
-		if in.Note == nil {
-			update.ClearNote()
-		} else {
-			update.SetNote(*in.Note)
-		}
+		replaceOptional(in.PaymentMethod, update.SetPaymentMethod, update.ClearPaymentMethod)
+		replaceOptional(in.InvoiceRequired, update.SetInvoiceRequired, update.ClearInvoiceRequired)
+		replaceOptional(in.InvoiceCategory, update.SetInvoiceCategory, update.ClearInvoiceCategory)
+		replaceOptional(in.PurchasePurpose, update.SetPurchasePurpose, update.ClearPurchasePurpose)
+		replaceOptional(in.SupplierPurchaseOrderNo, update.SetSupplierPurchaseOrderNo, update.ClearSupplierPurchaseOrderNo)
+		replaceOptional(in.ExpectedArrivalDate, update.SetExpectedArrivalDate, update.ClearExpectedArrivalDate)
+		replaceOptional(in.SupplierConfirmedArrivalDate, update.SetSupplierConfirmedArrivalDate, update.ClearSupplierConfirmedArrivalDate)
+		replaceOptional(in.DeliveryAddress, update.SetDeliveryAddress, update.ClearDeliveryAddress)
+		replaceOptional(in.Note, update.SetNote, update.ClearNote)
 		affected, err := update.Save(ctx)
 		if err != nil {
 			return nil, err
@@ -1215,7 +1048,7 @@ func (r *purchaseOrderRepo) SavePurchaseOrderWithItems(ctx context.Context, id i
 				return nil, err
 			}
 			mutation.LineNo = current.LineNo
-			if _, err := savePurchaseOrderItemUpdate(ctx, tx, item.ID, displayOrder, &mutation); err != nil {
+			if _, err := savePurchaseOrderItemUpdate(ctx, tx.Client(), item.ID, &displayOrder, &mutation); err != nil {
 				return nil, err
 			}
 			submittedIDs[item.ID] = struct{}{}
@@ -1226,28 +1059,7 @@ func (r *purchaseOrderRepo) SavePurchaseOrderWithItems(ctx context.Context, id i
 		}
 		maxLineNo++
 		mutation.LineNo = maxLineNo
-		if _, err := tx.PurchaseOrderItem.Create().
-			SetPurchaseOrderID(mutation.PurchaseOrderID).
-			SetLineNo(mutation.LineNo).
-			SetDisplayOrder(displayOrder).
-			SetMaterialID(mutation.MaterialID).
-			SetUnitID(mutation.UnitID).
-			SetNillableMaterialSpecSnapshot(mutation.MaterialSpecSnapshot).
-			SetNillableSupplierItemNoSnapshot(mutation.SupplierItemNoSnapshot).
-			SetNillableUnitNameSnapshot(mutation.UnitNameSnapshot).
-			SetNillableMaterialCodeSnapshot(mutation.MaterialCodeSnapshot).
-			SetNillableMaterialNameSnapshot(mutation.MaterialNameSnapshot).
-			SetNillableColorSnapshot(mutation.ColorSnapshot).
-			SetNillableProductOrderNoSnapshot(mutation.ProductOrderNoSnapshot).
-			SetNillableProductNoSnapshot(mutation.ProductNoSnapshot).
-			SetNillableProductNameSnapshot(mutation.ProductNameSnapshot).
-			SetPurchasedQuantity(mutation.PurchasedQuantity).
-			SetNillableUnitPrice(mutation.UnitPrice).
-			SetNillableAmount(mutation.Amount).
-			SetNillableExpectedArrivalDate(mutation.ExpectedArrivalDate).
-			SetLineStatus(biz.PurchaseOrderItemStatusOpen).
-			SetNillableNote(mutation.Note).
-			Save(ctx); err != nil {
+		if _, err := createPurchaseOrderItem(ctx, tx.Client(), displayOrder, &mutation); err != nil {
 			return nil, err
 		}
 	}
@@ -1339,79 +1151,52 @@ func (r *purchaseOrderRepo) UnitIsActive(ctx context.Context, id int) (bool, err
 	return r.data.unitIsActive(ctx, id)
 }
 
-func savePurchaseOrderItemUpdate(ctx context.Context, tx *ent.Tx, id int, displayOrder int, in *biz.PurchaseOrderItemMutation) (*ent.PurchaseOrderItem, error) {
-	update := tx.PurchaseOrderItem.UpdateOneID(id).
+func createPurchaseOrderItem(ctx context.Context, client *ent.Client, displayOrder int, in *biz.PurchaseOrderItemMutation) (*ent.PurchaseOrderItem, error) {
+	return client.PurchaseOrderItem.Create().
 		SetPurchaseOrderID(in.PurchaseOrderID).
 		SetLineNo(in.LineNo).
 		SetDisplayOrder(displayOrder).
 		SetMaterialID(in.MaterialID).
 		SetUnitID(in.UnitID).
+		SetNillableMaterialSpecSnapshot(in.MaterialSpecSnapshot).
+		SetNillableSupplierItemNoSnapshot(in.SupplierItemNoSnapshot).
+		SetNillableUnitNameSnapshot(in.UnitNameSnapshot).
+		SetNillableMaterialCodeSnapshot(in.MaterialCodeSnapshot).
+		SetNillableMaterialNameSnapshot(in.MaterialNameSnapshot).
+		SetNillableColorSnapshot(in.ColorSnapshot).
+		SetNillableProductOrderNoSnapshot(in.ProductOrderNoSnapshot).
+		SetNillableProductNoSnapshot(in.ProductNoSnapshot).
+		SetNillableProductNameSnapshot(in.ProductNameSnapshot).
+		SetPurchasedQuantity(in.PurchasedQuantity).
+		SetNillableUnitPrice(in.UnitPrice).
+		SetNillableAmount(in.Amount).
+		SetNillableExpectedArrivalDate(in.ExpectedArrivalDate).
+		SetLineStatus(biz.PurchaseOrderItemStatusOpen).
+		SetNillableNote(in.Note).
+		Save(ctx)
+}
+
+func savePurchaseOrderItemUpdate(ctx context.Context, client *ent.Client, id int, displayOrder *int, in *biz.PurchaseOrderItemMutation) (*ent.PurchaseOrderItem, error) {
+	update := client.PurchaseOrderItem.UpdateOneID(id).
+		SetPurchaseOrderID(in.PurchaseOrderID).
+		SetLineNo(in.LineNo).
+		SetNillableDisplayOrder(displayOrder).
+		SetMaterialID(in.MaterialID).
+		SetUnitID(in.UnitID).
 		SetPurchasedQuantity(in.PurchasedQuantity)
-	if in.MaterialSpecSnapshot == nil {
-		update.ClearMaterialSpecSnapshot()
-	} else {
-		update.SetMaterialSpecSnapshot(*in.MaterialSpecSnapshot)
-	}
-	if in.SupplierItemNoSnapshot == nil {
-		update.ClearSupplierItemNoSnapshot()
-	} else {
-		update.SetSupplierItemNoSnapshot(*in.SupplierItemNoSnapshot)
-	}
-	if in.UnitNameSnapshot == nil {
-		update.ClearUnitNameSnapshot()
-	} else {
-		update.SetUnitNameSnapshot(*in.UnitNameSnapshot)
-	}
-	if in.MaterialCodeSnapshot == nil {
-		update.ClearMaterialCodeSnapshot()
-	} else {
-		update.SetMaterialCodeSnapshot(*in.MaterialCodeSnapshot)
-	}
-	if in.MaterialNameSnapshot == nil {
-		update.ClearMaterialNameSnapshot()
-	} else {
-		update.SetMaterialNameSnapshot(*in.MaterialNameSnapshot)
-	}
-	if in.ColorSnapshot == nil {
-		update.ClearColorSnapshot()
-	} else {
-		update.SetColorSnapshot(*in.ColorSnapshot)
-	}
-	if in.ProductOrderNoSnapshot == nil {
-		update.ClearProductOrderNoSnapshot()
-	} else {
-		update.SetProductOrderNoSnapshot(*in.ProductOrderNoSnapshot)
-	}
-	if in.ProductNoSnapshot == nil {
-		update.ClearProductNoSnapshot()
-	} else {
-		update.SetProductNoSnapshot(*in.ProductNoSnapshot)
-	}
-	if in.ProductNameSnapshot == nil {
-		update.ClearProductNameSnapshot()
-	} else {
-		update.SetProductNameSnapshot(*in.ProductNameSnapshot)
-	}
-	if in.UnitPrice == nil {
-		update.ClearUnitPrice()
-	} else {
-		update.SetUnitPrice(*in.UnitPrice)
-	}
-	if in.Amount == nil {
-		update.ClearAmount()
-	} else {
-		update.SetAmount(*in.Amount)
-	}
-	if in.ExpectedArrivalDate == nil {
-		update.ClearExpectedArrivalDate()
-	} else {
-		update.SetExpectedArrivalDate(*in.ExpectedArrivalDate)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
+	replaceOptional(in.MaterialSpecSnapshot, update.SetMaterialSpecSnapshot, update.ClearMaterialSpecSnapshot)
+	replaceOptional(in.SupplierItemNoSnapshot, update.SetSupplierItemNoSnapshot, update.ClearSupplierItemNoSnapshot)
+	replaceOptional(in.UnitNameSnapshot, update.SetUnitNameSnapshot, update.ClearUnitNameSnapshot)
+	replaceOptional(in.MaterialCodeSnapshot, update.SetMaterialCodeSnapshot, update.ClearMaterialCodeSnapshot)
+	replaceOptional(in.MaterialNameSnapshot, update.SetMaterialNameSnapshot, update.ClearMaterialNameSnapshot)
+	replaceOptional(in.ColorSnapshot, update.SetColorSnapshot, update.ClearColorSnapshot)
+	replaceOptional(in.ProductOrderNoSnapshot, update.SetProductOrderNoSnapshot, update.ClearProductOrderNoSnapshot)
+	replaceOptional(in.ProductNoSnapshot, update.SetProductNoSnapshot, update.ClearProductNoSnapshot)
+	replaceOptional(in.ProductNameSnapshot, update.SetProductNameSnapshot, update.ClearProductNameSnapshot)
+	replaceOptional(in.UnitPrice, update.SetUnitPrice, update.ClearUnitPrice)
+	replaceOptional(in.Amount, update.SetAmount, update.ClearAmount)
+	replaceOptional(in.ExpectedArrivalDate, update.SetExpectedArrivalDate, update.ClearExpectedArrivalDate)
+	replaceOptional(in.Note, update.SetNote, update.ClearNote)
 	row, err := update.Save(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {

@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { CommandError, optionalText, readOptionValue, requiredText, applySimulationFlag } from "../lib/cli.mjs";
 
 const DEFAULT_BACKEND_URL = "http://127.0.0.1:8300";
 const DEFAULT_OUT_DIR = "output/customers/yoyoosun/trial-simulated-data";
@@ -65,13 +66,7 @@ This script is trial simulated/demo tooling only. It never executes real custome
 never writes formal business data directly, never creates schema or migrations, and never
 creates shipment, inventory, finance, invoice, payment, receivable, or payable facts.`;
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 function asPositiveInt(value, pathName) {
   const numberValue = Number(value);
@@ -79,19 +74,6 @@ function asPositiveInt(value, pathName) {
     throw new CliError(`${pathName} must be a positive integer`);
   }
   return numberValue;
-}
-
-function optionalText(value) {
-  const text = String(value ?? "").trim();
-  return text || undefined;
-}
-
-function requiredText(value, pathName) {
-  const text = optionalText(value);
-  if (!text) {
-    throw new CliError(`${pathName} is required`);
-  }
-  return text;
 }
 
 function normalizeBaseURL(raw) {
@@ -123,32 +105,9 @@ function parseCliArgs(argv) {
         2,
       );
     }
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (token === "--print-input-template") {
-      options.printInputTemplate = true;
-      continue;
-    }
-    if (token === "--apply") {
-      options.apply = true;
-      continue;
-    }
-    if (!token.startsWith("--")) {
-      throw new CliError(`Unexpected argument: ${token}`, 2);
-    }
-    const equalIndex = token.indexOf("=");
-    const key = token.slice(2, equalIndex === -1 ? undefined : equalIndex);
-    const inlineValue =
-      equalIndex === -1 ? undefined : token.slice(equalIndex + 1);
-    const value = inlineValue ?? argv[index + 1];
-    if (inlineValue === undefined) {
-      index += 1;
-    }
-    if (value === undefined || String(value).startsWith("--")) {
-      throw new CliError(`Missing value for --${key}`, 2);
-    }
+    if (applySimulationFlag(options, token)) continue;
+    const { key, value, index: valueIndex } = readOptionValue(argv, index, CliError);
+    index = valueIndex;
     switch (key) {
       case "backend-url":
         options.backendURL = value;
@@ -242,7 +201,7 @@ function buildInputTemplate(options = {}) {
 }
 
 function unixSeconds(dateText, pathName) {
-  const parsed = Date.parse(requiredText(dateText, pathName));
+  const parsed = Date.parse(requiredText(CliError, dateText, pathName));
   if (Number.isNaN(parsed)) {
     throw new CliError(`${pathName} must be a valid date`);
   }

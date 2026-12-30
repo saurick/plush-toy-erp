@@ -296,7 +296,7 @@ export function createReadabilityScenarios({
     })),
     ...[...DEV_WORKSPACE_NAV_ITEMS, ...DEV_SECONDARY_NAV_ITEMS].flatMap(
       (item) =>
-        (['overview', 'status-flows', 'testing'].includes(item.key)
+        (['overview', 'flow-explorer', 'testing'].includes(item.key)
           ? ['light', 'dark']
           : ['light']
         ).map((themeMode) => ({
@@ -305,7 +305,7 @@ export function createReadabilityScenarios({
           path: item.route,
           viewport: { width: 1440, height: 900 },
           verify: async (page) => {
-            await page.locator('.erp-dev-workspace-page > header').waitFor()
+            await page.locator('.erp-dev-workspace-page > .erp-dev-page-header').waitFor()
             for (const width of [1280, 1440]) {
               await page.setViewportSize({ width, height: 900 })
               await waitForFiniteAnimations(page)

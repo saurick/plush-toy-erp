@@ -12,7 +12,7 @@ import { installDatabaseMigrationFixture } from './devDeliveryWorkspaceScenarios
 import { installDeliverySummaryRoute } from './devVersionCenterScenarios.mjs'
 import { createDataPreparationBrowserFixture, installDataPreparationBrowserRoutes } from './devDataPreparationScenarios.mjs'
 
-const graphPath = '/__dev/development-resources?view=relationships'
+const graphPath = '/__dev/integration?view=architecture&architectureTab=relationships'
 const mermaidGraphPath = '/__dev/integration?view=guide'
 const viewport = { width: 1920, height: 1080 }
 
@@ -106,7 +106,7 @@ export function createDevWorkbenchThemeAuditScenarios({ assertNoHorizontalOverfl
     },
     {
       name: 'dev-workbench-login-accent',
-      path: '/__dev/product-engineering',
+      path: '/__dev/flow-explorer',
       viewport,
       deviceScaleFactor: 2,
       beforeNavigate: async (page) => {

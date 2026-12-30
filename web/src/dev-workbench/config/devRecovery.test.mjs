@@ -239,11 +239,61 @@ test('devRecovery: 只把近期精确幂等和同一演练链的回滚再前滚�
     ['current', 'current', 'current']
   )
   assert.equal(overview.next.key, 'backup-restore-isolated')
+  const full = summary({
+    operations: overview.operations,
+    recoveryReceipt: backupRestoreReceipt({
+      coverage: 'database-and-attachments',
+      publicTableCount: 79,
+      attachmentCount: 45,
+      attachmentBytes: 1024,
+      businessSmoke: 'passed',
+    }),
+  })
+  const nowMs = Date.parse('2026-08-15T00:00:00Z')
+  assert.equal(buildDevRecoveryOverview(full, { nowMs }).next, null, '不推荐尚未开放的项目')
+  full.recovery.backupRestore = backupRestoreReceipt()
+  const databaseOnly = buildDevRecoveryOverview(full, { nowMs })
+  assert.equal(databaseOnly.next.key, 'backup-restore-isolated')
+  assert.equal(databaseOnly.next.statusPresentation.label, '仅数据库已核验')
+  const expiry = Date.parse('2026-08-10T00:30:00Z') + 100 * 86400000
+  assert.equal(buildDevRecoveryOverview(full, { nowMs: expiry }).drills[2].status, 'current')
+  const expired = buildDevRecoveryOverview(full, { nowMs: expiry + 1 })
+  assert.equal(expired.drills[2].status, 'guarded')
+  assert.equal(expired.drills[2].statusPresentation.label, '回执已过期')
+  assert.equal(expired.drills[3].statusPresentation.label, '回执已过期')
   assert.equal(
     overview.drills.find((drill) => drill.key === 'same-sha-idempotency')
       .evidenceState.operationId,
     '30000000-0000-4000-8000-000000000003'
   )
+})
+
+test('devRecovery: 先区分未读回、目标预检失败、制品不足和缺少演练证明', () => {
+  assert.equal(buildDevRecoveryOverview(null).next, null)
+  const unavailable = buildDevRecoveryOverview({ ...summary(), target: null })
+  assert.equal(unavailable.next.status, 'unknown')
+  assert.equal(unavailable.next.statusPresentation.color, 'default')
+  const blocked = buildDevRecoveryOverview(summary({ targetStatus: 'blocked' }))
+  assert.equal(blocked.next.statusPresentation.label, '目标预检未通过')
+  assert.equal(blocked.next.statusPresentation.color, 'error')
+  assert.equal(blocked.drills[1].statusPresentation.color, 'warning')
+  const absent = buildDevRecoveryOverview({ ...summary(), versions: [] })
+  assert.equal(absent.next.key, 'same-sha-idempotency')
+  assert.match(absent.next.nextStep, /制品完整性/u)
+  assert.equal(absent.drills[3].statusPresentation.label, '尚无有效回执')
+  const readFailure = buildDevRecoveryOverview({
+    ...summary(),
+    versions: [],
+    issues: [{ code: 'gitlab_provider_unavailable' }, { code: 'recovery_evidence_unavailable' }],
+  })
+  assert.equal(readFailure.next.statusPresentation.label, '证据读取失败')
+  assert.equal(readFailure.drills[3].statusPresentation.label, '证据读取失败')
+  assert.match(readFailure.next.nextStep, /刷新只读核验/u)
+  const ready = buildDevRecoveryOverview(summary())
+  assert.equal(ready.next.status, 'available')
+  assert.match(ready.next.evidenceState.note, /尚无回执/u)
+  assert.equal(ready.next.riskPresentation.label, '受控目标操作')
+  assert.match(ready.next.nextStep, /获授权后/u)
 })
 
 test('devRecovery: 过期幂等回执和未绑定 lineage 的回滚前滚不会显示为 current', () => {
@@ -278,6 +328,9 @@ test('devRecovery: 过期幂等回执和未绑定 lineage 的回滚前滚不会�
       .status,
     'available'
   )
+  assert.equal(overview.next.statusPresentation.label, '回执已过期')
+  assert.match(overview.next.evidenceState.note, /35 天/u)
+  assert.notEqual(overview.drills[2].statusPresentation.label, '回执已过期')
   assert.equal(
     overview.drills.find((drill) => drill.key === 'rollback-forward').status,
     'guarded'
@@ -330,6 +383,7 @@ test('devRecovery: 当前版本的近期隔离恢复回执显示为最近证据'
   )
   assert.match(drill.evidenceState.note, /隔离恢复回执已通过/u)
   const { steps } = recoveryVerification(overview, false)
+  assert.equal(recoveryVerification(overview, false).paired, false)
   assert.equal(steps.restore.detail, '仅数据库恢复已核验')
   assert.equal(steps.restore.tone, 'warning')
   assert.match(
@@ -511,7 +565,8 @@ test('paired restore keeps business verification separate and becomes current on
       .evidenceState.note,
     /79 张表、45 份附件/
   )
-  const { steps } = recoveryVerification(complete, false)
+  const { steps, paired } = recoveryVerification(complete, false)
+  assert.equal(paired, true)
   assert.equal(steps.restore.tone, 'success')
   assert.equal(steps.receipt.tone, 'success')
   assert.equal(steps.receipt.detail, '有效演练回执 1 项')
@@ -519,6 +574,7 @@ test('paired restore keeps business verification separate and becomes current on
   assert.equal(steps.reconcile.detail, '待核对')
   for (const state of [recoveryVerification(complete, true), recoveryVerification(buildDevRecoveryOverview(), false)]) {
     assert.ok(Object.values(state.steps).every(({ tone }) => ['neutral', 'warning'].includes(tone)))
+    assert.equal(state.paired, false)
     assert.doesNotMatch(state.receipt, /有效演练回执 \d+ 项/u)
   }
   const stale = buildDevRecoveryOverview(

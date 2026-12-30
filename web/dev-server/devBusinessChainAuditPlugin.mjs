@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { reworkReplayAssertion } from '../../scripts/qa/lib/rework-replay-evidence.mjs'
+import { verifyTransactionRequestLogs } from '../../scripts/qa/lib/transaction-request-logs.mjs'
 import { constants } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
@@ -200,6 +203,25 @@ async function readBatchExecution({ directory, report, files }) {
   try {
     const bytes = await readVerifiedFile(directory, entry)
     const lifecycle = JSON.parse(bytes.toString('utf8'))
+    // 目录只列清单，打开含独立断言的批次时再读原证，避免逐批加载所有请求日志。
+    const assertions = report.chains.flatMap(chain => chain.scenarios.filter(row => row.assertion))
+    if (assertions.length) {
+      const raw = files.find(file => file.path === 'execution.json')
+      const logs = files.find(file => file.path === 'requests.log')
+      if (!raw || !logs || lifecycle.status !== 'passed' || lifecycle.cleanup?.passed !== true ||
+          raw.sha256 !== lifecycle.fulfillmentEvidence?.browserDigest ||
+          logs.sha256 !== lifecycle.fulfillmentEvidence?.requestDigest) return { status: 'unverified' }
+      const receipt = JSON.parse(await readVerifiedFile(directory, raw))
+      if (receipt.runID !== lifecycle.runID || !path.basename(directory).endsWith(`-${receipt.runID}`) ||
+          receipt.definitionSnapshot?.digest !== report.definitionSnapshot.digest ||
+          receipt.simulatedOnly !== true || receipt.status !== 'passed') return { status: 'unverified' }
+      const requests = await readVerifiedFile(directory, logs, MAX_ARTIFACT_BYTES)
+      verifyTransactionRequestLogs(receipt, requests.toString('utf8'))
+      const chain = report.definitionSnapshot.chains.find(row => row.key === 'production_exception')
+      const scenario = chain.scenarios.find(row => row.kind === 'idempotency')
+      const { assertion } = reworkReplayAssertion(receipt, chain, scenario)
+      if (assertions.length !== 1 || !isDeepStrictEqual(assertion, assertions[0].assertion)) return { status: 'unverified' }
+    }
     const handoff = lifecycle.scope === 'incoming-quality-handoff'
     let observations
     if (handoff) {

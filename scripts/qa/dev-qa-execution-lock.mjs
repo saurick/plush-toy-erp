@@ -17,18 +17,6 @@ import { DEV_TESTING_ACTIONS } from "./dev-testing-operation-store.mjs";
 import { assertExactKeys } from "./lib/dev-operation-record.mjs";
 
 export const DEV_QA_EXECUTION_LOCK_SCHEMA = "plush.dev-qa-execution-lock/v1";
-export const DEV_QA_EXECUTION_KINDS = Object.freeze([
-  "coverage",
-  "testing",
-  "quality",
-]);
-export const DEV_QA_EXECUTION_PROFILES = Object.freeze([
-  "baseline",
-  ...DEV_TESTING_ACTIONS,
-  "full",
-  "strict",
-]);
-
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const MAX_LOCK_BYTES = 8 * 1024;

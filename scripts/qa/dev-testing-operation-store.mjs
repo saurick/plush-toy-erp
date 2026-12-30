@@ -1,16 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
-  closeSync,
   existsSync,
-  fsyncSync,
   lstatSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
   readdirSync,
-  renameSync,
-  unlinkSync,
-  writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -19,8 +11,9 @@ import {
   BUSINESS_CHAIN_RULE_ACTION,
   requireBusinessChainRuleKey,
 } from "./lib/business-chain-rule-contract.mjs";
-import { assertExactKeys } from "./lib/dev-operation-record.mjs";
+import { assertExactKeys, assertSafeText, validateRepository } from "./lib/dev-operation-record.mjs";
 import { NAMED_WEB_RULE_ACTION, requireNamedWebRule, validateNamedWebRuleId } from "./lib/named-web-rule-contract.mjs";
+import { readPrivateJson, writePrivateJson, UUID_PATTERN, operationFile } from "./lib/dev-operation-files.mjs";
 
 export const DEV_TESTING_OPERATION_SCHEMA = "plush.dev-qa-testing-operation/v1";
 export const DEV_TESTING_ACTIONS = Object.freeze([
@@ -52,8 +45,6 @@ export const DEV_TESTING_OPERATION_STAGES = Object.freeze([
   "finished",
 ]);
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const IDEMPOTENCY_PATTERN =
   /^testing:(fast|role-access|field-linkage|business-consistency|rpc-examples|chain-rules|named-web|production-cycle|pressure-quick|pressure-capacity):([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u;
 const HASH_PATTERN = /^[0-9a-f]{64}$/u;
@@ -75,39 +66,6 @@ const STATUS_TRANSITIONS = Object.freeze({
   blocked: new Set(),
   not_proven: new Set(),
 });
-
-function assertSafeText(value, field, max = 500) {
-  if (
-    typeof value !== "string" ||
-    value.length < 1 ||
-    value.length > max ||
-    /[\u0000-\u001f\u007f]/u.test(value) ||
-    /(?:password|secret|token|authorization|cookie|dsn)/iu.test(value) ||
-    /(?:^|[\s"'=])(?:[A-Za-z]:[\\/]|\\\\|\/(?:Users|home|private|var|tmp)\/)/u.test(
-      value,
-    ) ||
-    /(?:^|[\s"'=])[a-z][a-z0-9+.-]*:\/\//iu.test(value)
-  ) {
-    throw new Error(`${field} contains unsafe content`);
-  }
-  return value;
-}
-
-function validateRepository(repository) {
-  assertExactKeys(
-    repository,
-    ["commit", "dirty", "fingerprint"],
-    "testing repository",
-  );
-  if (
-    !/^[0-9a-f]{40,64}$/u.test(repository.commit) ||
-    typeof repository.dirty !== "boolean" ||
-    !HASH_PATTERN.test(repository.fingerprint)
-  ) {
-    throw new Error("testing repository is invalid");
-  }
-  return repository;
-}
 
 export function validateDevTestingOperation(operation) {
   assertExactKeys(
@@ -163,7 +121,7 @@ export function validateDevTestingOperation(operation) {
   if (operation.action === NAMED_WEB_RULE_ACTION) validateNamedWebRuleId(operation.testId);
   else if (Object.hasOwn(operation, "testId")) throw new Error("test identifier only applies to named web checks");
   if (operation.action === "production-cycle" ? typeof operation.proposalId !== "string" || !HASH_PATTERN.test(operation.proposalId) : Object.hasOwn(operation,"proposalId")) throw new Error("invalid flow proposal");
-  validateRepository(operation.repository);
+  validateRepository(operation.repository, "testing");
   assertSafeText(operation.message, "testing operation message");
   const terminal = DEV_TESTING_OPERATION_TERMINAL_STATUSES.includes(
     operation.status,
@@ -189,46 +147,6 @@ export function validateDevTestingOperation(operation) {
   return operation;
 }
 
-function ensureDirectory(directory) {
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const stats = lstatSync(directory);
-  if (!stats.isDirectory() || stats.isSymbolicLink()) {
-    throw new Error("testing operation directory is invalid");
-  }
-}
-
-function readPrivateJson(file) {
-  const stats = lstatSync(file);
-  if (
-    !stats.isFile() ||
-    stats.isSymbolicLink() ||
-    stats.size > MAX_RECORD_BYTES
-  ) {
-    throw new Error("testing operation record is invalid");
-  }
-  return JSON.parse(readFileSync(file, "utf8"));
-}
-
-function writePrivateJson(file, value, { overwrite = false } = {}) {
-  ensureDirectory(path.dirname(file));
-  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  let descriptor;
-  try {
-    descriptor = openSync(temporary, "wx", 0o600);
-    writeFileSync(descriptor, `${JSON.stringify(value, null, 2)}\n`);
-    fsyncSync(descriptor);
-    closeSync(descriptor);
-    descriptor = undefined;
-    if (!overwrite && existsSync(file)) {
-      throw new Error("testing operation record already exists");
-    }
-    renameSync(temporary, file);
-  } finally {
-    if (descriptor !== undefined) closeSync(descriptor);
-    if (existsSync(temporary)) unlinkSync(temporary);
-  }
-}
-
 export function resolveDevTestingOperationStore(repoRoot) {
   return path.join(
     path.resolve(repoRoot || process.cwd()),
@@ -238,16 +156,9 @@ export function resolveDevTestingOperationStore(repoRoot) {
   );
 }
 
-function operationFile(store, operationId) {
-  if (!UUID_PATTERN.test(String(operationId || ""))) {
-    throw new Error("testing operation id is invalid");
-  }
-  return path.join(store, "operations", `${operationId}.json`);
-}
-
 export function readDevTestingOperation(store, operationId) {
   return validateDevTestingOperation(
-    readPrivateJson(operationFile(store, operationId)),
+    readPrivateJson(operationFile(store, operationId, "testing"), "testing", MAX_RECORD_BYTES),
   );
 }
 
@@ -339,7 +250,7 @@ export function createOrReuseDevTestingOperation(
     finishedAt: null,
     message: "固定验证任务已进入队列",
   });
-  writePrivateJson(operationFile(store, operation.id), operation);
+  writePrivateJson(operationFile(store, operation.id, "testing"), operation, "testing");
   return { operation, reused: false };
 }
 
@@ -384,7 +295,7 @@ export function transitionDevTestingOperation(
       ? now
       : null,
   });
-  writePrivateJson(operationFile(store, operationId), next, {
+  writePrivateJson(operationFile(store, operationId, "testing"), next, "testing", {
     overwrite: true,
   });
   return next;

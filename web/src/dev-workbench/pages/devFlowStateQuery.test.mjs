@@ -4,13 +4,20 @@ import test from 'node:test'
 import {
   canonicalizeDevFlowStateSearchParams,
   DEV_BUSINESS_RULE_VIEWS,
-  resolveDevFlowViewRoute,
+  DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS,
 } from './devFlowStateQuery.mjs'
 
-test('财务专项与规则同属规则与事实，订单履约保留业务地图地址', () => {
-  assert.equal(resolveDevFlowViewRoute('chain'), '/__dev/status-flows')
-  for (const view of [...DEV_BUSINESS_RULE_VIEWS, 'finance_records']) {
-    assert.equal(resolveDevFlowViewRoute(view), '/__dev/business-rules')
+import { resolveDevFlowExplorerEntry } from './devFlowExplorerNavigation.mjs'
+
+test('规则与事实限定登记的专题，履约选择只在总图解析', () => {
+  assert.deepEqual(Object.keys(DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS).sort(), [...DEV_BUSINESS_RULE_VIEWS, 'finance_records'].sort())
+  const resolve = (query) => resolveDevFlowExplorerEntry(new URLSearchParams(query))
+  for (const prefix of ['', 'workspace=atlas&']) {
+    assert.equal(resolve(`${prefix}flow_stage=incoming_quality&flow_substep=inbound&flow_role=warehouse`).workspace, 'atlas')
+  }
+  for (const query of ['flow_stage=missing', 'flow_substep=inbound', 'flow_stage=sales_order&flow_substep=inbound',
+    'workspace=handoffs&flow_role=warehouse', 'flow_role=x&flow_role=y', 'flow_decision=remake', 'workspace=atlas&node=x']) {
+    assert.ok(resolve(query).error, query)
   }
 })
 
@@ -61,11 +68,11 @@ function canonicalize(query) {
 test('dev flow state query removes a stale process selection from the chain overview', () => {
   assert.deepEqual(
     canonicalize(
-      'view=chain&chain=all&process=production_exception_approval%2Fexception_decision_approval'
+      'view=states&chain=all&process=production_exception_approval%2Fexception_decision_approval'
     ),
     {
       changed: true,
-      query: 'view=chain&chain=all',
+      query: 'view=states&chain=all',
     }
   )
 })
@@ -104,34 +111,10 @@ test('dev flow state query preserves chain and node context in specialist views'
 })
 
 test('dev flow state query removes a stale single-chain node from the overview', () => {
-  assert.deepEqual(canonicalize('view=chain&chain=all&node=retired-node'), {
+  assert.deepEqual(canonicalize('view=states&chain=all&node=retired-node'), {
     changed: true,
-    query: 'view=chain&chain=all',
+    query: 'view=states&chain=all',
   })
-})
-
-test('已分享的节点链接定位建模目录，空链接返回订单总图，其他入口丢弃旧选择', () => {
-  const node = 'flow_port_node=node%3Agenerated_purchase_order'
-  const url = 'view=chain&chain=all&flow_tab=ports'
-  const migrated = canonicalizeDevFlowStateSearchParams(`${url}&${node}`)
-  assert.equal(migrated.libraryNode, 'node:generated_purchase_order')
-  assert.equal(migrated.changed, true)
-  assert.deepEqual(canonicalize(`${url}&flow_role=engineering`), {
-    changed: true,
-    query: 'view=chain&chain=all&flow_role=engineering',
-  })
-  for (const [input, expected] of [
-    ['flow_tab=exceptions', 'flow_tab=exceptions'],
-    ['view=facts&flow_tab=ports', 'view=facts'],
-    ['view=chain&chain=sales_to_production&flow_tab=ports', 'view=chain&chain=sales_to_production'],
-  ]) {
-    const result = canonicalizeDevFlowStateSearchParams(`${input}&${node}&flow_role=engineering`)
-    assert.equal(result.libraryNode, undefined)
-    assert.equal(result.searchParams.toString(), `${expected}&flow_role=engineering`)
-  }
-  const duplicate = canonicalizeDevFlowStateSearchParams(`${url}&${node}&${node}`)
-  assert.equal(duplicate.changed, false)
-  assert.equal(duplicate.libraryNode, undefined)
 })
 
 test('dev flow state query preserves unknown values for fail-closed validation', () => {
@@ -146,10 +129,10 @@ test('dev flow state query preserves unknown values for fail-closed validation',
 
 test('dev flow state query does not hide duplicate parameters', () => {
   assert.deepEqual(
-    canonicalize('view=chain&view=facts&chain=all&process=retired'),
+    canonicalize('view=states&view=facts&chain=all&process=retired'),
     {
       changed: false,
-      query: 'view=chain&view=facts&chain=all&process=retired',
+      query: 'view=states&view=facts&chain=all&process=retired',
     }
   )
 })
@@ -157,19 +140,19 @@ test('dev flow state query does not hide duplicate parameters', () => {
 test('role and selected handoff survive view changes without restoring stale technical selections', () => {
   assert.deepEqual(
     canonicalize(
-      'view=chain&chain=purchase_to_inventory&flow_role=warehouse&flow_stage=incoming_quality&flow_substep=inbound&fact=fact.inventory_lot'
+      'view=states&chain=purchase_to_inventory&flow_role=warehouse&flow_stage=incoming_quality&flow_substep=inbound&fact=fact.inventory_lot'
     ),
     {
       changed: true,
       query:
-        'view=chain&chain=purchase_to_inventory&flow_role=warehouse&flow_stage=incoming_quality&flow_substep=inbound',
+        'view=states&chain=purchase_to_inventory&flow_role=warehouse&flow_stage=incoming_quality&flow_substep=inbound',
     }
   )
 })
 
 test('exception source, decision and selected step survive refresh and view canonicalization', () => {
   const query =
-    'view=chain&chain=all&flow_role=purchase&flow_stage=cutting_quality&flow_exception=production_quality&flow_decision=scrap&flow_exception_step=execute'
+    'view=states&chain=all&flow_role=purchase&flow_stage=cutting_quality&flow_exception=production_quality&flow_decision=scrap&flow_exception_step=execute'
   assert.deepEqual(canonicalize(`${query}&node=purchase_order&process=old`), {
     changed: true,
     query,
@@ -179,7 +162,7 @@ test('exception source, decision and selected step survive refresh and view cano
 
 test('exception origin stays separate from the page return position and survives refresh', () => {
   const query =
-    'view=chain&chain=all&flow_role=warehouse&flow_stage=cutting_quality&flow_exception=production_quality&flow_exception_origin=shell_quality&flow_decision=remake&flow_exception_step=count'
+    'view=states&chain=all&flow_role=warehouse&flow_stage=cutting_quality&flow_exception=production_quality&flow_exception_origin=shell_quality&flow_decision=remake&flow_exception_step=count'
   assert.deepEqual(canonicalize(`${query}&node=old&process=stale`), {
     changed: true,
     query,
@@ -187,9 +170,22 @@ test('exception origin stays separate from the page return position and survives
   assert.deepEqual(canonicalize(query), { changed: false, query })
 })
 
-test('reading filters survive specialist views without stale object selections', () => {
+test('财务专题只归财务口径，切换视图清理步骤和情景', () => {
   const query =
-    'view=processes&chain=all&flow_tab=finance&finance_topic=purchase&finance_step=2'
+    'view=finance_rules&chain=all&finance_topic=purchase&finance_step=2'
+  assert.deepEqual(canonicalize('view=states&finance_topic=purchase&finance_step=2&finance_balance=short'), {
+    changed: true, query: 'view=states',
+  })
   assert.deepEqual(canonicalize(`${query}&fact=old`), { changed: true, query })
   assert.deepEqual(canonicalize(query), { changed: false, query })
+})
+
+test('计算公式保留专属筛选，切到决策或其他视图清除全部公式参数', () => {
+  const selection = 'formula=F08&formula_domain=inventory&formula_layer=formal&formula_q=F08'
+  const result = canonicalizeDevFlowStateSearchParams(`view=formulas&decision=x&flow=y&${selection}`)
+  assert.equal(result.searchParams.toString(), `view=formulas&${selection}`)
+  for (const view of DEV_BUSINESS_RULE_VIEWS.filter((key) => key !== 'formulas')) {
+    assert.equal(canonicalizeDevFlowStateSearchParams(`view=${view}&${selection}`).searchParams.toString(), `view=${view}`)
+  }
+  assert.equal(canonicalizeDevFlowStateSearchParams('view=formulas&formula=F08&formula=F09').changed, false)
 })

@@ -36,6 +36,8 @@ export function useCustomerConfigRoute() {
 
   const update = (key, value, options) => {
     const next = new URLSearchParams(search)
+    // 显式搜索或换范围结束字段直达，避免原定位行绕过新条件。
+    if (key === 'fieldScope' || key === 'fieldQuery') next.delete('field')
     if (value) next.set(key, value)
     else next.delete(key)
     const normalized = resolveCustomerConfigLocation(next).canonicalSearch

@@ -230,22 +230,26 @@ func (uc *PurchaseReceiptUsecase) AddPurchaseReceiptItem(ctx context.Context, in
 }
 
 func (uc *PurchaseReceiptUsecase) PostPurchaseReceipt(ctx context.Context, receiptID int) (_ *PurchaseReceipt, err error) {
-	ctx, finish := startBusinessTrace(ctx, "inventory.post_purchase_receipt")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "inventory.post_purchase_receipt")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || receiptID <= 0 {
 		return nil, ErrBadParam
 	}
 	return uc.repo.PostPurchaseReceipt(ctx, receiptID)
 }
 
-func (uc *PurchaseReceiptUsecase) CancelPostedPurchaseReceipt(ctx context.Context, receiptID int) (*PurchaseReceipt, error) {
+func (uc *PurchaseReceiptUsecase) CancelPostedPurchaseReceipt(ctx context.Context, receiptID int) (_ *PurchaseReceipt, err error) {
+	ctx, span := startBusinessTrace(ctx, "inventory.cancel_purchase_receipt")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || receiptID <= 0 {
 		return nil, ErrBadParam
 	}
 	return uc.repo.CancelPostedPurchaseReceipt(ctx, receiptID)
 }
 
-func (uc *PurchaseReceiptUsecase) CancelPostedPurchaseReceiptWithActor(ctx context.Context, receiptID int, actorID int) (*PurchaseReceipt, error) {
+func (uc *PurchaseReceiptUsecase) CancelPostedPurchaseReceiptWithActor(ctx context.Context, receiptID int, actorID int) (_ *PurchaseReceipt, err error) {
+	ctx, span := startBusinessTrace(ctx, "inventory.cancel_purchase_receipt")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || receiptID <= 0 || actorID <= 0 {
 		return nil, ErrBadParam
 	}

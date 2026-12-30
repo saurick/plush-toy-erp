@@ -1,7 +1,3 @@
-.erp-dev-integration__graph-tabs {
-  flex-wrap: wrap;
-}
-
 .erp-integration-diagram {
   --integration-graph-text: var(--erp-text);
   --integration-graph-muted: var(--erp-text-muted);

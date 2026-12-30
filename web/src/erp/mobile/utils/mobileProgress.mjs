@@ -8,12 +8,12 @@ export function mobileProgressAccess(profile, roleKey) {
   const access = progressBoardAccess(profile, roleKey)
   return {
     ...access,
-    enabled: canMountCustomerRuntime(profile) && effectiveSessionAllowsPage(profile, 'business-dashboard', { isSuperAdmin: profile?.is_super_admin }) && progressBoardViews(access, false).length > 0,
+    enabled: canMountCustomerRuntime(profile) && effectiveSessionAllowsPage(profile, 'business-dashboard', { isSuperAdmin: profile?.is_super_admin }) && progressBoardViews(access).length > 0,
   }
 }
 
 export function mobileProgressDefaultView(role, access) {
-  return defaultProgressView(access, role, false)
+  return defaultProgressView(access, role)
 }
 
 export function normalizeMobileProgressQuery(values, defaultView) {

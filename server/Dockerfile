@@ -5,9 +5,9 @@ ARG BUILDPLATFORM=linux/amd64
 ARG RUNTIMEPLATFORM=linux/amd64
 ARG GO_TARGETOS=linux
 ARG GO_TARGETARCH=amd64
-ARG NODE_BUILDER_IMAGE=node:24.22.1
-ARG GO_BUILDER_IMAGE=golang:1.26.12
-ARG WEB_RUNTIME_BASE_IMAGE=node:24.22.1-slim
+ARG NODE_BUILDER_IMAGE=node:24.24.0
+ARG GO_BUILDER_IMAGE=golang:1.27.5
+ARG WEB_RUNTIME_BASE_IMAGE=node:24.24.0-slim
 ARG RUNTIME_BASE_IMAGE=debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2e3687004faa906251
 # 同时固定 Debian 包源与浏览器版本；升级由最终镜像的真实 PDF 检查验证。
 ARG DEBIAN_SNAPSHOT=20261220T080000Z
@@ -26,7 +26,7 @@ COPY web/patches ./patches
 RUN --mount=type=cache,id=plush-npm,target=/root/.npm,sharing=locked \
     --mount=type=cache,id=plush-pnpm,target=/web/.pnpm-store,sharing=locked \
     npm config set registry https://registry.npmmirror.com && \
-    npm install -g pnpm@10.34.5 && \
+    npm install -g pnpm@10.34.10 && \
     pnpm config set store-dir /web/.pnpm-store && \
     pnpm config set registry https://registry.npmmirror.com && \
     pnpm install --frozen-lockfile

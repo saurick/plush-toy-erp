@@ -4,7 +4,7 @@ import {
   loadReferenceIDs,
   mergeReferenceRecords,
 } from '../utils/remoteReferences.mjs'
-import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
+import { refreshPageReads, showPageLoadError } from '../components/PageLoadFeedback.jsx'
 import useLatestRequestCoordinator from './useLatestRequestCoordinator.js'
 
 export function useReferenceRecords(profile) {
@@ -39,6 +39,18 @@ export function useReferenceRecords(profile) {
 export function useReferenceHydration(requests, profile, refreshKey) {
   const beginLatestRequest = useLatestRequestCoordinator()
   const latest = useRef(requests)
+  const [manual, setManual] = useState(null)
+  const pendingRefresh = useRef(null)
+  // 列表响应改变了可见 ID，手动刷新须等待下一次渲染提交的那批资料。
+  const refresh = useCallback(() => new Promise((resolve) => {
+    pendingRefresh.current?.(null)
+    pendingRefresh.current = resolve
+    setManual(() => resolve)
+  }), [])
+  useEffect(() => () => {
+    pendingRefresh.current?.(null)
+    pendingRefresh.current = null
+  }, [])
   latest.current = requests
   const refreshed = useRef(
     new Map(Object.keys(requests).map((type) => [type, refreshKey]))
@@ -59,30 +71,40 @@ export function useReferenceHydration(requests, profile, refreshKey) {
   )
   useEffect(() => {
     const hydration = beginLatestRequest('reference-hydration')
+    const complete = manual && pendingRefresh.current === manual ? manual : null
     const pending = []
     for (const [type, enabled, ids] of JSON.parse(key)) {
       if (!enabled) continue
       const request = latest.current[type]
       const known = new Set(request.records.map((row) => row.id))
       const missing =
-        refreshed.current.get(type) !== refreshKey
+        complete || refreshed.current.get(type) !== refreshKey
           ? ids
           : ids.filter((id) => !known.has(id))
       if (!missing.length) continue
       pending.push(loadReferenceIDs(type, missing, { signal: hydration.signal })
         .then((data) => {
-          if (hydration.isCurrent()) {
-            refreshed.current.set(type, refreshKey)
-            latest.current[type].onRecords(data[type])
-          }
+          if (!hydration.isCurrent()) return null
+          refreshed.current.set(type, refreshKey)
+          latest.current[type].onRecords(data[type])
+          return true
         })
         .catch((error) => {
-          if (hydration.isCurrent() && !isRpcAbortError(error)) {
-            showPageLoadError(error, '加载关联资料')
-          }
+          if (!hydration.isCurrent() || isRpcAbortError(error)) return null
+          showPageLoadError(error, '加载关联资料')
+          return false
         }))
     }
-    Promise.all(pending).finally(hydration.finish)
-    return () => beginLatestRequest('reference-hydration').finish()
-  }, [beginLatestRequest, key, scopeKey, refreshKey])
+    const finish = (result) => {
+      if (!complete || pendingRefresh.current !== complete) return
+      pendingRefresh.current = null
+      complete(result)
+    }
+    refreshPageReads(...pending).then(finish).finally(hydration.finish)
+    return () => {
+      finish(null)
+      beginLatestRequest('reference-hydration').finish()
+    }
+  }, [beginLatestRequest, key, scopeKey, refreshKey, manual])
+  return refresh
 }

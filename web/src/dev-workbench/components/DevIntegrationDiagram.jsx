@@ -6,8 +6,9 @@ import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { downloadMermaidSvg } from '@/common/components/diagram/mermaidSvg.mjs'
-import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom, MERMAID_ZOOM, normalizeMermaidZoom } from '@/common/components/diagram/mermaidViewport.mjs'
+import { DEFAULT_DIAGRAM_ZOOM_MODE, DIAGRAM_READING_MODE, fitNativeDiagramZoom, MERMAID_ZOOM, normalizeMermaidZoom } from '@/common/components/diagram/mermaidViewport.mjs'
 import { ConnectionSurface } from '@/common/components/diagram/DiagramConnections.jsx'
+import useDiagramReadingZoom from '@/common/components/diagram/useDiagramReadingZoom.js'
 import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
 
 import { centeredIntegrationSvg, renderIntegrationDrawing } from '../config/devIntegrationArchitectureSvg.mjs'
@@ -220,7 +221,8 @@ export default function DevIntegrationDiagram({
   const { width, height } = diagram
   const system = diagram.kind === 'system'
   const fit = (viewportHeight) => fitNativeDiagramZoom({ width, height, viewportWidth: size.width - 16, viewportHeight })
-  const zoom = view.mode === 'fit-all' ? fit(size.height - 16) : view.mode === 'fit-width' ? fit() : view.zoom
+  const requested = view.mode === DIAGRAM_READING_MODE || view.mode === DEFAULT_DIAGRAM_ZOOM_MODE ? fit(size.height - 16) : view.mode === 'fit-width' ? fit() : view.zoom
+  const zoom = useDiagramReadingZoom(view.mode, requested, drawing, markup, fullscreen)
   const active = graph.items.get(open)
   const counts = diagram.messages
     ? `${diagram.lanes.length} 个参与者 · ${diagram.messages.length} 条消息`
@@ -310,7 +312,7 @@ export default function DevIntegrationDiagram({
       const expanded = document.fullscreenElement === host.current
       setFullscreen(expanded)
       if (expanded) {
-        setView({ mode: 'fit-all', zoom: 1 })
+        setView(initialView)
         requestAnimationFrame(() => fullscreenButton.current?.focus({ preventScroll: true }))
       } else if (restore.current) {
         const previous = restore.current
@@ -334,7 +336,7 @@ export default function DevIntegrationDiagram({
   const switchLayout = () => {
     if (restore.current) restore.current = { view: initialView, left: 0, top: 0 }
     setDirection(nextDirection)
-    changeView('fit-all')
+    changeView(DEFAULT_DIAGRAM_ZOOM_MODE)
   }
   const toggleFullscreen = async () => {
     setError('')
@@ -430,6 +432,9 @@ export default function DevIntegrationDiagram({
               heading={{ title: diagram.subject || diagram.title, counts }}
               zoom={zoom}
               zoomMode={view.mode}
+              readingCanvas={drawing}
+              readingViewport={viewport}
+              drawing={markup}
               minZoom={MERMAID_ZOOM.min}
               maxZoom={MERMAID_ZOOM.max}
               onFit={changeView}

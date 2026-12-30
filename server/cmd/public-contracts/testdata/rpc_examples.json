@@ -59,6 +59,7 @@
       "actor_key": "admin",
       "created_from": "2026-10-19T15:15:22+08:00",
       "created_to": "2026-10-19T15:17:22+08:00",
+      "focus": "privilege_control",
       "keyword": "password",
       "limit": 10,
       "risk_level": "high",
@@ -1446,6 +1447,25 @@
     "params": {},
     "test": "TestJsonrpcDispatcher_AdminRBACOptionsExposeRoleAndPermissionMetadata"
   },
+  "admin.record_list_export": {
+    "basis": "handler-fixture",
+    "data": {
+      "recorded": true
+    },
+    "message": "OK",
+    "params": {
+      "column_count": 5,
+      "export_key": "history-records-export",
+      "filename": "采购订单-历史记录-2026-12-29",
+      "row_count": 12,
+      "scope": "purchase_orders"
+    },
+    "test": "TestRecordListExport",
+    "verification": {
+      "case": "admin.record_list_export",
+      "test": "TestRPCDocumentedExamples"
+    }
+  },
   "admin.reset_password": {
     "basis": "handler-fixture",
     "data": {
@@ -1768,6 +1788,7 @@
             "finance.receivable.confirm",
             "finance.reconciliation.read",
             "finance.reconciliation.confirm",
+            "finance.cost.confirm",
             "finance.report.read",
             "finance.payment.read",
             "finance.payment.create",
@@ -2398,14 +2419,14 @@
     "basis": "backend-wire-shape",
     "data": null,
     "params": {
-      "build": "DEMO-build",
-      "error_name": "DEMO-error-name",
-      "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "build": "local",
+      "error_name": "TypeError",
+      "fingerprint": "aaaaaaaa",
       "frames": [
-        "DEMO-frames[]"
+        "/assets/app.js:12:8"
       ],
-      "kind": "process",
-      "path": "DEMO-path"
+      "kind": "runtime",
+      "path": "/erp/warehouse/inbound"
     }
   },
   "auth.send_sms_code": {
@@ -2900,7 +2921,7 @@
     "data": {
       "access": {
         "production": true,
-        "sales": false,
+        "sales": true,
         "tasks": false,
         "wip": false
       },
@@ -2917,12 +2938,12 @@
         "blocked_tasks": 0,
         "completed_quantity": null,
         "current_operation": "",
-        "customer": "",
-        "delivery_known": false,
+        "customer": "示例客户",
+        "delivery_known": true,
         "due_date": "2026-11-25",
         "due_soon": false,
-        "engineering_ready": 0,
-        "engineering_total": 0,
+        "engineering_ready": 1,
+        "engineering_total": 1,
         "id": 2,
         "in_progress_batches": 0,
         "linked_product_count": 1,
@@ -2930,7 +2951,7 @@
         "material_total": 1,
         "open_tasks": 0,
         "operation_count": 0,
-        "order_no": "MO-DEMO-02",
+        "order_no": "SO-DEMO-02",
         "ordered_quantity": "10",
         "outsourced_batches": 0,
         "overdue": false,
@@ -2944,31 +2965,34 @@
         "production_orders": 1,
         "rejected_batches": 0,
         "sales_owner": "",
-        "shipped_quantity": null,
-        "status": "RELEASED",
+        "shipped_quantity": "3",
+        "status": "active",
         "unassigned_tasks": 0,
         "unit": "个",
         "unlinked": false,
         "updated_at": "2026-10-19",
-        "view": "production",
-        "waiting_batches": 0
+        "view": "orders",
+        "waiting_batches": 0,
+        "remaining_quantity": "7"
       },
       "sections": {
         "lines": [
           {
             "id": 1,
-            "kind": "production_line",
+            "kind": "sales_line",
             "number": "1",
             "label": "示例小熊",
-            "status": "",
+            "status": "工程资料已完成",
             "quantity": "10",
             "unit": "个",
             "date": "",
             "owner": "",
             "role": "",
-            "note": "",
+            "note": "已出货 3",
             "product_id": 1,
-            "parent_id": 2
+            "parent_id": 2,
+            "production_base": "11",
+            "sample_quantity": "1"
           }
         ],
         "production": [
@@ -3009,11 +3033,131 @@
           }
         ]
       },
-      "snapshot_at": "2026-10-19T07:16:23.192414Z"
+      "snapshot_at": "2026-10-19T07:16:23.192414Z",
+      "lineage": {
+        "finance_visible": true,
+        "procurement_amounts_visible": true,
+        "sales_amounts_visible": false,
+        "settlement_amounts_visible": true,
+        "stages": [
+          {
+            "stage_key": "sales_order",
+            "readable": true,
+            "document_count": 1,
+            "truncated": false,
+            "documents": [
+              {
+                "id": 2,
+                "document_type": "sales_order",
+                "number": "SO-DEMO-02",
+                "upstream_number": "",
+                "status": "active",
+                "business_date": "2026-10-19",
+                "detail": "明细 1 款"
+              }
+            ]
+          },
+          {
+            "stage_key": "procurement",
+            "readable": true,
+            "document_count": 1,
+            "truncated": false,
+            "documents": [
+              {
+                "id": 2,
+                "document_type": "purchase_order",
+                "number": "PO-DEMO-02",
+                "upstream_number": "SO-DEMO-02",
+                "status": "approved",
+                "business_date": "2026-10-19",
+                "detail": "",
+                "unit_price_text": "CNY 2",
+                "amount_text": "CNY 10"
+              }
+            ]
+          },
+          {
+            "stage_key": "production",
+            "readable": true,
+            "document_count": 1,
+            "truncated": false,
+            "documents": [
+              {
+                "id": 2,
+                "document_type": "production_order",
+                "number": "MO-DEMO-02",
+                "upstream_number": "SO-DEMO-02",
+                "status": "RELEASED",
+                "business_date": "2026-10-19",
+                "detail": "",
+                "quantity": "11",
+                "unit": "个"
+              }
+            ]
+          },
+          {
+            "stage_key": "quality_inbound",
+            "readable": true,
+            "document_count": 1,
+            "truncated": false,
+            "documents": [
+              {
+                "id": 2,
+                "document_type": "finished_goods_receipt",
+                "number": "INB-DEMO-02",
+                "upstream_number": "MO-DEMO-02",
+                "status": "POSTED",
+                "business_date": "2026-10-19",
+                "detail": "",
+                "quantity": "3",
+                "unit": "个"
+              }
+            ]
+          },
+          {
+            "stage_key": "shipment",
+            "readable": true,
+            "document_count": 1,
+            "truncated": false,
+            "documents": [
+              {
+                "id": 2,
+                "document_type": "shipment",
+                "number": "SHP-DEMO-02",
+                "upstream_number": "SO-DEMO-02",
+                "status": "SHIPPED",
+                "business_date": "2026-10-19",
+                "detail": "APPROVED",
+                "quantity": "3",
+                "unit": "个"
+              }
+            ]
+          },
+          {
+            "stage_key": "finance",
+            "readable": true,
+            "document_count": 1,
+            "truncated": false,
+            "documents": [
+              {
+                "id": 2,
+                "document_type": "receivable",
+                "number": "AR-DEMO-02",
+                "upstream_number": "SHP-DEMO-02",
+                "status": "POSTED",
+                "business_date": "2026-10-19",
+                "detail": "",
+                "amount_text": "CNY 60",
+                "balance_text": "CNY 60"
+              }
+            ]
+          }
+        ]
+      }
     },
     "params": {
       "id": 2,
-      "view": "production"
+      "view": "orders"
     }
   },
   "business.get_receivable_statistics": {
@@ -16900,6 +17044,91 @@
       "id": 2
     }
   },
+  "operational_fact.get_finance_month_review": {
+    "basis": "handler-fixture",
+    "data": {
+      "review": {
+        "basis": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "can_approve": false,
+        "can_confirm": true,
+        "changed": false,
+        "confirmed": false,
+        "counts": {
+          "RECEIPT": 1
+        },
+        "history": [],
+        "item": "cash",
+        "lines": [],
+        "open_periods": [],
+        "period": "2026-09",
+        "revision": 0,
+        "submitted": false
+      }
+    },
+    "message": "OK",
+    "params": {
+      "item": "cash",
+      "period": "2026-09"
+    },
+    "test": "TestFinanceMonthReviewContract"
+  },
+  "operational_fact.save_finance_month_review": {
+    "basis": "handler-fixture",
+    "data": {
+      "review": {
+        "basis": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "can_approve": false,
+        "can_confirm": true,
+        "changed": false,
+        "confirmed": false,
+        "counts": {
+          "RECEIPT": 1
+        },
+        "history": [
+          {
+            "actor": "模拟出纳",
+            "confirmed": false,
+            "counts": {
+              "RECEIPT": 1
+            },
+            "evidence": {
+              "action": "draft",
+              "input": {
+                "bank": [],
+                "entries": []
+              },
+              "lines": [],
+              "problems": []
+            },
+            "note": "模拟交接单 01",
+            "revision": 1,
+            "saved_at": "2026-10-01T00:00:00Z"
+          }
+        ],
+        "item": "cash",
+        "lines": [],
+        "open_periods": [],
+        "period": "2026-09",
+        "revision": 1,
+        "submitted": false
+      }
+    },
+    "message": "OK",
+    "params": {
+      "action": "draft",
+      "basis": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected_revision": 0,
+      "idempotency_key": "example-cash-review",
+      "input": {
+        "bank": [],
+        "entries": []
+      },
+      "item": "cash",
+      "note": "模拟交接单 01",
+      "period": "2026-09"
+    },
+    "test": "TestFinanceMonthReviewContract"
+  },
   "operational_fact.get_finance_statement": {
     "basis": "handler-fixture",
     "data": {
@@ -19054,6 +19283,293 @@
     },
     "test": "TestProductionOrderDocumentedRequestsAndResponseProjections"
   },
+  "production_order.get_production_bom_impact": {
+    "basis": "backend-wire-shape",
+    "data": {
+      "from_hair": "顺毛",
+      "from_version": "V1",
+      "lines": [
+        {
+          "bom_header_id": 1,
+          "hair_direction": "顺毛",
+          "loss_rate": "0",
+          "material": "短毛绒 · ML-01",
+          "material_id": 1,
+          "note": "车缝留边",
+          "operation": "裁剪",
+          "piece_count": "2",
+          "position": "身体",
+          "quantity": "0.5",
+          "required": "50",
+          "unit": "米",
+          "unit_id": 1
+        },
+        {
+          "bom_header_id": 2,
+          "hair_direction": "逆毛",
+          "loss_rate": "0",
+          "material": "短毛绒 · ML-01",
+          "material_id": 1,
+          "note": "车缝留边",
+          "operation": "裁剪",
+          "piece_count": "2",
+          "position": "身体",
+          "quantity": "0.6",
+          "required": "60",
+          "unit": "米",
+          "unit_id": 1
+        }
+      ],
+      "note": "变更填充",
+      "orders": [
+        {
+          "bom_header_id": 1,
+          "changes": [
+            "短毛绒 · ML-01 身体（米）+10"
+          ],
+          "line_no": 1,
+          "order_no": "MO-DEMO-001",
+          "quantity": "100"
+        }
+      ],
+      "original_note": "原版",
+      "planned_quantity": "100",
+      "to_hair": "逆毛",
+      "to_version": "V2"
+    },
+    "message": "OK",
+    "params": {
+      "from_id": 1,
+      "production_order_item_id": 1,
+      "to_id": 2
+    }
+  },
+  "production_order.get_production_cost_basis": {
+    "basis": "backend-wire-shape",
+    "data": {
+      "reviews": [
+        {
+          "actor": "",
+          "basis": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contracts": [],
+          "cursor": 0,
+          "estimated": false,
+          "exceptions": [],
+          "finished": "0",
+          "input": {
+            "closing": "0",
+            "labor": "0",
+            "materials": {},
+            "notes": {},
+            "overhead": "0",
+            "plan": "0"
+          },
+          "material": "0",
+          "missing": [],
+          "note_labels": {},
+          "opening": "0",
+          "order_no": "MO-DEMO-001",
+          "outsourced": "0",
+          "period": "2026-12",
+          "prior_finished": "0",
+          "problems": [],
+          "production_order_id": 1,
+          "products": [
+            {
+              "cost": null,
+              "direct": "0",
+              "line": 1,
+              "margin": null,
+              "month_quantity": "0",
+              "pending": "未关联销售明细",
+              "planned_quantity": "100",
+              "product": "示例小熊",
+              "product_id": 1,
+              "product_sku_id": 1,
+              "quantity": "0",
+              "revenue": null,
+              "sale": "",
+              "sales_line_id": 0,
+              "shipments": [],
+              "shipped": "0",
+              "shipped_cost": null,
+              "sku": "",
+              "unit_cost": null
+            }
+          ],
+          "removed_materials": [],
+          "revision": 0,
+          "rows": [],
+          "saved_at": 0,
+          "source_changed": false,
+          "total": "0",
+          "variance": "0"
+        }
+      ]
+    },
+    "message": "OK",
+    "params": {
+      "input": {
+        "closing": "0",
+        "labor": "0",
+        "materials": {},
+        "notes": {},
+        "overhead": "0",
+        "plan": "0"
+      },
+      "period": "2026-12",
+      "production_order_id": 1
+    }
+  },
+  "production_order.list_production_cost_reviews": {
+    "basis": "backend-wire-shape",
+    "data": {
+      "reviews": [
+        {
+          "actor": "成本会计",
+          "basis": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contracts": [],
+          "cursor": 1,
+          "estimated": false,
+          "exceptions": [],
+          "finished": "0",
+          "input": {
+            "closing": "0",
+            "labor": "0",
+            "materials": {},
+            "notes": {},
+            "overhead": "0",
+            "plan": "0"
+          },
+          "material": "0",
+          "missing": [],
+          "note_labels": {},
+          "opening": "0",
+          "order_no": "MO-DEMO-001",
+          "outsourced": "0",
+          "period": "2026-12",
+          "prior_finished": "0",
+          "problems": [],
+          "production_order_id": 1,
+          "products": [
+            {
+              "cost": null,
+              "direct": "0",
+              "line": 1,
+              "margin": null,
+              "month_quantity": "0",
+              "pending": "未关联销售明细",
+              "planned_quantity": "100",
+              "product": "示例小熊",
+              "product_id": 1,
+              "product_sku_id": 1,
+              "quantity": "0",
+              "revenue": null,
+              "sale": "",
+              "sales_line_id": 0,
+              "shipments": [],
+              "shipped": "0",
+              "shipped_cost": null,
+              "sku": "",
+              "unit_cost": null
+            }
+          ],
+          "removed_materials": [],
+          "revision": 1,
+          "rows": [],
+          "saved_at": 1798600000,
+          "source_changed": false,
+          "total": "0",
+          "variance": "0"
+        }
+      ]
+    },
+    "message": "OK",
+    "params": {
+      "period": "2026-12",
+      "production_order_id": 1
+    }
+  },
+  "production_order.save_production_cost_review": {
+    "basis": "backend-wire-shape",
+    "data": {
+      "reviews": [
+        {
+          "actor": "成本会计",
+          "basis": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contracts": [],
+          "cursor": 0,
+          "estimated": false,
+          "exceptions": [],
+          "finished": "0",
+          "input": {
+            "closing": "0",
+            "labor": "0",
+            "materials": {},
+            "notes": {},
+            "overhead": "0",
+            "plan": "0"
+          },
+          "material": "0",
+          "missing": [],
+          "note_labels": {},
+          "opening": "0",
+          "order_no": "MO-DEMO-001",
+          "outsourced": "0",
+          "period": "2026-12",
+          "prior_finished": "0",
+          "problems": [],
+          "production_order_id": 1,
+          "products": [
+            {
+              "cost": null,
+              "direct": "0",
+              "line": 1,
+              "margin": null,
+              "month_quantity": "0",
+              "pending": "未关联销售明细",
+              "planned_quantity": "100",
+              "product": "示例小熊",
+              "product_id": 1,
+              "product_sku_id": 1,
+              "quantity": "0",
+              "revenue": null,
+              "sale": "",
+              "sales_line_id": 0,
+              "shipments": [],
+              "shipped": "0",
+              "shipped_cost": null,
+              "sku": "",
+              "unit_cost": null
+            }
+          ],
+          "removed_materials": [],
+          "revision": 1,
+          "rows": [],
+          "saved_at": 1798600000,
+          "source_changed": false,
+          "total": "0",
+          "variance": "0"
+        }
+      ]
+    },
+    "message": "OK",
+    "params": {
+      "basis": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected_revision": 0,
+      "idempotency_key": "demo-cost-review-1",
+      "input": {
+        "closing": "0",
+        "labor": "0",
+        "materials": {},
+        "notes": {},
+        "overhead": "0",
+        "plan": "0"
+      },
+      "period": "2026-12",
+      "production_order_id": 1
+    }
+  },
   "production_order.get_production_order": {
     "basis": "handler-fixture",
     "data": {
@@ -20464,6 +20980,7 @@
       "receipt_id": 1
     },
     "data": {
+      "receipt_id": 1,
       "revision": 1,
       "created_at": 1790000000,
       "created_by": 2,
@@ -20519,6 +21036,7 @@
       ]
     },
     "data": {
+      "receipt_id": 1,
       "revision": 1,
       "created_at": 1790000000,
       "created_by": 2,
@@ -23388,6 +23906,7 @@
     "message": "OK",
     "params": {
       "document_view": "groups",
+      "route_role": "mainline",
       "lane_key": "exception",
       "owner_role_key": "warehouse",
       "keyword": "SO-DEMO-0001",
@@ -23716,6 +24235,7 @@
     "params": {
       "document_view": "history",
       "document_anchor": 42,
+      "route_role": "mainline",
       "keyword": "SO-DEMO-0001",
       "limit": 10,
       "role_key": "sales",

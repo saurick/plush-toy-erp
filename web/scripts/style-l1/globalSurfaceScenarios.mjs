@@ -92,7 +92,7 @@ export function createGlobalSurfaceScenarios({
               overflow: css.overflow,
               paper: Boolean(
                 node.closest(
-                  '.erp-template-guide__thumbnail, .erp-print-center-paper-preview, .erp-template-choice > .erp-template-miniature[inert]'
+                  '.erp-template-guide__thumbnail, .erp-template-choice > .erp-template-miniature[inert]'
                 )
               ),
               box: { x: box.x, y: box.y, width: box.width, height: box.height },

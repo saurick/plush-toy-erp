@@ -1,7 +1,9 @@
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
+
 export function CustomerConfigPath({ label, items }) {
   return (
     <div className="erp-dev-tool-table-wrap">
-      <table className="erp-dev-tool-table erp-dev-customer-release-checklist" data-table-lines="appearance" aria-label={label}>
+      <AppReadTable className="erp-dev-tool-table erp-dev-customer-release-checklist" aria-label={label}>
         <thead>
           <tr><th scope="col">交接项</th><th scope="col">状态</th><th scope="col">核对内容与入口</th></tr>
         </thead>
@@ -14,7 +16,7 @@ export function CustomerConfigPath({ label, items }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </AppReadTable>
     </div>
   )
 }

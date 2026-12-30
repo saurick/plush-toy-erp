@@ -4,22 +4,19 @@ import path from "node:path";
 import test from "node:test";
 
 import {
-  DEV_HUB_ITEMS,
-  DEV_HUB_ROUTE,
-  isDevHubEnabled,
-} from "../../web/src/dev-workbench/config/devHub.mjs";
-import {
   DEV_CUSTOMER_CONFIG_ROUTE,
   buildCustomerConfigDevOverviewFromSearch,
   buildImportToolingSummary,
   isDevCustomerConfigEnabled,
 } from "../../web/src/dev-workbench/config/devCustomerConfig.mjs";
 import {
+  DEV_HUB_ROUTE,
+  DEV_SECONDARY_NAV_ITEMS,
   DEV_DATABASE_MIGRATION_ROUTE,
   DEV_DRILL_RECOVERY_ROUTE,
   DEV_PERMISSION_RELATIONSHIPS_ROUTE,
   DEV_PRODUCT_CORE_ROUTE,
-  DEV_STATUS_FLOWS_ROUTE,
+  DEV_FLOW_EXPLORER_ROUTE,
 } from "../../web/src/dev-workbench/config/devRoutes.mjs";
 import {
   DEV_TESTING_ROUTE,
@@ -55,13 +52,14 @@ test("dev entry boundary: dev routes stay under /__dev and disabled outside DEV"
     DEV_PERMISSION_RELATIONSHIPS_ROUTE,
     "/__dev/permission-relationships",
   );
-  assert.equal(DEV_STATUS_FLOWS_ROUTE, "/__dev/status-flows");
+  assert.equal(DEV_FLOW_EXPLORER_ROUTE, "/__dev/flow-explorer");
   assert.equal(DEV_TESTING_ROUTE, "/__dev/testing");
   assert.equal(DEV_DATABASE_MIGRATION_ROUTE, "/__dev/database-migration");
   assert.equal(DEV_DRILL_RECOVERY_ROUTE, "/__dev/drill-recovery");
   assert.equal(DEV_CUSTOMER_CONFIG_ROUTE, "/__dev/customer-config");
-  assert.equal(isDevHubEnabled({ DEV: true }), true);
-  assert.equal(isDevHubEnabled({ DEV: false }), false);
+  const router = read("web/src/erp/router.jsx");
+  assert.match(router, /const DevWorkbenchBridge = import\.meta\.env\.DEV\s*\?\s*lazyRoute\(\(\) => import\(['"]@\/dev-workbench\/DevWorkbenchBridge\.jsx['"]\)\)\s*:\s*null/u);
+  assert.match(router, /DevWorkbenchBridge \? \(\s*<Route path="\/__dev\/\*" element=\{<DevWorkbenchBridge \/>/u);
   assert.equal(isDevTestingEnabled({ DEV: true }), true);
   assert.equal(isDevTestingEnabled({ DEV: false }), false);
   assert.equal(isDevCustomerConfigEnabled({ DEV: true }), true);
@@ -86,53 +84,20 @@ test("dev entry boundary: dev routes stay under /__dev and disabled outside DEV"
     "applyDevWorkbenchFavicon(document, DEV_WORKBENCH_FAVICON_HREF)",
     "dev workbench favicon owner",
   );
-  assert(
-    DEV_HUB_ITEMS.every((item) =>
-      String(item.route || "").startsWith("/__dev"),
-    ),
-    "all dev hub child entries must stay under /__dev",
-  );
-  const testingItem = DEV_HUB_ITEMS.find((item) => item.key === "testing");
-  const productCoreItem = DEV_HUB_ITEMS.find(
-    (item) => item.key === "product-core",
-  );
-  const permissionRelationshipsItem = DEV_HUB_ITEMS.find(
-    (item) => item.key === "permission-relationships",
-  );
-  const docsItem = DEV_HUB_ITEMS.find((item) => item.key === "docs");
-  const customerConfigItem = DEV_HUB_ITEMS.find(
-    (item) => item.key === "customer-config",
-  );
-  const dataPreparationItem = DEV_HUB_ITEMS.find(
-    (item) => item.key === "data-preparation",
-  );
-  const databaseMigrationItem = DEV_HUB_ITEMS.find(
-    (item) => item.key === "database-migration",
-  );
-  const drillRecoveryItem = DEV_HUB_ITEMS.find(
-    (item) => item.key === "drill-recovery",
-  );
-  assert.match(productCoreItem.title, /需求变更/u);
-  assert.match(productCoreItem.guardrails.join(" "), /不等于发布或验收/u);
+  const entries = new Map(DEV_SECONDARY_NAV_ITEMS.map((item) => [item.key, item]));
+  assert.equal(entries.get("product-core").route, DEV_PRODUCT_CORE_ROUTE);
+  assert.equal(entries.get("permission-relationships").route, DEV_PERMISSION_RELATIONSHIPS_ROUTE);
+  assert.equal(entries.get("testing").route, DEV_TESTING_ROUTE);
+  assert.equal(entries.get("customer-config").route, DEV_CUSTOMER_CONFIG_ROUTE);
+  assert.equal(entries.get("database-migration").route, DEV_DATABASE_MIGRATION_ROUTE);
+  assert.equal(entries.get("drill-recovery").route, DEV_DRILL_RECOVERY_ROUTE);
+  assert.equal(entries.has("data-preparation"), false);
   assert.match(devProductCorePageSource, /<DevProductCoreChanges\b/u);
   assert.doesNotMatch(devProductCorePageSource, /import\.meta\.glob|能力目录|搜索产品能力/u);
   assert.match(
     devRoutesSource,
     /path="product-core"[\s\S]{0,100}?<DevProductCorePage/u,
     "the change ledger must remain under the DEV-only router",
-  );
-  assert.match(permissionRelationshipsItem?.title || "", /权限关系/);
-  assert(
-    (permissionRelationshipsItem?.guardrails || []).some((guardrail) =>
-      String(guardrail).includes("No permission writes"),
-    ),
-    "permission relationships must remain a read-only projection",
-  );
-  assert(
-    (permissionRelationshipsItem?.guardrails || []).some((guardrail) =>
-      String(guardrail).includes("No prod build"),
-    ),
-    "permission relationships must keep the production build boundary",
   );
   assert.match(
     devRoutesSource,
@@ -153,23 +118,12 @@ test("dev entry boundary: dev routes stay under /__dev and disabled outside DEV"
     devPermissionRelationshipsPageSource,
     /navigate\(\s*`\/erp\/system\/permissions\?tab=roles&role=/u,
     "permission relationship configuration handoff retains the selected role",
-  );  assert.doesNotMatch(
+  );
+  assert.doesNotMatch(
     dashboardPageSource,
     /PermissionRelationship|权限关系图/u,
     "the formal ERP dashboard must not retain the dev-only permission graph",
   );
-  assert(
-    (testingItem?.guardrails || []).some((guardrail) =>
-      String(guardrail).includes("No reference commands"),
-    ),
-    "testing dev entry must reject reference commands",
-  );
-  assert.match(
-    docsItem?.truthSource || "",
-    /当前工作区 Markdown/,
-    "dev docs entry must describe the Vite workspace glob instead of Git tracked state",
-  );
-  assert.doesNotMatch(docsItem?.description || "", /tracked Markdown/);
   assertIncludes(
     devDocsPageSource,
     "搜索覆盖所有获准文档",
@@ -179,39 +133,11 @@ test("dev entry boundary: dev routes stay under /__dev and disabled outside DEV"
     !devDocsPageSource.includes("浏览全量 Markdown"),
     "dev docs page must not claim completeness beyond the current Vite glob",
   );
-  assert(
-    (customerConfigItem?.guardrails || []).some((guardrail) =>
-      String(guardrail).includes("No real import"),
-    ),
-    "customer config dev entry must reject real import",
-  );
-  assert.match(customerConfigItem?.title || "", /客户配置/);
-  assert.match(
-    `${customerConfigItem?.status || ""} ${customerConfigItem?.description || ""}`,
-    /预检.*发布/u,
-  );
-  assert.match(customerConfigItem?.truthSource || "", /已登记客户配置包/);
-  assert.doesNotMatch(customerConfigItem?.title || "", /导入/);
-  assert.equal(dataPreparationItem, undefined);
   assert.doesNotMatch(devRoutesSource, /path="data-preparation"|DevDataPreparationPage/u);
-  assert.match(databaseMigrationItem?.title || "", /数据库迁移/);
-  assert(
-    (databaseMigrationItem?.guardrails || []).some((guardrail) =>
-      String(guardrail).includes("No arbitrary target or shell"),
-    ),
-    "database migration entry must reject arbitrary targets and shell input",
-  );
   assert.match(
     devRoutesSource,
     /path="database-migration"[\s\S]{0,100}?<DevDatabaseMigrationPage/u,
     "the fixed database migration page must remain under the DEV-only router",
-  );
-  assert.match(drillRecoveryItem?.title || "", /安全与恢复/u);
-  assert(
-    (drillRecoveryItem?.guardrails || []).some((guardrail) =>
-      String(guardrail).includes("No arbitrary target or shell"),
-    ),
-    "drill recovery entry must reject arbitrary targets and shell input",
   );
   assert.match(
     devRoutesSource,

@@ -32,44 +32,17 @@ func TestInventoryRepo_PurchaseReturnLifecycle(t *testing.T) {
 		t.Fatalf("expected posted receipt lot_id")
 	}
 
-	returnDraft, err := uc.CreatePurchaseReturnDraft(ctx, &biz.PurchaseReturnCreate{
-		ReturnNo:          "PR-RET-001",
-		PurchaseReceiptID: &postedReceipt.ID,
-		SupplierName:      "布料供应商",
-		ReturnedAt:        time.Date(2026, 4, 26, 10, 0, 0, 0, time.UTC),
-	})
-	if err != nil {
-		t.Fatalf("create purchase return draft failed: %v", err)
+	intent := biz.PurchaseReturnFromReceiptCreate{ReturnNo: "PR-RET-001", PurchaseReceiptID: postedReceipt.ID, ReturnedAt: time.Date(2026, 4, 26, 10, 0, 0, 0, time.UTC), IdempotencyKey: "PR-RET-001",
+		Items: []biz.PurchaseReturnFromReceiptItemCreate{{PurchaseReceiptItemID: receiptItem.ID, Quantity: decimal.Zero}}}
+	if _, err := uc.CreatePurchaseReturnFromReceipt(ctx, &intent); !errors.Is(err, biz.ErrBadParam) {
+		t.Fatalf("zero quantity: %v", err)
 	}
-	if returnDraft.Status != biz.PurchaseReturnStatusDraft {
-		t.Fatalf("expected draft purchase return, got %s", returnDraft.Status)
+	intent.Items[0].Quantity = decimal.NewFromInt(4)
+	returnDraft, err := uc.CreatePurchaseReturnFromReceipt(ctx, &intent)
+	if err != nil || returnDraft.Status != biz.PurchaseReturnStatusDraft || len(returnDraft.Items) != 1 {
+		t.Fatalf("aggregate draft: %v", err)
 	}
-
-	if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-		ReturnID:              returnDraft.ID,
-		PurchaseReceiptItemID: &receiptItem.ID,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 receiptItem.LotID,
-		Quantity:              decimal.Zero,
-	}); !errors.Is(err, biz.ErrBadParam) {
-		t.Fatalf("expected quantity <= 0 to be rejected, got %v", err)
-	}
-
-	item, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-		ReturnID:              returnDraft.ID,
-		PurchaseReceiptItemID: &receiptItem.ID,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 receiptItem.LotID,
-		Quantity:              mustDecimal(t, "4"),
-		SourceLineNo:          stringPtr("1"),
-	})
-	if err != nil {
-		t.Fatalf("add purchase return item failed: %v", err)
-	}
+	item := returnDraft.Items[0]
 
 	outCountBeforePost, err := client.InventoryTxn.Query().
 		Where(
@@ -149,15 +122,16 @@ func TestInventoryRepo_PurchaseReturnLifecycle(t *testing.T) {
 		t.Fatalf("repeat post should keep one out txn, got %d", outCount)
 	}
 
-	if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-		ReturnID:    returnDraft.ID,
-		MaterialID:  fixtures.materialID,
-		WarehouseID: fixtures.warehouseID,
-		UnitID:      fixtures.unitID,
-		LotID:       receiptItem.LotID,
-		Quantity:    mustDecimal(t, "1"),
-	}); !errors.Is(err, biz.ErrBadParam) {
-		t.Fatalf("posted purchase return must reject new item, got %v", err)
+	{
+		conflict := intent
+		conflict.Items = append([]biz.PurchaseReturnFromReceiptItemCreate(nil), intent.Items...)
+		conflict.Items[0].Quantity = decimal.NewFromInt(1)
+		if _, err := uc.CreatePurchaseReturnFromReceipt(ctx, &conflict); !errors.Is(err, biz.ErrIdempotencyConflict) {
+			t.Fatalf("changed frozen lines: %v", err)
+		}
+		if frozen, err := uc.GetPurchaseReturn(ctx, returnDraft.ID); err != nil || len(frozen.Items) != 1 || frozen.Items[0].ID != item.ID {
+			t.Fatalf("frozen lines changed: %v", err)
+		}
 	}
 	if _, err := client.PurchaseReturn.UpdateOneID(returnDraft.ID).SetStatus(biz.PurchaseReturnStatusDraft).Save(ctx); err == nil {
 		t.Fatalf("expected posted return status update to be rejected")
@@ -172,11 +146,10 @@ func TestInventoryRepo_PurchaseReturnLifecycle(t *testing.T) {
 		t.Fatalf("expected posted purchase return item delete-one to be rejected")
 	}
 
-	draftToCancel, err := uc.CreatePurchaseReturnDraft(ctx, &biz.PurchaseReturnCreate{
-		ReturnNo:     "PR-RET-DRAFT-CANCEL",
-		SupplierName: "布料供应商",
-		ReturnedAt:   time.Date(2026, 4, 26, 11, 0, 0, 0, time.UTC),
-	})
+	draftToCancel, err := client.PurchaseReturn.Create().SetStatus(biz.PurchaseReturnStatusDraft).
+		SetReturnNo("PR-RET-DRAFT-CANCEL").
+		SetSupplierName("布料供应商").
+		SetReturnedAt(time.Date(2026, 4, 26, 11, 0, 0, 0, time.UTC)).Save(ctx)
 	if err != nil {
 		t.Fatalf("create draft return for cancel guard failed: %v", err)
 	}
@@ -240,15 +213,16 @@ func TestInventoryRepo_PurchaseReturnLifecycle(t *testing.T) {
 	if _, err := uc.PostPurchaseReturn(ctx, returnDraft.ID); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("cancelled return must not be posted again, got %v", err)
 	}
-	if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-		ReturnID:    returnDraft.ID,
-		MaterialID:  fixtures.materialID,
-		WarehouseID: fixtures.warehouseID,
-		UnitID:      fixtures.unitID,
-		LotID:       receiptItem.LotID,
-		Quantity:    mustDecimal(t, "1"),
-	}); !errors.Is(err, biz.ErrBadParam) {
-		t.Fatalf("cancelled purchase return must reject new item, got %v", err)
+	{
+		conflict := intent
+		conflict.Items = append([]biz.PurchaseReturnFromReceiptItemCreate(nil), intent.Items...)
+		conflict.Items[0].Quantity = decimal.NewFromInt(1)
+		if _, err := uc.CreatePurchaseReturnFromReceipt(ctx, &conflict); !errors.Is(err, biz.ErrIdempotencyConflict) {
+			t.Fatalf("changed frozen lines: %v", err)
+		}
+		if frozen, err := uc.GetPurchaseReturn(ctx, returnDraft.ID); err != nil || len(frozen.Items) != 1 || frozen.Items[0].ID != item.ID {
+			t.Fatalf("frozen lines changed: %v", err)
+		}
 	}
 	if _, err := client.PurchaseReturn.UpdateOneID(returnDraft.ID).SetSupplierName("修改供应商").Save(ctx); err == nil {
 		t.Fatalf("expected cancelled return protected update to be rejected")
@@ -313,56 +287,15 @@ func TestInventoryRepo_PurchaseReturnLotIsolationAndReceiptItemValidation(t *tes
 		t.Fatalf("consume non-lot stock before return failed: %v", err)
 	}
 
-	mismatchReturn, err := uc.CreatePurchaseReturnDraft(ctx, &biz.PurchaseReturnCreate{
-		ReturnNo:     "PR-RET-MISMATCH",
-		SupplierName: "采购供应商",
-		ReturnedAt:   time.Date(2026, 4, 26, 12, 0, 0, 0, time.UTC),
-	})
-	if err != nil {
-		t.Fatalf("create mismatch return failed: %v", err)
+	for _, bad := range []*biz.PurchaseReturnItemCreate{
+		{PurchaseReceiptItemID: &lotReceiptItem.ID, MaterialID: fixtures.materialID, WarehouseID: fixtures.warehouseID, UnitID: fixtures.unitID, Quantity: decimal.NewFromInt(1)},
+		{PurchaseReceiptItemID: &lotReceiptItem.ID, MaterialID: createTestMaterial(t, ctx, client, fixtures.unitID, "MAT-RET-OTHER").ID, WarehouseID: fixtures.warehouseID, UnitID: fixtures.unitID, LotID: lotReceiptItem.LotID, Quantity: decimal.NewFromInt(1)},
+	} {
+		if err := validatePurchaseReturnItemReferences(ctx, client, nil, bad); !errors.Is(err, biz.ErrBadParam) {
+			t.Fatalf("invalid receipt reference: %v", err)
+		}
 	}
-	if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-		ReturnID:              mismatchReturn.ID,
-		PurchaseReceiptItemID: &lotReceiptItem.ID,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		Quantity:              mustDecimal(t, "1"),
-	}); !errors.Is(err, biz.ErrBadParam) {
-		t.Fatalf("expected linked lot return without lot_id to be rejected, got %v", err)
-	}
-	otherMaterial := createTestMaterial(t, ctx, client, fixtures.unitID, "MAT-RET-OTHER")
-	if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-		ReturnID:              mismatchReturn.ID,
-		PurchaseReceiptItemID: &lotReceiptItem.ID,
-		MaterialID:            otherMaterial.ID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 lotReceiptItem.LotID,
-		Quantity:              mustDecimal(t, "1"),
-	}); !errors.Is(err, biz.ErrBadParam) {
-		t.Fatalf("expected linked return material mismatch to be rejected, got %v", err)
-	}
-
-	nonLotOverReturn, err := uc.CreatePurchaseReturnDraft(ctx, &biz.PurchaseReturnCreate{
-		ReturnNo:     "PR-RET-NOLOT-OVER",
-		SupplierName: "采购供应商",
-		ReturnedAt:   time.Date(2026, 4, 26, 13, 0, 0, 0, time.UTC),
-	})
-	if err != nil {
-		t.Fatalf("create non-lot over return failed: %v", err)
-	}
-	if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-		ReturnID:              nonLotOverReturn.ID,
-		PurchaseReceiptItemID: &nonLotReceiptItem.ID,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 nonLotReceiptItem.LotID,
-		Quantity:              mustDecimal(t, "6"),
-	}); err != nil {
-		t.Fatalf("add non-lot over return item failed: %v", err)
-	}
+	nonLotOverReturn := createLinkedPurchaseReturn(t, ctx, uc, "PR-RET-NOLOT-OVER", nonLotReceipt.ID, nonLotReceiptItem, fixtures, decimal.NewFromInt(6))
 	if _, err := uc.PostPurchaseReturn(ctx, nonLotOverReturn.ID); !errors.Is(err, biz.ErrInventoryInsufficientStock) {
 		t.Fatalf("expected non-lot over return to be rejected as insufficient stock, got %v", err)
 	}
@@ -378,25 +311,7 @@ func TestInventoryRepo_PurchaseReturnLotIsolationAndReceiptItemValidation(t *tes
 	}
 	assertDecimalEqual(t, lotBalanceAfterNonLotOverReturn.Quantity, "10")
 
-	nonLotReturn, err := uc.CreatePurchaseReturnDraft(ctx, &biz.PurchaseReturnCreate{
-		ReturnNo:     "PR-RET-NOLOT-OK",
-		SupplierName: "采购供应商",
-		ReturnedAt:   time.Date(2026, 4, 26, 14, 0, 0, 0, time.UTC),
-	})
-	if err != nil {
-		t.Fatalf("create non-lot return failed: %v", err)
-	}
-	if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-		ReturnID:              nonLotReturn.ID,
-		PurchaseReceiptItemID: &nonLotReceiptItem.ID,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 nonLotReceiptItem.LotID,
-		Quantity:              mustDecimal(t, "4"),
-	}); err != nil {
-		t.Fatalf("add non-lot return item failed: %v", err)
-	}
+	nonLotReturn := createLinkedPurchaseReturn(t, ctx, uc, "PR-RET-NOLOT-OK", nonLotReceipt.ID, nonLotReceiptItem, fixtures, decimal.NewFromInt(4))
 	if _, err := uc.PostPurchaseReturn(ctx, nonLotReturn.ID); err != nil {
 		t.Fatalf("post non-lot return failed: %v", err)
 	}
@@ -442,27 +357,7 @@ func TestInventoryRepo_PurchaseReturnReceiptItemCumulativeLimit(t *testing.T) {
 
 	createLinkedReturn := func(returnNo string, quantity decimal.Decimal) *biz.PurchaseReturn {
 		t.Helper()
-		purchaseReturn, err := uc.CreatePurchaseReturnDraft(ctx, &biz.PurchaseReturnCreate{
-			ReturnNo:          returnNo,
-			PurchaseReceiptID: &postedReceipt.ID,
-			SupplierName:      "累计退货供应商",
-			ReturnedAt:        time.Date(2026, 4, 26, 15, 0, 0, 0, time.UTC),
-		})
-		if err != nil {
-			t.Fatalf("create linked purchase return %s failed: %v", returnNo, err)
-		}
-		if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-			ReturnID:              purchaseReturn.ID,
-			PurchaseReceiptItemID: &receiptItem.ID,
-			MaterialID:            fixtures.materialID,
-			WarehouseID:           fixtures.warehouseID,
-			UnitID:                fixtures.unitID,
-			LotID:                 receiptItem.LotID,
-			Quantity:              quantity,
-		}); err != nil {
-			t.Fatalf("add linked purchase return item %s failed: %v", returnNo, err)
-		}
-		return purchaseReturn
+		return createLinkedPurchaseReturn(t, ctx, uc, returnNo, postedReceipt.ID, receiptItem, fixtures, quantity)
 	}
 
 	return60 := createLinkedReturn("PR-RET-CUM-060", mustDecimal(t, "60"))
@@ -524,25 +419,23 @@ func TestInventoryRepo_PurchaseReturnReceiptItemCumulativeLimit(t *testing.T) {
 	if multiLineItem.LotID == nil {
 		t.Fatalf("expected multi-line receipt lot_id")
 	}
-	multiLineReturn, err := uc.CreatePurchaseReturnDraft(ctx, &biz.PurchaseReturnCreate{
-		ReturnNo:          "PR-RET-CUM-MULTI",
-		PurchaseReceiptID: &multiLineReceipt.ID,
-		SupplierName:      "累计退货供应商",
-		ReturnedAt:        time.Date(2026, 4, 26, 16, 0, 0, 0, time.UTC),
-	})
+	multiLineReturn, err := client.PurchaseReturn.Create().SetStatus(biz.PurchaseReturnStatusDraft).
+		SetReturnNo("PR-RET-CUM-MULTI").
+		SetNillablePurchaseReceiptID(&multiLineReceipt.ID).
+		SetSupplierName("累计退货供应商").
+		SetReturnedAt(time.Date(2026, 4, 26, 16, 0, 0, 0, time.UTC)).Save(ctx)
 	if err != nil {
 		t.Fatalf("create multi-line cumulative return failed: %v", err)
 	}
 	for _, quantity := range []string{"70", "31"} {
-		if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-			ReturnID:              multiLineReturn.ID,
-			PurchaseReceiptItemID: &multiLineItem.ID,
-			MaterialID:            fixtures.materialID,
-			WarehouseID:           fixtures.warehouseID,
-			UnitID:                fixtures.unitID,
-			LotID:                 multiLineItem.LotID,
-			Quantity:              mustDecimal(t, quantity),
-		}); err != nil {
+		if _, err := client.PurchaseReturnItem.Create().
+			SetReturnID(multiLineReturn.ID).
+			SetNillablePurchaseReceiptItemID(&multiLineItem.ID).
+			SetMaterialID(fixtures.materialID).
+			SetWarehouseID(fixtures.warehouseID).
+			SetUnitID(fixtures.unitID).
+			SetNillableLotID(multiLineItem.LotID).
+			SetQuantity(mustDecimal(t, quantity)).Save(ctx); err != nil {
 			t.Fatalf("add multi-line cumulative item %s failed: %v", quantity, err)
 		}
 	}
@@ -569,26 +462,7 @@ func TestInventoryRepo_PurchaseReturnReceiptItemCumulativeLimit(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("consume low-stock lot before linked return failed: %v", err)
 	}
-	lowStockReturn, err := uc.CreatePurchaseReturnDraft(ctx, &biz.PurchaseReturnCreate{
-		ReturnNo:          "PR-RET-CUM-LOW-STOCK",
-		PurchaseReceiptID: &lowStockReceipt.ID,
-		SupplierName:      "累计退货供应商",
-		ReturnedAt:        time.Date(2026, 4, 26, 17, 0, 0, 0, time.UTC),
-	})
-	if err != nil {
-		t.Fatalf("create low-stock return failed: %v", err)
-	}
-	if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-		ReturnID:              lowStockReturn.ID,
-		PurchaseReceiptItemID: &lowStockItem.ID,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 lowStockItem.LotID,
-		Quantity:              mustDecimal(t, "10"),
-	}); err != nil {
-		t.Fatalf("add low-stock return item failed: %v", err)
-	}
+	lowStockReturn := createLinkedPurchaseReturn(t, ctx, uc, "PR-RET-CUM-LOW-STOCK", lowStockReceipt.ID, lowStockItem, fixtures, decimal.NewFromInt(10))
 	if _, err := uc.PostPurchaseReturn(ctx, lowStockReturn.ID); !errors.Is(err, biz.ErrInventoryInsufficientStock) {
 		t.Fatalf("expected linked return within original quantity but over current stock to be rejected, got %v", err)
 	}
@@ -679,22 +553,20 @@ func TestInventoryRepo_PurchaseReturnAllowsHoldRejectedLots(t *testing.T) {
 	if _, err := uc.ChangeInventoryLotStatus(ctx, *lowStockItem.LotID, biz.InventoryLotHold, "待检低库存退货"); err != nil {
 		t.Fatalf("change low-stock lot to HOLD failed: %v", err)
 	}
-	lowStockReturn, err := uc.CreatePurchaseReturnDraft(ctx, &biz.PurchaseReturnCreate{
-		ReturnNo:     "PR-RET-STATUS-LOW-STOCK",
-		SupplierName: "状态退货供应商",
-		ReturnedAt:   time.Date(2026, 4, 26, 18, 0, 0, 0, time.UTC),
-	})
+	lowStockReturn, err := client.PurchaseReturn.Create().SetStatus(biz.PurchaseReturnStatusDraft).
+		SetReturnNo("PR-RET-STATUS-LOW-STOCK").
+		SetSupplierName("状态退货供应商").
+		SetReturnedAt(time.Date(2026, 4, 26, 18, 0, 0, 0, time.UTC)).Save(ctx)
 	if err != nil {
 		t.Fatalf("create low-stock status return failed: %v", err)
 	}
-	if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-		ReturnID:    lowStockReturn.ID,
-		MaterialID:  fixtures.materialID,
-		WarehouseID: fixtures.warehouseID,
-		UnitID:      fixtures.unitID,
-		LotID:       lowStockItem.LotID,
-		Quantity:    mustDecimal(t, "3"),
-	}); err != nil {
+	if _, err := client.PurchaseReturnItem.Create().
+		SetReturnID(lowStockReturn.ID).
+		SetMaterialID(fixtures.materialID).
+		SetWarehouseID(fixtures.warehouseID).
+		SetUnitID(fixtures.unitID).
+		SetNillableLotID(lowStockItem.LotID).
+		SetQuantity(mustDecimal(t, "3")).Save(ctx); err != nil {
 		t.Fatalf("add low-stock status return item failed: %v", err)
 	}
 	if _, err := uc.PostPurchaseReturn(ctx, lowStockReturn.ID); !errors.Is(err, biz.ErrInventoryInsufficientStock) {
@@ -791,9 +663,14 @@ func TestInventoryRepo_ReversalIgnoresCurrentLotStatus(t *testing.T) {
 		t.Fatalf("expected adjustment reversal old lot_id")
 	}
 	newLot := createTestInventoryLot(t, ctx, uc, biz.InventorySubjectMaterial, fixtures.materialID, "REV-STATUS-ADJ-NEW")
-	adjustment := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "REV-STATUS-ADJ", adjustmentReceipt.ID)
-	outItem := addPurchaseReceiptAdjustmentItem(t, ctx, uc, adjustment.ID, adjustmentItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, adjustmentItem.LotID, mustDecimal(t, "2"), stringPtr("REV-ADJ"))
-	inItem := addPurchaseReceiptAdjustmentItem(t, ctx, uc, adjustment.ID, adjustmentItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &newLot.ID, mustDecimal(t, "2"), stringPtr("REV-ADJ"))
+	adjustment := receiptAdjustment(t, uc, "REV-STATUS-ADJ", adjustmentReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: adjustmentItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentLotCorrectionOut, Quantity: mustDecimal(t, "2"), CorrectionGroup: stringPtr("REV-ADJ")},
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: adjustmentItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentLotCorrectionIn, Quantity: mustDecimal(t, "2"), CorrectionGroup: stringPtr("REV-ADJ"), LotID: &newLot.ID},
+	)
+	outItem, inItem := adjustment.Items[0], adjustment.Items[1]
+	if outItem.AdjustType != biz.PurchaseReceiptAdjustmentLotCorrectionOut {
+		outItem, inItem = inItem, outItem
+	}
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, adjustment.ID); err != nil {
 		t.Fatalf("post adjustment before status reversal failed: %v", err)
 	}

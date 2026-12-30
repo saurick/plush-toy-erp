@@ -2,7 +2,7 @@
 @media screen {
   [data-erp-table-lines='grid']
     table[data-table-lines='appearance']
-    > :is(thead, tbody, tfoot)
+    > :is(thead, tbody, tfoot):not([data-table-kind] > thead)
     > tr
     > :is(th, td):not(:last-child) {
     box-shadow: var(

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { Tag } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
@@ -54,7 +55,7 @@ export function ReviewTable({ label, columns, rows, active, onSelect, render }) 
   }, [active, rows.length])
   return (
     <div className="erp-review-scroll" ref={scroller}>
-      <table data-table-lines="appearance" className="erp-review-table" aria-label={label}>
+      <AppReadTable className="erp-review-table" aria-label={label}>
         <colgroup>
           {columns.map(([name, width]) => (
             <col key={name} style={width ? { width } : undefined} />
@@ -82,7 +83,7 @@ export function ReviewTable({ label, columns, rows, active, onSelect, render }) 
             </tr>
           ))}
         </tbody>
-      </table>
+      </AppReadTable>
     </div>
   )
 }

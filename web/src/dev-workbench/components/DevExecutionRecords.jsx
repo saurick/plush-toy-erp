@@ -179,24 +179,20 @@ export default function DevExecutionRecords({ kind }) {
   return (
     <div className="erp-workbench-stack erp-dev-records">
       <DevPageRefresh label="重读执行记录" loading={loading} onClick={() => reload((value) => value + 1)} />
-      <WorkbenchSurface kind="operations">
-        <WorkbenchToolbar
-          tools={<DevRouteAction to={`${archive}&section=directory`} state={{ ...location.state, recordsReturn: location.search }}><HistoryOutlined aria-hidden="true" /> 旧版归档</DevRouteAction>}
-        >
-          <h2>执行记录</h2>
-          {returnTo && <ToolbarButton icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={() => navigate(returnTo, { replace: true })}>返回报告</ToolbarButton>}
-        </WorkbenchToolbar>
-        <WorkbenchToolbar
-          tools={(
-            <>
-              <Checkbox checked={review} onChange={(event) => update({ review: event.target.checked ? '1' : null, selected: null, page: null })}>仅看未通过或未证明</Checkbox>
-              <SearchInput allowClear aria-label="查找记录" placeholder="名称、时间、版本或目标" value={q} onSearch={(value) => update({ q: value, selected: null, page: null })} />
-            </>
-          )}
-        >
-          <Segmented aria-label="记录类别" options={types} value={kind} onChange={(section) => update({ section, selected: null, q: null, review: null, page: null }, false)} />
-        </WorkbenchToolbar>
-      </WorkbenchSurface>
+      <WorkbenchToolbar
+        surface
+        aria-label="执行记录"
+        tools={(
+          <>
+            <Checkbox checked={review} onChange={(event) => update({ review: event.target.checked ? '1' : null, selected: null, page: null })}>仅看未通过或未证明</Checkbox>
+            <SearchInput allowClear aria-label="查找记录" placeholder="名称、时间、版本或目标" value={q} onSearch={(value) => update({ q: value, selected: null, page: null })} />
+            <DevRouteAction to={`${archive}&section=directory`} state={{ ...location.state, recordsReturn: location.search }}><HistoryOutlined aria-hidden="true" /> 旧版归档</DevRouteAction>
+          </>
+        )}
+      >
+        <Segmented aria-label="记录类别" options={types} value={kind} onChange={(section) => update({ section, selected: null, q: null, review: null, page: null }, false)} />
+        {returnTo && <ToolbarButton icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={() => navigate(returnTo, { replace: true })}>返回报告</ToolbarButton>}
+      </WorkbenchToolbar>
       <WorkbenchSurface className="erp-workbench-stack">
         {active?.warnings.map((warning) => <Alert key={warning} type="warning" showIcon message={warning} />)}
         {loading ? <span role="status"><Spin size="small" /> 正在读取{active?.pending.join('、') || '执行记录'}</span> : null}

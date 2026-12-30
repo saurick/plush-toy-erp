@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Button, Tag } from 'antd'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import { designSourceSearch } from '../config/devUIDesignReading.mjs'
 import BusinessCard from '@/common/components/layout/BusinessCard.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
@@ -55,14 +56,15 @@ function TaskCards({ point, mobile }) {
     }
     return (
       <tr key={task.id} className="erp-task-table-row" data-design-task-case={task.id}>
-        <td>{association}</td>
-        <td>{point('responsibility', <span>{source}</span>)}{point('attention', deadline)}</td>
-        <td>{point('attention', <>{status}{reason}</>, index === 0)}</td>
+        <td>{association}{point('responsibility', <span>{source}</span>)}</td>
+        <td>{point('attention', deadline)}</td>
+        <td>{point('attention', status, index === 0)}</td>
+        <td>{reason ? point('attention', reason) : '—'}</td>
         <td>{point('responsibility', responsibility, index === 0)}</td>
       </tr>
     )
   })
-  return <div className="erp-wc-task-examples"><FilterChipGroup aria-label="任务样例分组" value={group} options={DESIGN_TASK_GROUPS} onChange={setGroup} />{mobile ? <div className="erp-wc-card-list">{cards}</div> : <div className="erp-wc-table-wrap"><table className="erp-wc-task-table" data-table-lines="fixed" aria-label="电脑版任务列表样例"><thead><tr><th>办理事项 / 关联内容</th><th>来源 / 时间</th><th>状态 / 原因</th><th>负责岗位 / 办理人</th></tr></thead><tbody>{cards}</tbody></table></div>}</div>
+  return <div className="erp-wc-task-examples"><FilterChipGroup aria-label="任务样例分组" value={group} options={DESIGN_TASK_GROUPS} onChange={setGroup} />{mobile ? <div className="erp-wc-card-list">{cards}</div> : <div className="erp-wc-table-wrap"><table className="erp-wc-task-table" data-table-lines="fixed" aria-label="电脑版任务列表样例"><thead><tr><th>任务与关联内容</th><th>任务时间</th><th>状态</th><th>说明</th><th>岗位与办理人</th></tr></thead><tbody>{cards}</tbody></table></div>}</div>
 }
 
 function ProgressCards({ point, mobile }) {
@@ -256,7 +258,7 @@ function TrackingExample({ mobile, point, selectedPoint }) {
 function Scene({ topic, mobile, point, selectedPoint }) {
   switch (topic.key) {
     case 'task-cards': return <TaskCards point={point} mobile={mobile} />
-    case 'task-handling': return <div className="erp-wc-sample-panel"><div className="erp-wc-sample-tabs"><span>1 核对任务</span><strong>2 选择处理</strong><span>3 确认结果</span></div>{point('context', <TaskContext />, true)}{point('action', <><span className="erp-wc-input">转交任务</span><span>转交原因 <span className="erp-wc-required">必填</span></span><p className="erp-wc-input">发货资料已核对，请业务同事继续办理。</p><span>接收人</span><span className="erp-wc-input">示例接收员工</span></>, true)}{point('submit', <><strong>确认转交前</strong><span>核对接收人、转交原因和附件</span></>, true)}</div>
+    case 'task-handling': return <div className="erp-wc-sample-panel"><div className="erp-wc-sample-tabs"><strong>任务办理</strong><span>任务资料</span><span>同单关联</span><span>处理记录</span></div>{point('context', <TaskContext />, true)}{point('action', <><span className="erp-wc-input">转交任务</span><span>转交原因 <span className="erp-wc-required">必填</span></span><p className="erp-wc-input">发货资料已核对，请业务同事继续办理。</p><span>接收人</span><span className="erp-wc-input">示例接收员工</span></>, true)}{point('submit', <><strong>确认转交前</strong><span>核对接收人、转交原因和附件</span></>, true)}</div>
     case 'work-progress': return <ProgressCards point={point} mobile={mobile} />
     case 'work-tracking': return <TrackingExample mobile={mobile} point={point} selectedPoint={selectedPoint} />
     case 'work-exceptions': return <div className="erp-wc-sample-panel">{point('reason', <><div className="erp-wc-card-head"><strong>发货资料待补齐</strong><Tag color="error">尚未解除</Tag></div><p className="erp-wc-danger">收货信息未确认，当前发货办理受阻。</p></>, true)}{point('owner', <><span>出货单 · DEMO-CK-001</span><span>业务 · 示例员工</span></>, true)}{point('recovery', <><strong>处理记录</strong><span>10:26 · 已联系业务核对收货信息</span><span className="erp-wc-secondary">补齐资料，由有权限的责任人核对解除条件。</span></>, true)}</div>
@@ -301,14 +303,15 @@ function Scene({ topic, mobile, point, selectedPoint }) {
 export default function DevWorkCenterDesign({ topic: entry, active = true, initialPoint, rationale }) {
   const [params, setParams] = useSearchParams()
   const topic = getWorkCenterDesignTopic(entry.key, params.get('page') === 'mobile-tasks')
-  const { state } = useLocation()
+  const location = useLocation()
+  const { state } = location
   const root = useRef(null)
   const mobile = topic.devices.length === 1 || params.get('page') === 'mobile-tasks'
   const selected = topic.points.find((item) => item.key === (params.get('point') || initialPoint)) || topic.points[0]
   const index = topic.points.indexOf(selected)
   const origin = useRef(null)
   const update = (patch) => {
-    const next = new URLSearchParams(window.location.search)
+    const next = new URLSearchParams(designSourceSearch(location))
     Object.entries(patch).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key))
     setParams(next, { state, preventScrollReset: true })
   }
@@ -334,11 +337,11 @@ export default function DevWorkCenterDesign({ topic: entry, active = true, initi
   const point = (id, children, marked = false) => <Point key={id} id={id} marked={marked} topic={topic} selected={selected.key} select={select}>{children}</Point>
   return (
     <section ref={root} className="erp-design-work-center" aria-label="工作中心界面说明" data-design-topic={topic.key} data-design-device={mobile ? 'mobile' : 'desktop'}>
-      <header className="erp-wc-heading">
-        <div>
+      <div className="erp-wc-heading">
+        <header>
           <h2>{initialPoint === 'footer' ? '流程详情的返回与操作' : topic.title}</h2>
           {!initialPoint && <p>{topic.description}</p>}
-        </div>
+        </header>
         {topic.devices.length > 1 && (
           <Segmented
             aria-label="说明设备"
@@ -347,7 +350,7 @@ export default function DevWorkCenterDesign({ topic: entry, active = true, initi
             onChange={(value) => update({ page: value === 'mobile' ? 'mobile-tasks' : '' })}
           />
         )}
-      </header>
+      </div>
       <div className="erp-wc-layout">
         <figure className={`erp-wc-figure ${mobile ? 'is-mobile' : ''}`} aria-label="界面信息示意">
           <Scene topic={topic} mobile={mobile} point={point} selectedPoint={selected.key} />

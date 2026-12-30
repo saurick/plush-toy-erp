@@ -27,9 +27,12 @@ export async function assertTaskTitleFocusInteractions(page, row) {
   await closeWithMouse()
 
   // 从相邻控件按 Tab 返回，覆盖键盘事件发生在标题以外的情况。
-  await page.keyboard.press('Tab')
+  // macOS WebKit 使用 Option + Tab 将按钮纳入键盘导航。
+  const tabKey = process.platform === 'darwin' && page.context().browser().browserType().name() === 'webkit'
+    ? 'Alt+Tab' : 'Tab'
+  await page.keyboard.press(tabKey)
   assert.equal((await readFocus()).focused, false)
-  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press(`Shift+${tabKey}`)
   assert.deepEqual(
     await readFocus(),
     { focused: true, outlined: true },

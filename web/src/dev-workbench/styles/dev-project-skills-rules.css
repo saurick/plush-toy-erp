@@ -7,29 +7,11 @@
 }
 
 .erp-project-rules__table {
-  width: 100%;
   table-layout: fixed;
-  border-collapse: collapse;
-  line-height: 1.5;
-  text-align: start;
 }
 
 .erp-project-rules__table :is(th, td) {
-  padding: 9px 12px;
-  text-align: start;
   text-wrap: pretty;
-  overflow-wrap: anywhere;
-  border-block-start: 1px solid var(--erp-border);
-}
-
-.erp-project-rules__table th {
-  font-weight: 600;
-}
-
-.erp-project-rules__table thead {
-  color: var(--erp-text-muted);
-  background: var(--erp-surface-bg-soft);
-  font-size: var(--erp-font-small);
 }
 
 .erp-project-rules__scene {
@@ -244,6 +226,7 @@
 }
 
 @container (max-width: 900px) {
+  .erp-project-rules__table tr { height: auto; --erp-table-column-shadow: none; }
   .erp-project-rules__table :is(tbody, tr, th) { display: block; }
   .erp-project-rules__table thead { display: none; }
   .erp-project-rules__table colgroup { display: none; }

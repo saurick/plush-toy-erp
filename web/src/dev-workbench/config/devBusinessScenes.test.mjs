@@ -54,6 +54,116 @@ test('各链路泳道按动作引用定位，分组前后可达，同名动作�
   assert.equal(plan.declined.result, '变更结束 · 原计划有效')
 })
 
+const exceptionScenes = new Set([
+  'production_exception', 'purchase_quality_disposition', 'outsourcing_quality_disposition',
+  'purchase_posting_corrections', 'inventory_adjustment',
+])
+
+test('普通履约或专项异常链含未登记来源时拒绝构图', () => {
+  for (const [chainKey, sourceKey] of [
+    ['purchase_to_inventory', 'purchase_lot'],
+    ['outsourcing_quality_disposition', 'outsourcing_correction'],
+  ]) {
+    const businessChains = catalog.businessChains.map((chain) => {
+      if (chain.key !== chainKey) return chain
+      // 保留合法节点与步骤引用，确保失败来自路线登记而非缺失的输入对象。
+      const source = chain.nodes.find((node) => node.key === sourceKey)
+      return {
+        ...chain,
+        nodes: [...chain.nodes, { ...source, key: 'unknown_stage' }],
+        steps: chain.steps.map((step) => step.fromNodeKey === sourceKey
+          ? { ...step, fromNodeKey: 'unknown_stage' } : step),
+      }
+    })
+    assert.throws(() => buildBusinessScenes({ ...catalog, businessChains }, library), /阶段路线.*unknown_stage/u)
+  }
+})
+
+test('十一条链核对分支起点与出口，专项纠正链中轴也属于异常路线', () => {
+  assert.equal(scenes.length, 11)
+  assert.deepEqual(new Set(scenes.map(({ key }) => key)), new Set([
+    ...exceptionScenes, PRODUCTION_SCENE, 'sales_to_production', 'purchase_to_inventory',
+    'outsourcing_to_inventory', 'delivery_to_settlement', 'finance_payment_and_reversal',
+  ]))
+  for (const scene of scenes) {
+    const routes = new Map(scene.routes.map((section) => [section.key, section]))
+    assert.equal(new Set(scene.sections.map(({ key }) => key)).size, scene.sections.length, scene.key)
+    assert(routes.size > 0, scene.key)
+    for (const { key, branch, routeRole, rows } of scene.sections) {
+      const id = `${scene.key}/${key}`
+      if (exceptionScenes.has(scene.key)) assert.equal(routeRole, 'exception_route', id)
+      if (!branch) {
+        // 中轴上的审批关口沿已登记的步骤交接，末端用料审批通过跨链关系交付。
+        if (routeRole === 'blocking_branch') {
+          const next = scene.routes[scene.routes.indexOf(routes.get(key)) + 1]
+          const exits = next?.sources ?? catalog.businessChainOverview.relations
+            .filter((edge) => edge.fromChainKey === scene.key).map((edge) => edge.fromNodeKey)
+          assert(rows.some((row) => exits.includes(row.target)), id)
+        }
+        continue
+      }
+      assert(routes.has(branch.at), id)
+      if (branch.next != null) assert(routes.has(branch.next), id)
+      if (routeRole === 'blocking_branch') assert.equal(routes.get(branch.next)?.routeRole, 'mainline', id)
+      if (routeRole === 'non_blocking_branch') assert.equal(branch.next, undefined, id)
+      if (branch.exception) assert.equal(routeRole, 'exception_route', id)
+    }
+  }
+  assert.deepEqual(production.branches.map(({ key, branch }) => [key, branch.next]), [
+    ['change', 'prepare'], ['replan', 'prepare'], ['short', 'prepare'],
+    ['return', undefined], ['rework', 'pack'], ['exception', 'hand'],
+  ])
+})
+
+test('专项链逐条覆盖审批终态、执行分派、冲正和跨链回接', () => {
+  // 审批结束与执行后去向分开核对。同一执行命令可能有继续和报废两种业务结果。
+  const paths = {
+    production_exception: [
+      ['production_exception_decision_approval', 'reject_production_exception', 'rejected_end'],
+      ['production_exception_decision_approval', 'approve_production_exception', 'over_issue_end'],
+      ['production_exception_decision_approval', 'approve_production_exception', 'production_exception_execution', 'execute_production_exception', 'end'],
+      ['production_exception_decision_approval', 'approve_production_exception', 'warehouse_exception_execution', 'execute_warehouse_production_exception', 'warehouse_exception_end'],
+    ],
+    inventory_adjustment: [
+      ['submit_inventory_adjustment', 'inventory_adjustment_approval', 'reject_inventory_adjustment', 'rejected_end'],
+      ['submit_inventory_adjustment', 'inventory_adjustment_approval', 'approve_inventory_adjustment', 'inventory_adjustment_execution', 'post_inventory_adjustment', 'end'],
+    ],
+  }
+  const resumes = []
+  for (const key of exceptionScenes) {
+    const chain = catalog.businessChains.find((item) => item.key === key)
+    const scene = scenes.find((item) => item.key === key)
+    const steps = scene.sections.flatMap((section) => section.rows.map((row) => row.stepKey))
+    assert.deepEqual(steps.sort(), chain.steps.map((step) => step.key).sort(), key)
+    const definitions = new Set(chain.nodes.flatMap((node) => node.processDefinitionKeys))
+    assert.equal(definitions.size, paths[key] ? 1 : 0, key)
+    for (const id of definitions) {
+      const process = catalog.processDefinitions.find((item) => item.key === id)
+      assert(process, id)
+      assert.deepEqual(
+        process.nodes.filter((node) => node.type === 'end').map((node) => node.key).sort(),
+        paths[key].map((path) => path.at(-1)).sort(),
+        id
+      )
+      const expected = new Set(paths[key].flatMap((path) => path.slice(1).map((to, i) => `${path[i]}->${to}`)))
+      assert.deepEqual(new Set(process.edges.map((edge) => edge.key)), expected, id)
+    }
+    for (const { branch, rows } of scene.branches) {
+      if (branch.next) resumes.push([rows[0].stepKey, branch.next])
+    }
+  }
+  assert.deepEqual(resumes.sort(), [
+    ['adjusted_inventory_lot:reverses:inventory_operation', 'source-inventory_operation'],
+    ['purchase_adjustment_correction:reverses:posted_purchase_receipt', 'source-posted_purchase_receipt'],
+    ['purchase_return_correction:reverses:posted_purchase_receipt', 'source-posted_purchase_receipt'],
+  ])
+  const returns = catalog.businessChainOverview.relations.filter((edge) => edge.kind === 'returns_to')
+  assert.deepEqual(returns.map((edge) => [edge.fromChainKey, edge.fromNodeKey, edge.toChainKey, edge.toNodeKey]).sort(), [
+    ['production_exception', 'affected_wip', PRODUCTION_SCENE, 'wip_batch'],
+    ['purchase_quality_disposition', 'replacement_receipt', 'purchase_to_inventory', 'purchase_receipt'],
+  ])
+})
+
 test('岗位泳道只连接当前组有依据的交接，同次生成、独立检验与条件分支分开', () => {
   const composition = buildBusinessComposition(catalog, library, scenes)
   function paths(key, index = 0) {
@@ -416,4 +526,44 @@ test('同一分发函数下仍须核对具体流程、命令和岗位权限', ()
   ])
   assert.deepEqual(byId('transition:fact.production_wip_batch/PLANNED->OUTSOURCED').permissions, ['production.wip.read', 'outsourcing.material_issue.create'])
   assert.deepEqual(byId('action:packaging_confirmation:posts_fact:packaging_execution:start').permissions, ['warehouse.packaging.execute', 'production.wip.read'])
+})
+
+test('全部阶段使用四种履约路线，异常链保留原有交接和四种真实出口', () => {
+  const roles = new Set(['mainline', 'blocking_branch', 'non_blocking_branch', 'exception_route'])
+  for (const scene of scenes) {
+    for (const section of scene.sections) {
+      assert(roles.has(section.routeRole) && section.routeLabel, section.key)
+    }
+  }
+  assert.deepEqual(production.branches.map((section) => section.routeRole), [
+    'blocking_branch', 'blocking_branch', 'blocking_branch', 'non_blocking_branch', 'exception_route', 'exception_route',
+  ])
+  assert.match(get('short').branch.outcome, /入库过账后重算齐套/u)
+  assert.match(get('receive').hint, /手工批已接收/u)
+  assert.match(get('pack').hint, /已过账收仓单/u)
+  const scene = scenes.find(({ key }) => key === 'production_exception')
+  assert(scene.sections.every((item) => item.routeRole === 'exception_route'))
+  const { disposition } = get('exception')
+  assert.equal(disposition, scene.disposition)
+  assert.match(disposition.dispatch, /未收仓.*车间.*已收仓.*仓库/u)
+  const exits = disposition.exits.map((exit) => {
+    const { row, section } = resolve({ scene: exit.scene, stage: exit.stage })
+    if (exit.end || row.target === 'scrapped_wip') assert.equal(section.branch.next, undefined)
+    return [row.target, exit.end]
+  })
+  assert.equal(exits.length, 4)
+  assert.deepEqual(Object.fromEntries(exits), {
+    production_exception_rejected: 'rejected_end',
+    production_exception_over_issue: 'over_issue_end',
+    affected_wip: undefined,
+    scrapped_wip: undefined,
+  })
+  const process = catalog.processDefinitions.find((item) => item.processKey === 'production_exception_approval')
+  const { nodes } = process
+  for (const exit of disposition.exits.filter((item) => item.end)) {
+    assert(nodes.some((node) => node.key === exit.end && node.type === 'end'), exit.end)
+  }
+  const approve = nodes.find((node) => node.key === 'approve_production_exception')
+  assert.deepEqual(new Set(approve.ports.outputs.map((output) => output.to)),
+    new Set(['production_exception_execution', 'warehouse_exception_execution', 'over_issue_end']))
 })

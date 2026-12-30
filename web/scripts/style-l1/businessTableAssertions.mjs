@@ -1,4 +1,74 @@
 import assert from 'node:assert/strict'
+import path from 'node:path'
+import { expect } from 'playwright/test'
+import { isBusinessActionColumn, isBusinessCommandCell } from '../../src/erp/utils/businessMainTableColumns.mjs'
+
+export async function assertTableTopCorners(table) {
+  const headers = table.locator('thead > tr:first-child > th')
+  await expect(headers.first()).toHaveCSS('border-top-left-radius', '10px')
+  await expect(headers.last()).toHaveCSS('border-top-right-radius', '10px')
+  await expect(headers.first()).toHaveCSS('border-top-right-radius', '0px')
+  await expect(headers.last()).toHaveCSS('border-top-left-radius', '0px')
+}
+
+// 对照工作概览的销售订单汇总，独立量取实际单元格。图片行允许自然增高。
+export async function assertCompactGridSurface(table, outputDir, name) {
+  await assertTableTopCorners(table)
+  const head = table.locator('thead th').first()
+  const row = table.locator('tbody tr:not(.ant-table-measure-row)').first()
+  const edge = '1px solid rgb(188, 203, 194)'
+  const cells = row.locator(':scope > :is(td, th)')
+  await expect(head).toHaveCSS('border-inline-end', edge)
+  await expect(head).toHaveCSS('border-bottom', edge)
+  await expect(head).toHaveCSS('background-color', 'rgb(247, 249, 248)')
+  await expect(head).toHaveCSS('font-size', '12px')
+  await expect(head).toHaveCSS('font-weight', '650')
+  await expect(head).toHaveCSS('height', '40px')
+  await expect(head).toHaveCSS('padding', '4px 11px')
+  for (const index of [0, 1]) {
+    const cell = cells.nth(index)
+    await expect(cell).toHaveCSS('font-size', '13px')
+    await expect(cell).toHaveCSS('font-weight', '400')
+    await expect(cell).toHaveCSS('line-height', '19.5px')
+    await expect(cell).toHaveCSS('padding', '4px 11px')
+    await expect(cell).toHaveCSS('text-align', 'left')
+    await expect(cell).toHaveCSS('vertical-align', 'middle')
+    await expect(cell).toHaveCSS('border-bottom', '1px solid rgb(220, 228, 223)')
+    await expect(cell).toHaveCSS('box-shadow', 'rgb(220, 228, 223) -1px 0px 0px 0px inset')
+  }
+  await cells.first().hover()
+  await expect.poll(() => cells.first().evaluate((cell) => {
+    const bg = getComputedStyle(cell).backgroundColor
+    return bg === 'rgba(0, 0, 0, 0)' ? getComputedStyle(cell.parentElement).backgroundColor : bg
+  })).toBe('rgb(247, 249, 248)')
+  const page = table.page()
+  await page.mouse.move(1, 1)
+  const { x, y } = await head.boundingBox()
+  const shot = await page.screenshot({
+    path: path.join(outputDir, `${name}-grid.png`),
+    animations: 'disabled',
+    clip: { x, y, width: 1000, height: 185 },
+  })
+  // 同样的外阴影声明可能被相邻行遮挡，直接量取首列表头留白处的实际颜色。
+  const thickness = await page.evaluate(async (png) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${png}`
+    await image.decode()
+    const scale = image.width / 1000
+    const canvas = document.createElement('canvas')
+    canvas.width = 1
+    canvas.height = 10 * scale
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(image, -5 * scale, -35 * scale)
+    const { data } = ctx.getImageData(0, 0, 1, canvas.height)
+    let pixels = 0
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] === 188 && data[i + 1] === 203 && data[i + 2] === 194) pixels++
+    }
+    return pixels / scale
+  }, shot.toString('base64'))
+  assert.equal(thickness, 2, `${name} 表头下沿应完整显示 2 CSS px`)
+}
 
 export async function assertBusinessListSurfaceSpacing(page, label, { tableView = true } = {}) {
   const metrics = await page.locator('.erp-admin-outlet').first().evaluate((root) => {
@@ -199,31 +269,70 @@ export async function assertTableHeaderControlsFit(
   )
 }
 
-async function assertBusinessMainTableHasNoOperationColumn(
-  page,
-  { scenarioName }
-) {
-  const metrics = await page.evaluate(() => {
-    const tableCard = document.querySelector('.erp-business-data-table-card')
-    const headers = tableCard
-      ? Array.from(tableCard.querySelectorAll('.ant-table-thead th')).map(
-          (node) =>
-            String(node.textContent || '')
-              .replace(/\s+/g, ' ')
-              .trim()
-        )
-      : []
-    return { headers }
-  })
+// 同一工作区可能同时挂载多张主表。逐表核验，包括弹窗里的主表，排除明细子表及吸顶副本。
+export async function checkRenderedBusinessTables(page, scenarioName) {
+  const tables = await page.locator('.erp-business-data-table-card:visible').evaluateAll((cards) =>
+    cards.map((card) => {
+      const own = (node) => node.closest('.erp-business-data-table-card') === card &&
+        !node.closest('[data-table-sticky-header], .ant-table-expanded-row') &&
+        !node.parentElement.closest('td, th') && node.getClientRects().length
+      const headers = [...card.querySelectorAll('.ant-table-thead th')].filter(own)
+        .map((node) => node.textContent.trim())
+      const cells = []
+      for (const cell of card.querySelectorAll('.ant-table-tbody > tr[data-row-key] > td')) {
+        if (!own(cell)) continue
+        const controls = [...cell.querySelectorAll('button, a[href], [role="button"]')]
+          .filter((node) => node.getClientRects().length && !node.parentElement.closest('button, a[href], [role="button"]'))
+          // 图片预览和复制属于字段本身，不能把它们算作办理命令。
+          .filter((node) => !node.matches('.erp-product-gallery__trigger, .erp-business-copy-button'))
+        if (!controls.length) continue
+        const content = cell.cloneNode(true)
+        content.querySelectorAll('button, a[href], [role="button"]').forEach((node) => node.remove())
+        cells.push({
+          index: cell.cellIndex,
+          commands: controls.map((node) => node.innerText.trim() || node.getAttribute('aria-label') || ''),
+          hasData: Boolean(content.textContent.trim() || content.querySelector('img, input')),
+          marked: controls.some((node) => node.matches('[data-business-action-key], [data-business-action-role]')),
+          hasButton: controls.some((node) => node.matches('button:not(.ant-btn-link, .ant-btn-text)') && node.innerText.trim()),
+        })
+      }
+      // 只查同一主区的后续正文。分页、提示、弹层、表内展开及左右分栏不属于下挂的办理区。
+      const layout = card.closest('.erp-business-page-layout')
+      const box = card.getBoundingClientRect()
+      const stacked = layout && [...layout.querySelectorAll('table, form, [role="tablist"], [data-business-form-page]')].some((node) => {
+        if (node.closest('.erp-business-page-layout') !== layout || card.contains(node) ||
+            !(card.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) ||
+            node.closest('[role="dialog"]') !== card.closest('[role="dialog"]')) return false
+        const rect = node.getBoundingClientRect()
+        return rect.width > 0 && rect.height > 0 && rect.top >= box.bottom - 1 &&
+          rect.left < box.right && rect.right > box.left
+      })
+      const pagers = [...card.querySelectorAll('.ant-pagination')].filter(own)
+      const missingSize = card.dataset.tablePagination === 'enabled' &&
+        Number(card.dataset.tableTotal || card.dataset.tableRows) > 0 &&
+        (pagers.length !== 1 || ![...pagers[0].querySelectorAll('.ant-pagination-options-size-changer')].some(
+          (select) => own(select) && getComputedStyle(select).visibility === 'visible'
+        ))
+      return { headers, cells, stacked, missingSize }
+    })
+  )
+  for (const [index, { headers, cells, stacked, missingSize }] of tables.entries()) {
+    const name = `${scenarioName} 第 ${index + 1} 张业务主表`
+    assert(!missingSize, `${name}应显示每页条数选择，单页有记录时也要保留`)
+    assert(!stacked, `${name}下方不能追加另一张表或办理区，请用整页、页签或分栏`)
+    assert(headers.length > 0, `${name} 未找到业务主表表头`)
+    for (const title of headers) {
+      assert(!isBusinessActionColumn({ title }), `${name}不允许独立操作列「${title}」`)
+    }
+    for (const cell of cells) {
+      assert(!isBusinessCommandCell(cell), `${name}第 ${cell.index + 1} 列「${headers[cell.index] || '未命名'}」的记录动作应放在上方操作区`)
+    }
+  }
+  return tables.length
+}
 
-  assert(
-    metrics.headers.length > 0,
-    `${scenarioName} 未找到业务主表表头: ${JSON.stringify(metrics)}`
-  )
-  assert(
-    !metrics.headers.includes('操作'),
-    `${scenarioName} 业务主表不应再出现操作列: ${JSON.stringify(metrics)}`
-  )
+async function assertBusinessMainTableHasNoOperationColumn(page, { scenarioName }) {
+  assert(await checkRenderedBusinessTables(page, scenarioName), `${scenarioName} 未找到业务主表`)
 }
 
 async function assertBusinessMainTableInitialSelectionEmpty(

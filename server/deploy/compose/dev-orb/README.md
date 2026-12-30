@@ -12,6 +12,8 @@
 | S3 附件 | `http://127.0.0.1:18333`，独立桶 `plush-orb-dev-files` | `plush-erp-dev-orb_attachments-data` |
 | Jaeger | [查询界面](http://127.0.0.1:16687)，OTLP HTTP `127.0.0.1:14318` | `plush-erp-dev-orb_jaeger-data`，保留 7 天 |
 
+版本和镜像摘要见 [Compose 配置](compose.yml)。当前为 PostgreSQL 18.7、SeaweedFS 4.59、Jaeger 2.23.0。Jaeger 查询服务使用 `/api/v3/services`，单条追踪使用 `/api/v3/traces/{traceID}`。升级前保留原配置、数据库备份和三个卷的停写副本，在隔离端口恢复验证后再切换。切换后核对集群标识、原端口、附件与追踪，保留原连接选择。
+
 所有发布端口绑定 loopback。三个容器分别限制 1 CPU，内存上限为 512 / 768 / 192 MiB；服务随 Orb 启动，显式停止后保持停止。现有容器、端口、Docker context 和其他项目不作修改。
 
 私有状态位于 `~/.local/share/plush-toy-erp/orbstack/`：`compose.env`、`profiles/` 和 `profiles.json` 保存本机独立凭据与成组切换快照；`snapshot/` 保存 PG custom dump、配套附件及校验回执。目录权限为 `0700`、私有配置为 `0600`。这些文件不进入 Git 或源码包；Docker 数据卷和此目录都是恢复资产，不属于可随手清理的 `output/`。

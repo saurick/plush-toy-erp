@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Form, InputNumber, Space } from 'antd'
-import AppModal from '@/common/components/modal/AppModal.jsx'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import BusinessTextArea from '../../../erp/components/business-list/BusinessTextArea.jsx'
 import { workflowTaskActionInput } from '../../../erp/utils/workflowTaskActionContract.mjs'
@@ -23,7 +22,7 @@ const SCENARIOS = [
   { value: 'offline', label: '连接暂时失败', error: '模拟连接失败，已保留填写内容。可切换正常办理后重试。' },
 ]
 
-export default function TaskHandlingExample({ row, roleName, receipt, onSave, onClose, inline = false }) {
+export default function TaskHandlingExample({ row, roleName, receipt, onSave }) {
   const example = TASK_HANDLING_EXAMPLES[row.key]
   const [scenario, setScenario] = useState('ok')
   const [decision, setDecision] = useState('complete')
@@ -110,5 +109,5 @@ export default function TaskHandlingExample({ row, roleName, receipt, onSave, on
       )}
     </>
   )
-  return inline ? content : <AppModal title="任务办理示例" open onCancel={onClose} footer={null} destroyOnHidden>{content}</AppModal>
+  return content
 }

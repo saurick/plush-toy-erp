@@ -16,7 +16,6 @@ import (
 
 	"github.com/go-kratos/kratos/v2/log"
 	"github.com/shopspring/decimal"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestJsonrpcDispatcher_QualityInspectionAPIChangesLotStatusWithoutInventoryTxn(t *testing.T) {
@@ -274,7 +273,7 @@ func TestJsonrpcDispatcher_OutsourcingReturnQualityInspectionIsSourceDriven(t *t
 		biz.PermissionOutsourcingOrderRead,
 	)
 	j := newQualityJSONRPCTestData(t, data, admin)
-	activateQualityTestCustomerConfig(t, j, customerConfigPublishParamsWithRevisionAndModuleState(
+	activateOperationalFactTestCustomerConfig(t, j, customerConfigPublishParamsWithRevisionAndModuleState(
 		t,
 		customerConfigPublishParams(t),
 		"2026.07.14.quality-outsourcing-enabled",
@@ -634,7 +633,7 @@ func TestJsonrpcDispatcher_QualityInspectionAPIRequiresEnabledModules(t *testing
 		"quality_inspections",
 		"read_only",
 	)
-	activateQualityTestCustomerConfig(t, j, readOnlyQualityConfig)
+	activateOperationalFactTestCustomerConfig(t, j, readOnlyQualityConfig)
 
 	_, createRes, err := j.handleQuality(adminCtx, "create_quality_inspection_draft", "quality-read-only-create", mustJSONRPCStruct(t, map[string]any{
 		"inspection_no":            "QI-MODULE-READONLY",
@@ -653,7 +652,7 @@ func TestJsonrpcDispatcher_QualityInspectionAPIRequiresEnabledModules(t *testing
 		t.Fatalf("read_only quality_inspections must not create quality inspection, got %d", count)
 	}
 
-	activateQualityTestCustomerConfig(t, j, customerConfigPublishParamsForRevision(t, "2026.06.28.quality-enabled"))
+	activateOperationalFactTestCustomerConfig(t, j, customerConfigPublishParamsForRevision(t, "2026.06.28.quality-enabled"))
 	createdID := createQualityDraftViaRPC(t, adminCtx, j, "QI-MODULE-ENABLED", receipt.ID, item.ID, lotID, fixtures)
 
 	readOnlyQualityUpdateConfig := customerConfigPublishParamsWithRevisionAndModuleState(
@@ -663,7 +662,7 @@ func TestJsonrpcDispatcher_QualityInspectionAPIRequiresEnabledModules(t *testing
 		"quality_inspections",
 		"read_only",
 	)
-	activateQualityTestCustomerConfig(t, j, readOnlyQualityUpdateConfig)
+	activateOperationalFactTestCustomerConfig(t, j, readOnlyQualityUpdateConfig)
 
 	_, submitRes, err := j.handleQuality(adminCtx, "submit_quality_inspection", "quality-read-only-submit", mustJSONRPCStruct(t, map[string]any{
 		"id": float64(createdID),
@@ -731,7 +730,7 @@ func TestJsonrpcDispatcher_FinishedGoodsQualityInspectionRequiresShipmentModuleE
 		"shipments",
 		"read_only",
 	)
-	activateQualityTestCustomerConfig(t, j, readOnlyShipmentConfig)
+	activateOperationalFactTestCustomerConfig(t, j, readOnlyShipmentConfig)
 
 	_, createRes, err := j.handleQuality(workflowJSONRPCAdminContext(), "create_finished_goods_quality_inspection_draft", "fg-shipment-read-only", mustJSONRPCStruct(t, map[string]any{
 		"inspection_no":         "QI-MODULE-FG-READONLY",
@@ -779,24 +778,8 @@ func newQualityJSONRPCTestData(t *testing.T, data *datarepo.Data, admin *biz.Adm
 		inventoryUC:      biz.NewInventoryUsecase(datarepo.NewInventoryRepo(data, logger)),
 		customerConfigUC: customerConfigUC,
 	}
-	activateQualityTestCustomerConfig(t, dispatcher, customerConfigPublishParams(t))
+	activateOperationalFactTestCustomerConfig(t, dispatcher, customerConfigPublishParams(t))
 	return dispatcher
-}
-
-func activateQualityTestCustomerConfig(t *testing.T, dispatcher *jsonrpcDispatcher, params *structpb.Struct) {
-	t.Helper()
-	if dispatcher == nil || dispatcher.customerConfigUC == nil {
-		t.Fatalf("customerConfigUC missing")
-	}
-	in, ok := customerConfigPublishInputFromParams(params.AsMap())
-	if !ok {
-		t.Fatalf("invalid customer config params: %#v", params.AsMap())
-	}
-	published, err := dispatcher.customerConfigUC.PublishCustomerConfig(context.Background(), in, 1)
-	if err != nil {
-		t.Fatalf("publish customer config %s err = %v", in.Revision, err)
-	}
-	activatePublishedCustomerConfigForTest(t, dispatcher.customerConfigUC, in, published, 1)
 }
 
 func createPostedQualityReceipt(t *testing.T, ctx context.Context, uc *biz.InventoryUsecase, fixtures inventoryTestFixtures, receiptNo, lotNo string) (*biz.PurchaseReceipt, *biz.PurchaseReceiptItem, int) {

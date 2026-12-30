@@ -15,7 +15,6 @@ import {
 import path from "node:path";
 import process from "node:process";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 
 import { readDatabaseRebuildPlan } from "./database-rebuild-controller.mjs";
 import {
@@ -37,6 +36,9 @@ import {
 import { sha256File, validateReleaseManifest } from "./release-catalog.mjs";
 import { runTargetPreflight } from "./target-preflight.mjs";
 import { classifyGitAncestryRelation } from "./git-ancestry-relation.mjs";
+import { isMainModule } from "../lib/cli.mjs";
+import { hasExactKeys, runChecked, fixedSshArgs } from "./executor-support.mjs";
+import { parseDeploymentArgs } from "./deployment-args.mjs";
 
 export const REMOTE_DATABASE_REBUILD_RECEIPT_CONTRACT =
   "plush.remote-database-rebuild-receipt/v1";
@@ -44,7 +46,6 @@ export const DATABASE_REBUILD_RECEIPT_FILE_SUFFIX = ".database-rebuild.json";
 
 const UUID_V4_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const SHA_PATTERN = /^[0-9a-f]{40}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 const ISSUE_PATTERN = /^(?:none|[a-z][a-z0-9_]{2,63})$/u;
 const SYSTEM_IDENTIFIER_PATTERN = /^(?:unknown|[0-9]{10,24})$/u;
@@ -54,31 +55,6 @@ const PUBLIC_TRANSFER_FILES = Object.freeze([
   "database-rebuild-manifest.json",
   "remote-database-rebuild.sh",
 ]);
-
-function hasExactKeys(value, expected) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const actual = Object.keys(value).sort();
-  const wanted = [...expected].sort();
-  return (
-    actual.length === wanted.length &&
-    actual.every((key, index) => key === wanted[index])
-  );
-}
-
-function runChecked(runCommand, command, args, options, label) {
-  const result = runCommand(command, args, {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    ...options,
-  });
-  if (result.error) {
-    throw new Error(`${label} could not start: ${result.error.message}`);
-  }
-  if (result.status !== 0) {
-    throw new Error(`${label} failed with exit ${String(result.status)}`);
-  }
-  return result;
-}
 
 function readReleaseManifest(file) {
   const absolute = realpathSync(file);
@@ -352,20 +328,6 @@ export function validateRemoteDatabaseRebuildReceipt(receipt, expected) {
     throw new Error("remote database rebuild receipt status is inconsistent");
   }
   return receipt;
-}
-
-function fixedSshArgs(target) {
-  return [
-    "-o",
-    "BatchMode=yes",
-    "-o",
-    "ConnectTimeout=8",
-    "-o",
-    "StrictHostKeyChecking=yes",
-    "-p",
-    String(target.ssh.port),
-    `${target.ssh.user}@${target.ssh.host}`,
-  ];
 }
 
 const PREPARE_REMOTE_INCOMING = String.raw`set -euo pipefail
@@ -733,62 +695,12 @@ export function executeDatabaseRebuild(
 }
 
 function parseArgs(argv) {
-  const options = {
-    operationId: "",
-    releaseManifest: "",
-    confirmation: "",
-    json: false,
-    help: false,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === "--json") {
-      options.json = true;
-      continue;
-    }
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (
-      ["--operation-id", "--release-manifest", "--confirmation"].includes(token)
-    ) {
-      const value = argv[index + 1];
-      if (!value || value.startsWith("--")) {
-        throw new Error(`${token} requires a value`);
-      }
-      const key = token
-        .slice(2)
-        .replace(/-([a-z])/gu, (_match, letter) => letter.toUpperCase());
-      options[key] = value;
-      index += 1;
-      continue;
-    }
-    throw new Error(`unsupported argument: ${token}`);
-  }
-  if (
-    !options.help &&
-    (!options.operationId || !options.releaseManifest || !options.confirmation)
-  ) {
-    throw new Error(
-      "--operation-id, --release-manifest and --confirmation are required",
-    );
-  }
-  return options;
+  return parseDeploymentArgs(argv, [
+    "--operation-id", "--release-manifest", "--confirmation",
+  ]);
 }
 
-function isMainModule() {
-  try {
-    return (
-      realpathSync(fileURLToPath(import.meta.url)) ===
-      realpathSync(process.argv[1])
-    );
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
     if (options.help) {

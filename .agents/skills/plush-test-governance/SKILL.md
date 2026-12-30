@@ -7,7 +7,7 @@ description: 按改动选择最小充分验证（plush-toy-erp）。用于选测
 
 # 项目测试治理 / Plush Test Governance
 
-**先识别可能漏检的错误。** 用能暴露该错误的最小检查补证。同版、同范围、同状态已有结果可复用，项目正式门禁照常执行。
+**按风险选择充分的验证。** 从能暴露偏差的反例入手。优先复用同版、同范围、同状态的有效证据，项目正式门禁照常执行。
 
 <!-- dev-docs:overview -->
 
@@ -53,7 +53,7 @@ node scripts/qa/run-test-gate.mjs --kind node --label focused -- node --test --t
 
 <!-- dev-docs:steps -->
 
-1. **定范围** 在仓库根按全局只读 Git 规则核对本轮差异、依赖、版本及外部改动。已有同版现场记录时只复核变化。
+1. **定范围** 在仓库根按全局只读 Git 规则核对本轮差异、依赖、版本及外部改动。已有记录先核适用性。证据冲突、失效或覆盖不足时，按影响补查依赖并复验。
 2. **读计划** `bash scripts/qa/affected.sh --plan` 后按需 `--run`。重复 `--file <仓库相对路径>` 只限定选测，证明独立交付用基线加精确候选的隔离副本。
 3. **补缺口** 按风险选同名测试、生成、浏览器、PDF 或迁移检查。缺条件标明受阻，修复后复验受影响项。
 
@@ -80,6 +80,8 @@ node scripts/qa/run-test-gate.mjs --kind node --label focused -- node --test --t
 
 ## 增长与容量验证 / Growth and Capacity Validation
 
+长列表、矩阵与报告用[首屏测量](../../../web/scripts/README.md#first-screen-checks)覆盖真实增长、阻断和窄屏，不以 DOM 存在或自动滚动后的可见性代替首屏。反例包括祖先裁剪、覆盖层、缺少同级入口和切换来源残留。
+
 页面增长测实际交互。查询、导出、批量或并发风险按[压力测试](../../../scripts/qa/README.md#核心业务压力测试--pressure)与[控制台入口](../../../docs/engineering/研发效能工作台设计.md#pressure-workbench)选档。固定版本、环境与负载，分清总量、单次范围和并发。对照延迟、吞吐、错误、资源、业务对账与恢复清理。仅报告实测范围和阈值，列出外推缺口。
 
 <a id="test-output"></a>
@@ -88,9 +90,9 @@ node scripts/qa/run-test-gate.mjs --kind node --label focused -- node --test --t
 
 <!-- dev-docs:paths -->
 
-- **单项结果** 一句给结论、实际执行数与证据入口。零执行、缺摘要、意外跳过均不得报通过。
+- **单项结果** 先给结论、实际执行数与证据入口。零执行、缺摘要、意外跳过均不得报通过。
 - **多项覆盖** 按风险并排显示环境、版本、通过／失败／跳过和未验证项。计划、已执行、受阻、不适用分开，命令与日志就近可查。
-- **失败定位** 标出首个偏差、影响与复验入口。先后决定结果时画[用例时序](../../../docs/design/可视化表达规范.md#test-case-sequence)，耗时比较按同一批次画等待与并行，并行耗时不可相加当作总时长。
+- **失败定位** 列出首个偏差、并列阻塞、影响与复验入口。先后决定结果时画[用例时序](../../../docs/design/可视化表达规范.md#test-case-sequence)，耗时比较按同一批次画等待与并行，并行耗时不可相加当作总时长。
 
 ## 执行流程 / Execution Guide
 

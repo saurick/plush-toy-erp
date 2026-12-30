@@ -45,6 +45,7 @@ export const productionArtifactForbiddenMarkers = Object.freeze([
   "研发控制台",
   "Engineering Delivery Workbench",
   "erp-dev-docs",
+  "virtual:plush-workbench-documents",
   "erp-dev-capability",
   "erp-dev-ui-design",
   "erp-design-preview.html",

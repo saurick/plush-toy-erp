@@ -10,8 +10,10 @@ import {
 } from "./manual-acceptance-core-contract.mjs";
 
 test("canonical units merge spelling aliases and preserve physical units", () => {
-  assert.equal(MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion, "2026.11.07-v9");
-  assert.equal(MANUAL_ACCEPTANCE_CORE_CONTRACT.runId, "20261107-V9");
+  assert.equal(MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion, "2026.12.29-v10");
+  assert.equal(MANUAL_ACCEPTANCE_CORE_CONTRACT.runId, "20261229-V10");
+  assert.equal(MANUAL_ACCEPTANCE_CORE_CONTRACT.anchorDateUtc, "2026-12-29T12:00:00.000Z");
+  assert.equal(MANUAL_ACCEPTANCE_CORE_CONTRACT.visiblePrefix, "YS10");
   assert.equal(MANUAL_ACCEPTANCE_CORE_CONTRACT.simulatedOnly, true);
   assert.equal(MANUAL_ACCEPTANCE_CORE_CONTRACT.realCustomerImport, false);
   assert.equal(MANUAL_ACCEPTANCE_CORE_UNITS.length, 8);
@@ -49,12 +51,10 @@ test("core contract accepts a coherent next version without code changes", () =>
   next.dataVersion = "2026.10.01-v8";
   next.runId = "20261001-V8";
   next.anchorDateUtc = "2026-10-01T12:00:00.000Z";
+  const originalPrefix = next.visiblePrefix;
   next.visiblePrefix = "YS8";
-  next.units.forEach((unit) => {
-    unit.code = unit.code.replace(/^YS9-/u, "YS8-");
-  });
   next.warehouses.forEach((warehouse) => {
-    warehouse.code = warehouse.code.replace(/^YS9-/u, "YS8-");
+    warehouse.code = warehouse.code.replace(originalPrefix + "-", next.visiblePrefix + "-");
   });
 
   assert.equal(validateManualAcceptanceCoreContract(next), next);

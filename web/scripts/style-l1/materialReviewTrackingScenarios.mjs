@@ -27,7 +27,7 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
         available: true,
         source_no: label,
         items: [
-        { kind: 'product', product_id: 901, name: '节庆毛绒礼盒', code: 'YS-261107V9', image_attachment_id: 8801 },
+        { kind: 'product', product_id: 901, name: '节庆毛绒礼盒', code: 'YS-261229V10', image_attachment_id: 8801 },
         { kind: 'product', product_id: 902, name: '小熊挂件', code: 'YS-261107V8' },
       ] },
       payload: { sales_order_id: 101, engineering_material_request_id: 51, source_task_contract: 'workflow.source-task/v1', source_task_producer: 'engineering_material_request.approval', source_task_intent_hash: 'a'.repeat(64) },

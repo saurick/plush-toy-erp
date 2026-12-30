@@ -1,0 +1,129 @@
+/* 表头的高度是单行基准，长标题仍可按表格用途换行。 */
+:where(table[data-table-kind]) > thead > tr > th,
+.erp-line-item-table > thead > tr > th,
+.app-table.ant-table-wrapper .ant-table-thead > tr > .ant-table-cell {
+  height: 40px;
+  border-bottom: 1px solid var(--erp-border-strong);
+  background: var(--erp-surface-bg-muted);
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  font-weight: 650;
+  line-height: 20px;
+  vertical-align: middle;
+}
+
+/* 原生表由自身裁切选中行和底色。clip 不创建滚动容器，吸顶仍跟随原来的滚动区。 */
+table[data-table-kind] {
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--erp-business-card-radius);
+  overflow: clip;
+}
+
+:where(table[data-table-kind]) {
+  width: 100%;
+  border: 1px solid var(--erp-border);
+  color: var(--erp-text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+:where(table[data-table-kind] > :is(thead, tbody, tfoot) > tr > :is(th, td)) {
+  padding: var(--erp-table-cell-padding-block) var(--erp-layout-small-cell-inline);
+  vertical-align: middle;
+  text-align: left;
+  border-bottom: 1px solid var(--erp-border);
+}
+
+/* 销售订单汇总、普通列表与查阅表使用同一份正文规格。图片及长内容自然撑高行。 */
+.app-table.ant-table-wrapper .ant-table-tbody > .ant-table-row > td,
+:where(table[data-table-kind] > tbody > tr > :is(th, td)) {
+  font-size: var(--erp-font-small);
+  line-height: 1.5;
+  font-weight: 400;
+}
+
+:where(table[data-table-kind] > tbody > tr),
+.app-table.ant-table-wrapper .ant-table-tbody > .ant-table-row > td {
+  height: var(--erp-row-height);
+}
+
+:where(table[data-table-kind] > tbody > tr:is(:hover, :focus-within)) {
+  background: var(--erp-surface-bg-soft);
+}
+
+:where(table[data-table-kind] > tbody > tr[aria-selected='true']) {
+  background: var(--erp-primary-softer);
+}
+
+:where(table[data-table-kind] > tbody > tr[aria-selected='true']:hover) {
+  background: var(--erp-primary-soft);
+}
+
+/* 吸顶后表头会离开表格起点，首尾单元格也需独立绘制上角。 */
+:where(table[data-table-kind] > thead > tr:first-child > th:first-child) {
+  border-start-start-radius: var(--erp-business-card-radius);
+}
+
+:where(table[data-table-kind] > thead > tr:first-child > th:last-child) {
+  border-start-end-radius: var(--erp-business-card-radius);
+}
+
+:where(table[data-table-kind] > :is(tbody, tfoot):last-child > tr:last-child > :is(th, td)) {
+  border-bottom: 0;
+}
+
+/* 表头列界始终可见。表体列线单独跟随外观设置。 */
+:where(table[data-table-kind]) > thead > tr > th:not(:last-child),
+.app-table.ant-table-wrapper .ant-table-thead > tr > .ant-table-cell:not(:last-child) {
+  border-inline-end: 1px solid var(--erp-border-strong);
+}
+
+/* 原生表格的外阴影可能被下一行盖住。边框内补一条线，与主表的吸顶下沿等厚。 */
+:where(table[data-table-kind]) > thead > tr:last-child > th {
+  box-shadow: inset 0 -1px 0 var(--erp-border-strong);
+}
+
+:where(table[data-table-kind='matrix']:not([data-column-align='left'])) > :is(thead, tbody) > tr > :is(th, td):where(:not(:first-child)) {
+  text-align: center;
+}
+
+:where(table[data-table-kind='matrix'] > thead > tr > th) {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+:where(table[data-table-kind='matrix']) [data-matrix-action] {
+  display: grid;
+  align-content: center;
+  width: 100%;
+  min-height: var(--erp-layout-control);
+  scroll-margin-block-start: 4em;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  text-align: inherit;
+  text-wrap: inherit;
+  cursor: pointer;
+}
+
+:where(table[data-table-kind='matrix']) [data-matrix-action]:hover {
+  color: var(--erp-primary-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+:where(table[data-table-kind='matrix']) [data-matrix-action]:is(:focus-visible, [aria-expanded='true'], [aria-pressed='true']) {
+  background: var(--erp-primary-soft);
+  outline: 2px solid var(--erp-primary);
+  outline-offset: 1px;
+}
+
+@media (max-width: 767px) {
+  :where(table[data-table-kind='matrix']) [data-matrix-action] {
+    min-height: 44px;
+  }
+}

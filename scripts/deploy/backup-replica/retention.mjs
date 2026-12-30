@@ -81,6 +81,21 @@ export function saveRetentionLedger(root, ledger, count = RETENTION_COUNT) {
   });
 }
 
+// 中断恢复必须先查本次保护清单，不能先移除索引再判断保护状态。
+export async function readCleanupProtection(root, source, ledger, records) {
+  const protection = {
+    ...readProtection(root),
+    ...((await source.protection?.()) ?? {}),
+  };
+  for (const name of Object.keys(records)) {
+    if (["cleaned", "cleaning"].includes(ledger.records[name]?.state) &&
+        !fs.existsSync(path.join(root, name))) {
+      requireValue(!protection[name]?.length, "pending_cleanup_protection_changed");
+    }
+  }
+  return protection;
+}
+
 export function readProtection(root) {
   const file = path.join(root, "retention-protection.json");
   if (!fs.existsSync(file)) return {};

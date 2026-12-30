@@ -17,6 +17,7 @@ import {
   validateTargetReleaseFetch,
 } from "./target-release-fetch.mjs";
 import { readBoundedPlainFile } from "../lib/file-digest.mjs";
+import { fixedSshArgs } from "./executor-support.mjs";
 
 export const TARGET_RELEASE_CACHE_CONTRACT = "plush.target-release-cache/v2";
 export const TARGET_RELEASE_CACHE_MODES = Object.freeze({
@@ -126,20 +127,6 @@ function plainDirectory(directory) {
     throw new Error("target cache bundle is invalid");
   }
   return realpathSync(absolute);
-}
-
-function fixedSshArgs(target) {
-  return [
-    "-o",
-    "BatchMode=yes",
-    "-o",
-    "ConnectTimeout=8",
-    "-o",
-    "StrictHostKeyChecking=yes",
-    "-p",
-    String(target.ssh.port),
-    `${target.ssh.user}@${target.ssh.host}`,
-  ];
 }
 
 function runChecked(runCommand, command, args, options, label) {

@@ -23,13 +23,13 @@ export const ROLE_HELP_GUIDES = Object.freeze([
         title: '查看业务汇总',
         description: '核对销售订单明细与已提交的工程用料。',
         path: '/erp/dashboard',
-        actionLabel: '打开工作概览',
+        actionLabel: '打开业务汇总',
       },
       {
         title: '跟踪交付进度',
-        description: '查订单和生产进度，定位交期、阻塞与当前处理人。',
+        description: '查订单和生产进度，定位交期、阻塞与当前办理人。',
         path: '/erp/business-dashboard',
-        actionLabel: '打开进度看板',
+        actionLabel: '打开交付进度',
       },
     ],
     workflow: [

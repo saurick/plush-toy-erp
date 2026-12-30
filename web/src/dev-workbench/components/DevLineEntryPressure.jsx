@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { DevLineEntrySheet } from './DevUIBusinessExamples.jsx'
@@ -48,7 +49,7 @@ export default function DevLineEntryPressure() {
         <Segmented aria-label="明细行数" value={size} options={lineEntryScales.map((value) => ({ value, label: `${value} 行` }))} onChange={reset} />
       </WorkbenchToolbar>
       <div className="erp-dev-tool-table-wrap">
-        <table data-table-lines="appearance" className="erp-dev-tool-table" aria-label="输入到下一帧回调的延迟（毫秒）">
+        <AppReadTable className="erp-dev-tool-table" aria-label="输入到下一帧回调的延迟（毫秒）">
           <thead><tr><th>明细行数</th><th>输入次数</th><th>首个样本（毫秒）</th><th>P95（毫秒）</th><th>最慢（毫秒）</th></tr></thead>
           <tbody>{lineEntryScales.map((scale) => {
             const result = results[scale]
@@ -63,7 +64,7 @@ export default function DevLineEntryPressure() {
             )
           })}
           </tbody>
-        </table>
+        </AppReadTable>
       </div>
       <p className="erp-dev-pressure-note">只记录本档最近 200 次输入到下一帧回调的耗时。P95 表示 95% 的输入在该时间内完成回调，建议至少输入 20 次。本地模拟不提交业务，不计入服务端压测报告。</p>
       <div ref={root} key={revision} className="erp-dev-entry-pressure__sheet">

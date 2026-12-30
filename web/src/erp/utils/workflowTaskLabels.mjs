@@ -46,7 +46,7 @@ export function getWorkflowResponsibilityParts({ roleKey, assigneeName = '', pen
   const role = getRoleDisplayName(roleKey, '待确认')
   const name = String(assigneeName || '').trim()
   const parts = [`岗位：${role}`]
-  if (name) parts.push(`处理人：${name}`)
+  if (name) parts.push(`办理人：${name}`)
   if (pending && (role !== '待确认' || name)) parts.push(approval ? '待审批' : '待处理')
   return parts
 }

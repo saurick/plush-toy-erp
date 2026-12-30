@@ -81,9 +81,9 @@ export function createHistoryRecordScenarios(deps) {
         })
       },
       verify: async (page) => {
-        const historyMenu = page.getByRole('menuitem', { name: '历史记录中心', exact: true })
+        const historyMenu = page.getByRole('menuitem', { name: '业务历史查询', exact: true })
         if (scenario.allowed) {
-          await expectHeading(page, '历史记录中心')
+          await expectHeading(page, '业务历史查询')
           await historyMenu.waitFor()
           await page.getByRole('combobox', { name: '历史记录类型', exact: true }).waitFor()
           await page.waitForFunction(() => !document.querySelector('.ant-spin-spinning'))
@@ -101,7 +101,7 @@ export function createHistoryRecordScenarios(deps) {
             await page.waitForURL('**/erp/dashboard')
             await expectHeading(page, '工作概览')
             await page.goto(new URL('/erp/history?source=materials', page.url()).href)
-            await expectHeading(page, '历史记录中心')
+            await expectHeading(page, '业务历史查询')
           }
           if (scenario.key === 'pmc') {
             assert.equal(new URL(page.url()).searchParams.get('source'), 'processes')
@@ -214,7 +214,7 @@ export function createHistoryRecordScenarios(deps) {
     viewport: { width: 1440, height: 900 },
     beforeNavigate: installRoute,
     verify: async (page) => {
-      await expectHeading(page, '历史记录中心')
+      await expectHeading(page, '业务历史查询')
       await assertQueryLayout(page)
       const table = page.locator('.ant-table-tbody')
       await table.getByText('HISTORY-001', { exact: true }).waitFor()
@@ -276,7 +276,7 @@ export function createHistoryRecordScenarios(deps) {
       assert(await table.locator('tr[data-row-key]').first().evaluate((node) => document.activeElement === node))
       assert.equal(await page.getByRole('button', { name: /前往所属模块/ }).count(), 0)
       assert.equal(new URL(page.url()).pathname, '/erp/history')
-      await expectHeading(page, '历史记录中心')
+      await expectHeading(page, '业务历史查询')
       await table.getByText('HISTORY-051', { exact: true }).waitFor()
       assert.equal(new URL(page.url()).searchParams.get('page'), '2')
       await table.getByText('HISTORY-051', { exact: true }).click()
@@ -677,7 +677,7 @@ export function createHistoryRecordScenarios(deps) {
       themeMode: 'dark',
       viewport: { width: 820, height: 1180 },
       verify: async (page) => {
-        await expectHeading(page, '历史记录中心')
+        await expectHeading(page, '业务历史查询')
         await assertQueryLayout(page)
         await page
           .locator('.ant-table-tbody')

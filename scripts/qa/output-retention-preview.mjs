@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { outputFileDigest } from "./lib/output-file-digest.mjs";
 import {
   existsSync,
   lstatSync,
@@ -17,6 +18,15 @@ import { fileURLToPath } from "node:url";
 
 export const OUTPUT_RETENTION_PREVIEW_CONTRACT =
   "plush.output-retention-preview/v1";
+// 复核时间与自动移动条件分开。失败现场只提醒。
+export const RETENTION_DAYS = Object.freeze({
+  screenshot: 1,
+  vite: 2,
+  report: 3,
+  log: 3,
+  acceptance: 3,
+  failure: 7,
+});
 export const OUTPUT_RETENTION_MANAGED_BUDGET_BYTES = 5 * 1024 ** 3;
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/u;
@@ -178,7 +188,7 @@ function chooseProtectedEntries(entries, keepNewest, protectedShas) {
     ) {
       keep.set(entry.relativePath, "referenced-sha");
     }
-    if (entry.metadataStatus === "invalid" || entry.hasSymbolicLink) {
+    if (entry.metadataStatus !== "read" || entry.hasSymbolicLink) {
       keep.set(entry.relativePath, "manual-review-required");
     }
   }
@@ -317,6 +327,90 @@ export function buildOutputRetentionPreview(
   };
 }
 
+// 只在手工深度复核中读取历史文件。统计内容相同的额外副本，不改变保留决策。
+export function inspectOutputHistory(repoRoot, now = Date.now()) {
+  const root = realpathSync(repoRoot);
+  const buckets = new Map();
+  const seen = new Set();
+  const summary = {
+    minimumAgeDays: RETENTION_DAYS.acceptance,
+    skippedLinks: 0,
+    sourceCopies: 0,
+    screenshots: { files: 0, bytes: 0, duplicateFiles: 0, duplicateBytes: 0 },
+    builds: { files: 0, bytes: 0, duplicateFiles: 0, duplicateBytes: 0 },
+  };
+  const cutoff = now - summary.minimumAgeDays * 86400000;
+  for (const folder of ["qa", "playwright", "style-l1"]) {
+    const base = path.join(root, "output", folder);
+    if (!existsSync(base)) continue;
+    if (realpathSync(base) !== base || !lstatSync(base).isDirectory()) {
+      throw new Error("历史产物目录身份异常");
+    }
+    const stack = [base];
+    while (stack.length) {
+      const dir = stack.pop();
+      if (realpathSync(dir) !== dir) throw new Error("历史目录已变化");
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isSymbolicLink()) {
+          summary.skippedLinks++;
+          continue;
+        }
+        const file = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === ".git" || entry.name === "node_modules") continue;
+          if (
+            /^(?:workbench-source(?:-[\w-]+)?|checkpoint-build-source)$/u.test(
+              entry.name,
+            )
+          )
+            summary.sourceCopies++;
+          stack.push(file);
+          continue;
+        }
+        if (!entry.isFile()) continue;
+        const isImage = entry.name.endsWith(".png");
+        if (
+          !isImage &&
+          !/^(?:plush-acceptance-server|candidate-server|server|node|[\w.-]+\.(?:tar|zip|tgz|tar\.gz|linux-amd64))$/u.test(
+            entry.name,
+          )
+        )
+          continue;
+        const info = lstatSync(file);
+        const id = info.dev + ":" + info.ino;
+        if (
+          !info.isFile() ||
+          info.mtimeMs >= cutoff ||
+          !info.size ||
+          seen.has(id)
+        )
+          continue;
+        seen.add(id);
+        const category = isImage ? "screenshots" : "builds";
+        summary[category].files++;
+        summary[category].bytes += info.size;
+        const key = category + ":" + info.size;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push({ file, info, category });
+      }
+    }
+  }
+  const buffer = Buffer.alloc(1024 * 1024);
+  for (const items of buckets.values()) {
+    if (items.length < 2) continue;
+    const hashes = new Set();
+    for (const { file, info, category } of items) {
+      const sha = outputFileDigest(file, info, buffer);
+      if (hashes.has(sha)) {
+        summary[category].duplicateFiles++;
+        summary[category].duplicateBytes += info.size;
+      }
+      hashes.add(sha);
+    }
+  }
+  return summary;
+}
+
 function currentHead(repoRoot) {
   const result = spawnSync("git", ["rev-parse", "HEAD"], {
     cwd: repoRoot,
@@ -333,6 +427,10 @@ function parseArgs(argv) {
   const options = { out: "", protectedShas: [], json: false, help: false };
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
+    if (token === "--history") {
+      options.history = true;
+      continue;
+    }
     if (token === "--json") {
       options.json = true;
       continue;
@@ -396,8 +494,9 @@ if (isMainModule()) {
     if (options.help) {
       console.log(`Usage:
   node scripts/qa/output-retention-preview.mjs \\
-    [--protect-sha <40-sha>] [--out output/dev-workbench/retention/previews/<name>.json] [--json]
+    [--history] [--protect-sha <40-sha>] [--out output/dev-workbench/retention/previews/<name>.json] [--json]
 
+--history 额外复核历史截图与构建副本，仅显示统计，不能用于删除。
 This command only produces a bounded review preview. It never deletes files
 and deliberately provides no --apply mode.`);
       process.exit(0);
@@ -406,12 +505,14 @@ and deliberately provides no --apply mode.`);
     const preview = buildOutputRetentionPreview(repoRoot, {
       protectedShas: [currentHead(repoRoot), ...options.protectedShas],
     });
+    if (options.history) preview.history = inspectOutputHistory(repoRoot);
     let outputPath = "";
     if (options.out) outputPath = writePreview(repoRoot, options.out, preview);
     console.log(
       options.json
         ? JSON.stringify({ ...preview, outputPath }, null, 2)
-        : `output retention preview: review_delete=${preview.summary.reviewDeleteEntries} bytes=${preview.summary.reviewDeleteBytes} output=${outputPath || "stdout-only"}`,
+        : `output retention preview: review_delete=${preview.summary.reviewDeleteEntries} bytes=${preview.summary.reviewDeleteBytes} output=${outputPath || "stdout-only"}` +
+            (options.history ? "\n" + JSON.stringify(preview.history) : ""),
     );
   } catch (error) {
     console.error(`[output-retention-preview] ${error.message}`);

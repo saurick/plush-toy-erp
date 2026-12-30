@@ -5,7 +5,7 @@ import { requireValue } from "./config.mjs";
 import { atomicBytes, atomicJSON, digest, now } from "./storage.mjs";
 import {
   planRetention,
-  readProtection,
+  readCleanupProtection,
   readRetentionLedger,
   recordCleanup,
   saveRetentionLedger,
@@ -77,19 +77,12 @@ export async function synchronize(
   );
   const records = readIndex(root, c.source.id);
   const ledger = readRetentionLedger(root, c.source.id);
-  const protection = {
-    ...readProtection(root),
-    ...((await source.protection?.()) ?? {}),
-  };
+  const protection = await readCleanupProtection(root, source, ledger, records);
   for (const name of Object.keys(records)) {
     if (
       ["cleaned", "cleaning"].includes(ledger.records[name]?.state) &&
       !fs.existsSync(path.join(root, name))
     ) {
-      requireValue(
-        !protection[name]?.length,
-        "pending_cleanup_protection_changed",
-      );
       const checksum = path.join(root, name.replace(".dump.age", ".sha256"));
       if (fs.existsSync(checksum)) {
         requireValue(

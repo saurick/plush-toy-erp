@@ -1405,7 +1405,7 @@ onCancel: () => resolve(false),
                 columns={batchColumns}
                 dataSource={displayedBatches}
                 pagination={false}
-                scroll={{ x: 800 }}
+                scroll={{ x: 800, y: 'min(28dvh, 240px)' }}
                 rowSelection={{
                   type: 'radio',
                   selectedRowKeys: selectedBatch ? [selectedBatch.id] : [],

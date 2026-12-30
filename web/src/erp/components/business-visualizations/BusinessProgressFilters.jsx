@@ -125,7 +125,7 @@ function ProgressOwnerFilter({ query, onChange }) {
     return () => controller.abort()
   }, [query.view, retry])
 
-  const label = '处理人或业务负责人'
+  const label = '办理人或业务负责人'
   return (
     <FilterField label={label}>
       <FilterSelect

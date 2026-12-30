@@ -144,7 +144,7 @@ for file in "${STAGED_FILES[@]}"; do
     web/src/dev-workbench/pages/* | \
     web/src/dev-workbench/styles/* | \
     web/src/dev-workbench/components/DevPageNav.jsx | \
-    web/src/dev-workbench/config/devHub.mjs | \
+    web/src/dev-workbench/config/devWorkspaceTools.mjs | \
     web/src/dev-workbench/config/devRoutes.mjs | \
     web/scripts/style-l1/scenarios.mjs | \
     web/scripts/style-l1/dev*Scenarios.mjs)

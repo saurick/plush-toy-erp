@@ -10,6 +10,9 @@ function readSource(relativePath) {
   )
 }
 
+// 查询失败时即使保留上次订单供核对，也要暂停导出。
+const orderExportGuard = /const blocked = loading \|\| Boolean\(queryFailure\)[\s\S]*?exportDisabled=\{blocked \|\| exporting \|\| total === 0\}/u
+
 const formalBusinessListCases = [
   {
     title: '主数据',
@@ -19,11 +22,13 @@ const formalBusinessListCases = [
   {
     title: '销售订单',
     path: '../pages/SalesOrdersPage.jsx',
+    exportGuard: orderExportGuard,
     completeList: /return routeSelectedID > 0 \? \{ id: routeSelectedID \} : orderListParams[\s\S]*?exportSalesOrders\(exportParams, \{ signal \}\)[\s\S]*?single \? \{ id: single.id \} : exportParams[\s\S]*?exportSalesWorkbook\(params, delivery, \{ signal \}\)/u,
   },
   {
     title: '采购订单',
     path: '../pages/PurchaseOrdersPage.jsx',
+    exportGuard: orderExportGuard,
     completeList: /listAllPurchaseOrders\(orderListParams,\s*\{ signal \}\)/u,
   },
   {
@@ -83,7 +88,7 @@ for (const pageCase of formalBusinessListCases) {
       readSource(pageCase.queryPath || pageCase.path),
       pageCase.completeList
     )
-    assert.match(source, /loading \|\| exporting/u)
+    assert.match(source, pageCase.exportGuard ?? /exportDisabled=\{loading \|\| exporting\b/u)
     assert.ok(
       source.includes('BusinessListToolbarActions') ||
         source.includes('列设置'),

@@ -64,3 +64,10 @@ test('audit pagination and export share server risk and exact document scope', (
   })
   assert.deepEqual(buildAuditLogParams({ ...filters, source: 'admin_manage', riskLevel: 'all' }), { source: 'admin_manage', actor_key: '员工甲', limit: 20, offset: 0 })
 })
+
+test('聚焦与关键词、风险和分页组合，重置后不发送 focus', () => {
+  assert.deepEqual(buildAuditLogParams({ focus: ' masterdata_changes ', riskLevel: 'warning', keyword: '茶色', offset: 20 }), {
+    focus: 'masterdata_changes', risk_level: 'warning', keyword: '茶色', limit: 20, offset: 20,
+  })
+  assert.equal(Object.hasOwn(buildAuditLogParams({ focus: '' }), 'focus'), false)
+})

@@ -251,11 +251,11 @@ write_files:
       }
 
       arch=linux-x64
-      n_version=10.2.0
-      node_version=24.22.1
+      n_version=12.0.0
+      node_version=24.24.0
       node_cache="/usr/local/n/versions/node/${node_version}"
-      go_version=1.26.12
-      pnpm_version=10.34.5
+      go_version=1.27.5
+      pnpm_version=10.34.10
       runner_version=19.3.0
 
       symlink_target_is() {
@@ -266,7 +266,7 @@ write_files:
 
       n_ready() {
         owned_executable_is /usr/local/bin/n &&
-          echo "e4f5baa2e912d3a39b50d9f617de03acf2b4eeb3590f0a4181123f8393da1a19  /usr/local/bin/n" | sha256sum --check --status &&
+          echo "237cd162702378f121786691965575098b40e11f80425c81b27c64ca662ae813  /usr/local/bin/n" | sha256sum --check --status &&
           [[ "$(/usr/local/bin/n --version)" == "$n_version" ]]
       }
 
@@ -301,12 +301,12 @@ write_files:
 
       govulncheck_ready() {
         owned_executable_is /usr/local/bin/govulncheck &&
-          /usr/local/bin/govulncheck -version | grep -Fqx 'Scanner: govulncheck@v1.6.0'
+          /usr/local/bin/govulncheck -version | grep -Fqx 'Scanner: govulncheck@v1.11.0'
       }
 
       shfmt_ready() {
         owned_executable_is /usr/local/bin/shfmt &&
-          [[ "$(/usr/local/bin/shfmt --version)" == v3.13.1 ]]
+          [[ "$(/usr/local/bin/shfmt --version)" == v3.15.0 ]]
       }
 
       atlas_ready() {
@@ -329,7 +329,7 @@ write_files:
       if ! n_ready; then
         n_archive="n-$n_version.tgz"
         download_file "https://registry.npmjs.org/n/-/$n_archive" "$work/$n_archive"
-        echo "ce52d7c1210c4200079ac5ed719c0db80d96e6b2dd009ca0e750c8e3bb9b0d613406cb348e2f6c6cadde0fabccee42a044b4c59bf8b8f85bc4e125efa616921e  $work/$n_archive" | sha512sum --check --strict
+        echo "cc00d430b05144f42a996376eb0c54e9aacddf2bdcb59365bef6041bf591bab2bb06e39d1acff86b085ec676c7f3c4b070d5e589f9ea291720453eaabf07d9e6  $work/$n_archive" | sha512sum --check --strict
         tar -xzf "$work/$n_archive" -C "$work" package/bin/n
         install -o root -g root -m 0755 "$work/package/bin/n" /usr/local/bin/n
         n_ready
@@ -337,7 +337,7 @@ write_files:
       if ! node_ready; then
         node_archive="node-v${node_version}-${arch}.tar.xz"
         download_file "https://nodejs.org/dist/v${node_version}/${node_archive}" "$work/$node_archive"
-        echo "6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6  $work/$node_archive" | sha256sum --check --strict
+        echo "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17  $work/$node_archive" | sha256sum --check --strict
         rm -rf "$node_cache"
         install -d -m 0755 "$node_cache"
         tar -xJf "$work/$node_archive" --strip-components=1 -C "$node_cache"
@@ -349,7 +349,7 @@ write_files:
       if ! pnpm_ready; then
         pnpm_archive="pnpm-${pnpm_version}.tgz"
         download_file "https://registry.npmjs.org/pnpm/-/${pnpm_archive}" "$work/$pnpm_archive"
-        echo "a4ee05f2f73658255bd6a89859c065a45c28a57daefae2c893a168ee2b73168c37b91e83e57ea67654ad03f03031746430e8bce38e362e042605fb8abc80192e  $work/$pnpm_archive" | sha512sum --check --strict
+        echo "d3f54fd81d194586d220d5aeb3989e627aa3cd0ad8a26162bae2a4a6e0a4178d5e99056d8d33f63034b0633da942c7f59f843baba3716a9837a826c9aaa01e4a  $work/$pnpm_archive" | sha512sum --check --strict
         rm -rf /opt/pnpm
         install -d -m 0755 /opt/pnpm
         tar -xzf "$work/$pnpm_archive" --strip-components=1 -C /opt/pnpm
@@ -360,16 +360,16 @@ write_files:
       if ! go_ready; then
         go_archive="go${go_version}.linux-amd64.tar.gz"
         download_file "https://go.dev/dl/${go_archive}" "$work/$go_archive"
-        echo "625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f  $work/$go_archive" | sha256sum --check --strict
+        echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $work/$go_archive" | sha256sum --check --strict
         rm -rf /usr/local/go
         tar -xzf "$work/$go_archive" -C /usr/local
         ln -sfn /usr/local/go/bin/go /usr/local/bin/go
       fi
       if ! govulncheck_ready; then
-        retry_command env GOPROXY=https://goproxy.cn,direct GOSUMDB=sum.golang.google.cn GOBIN=/usr/local/bin go install golang.org/x/vuln/cmd/govulncheck@v1.6.0
+        retry_command env GOPROXY=https://goproxy.cn,direct GOSUMDB=sum.golang.google.cn GOBIN=/usr/local/bin go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
       fi
       if ! shfmt_ready; then
-        retry_command env GOPROXY=https://goproxy.cn,direct GOSUMDB=sum.golang.google.cn GOBIN=/usr/local/bin go install mvdan.cc/sh/v3/cmd/shfmt@v3.13.1
+        retry_command env GOPROXY=https://goproxy.cn,direct GOSUMDB=sum.golang.google.cn GOBIN=/usr/local/bin go install mvdan.cc/sh/v3/cmd/shfmt@v3.15.0
       fi
       if ! atlas_ready; then
         download_file https://atlasgo.sh "$work/atlas-install.sh"
@@ -392,9 +392,9 @@ write_files:
         echo "9b642c14742b5db8622352c85f809ae6a588b6885a7d1a24caf8547e73eea7c9  $work/gitlab-runner-linux-amd64" | sha256sum --check --strict
         install -o root -g root -m 0755 "$work/gitlab-runner-linux-amd64" /usr/local/bin/gitlab-runner
       fi
-      test "$(node --version)" = v24.22.1
-      test "$(go env GOVERSION)" = go1.26.12
-      test "$(pnpm --version)" = 10.34.5
+      test "$(node --version)" = v24.24.0
+      test "$(go env GOVERSION)" = go1.27.5
+      test "$(pnpm --version)" = 10.34.10
   - path: /usr/local/sbin/plush-verify-runner-bootstrap
     permissions: '0755'
     content: |
@@ -415,10 +415,10 @@ write_files:
         test "$(runuser -l "$user" -s /bin/bash -c '/usr/local/bin/go env CGO_ENABLED')" = 1
       }
 
-      test "$(node --version)" = v24.22.1
-      test "$(go env GOVERSION)" = go1.26.12
-      test "$(pnpm --version)" = 10.34.5
-      test "$(runuser -u gitlab-runner -- /usr/local/bin/pnpm --version)" = 10.34.5
+      test "$(node --version)" = v24.24.0
+      test "$(go env GOVERSION)" = go1.27.5
+      test "$(pnpm --version)" = 10.34.10
+      test "$(runuser -u gitlab-runner -- /usr/local/bin/pnpm --version)" = 10.34.10
       test "$(dpkg-query -W -f='${Status} ${Version} ${Architecture}' docker-buildx)" = 'install ok installed 0.30.1-0ubuntu1~24.04.1 amd64'
       test "$(dpkg-query -W -f='${Status} ${Version} ${Architecture}' docker-compose-v2)" = 'install ok installed 2.40.3+ds1-0ubuntu1~24.04.1 amd64'
       test "$(stat -Lc '%U:%G:%a' /usr/libexec/docker/cli-plugins/docker-buildx)" = root:root:755
@@ -455,8 +455,8 @@ write_files:
       atlas version | head -n 1 | grep -Eq 'version v?1[.]3[.]0([[:space:]]|$)'
       test "$(gitleaks version)" = 8.30.1
       test "$(gitlab-runner --version | awk '$1 == "Version:" {print $2; exit}')" = 19.3.0
-      govulncheck -version | grep -Fqx 'Scanner: govulncheck@v1.6.0'
-      test "$(shfmt --version)" = v3.13.1
+      govulncheck -version | grep -Fqx 'Scanner: govulncheck@v1.11.0'
+      test "$(shfmt --version)" = v3.15.0
       test "$(systemctl is-active docker)" = active
       systemctl cat gitlab-runner.service >/dev/null
       test "$(systemctl is-active gitlab-runner 2>/dev/null || true)" = inactive

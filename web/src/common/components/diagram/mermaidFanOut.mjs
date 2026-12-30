@@ -1,8 +1,8 @@
 import { arrowSpace } from './mermaidFlowRouting.mjs'
 
 const margin = 30
-const branch = 24
-const rowGap = 32
+const branch = 18
+const rowGap = 24
 
 // Compare the measured cards at their final scale. Keep the largest readable
 // layout, preferring the wider one when multiple arrangements fit at 100%.

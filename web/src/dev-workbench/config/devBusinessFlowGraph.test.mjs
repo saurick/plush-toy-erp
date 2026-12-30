@@ -5,7 +5,7 @@ import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import { WorkflowTaskDiscoveryCatalog as tasks } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
 import { buildFulfillmentExceptionGraph } from './devFulfillmentExceptionGraph.mjs'
 import { buildFulfillmentSubflow } from './devFulfillmentSubflow.mjs'
-import { buildBusinessFlowMermaid, splitBusinessFlowForPrint } from '../../common/components/diagram/mermaidGraph.mjs'
+import { buildBusinessFlowMermaid } from '../../common/components/diagram/mermaidGraph.mjs'
 import { connectionIndex } from '../../common/components/diagram/diagramConnections.mjs'
 import { buildFulfillmentOverview } from './devFulfillmentPresentation.mjs'
 import { buildMasterLifecycleGraph, buildFactRuleGraph } from './devBusinessRuleGraphs.mjs'
@@ -16,21 +16,6 @@ const graphs = [
   ...tasks.fulfillment_flow.map(buildFulfillmentSubflow).filter(Boolean),
   ...tasks.exception_guides.flatMap((guide) => guide.plans.flatMap((plan) => [null, ...guide.entry_stages].map((originStage) => buildFulfillmentExceptionGraph(guide, { planKey: plan.key, originStage, overview: !originStage })))),
 ]
-
-test('paper parts retain every relationship and isolated node without inventing links', () => {
-  for (const flow of [...graphs, { nodes: [{ key: 'a', label: '独立分类' }, { key: 'b', label: '另一分类' }], edges: [] }]) {
-    const parts = splitBusinessFlowForPrint(flow)
-    const relationships = (edges) => edges.map(({ from, to, label, condition }) => JSON.stringify([from, to, label, condition])).sort()
-    assert.deepEqual(relationships(parts.flatMap((part) => part.edges)), relationships(flow.edges))
-    assert.deepEqual([...new Set(parts.flatMap((part) => part.nodes.map((node) => node.key)))].sort(), flow.nodes.map((node) => node.key).sort())
-    for (const part of parts) {
-      assert(part.edges.length <= 3)
-      assert(part.nodes.length <= 6)
-      buildBusinessFlowMermaid(part)
-    }
-  }
-  assert.throws(() => splitBusinessFlowForPrint(graphs[0], 0), /positive/u)
-})
 
 test('the installed Mermaid parser preserves every registered node and edge', async () => {
   const window = new Window()

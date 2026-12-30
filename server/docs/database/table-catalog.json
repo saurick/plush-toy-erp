@@ -352,6 +352,16 @@
       "writeBoundary": "OperationalFactUsecase 从出货、采购入库、委外回货或显式财务动作创建、过账、结清和取消。"
     },
     {
+      "name": "finance_month_reviews",
+      "title": "财务与成本核对及交接版本",
+      "domain": "shipping-finance",
+      "kind": "Fact",
+      "purpose": "按月份和分项保存经办、复核、退回及业务依据，包含逐笔匹配、差异、当时来源和交接凭据。恢复须保留全部版本和幂等键。",
+      "boundary": "只记录人工核对与交接，不代替银行流水、过账或正式关账。",
+      "lifecycle": "按版本追加，重新核对保留旧结论。业务依据变化后原确认失效。",
+      "writeBoundary": "FinanceFactUsecase.MonthReview 通过仓储校验依据、版本和幂等键。"
+    },
+    {
       "name": "finance_payments",
       "title": "收付款单",
       "domain": "shipping-finance",
@@ -590,6 +600,16 @@
       "boundary": "事件证明命令处理结果，不代表领料、WIP、完工或库存事实。",
       "lifecycle": "只追加、不可修改、不可删除；每个 actor、command 和幂等 key 保持唯一。",
       "writeBoundary": "ProductionOrderRepo 在生产订单命令事务中写入。"
+    },
+    {
+      "name": "production_cost_reviews",
+      "title": "工单成本核对版本",
+      "domain": "shipping-finance",
+      "kind": "Fact",
+      "purpose": "按工单和月份保存成本核对输入、来源、分摊结果与核对人。人工依据与确认历史不可重建，备份恢复须保留版本、幂等键、原始输入、快照和跨月关联。",
+      "boundary": "核对快照用于追溯和跨月结转，不触发库存计价、财务过账或关账。",
+      "lifecycle": "同月按版本追加，历史不可更新或删除，按原快照查阅。",
+      "writeBoundary": "ProductionOrderUsecase.Costs 通过仓储串行核对来源、版本和幂等键后保存。"
     },
     {
       "name": "production_order_items",

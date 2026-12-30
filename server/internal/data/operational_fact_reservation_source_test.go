@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"server/internal/biz"
+	"server/internal/data/model/ent"
 	"server/internal/data/model/ent/stockreservation"
 
 	"github.com/go-kratos/kratos/v2/log"
@@ -151,4 +152,14 @@ func TestOperationalFactRepoCreateStockReservationFromSalesOrderRejectsInvalidSo
 	if count := client.StockReservation.Query().CountX(ctx); count != 0 {
 		t.Fatalf("invalid source state created %d reservations", count)
 	}
+}
+
+// 并发预留各自使用独立订单，避免同一销售行的锁掩盖库存超占。
+func reservationLine(t *testing.T, client *ent.Client, product, unit int, sku *int) *ent.SalesOrderItem {
+	t.Helper()
+	ctx := t.Context()
+	suffix := postgresTestSuffix()
+	customer := createSalesOrderTestCustomer(t, ctx, client, "RC-"+suffix, true)
+	order := client.SalesOrder.Create().SetOrderNo("RS-" + suffix).SetCustomerID(customer.ID).SetCustomerSnapshot(map[string]any{"name": customer.Name}).SetContactSnapshot(map[string]any{}).SetOrderDate(time.Now()).SetLifecycleStatus(biz.SalesOrderStatusActive).SaveX(ctx)
+	return client.SalesOrderItem.Create().SetSalesOrderID(order.ID).SetLineNo(1).SetProductID(product).SetUnitID(unit).SetNillableProductSkuID(sku).SetOrderedQuantity(decimal.NewFromInt(100)).SetLineStatus(biz.SalesOrderItemStatusOpen).SaveX(ctx)
 }

@@ -107,6 +107,10 @@ func (r *businessStatisticsRepo) deliveryQuery(q biz.BusinessStatisticsQuery) (s
 
 // Signed allocation/credit entries follow financeFactOutstandingAmounts:
 // reversal receipts subtract the original posting rather than replacing it.
+// 账龄与单据追溯使用同一核销及调整符号，冲正不能再次增加已收。
+const allocatedTotalSQL = `SUM(CASE WHEN status='POSTED' THEN amount WHEN status='REVERSED' THEN -amount ELSE 0 END)`
+const creditedTotalSQL = `SUM((CASE WHEN status='POSTED' THEN amount WHEN status='REVERSED' THEN -amount ELSE 0 END) * (CASE WHEN balance_direction='INCREASE' THEN -1 ELSE 1 END))`
+
 func (r *businessStatisticsRepo) receivableQuery(q biz.BusinessStatisticsQuery) (string, []any) {
 	args := []any{q.Currency, q.SnapshotAt.In(time.FixedZone("Asia/Shanghai", 8*3600)).Format("2006-01-02")}
 	date := progressDateSQL("f.due_at", r.reader.data.sqlDialect)
@@ -115,10 +119,10 @@ func (r *businessStatisticsRepo) receivableQuery(q biz.BusinessStatisticsQuery) 
 		days = "CAST(julianday($2)-julianday(due_date) AS INTEGER)"
 	}
 	cte := `WITH allocations AS (
- SELECT finance_fact_id,SUM(CASE WHEN status='POSTED' THEN amount WHEN status='REVERSED' THEN -amount ELSE 0 END) AS amount
+ SELECT finance_fact_id,` + allocatedTotalSQL + ` AS amount
  FROM finance_allocations GROUP BY finance_fact_id
 ), credits AS (
- SELECT finance_fact_id,SUM((CASE WHEN status='POSTED' THEN amount WHEN status='REVERSED' THEN -amount ELSE 0 END) * (CASE WHEN balance_direction='INCREASE' THEN -1 ELSE 1 END)) AS amount
+ SELECT finance_fact_id,` + creditedTotalSQL + ` AS amount
  FROM finance_credit_notes GROUP BY finance_fact_id
 ), balances AS (
  SELECT f.*,COALESCE(a.amount,0) AS allocated,COALESCE(n.amount,0) AS credited,

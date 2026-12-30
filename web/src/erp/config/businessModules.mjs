@@ -637,10 +637,10 @@ export const businessModuleDefinitions = Object.freeze([
     path: '/erp/finance/month-end-check',
     shortLabel: '月末检查',
     pageKind: 'formal',
-    description: '按月份查看各岗位的核对事项、试算进度及业务交接入口。',
+    description: '按月核对往来、流水、账款来源、三单与工单成本，独立复核后登记外部交接。',
     primaryEntity: '月末检查清单',
-    boundary: '成本状态只反映已纳入工单的当前试算。收付款沿用业务列表，凭证、关账、折旧和申报由现有系统办理。',
-    currentScope: ['岗位检查与交接清单', '跳转收付款等正式业务入口', '按所选月份读取成本试算状态'],
+    boundary: '经办与复核分开，试算另查全月工单覆盖。凭证、关账、折旧和申报由现有系统办理。',
+    currentScope: ['往来核对与出纳交接记录', '查阅来源、退回待核与复核', '按所选月份读取成本试算状态'],
   },
 ].map((moduleItem) => Object.freeze({ ...moduleItem, label: moduleItem.title })))
 

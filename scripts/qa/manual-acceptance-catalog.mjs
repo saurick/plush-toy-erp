@@ -554,7 +554,7 @@ const DESKTOP_PLANS = Object.freeze({
   "system-audit-logs": {
     isList: true,
     minimumRecords: 30,
-    minimumRecordUnit: "系统操作记录",
+    minimumRecordUnit: "操作审计日志",
     keyStates: ["成功", "失败", "账号调整", "状态变更", "跨日期"],
     whatToDo: [
       "你要按操作人、操作类型和时间范围查找，并打开成功与失败记录。",

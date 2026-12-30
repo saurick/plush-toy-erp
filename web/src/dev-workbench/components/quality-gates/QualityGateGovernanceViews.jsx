@@ -53,12 +53,8 @@ function renderGovernanceEvidence(row, catalog) {
 }
 
 export function GovernanceFilters({ catalog = false, values, onSearch, onFilter }) {
-  const narrow = !Grid.useBreakpoint().md
   return (
-    <WorkbenchToolbar
-      className="erp-dev-quality-view-tools"
-      tools={narrow ? null : <Space size={12}><Text type="secondary">● 纳入检查</Text><Text type="secondary">— 不适用</Text></Space>}
-    >
+    <div className="erp-dev-quality-view-tools erp-workbench-toolbar__controls">
       <div className="erp-dev-quality-view-search">
         <SearchInput
           allowClear
@@ -74,7 +70,7 @@ export function GovernanceFilters({ catalog = false, values, onSearch, onFilter 
         value={values.filter}
         onChange={onFilter}
       />
-    </WorkbenchToolbar>
+    </div>
   )
 }
 
@@ -157,6 +153,7 @@ export function GovernanceView({
     <WorkbenchSection flat className="erp-dev-quality-governance-view" aria-label="门禁目录结果">
       {loading && data ? <WorkbenchNotice tone="loading" title="正在刷新；以下为上次读取的门禁目录。" /> : null}
       {error ? <WorkbenchNotice tone="error" title="门禁目录读取失败" description={data ? '以下为上次读取，当前状态尚未核实。' : error} action={<Button onClick={onRetry}>重新读取</Button>} /> : null}
+      {!narrow && <Space size={12}><Text type="secondary">● 纳入检查</Text><Text type="secondary">— 不适用</Text></Space>}
       <Table
         aria-label="门禁目录"
         rowKey="key"

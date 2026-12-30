@@ -415,3 +415,36 @@ ${checks}`,
     assert.equal(fs.existsSync(receipt + ".check.log"), expected === 0, name);
   }
 });
+
+test("a missing indexed bundle requires a cleanup receipt even when it expires", async (t) => {
+  const f = fixture(t);
+  for (let i = 1; i <= 7; i++) f.add(i);
+  await f.sync();
+  const before = gitlabIndex(f.target, f.c.source.id);
+  const old = Object.keys(before).sort()[0];
+  fs.rmSync(path.join(f.target, old), { recursive: true });
+  f.add(0);
+  await assert.rejects(f.sync(), /gitlab_replica_missing/u);
+  assert.deepEqual(gitlabIndex(f.target, f.c.source.id), before);
+  const file = path.join(f.target, "retention-ledger.json");
+  const ledger = JSON.parse(fs.readFileSync(file, "utf8"));
+  ledger.records[old].state = "cleaning";
+  ledger.records[old].cleanupStartedAt = new Date().toISOString();
+  atomicJSON(file, ledger);
+  for (const key of f.bytes.keys()) if (key.startsWith(old + "/")) f.bytes.delete(key);
+  const protection = path.join(f.target, "retention-protection.json");
+  atomicJSON(protection, {
+    schemaVersion: "plush.retention-protection/v1",
+    protected: { [old]: ["restore"] },
+  });
+  await assert.rejects(f.sync(), /pending_cleanup_protection_changed/u);
+  assert.deepEqual(gitlabIndex(f.target, f.c.source.id), before);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), ledger);
+  fs.unlinkSync(protection);
+  f.source.protection = async () => ({ [old]: ["restore"] });
+  await assert.rejects(f.sync(), /pending_cleanup_protection_changed/u);
+  delete f.source.protection;
+  assert.equal((await f.sync()).retainedBundles, 7);
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).records[old].state, "cleaned");
+  assert.equal(gitlabIndex(f.target, f.c.source.id)[old], undefined);
+});

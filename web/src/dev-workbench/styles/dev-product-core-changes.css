@@ -16,31 +16,34 @@
   padding-inline-start: 16px;
 }
 
-.erp-dev-change-distribution {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
+.erp-dev-change-distribution,
 .erp-dev-change-distribution > div {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 8px;
+  min-width: 0;
 }
 
 .erp-dev-change-distribution button {
-  display: grid;
-  gap: 3px;
-  width: 9.5em;
-  padding: 4px 6px;
-  border: 1px solid transparent;
+  position: relative;
+  min-height: max(36px, var(--erp-touch-target, 0px));
+  padding: 2px 8px 6px;
+  white-space: nowrap;
+  border: 1px solid var(--erp-control-border);
   border-radius: 6px;
   background: transparent;
   color: var(--erp-primary-strong);
   font: inherit;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+}
+
+.erp-dev-change-distribution button svg {
+  position: absolute;
+  inset-inline-start: 8px;
+  bottom: 3px;
+  width: calc(100% - 16px);
 }
 
 .erp-dev-change-distribution button:is(:hover, [aria-pressed='true']) {
@@ -199,26 +202,16 @@
 }
 
 .erp-dev-product-changes-version-diff {
-  width: 100%;
   table-layout: fixed;
-  border-collapse: collapse;
 }
 
 .erp-dev-product-changes-version-diff th,
 .erp-dev-product-changes-version-diff td {
-  padding: 6px 8px;
-  border-block-end: 1px solid var(--erp-border);
-  text-align: start;
-  vertical-align: top;
   white-space: pre-wrap;
 }
 
 .erp-dev-product-changes-diff-label {
   width: 16%;
-}
-
-.erp-dev-product-changes-version-diff thead {
-  background: var(--erp-surface-bg-soft);
 }
 
 .erp-dev-product-changes-version-diff td[data-difference='removed'] {

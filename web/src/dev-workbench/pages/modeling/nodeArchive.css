@@ -11,12 +11,16 @@
 .erp-archive-filters {
   min-width: 0;
 }
+.erp-archive-filters > .erp-workbench-toolbar__controls {
+  flex-basis: min(100%, 480px);
+}
 .erp-archive-kinds {
   max-width: 100%;
   overflow-x: auto;
 }
 .erp-archive-search {
-  width: min(210px, 100%);
+  flex: 1 1 160px;
+  max-width: min(210px, 100%);
 }
 .erp-archive-scroll {
   position: relative;
@@ -26,12 +30,7 @@
   overscroll-behavior: contain;
 }
 .erp-archive-catalog {
-  width: 100%;
   table-layout: fixed;
-  border-collapse: separate;
-  border-spacing: 0;
-  text-align: start;
-  font: inherit;
 }
 .erp-archive-catalog col:nth-child(2) {
   width: 52px;
@@ -50,22 +49,6 @@
   top: 0;
   z-index: 1;
 }
-.erp-archive-catalog :is(th, td) {
-  text-align: start;
-  border-bottom: 1px solid var(--erp-border);
-  padding: 8px 10px;
-  line-height: 22px;
-  vertical-align: middle;
-}
-.erp-archive-catalog thead th {
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text-muted);
-  font-weight: 600;
-}
-.erp-archive-catalog tbody th {
-  font-weight: 550;
-  overflow-wrap: anywhere;
-}
 .erp-archive-catalog small {
   display: block;
   color: var(--erp-text-muted);
@@ -81,11 +64,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.erp-archive-catalog tbody tr:nth-child(odd) {
-  background: color-mix(in srgb, var(--erp-surface-bg-soft) 48%, var(--erp-surface-bg));
-}
-.erp-archive-catalog tbody tr:hover {
-  background: var(--erp-primary-softer);
+.erp-archive-catalog tbody tr {
   cursor: pointer;
 }
 .erp-archive-catalog tbody tr[aria-selected='true'] {
@@ -127,11 +106,31 @@
   font-size: var(--erp-font-emphasis);
   line-height: 1.55;
 }
+.erp-archive-reader__pager {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
 .erp-archive-reader {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   align-content: start;
+}
+.erp-model-split:not([data-split-layout='stack']) .erp-archive-reader {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.erp-model-split:not([data-split-layout='stack']) .erp-archive-reader > [role='tabpanel'] {
+  min-height: 200px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.erp-model-split:not([data-split-layout='stack']) .erp-archive-reader > :not([role='tabpanel']) {
+  flex-shrink: 0;
 }
 .erp-archive-summary {
   padding: 8px 10px;
@@ -190,7 +189,7 @@
 .erp-model-chart .erp-dev-visualization__figure-sheet {
   inline-size: max-content;
 }
-.erp-model-chart .erp-dev-visualization__figure:not(:fullscreen) .erp-dev-visualization__figure-viewport {
+.erp-model-chart .erp-dev-visualization__figure:where([data-layout='relations']):not(:fullscreen) .erp-dev-visualization__figure-viewport {
   height: clamp(310px, 47dvh, 430px);
 }
 .erp-model-chart[data-chart='layers']
@@ -242,6 +241,11 @@
   stroke: var(--erp-border-strong, var(--erp-border));
   stroke-width: 1.4;
 }
+.erp-model-plot-item[data-highlight] rect {
+  stroke: var(--erp-primary-strong);
+  stroke-width: 2.5;
+  stroke-dasharray: 6 3;
+}
 .erp-model-plot-item:is(:hover, :focus-visible, [aria-pressed='true']) rect {
   stroke: var(--erp-primary-strong);
   stroke-width: 2.6;
@@ -263,11 +267,11 @@
   padding: 12px;
   overflow: auto;
 }
-.erp-process-review
-  .erp-model-chart[data-chart='fulfillment']
-  .erp-dev-visualization__figure:not(:fullscreen)
-  .erp-dev-visualization__figure-viewport {
-  height: clamp(340px, 50vh, 590px);
+.erp-model-chart[data-chart='contract'] .erp-dev-visualization__figure:not(:fullscreen) .erp-dev-visualization__figure-viewport {
+  height: clamp(240px, 32dvh, 320px);
+}
+.erp-model-chart[data-chart='carrier'] .erp-dev-visualization__figure:not(:fullscreen) .erp-dev-visualization__figure-viewport {
+  height: 190px;
 }
 .erp-process-review code {
   font-size: 13px;
@@ -287,4 +291,13 @@
   .erp-model-split[data-split-layout='stack'] .erp-archive-scroll {
     min-height: 134px;
   }
+}
+
+.erp-model-binding .erp-dev-tool-table {
+  min-width: 0;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+.erp-model-binding th:first-child {
+  width: min(34%, 156px);
 }

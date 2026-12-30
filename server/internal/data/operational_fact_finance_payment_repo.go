@@ -632,16 +632,21 @@ func (r *operationalFactRepo) CreateFinanceCreditNote(ctx context.Context, in *b
 }
 
 func (r *operationalFactRepo) ReverseFinanceCreditNote(ctx context.Context, in *biz.FinanceCreditNoteReverse, actorID int, payloadHash string) (*biz.FinanceCreditNote, error) {
-	if replay, found, err := r.findFinanceCreditReplay(ctx, actorID, in.IdempotencyKey, payloadHash); err != nil || found {
-		return replay, err
-	}
 	tx, err := r.inv.beginInventoryDBTx(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer rollbackInventoryDBTx(ctx, tx, r.log)
-	if err := lockOperationalFactRow(ctx, tx, "finance_credit_notes", in.CreditNoteID, biz.ErrBadParam); err != nil {
+	factID, err := lockCreditNoteFinanceFact(ctx, tx, in.CreditNoteID)
+	if err != nil {
 		return nil, err
+	}
+	source, err := tx.client.FinanceCreditNote.Get(ctx, in.CreditNoteID)
+	if err != nil {
+		return nil, err
+	}
+	if source.FinanceFactID != factID || source.Status != biz.FinanceAllocationStatusPosted || source.ReversalOfCreditNoteID != nil {
+		return nil, biz.ErrBadParam
 	}
 	if replay, found, replayErr := r.findFinanceCreditReplayWithClient(ctx, tx.client, actorID, in.IdempotencyKey, payloadHash); replayErr != nil || found {
 		if replayErr != nil {
@@ -653,13 +658,6 @@ func (r *operationalFactRepo) ReverseFinanceCreditNote(ctx context.Context, in *
 		tx = nil
 		return replay, nil
 	}
-	source, err := tx.client.FinanceCreditNote.Get(ctx, in.CreditNoteID)
-	if err != nil {
-		return nil, err
-	}
-	if source.Status != biz.FinanceAllocationStatusPosted || source.ReversalOfCreditNoteID != nil {
-		return nil, biz.ErrBadParam
-	}
 	alreadyReversed, err := tx.client.FinanceCreditNote.Query().Where(financecreditnote.ReversalOfCreditNoteID(source.ID)).Exist(ctx)
 	if err != nil {
 		return nil, err
@@ -667,10 +665,7 @@ func (r *operationalFactRepo) ReverseFinanceCreditNote(ctx context.Context, in *
 	if alreadyReversed {
 		return nil, biz.ErrIdempotencyConflict
 	}
-	if err := lockOperationalFactRow(ctx, tx, "finance_facts", source.FinanceFactID, biz.ErrBadParam); err != nil {
-		return nil, err
-	}
-	fact, err := tx.client.FinanceFact.Get(ctx, source.FinanceFactID)
+	fact, err := tx.client.FinanceFact.Get(ctx, factID)
 	if err != nil {
 		return nil, err
 	}

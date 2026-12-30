@@ -8,7 +8,7 @@ export const layoutSpacing = Object.freeze({
   commandInline: 7,
   tableHeaderBlock: 10,
   smallCellInline: 11,
-  matrixCellInline: 6,
+  editorCellInline: 6,
   pagerBlock: 8,
   pagerInline: 10,
   control: 34,

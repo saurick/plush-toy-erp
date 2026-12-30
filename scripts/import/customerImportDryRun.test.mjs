@@ -577,3 +577,51 @@ function pickSummaryDeterministicFields(summary) {
     canExecuteRealImport: summary.canExecuteRealImport,
   };
 }
+
+test("客户和供应商重复匹配保留来源、阻断原因与各自负责人", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "partner-match-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const source = await readJson(sourceFixture);
+  const existing = await readJson(existingFixture);
+  const sample = source.sources.find((row) => row.domain === "customers");
+  source.sources = [];
+  for (const domain of ["customers", "suppliers"]) {
+    existing[domain] = [
+      { id: "a", code: "A", name: "Same" },
+      { id: "b", code: "B", name: "Same" },
+      { id: "c", code: "B", name: "Other" },
+    ];
+    for (const [suffix, fields] of [
+      ["code", { code: "B", name: "Other" }],
+      ["name", { name: "Same" }],
+      ["one", { code: "A", name: "Same" }],
+    ]) {
+      source.sources.push({ ...sample, rowNumber: source.sources.length + 1, domain, sourceId: domain + "-" + suffix, fields });
+    }
+  }
+  source.sources.push({ ...sample, rowNumber: 7, domain: "suppliers", sourceId: "factory", fields: { name: "Factory", partner_type: "加工厂" } });
+  const out = path.join(dir, "out");
+  const args = baseArgs(out);
+  args[1] = path.join(dir, "sample.json");
+  args[3] = path.join(dir, "existing.json");
+  await writeFile(args[1], JSON.stringify(source));
+  await writeFile(args[3], JSON.stringify(existing));
+  const result = runCli(args);
+  assert.equal(result.status, 0, result.stderr);
+  const candidates = await readJson(path.join(out, "candidates.json"));
+  const duplicates = await readJson(path.join(out, "duplicates.json"));
+  const queue = await readJson(path.join(out, "unresolved-queue.json"));
+  for (const [domain, role] of [["customers", "Sales"], ["suppliers", "Purchase"]]) {
+    assertCandidate(candidates, domain + "-one", { actionCandidate: "update", matchedExistingId: "a" });
+    for (const [type, ids] of [["code", ["b", "c"]], ["name", ["a", "b"]]]) {
+      const id = domain + "-" + type;
+      assertCandidate(candidates, id, { actionCandidate: "review", matchedExistingId: null });
+      const match = duplicates.find((d) => d.sourceReferences.some((ref) => ref.includes(id)));
+      assert.deepEqual(match.existingIds, ids);
+      assert.ok(queue.some((q) => q.sourceReference.includes(id) && q.severity === "block" &&
+        q.ownerRole === role + " / Data Import" && q.unresolvedType === "duplicate " + type));
+    }
+  }
+  assertCandidate(candidates, "factory", { actionCandidate: "review" });
+  assert.equal((await readJson(path.join(out, "validation-summary.json"))).canExecuteRealImport, false);
+});

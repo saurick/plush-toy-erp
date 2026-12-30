@@ -8,6 +8,7 @@ import {
 import { Button, Dropdown, Form, Space } from 'antd'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle, ORDER_TITLES } from '../config/businessModules.mjs'
+import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import {
   useReferenceRecords,
@@ -18,6 +19,7 @@ import RemoteReferenceSelect, {
 } from '../components/RemoteReferenceSelect.jsx'
 import { canReadReference } from '../utils/remoteReferences.mjs'
 import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
+import OrderQueryFeedback, { failedOrderQuery, useOrderQueryScope } from '../components/business-list/OrderQueryFeedback.jsx'
 import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
 import {
@@ -137,7 +139,6 @@ import {
   withLifecycleScopeSearchParam,
 } from '../utils/lifecycleScope.mjs'
 import {
-  canOpenRelatedDocumentPath,
   clearLinkedDocumentParams,
   linkedDocumentContext,
   linkedDocumentRequestKeyword,
@@ -225,7 +226,6 @@ export default function SalesOrdersPage() {
     'updated_at:desc'
   )
   const [orders, setOrders] = useState([])
-  const [referenceRefreshKey, setReferenceRefreshKey] = useState(0)
   const [customers, , mergeCustomers] = useReferenceRecords(adminProfile)
   const [units, setUnits] = useState([])
   const [total, setTotal] = useState(0)
@@ -234,7 +234,11 @@ export default function SalesOrdersPage() {
     current: 1,
     pageSize: DEFAULT_BUSINESS_PAGE_SIZE,
   })
-  const [selectedOrder, setSelectedOrder] = useState(null)
+  const [selectedRecord, setSelectedOrder] = useState(null)
+  const [queryFailure, setQueryFailure] = useState(null)
+  const lastQuery = useRef(null)
+  const blocked = loading || Boolean(queryFailure)
+  const selectedOrder = blocked ? null : selectedRecord
   const [engineeringOrderID, setEngineeringOrderID] = useState(null)
   const [materialRequestOrderID, setMaterialRequestOrderID] = useState(null)
   const canReviewMaterialRequest =
@@ -271,19 +275,7 @@ export default function SalesOrdersPage() {
     Number(selectedOrder?.id || 0) === Number(routeSalesOrderID)
       ? String(selectedOrder?.order_no || '').trim()
       : ''
-  const allowedMenuPaths = useMemo(
-    () => outletContext?.allowedMenuPaths || [],
-    [outletContext?.allowedMenuPaths]
-  )
-  const canOpenRelatedPath = useCallback(
-    (path) =>
-      canOpenRelatedDocumentPath({
-        path,
-        adminProfile,
-        allowedMenuPaths,
-      }),
-    [adminProfile, allowedMenuPaths]
-  )
+  const canOpenRelatedPath = useRelatedDocumentAccess(adminProfile, outletContext?.allowedMenuPaths)
   const contactLoadSeqRef = useRef(0)
   const lifecycleInFlightRef = useRef(false)
   const lifecycleAttemptsRef = useRef(createSourceBusinessActionAttemptStore())
@@ -583,10 +575,36 @@ export default function SalesOrdersPage() {
     statusFilter,
   ])
 
+  const scope = useOrderQueryScope(
+    adminProfile, routeSalesOrderID, sourceOnly, orderListParams, pagination, keyword, searchParams.toString(), sortFilter
+  )
+  const restoreQuery = (previous) => {
+    const { params } = previous
+    setKeyword(previous.keyword)
+    setLifecycleScope(params.lifecycle_scope)
+    setStatusFilter(params.lifecycle_status)
+    setCustomerFilter(params.customer_id || '')
+    setDateFilterField(params.date_field)
+    setDateFilterStart(params.date_from || '')
+    setDateFilterEnd(params.date_to || '')
+    setSortFilter(previous.sort)
+    setPagination(previous.pagination)
+    setSearchParams(previous.search, { replace: true })
+  }
+
   const loadOrders = useCallback(async () => {
     const request = beginLatestRequest('orders')
     setLoading(true)
     setStatusCounts(null)
+    if (lastQuery.current?.key !== scope.key) {
+      setSelectedOrder(null)
+      if (lastQuery.current?.source !== scope.source) {
+        lastQuery.current = null
+        setOrders([])
+        setTotal(0)
+        setQueryFailure(null)
+      }
+    }
     try {
       const routeSelectedID = Number(routeSalesOrderID || 0)
       const [result, routeOrder] = await Promise.all([
@@ -603,7 +621,7 @@ export default function SalesOrdersPage() {
           : Promise.resolve(null),
       ])
       if (!request.isCurrent()) {
-        return false
+        return null
       }
       reportSourceReadError?.(null)
       const listedOrders = Array.isArray(result?.sales_orders)
@@ -616,6 +634,8 @@ export default function SalesOrdersPage() {
         total: Number(result?.total || listedOrders.length || 0),
       })
       const nextOrders = exactPage.records
+      lastQuery.current = scope
+      setQueryFailure(null)
       setOrders(nextOrders)
       setTotal(exactPage.total)
       setStatusCounts(
@@ -635,8 +655,14 @@ export default function SalesOrdersPage() {
       return true
     } catch (error) {
       if (isRpcAbortError(error) || !request.isCurrent()) {
-        return false
+        return null
       }
+      const failure = failedOrderQuery(lastQuery.current, scope, error, '加载销售订单')
+      lastQuery.current = failure.previous
+      setQueryFailure(failure)
+      setSelectedOrder(null)
+      if (!failure.previous) setOrders([])
+      setTotal(0)
       if (reportSourceReadError) reportSourceReadError(error)
       else showPageLoadError(error, '加载销售订单')
       return false
@@ -651,6 +677,7 @@ export default function SalesOrdersPage() {
     orderListParams,
     pagination,
     reportSourceReadError,
+    scope,
     routeSalesOrderID,
     sourceOnly,
   ])
@@ -662,13 +689,6 @@ export default function SalesOrdersPage() {
   useEffect(() => {
     loadOrders()
   }, [loadOrders])
-
-  useEffect(() => {
-    return outletContext?.registerPageRefresh?.(() => {
-      setReferenceRefreshKey((key) => key + 1)
-      return loadOrders()
-    })
-  }, [loadOrders, outletContext])
 
   const {
     cancelOrderEdit,
@@ -1092,7 +1112,7 @@ export default function SalesOrdersPage() {
       navigate(targetPath)
     }
   }
-  useReferenceHydration(
+  const refreshCustomers = useReferenceHydration(
     {
       customers: {
         ids: [
@@ -1105,9 +1125,12 @@ export default function SalesOrdersPage() {
         enabled: canReadReference(adminProfile, 'customers'),
       },
     },
-    adminProfile,
-    referenceRefreshKey
+    adminProfile
   )
+  useEffect(() => outletContext?.registerPageRefresh?.(async () => {
+    const loaded = await loadOrders()
+    return loaded === true ? refreshCustomers() : loaded
+  }), [loadOrders, outletContext, refreshCustomers])
 
   return (
     <ReferenceRecordsProvider
@@ -1239,7 +1262,7 @@ export default function SalesOrdersPage() {
             <BusinessListToolbarActions
               exportItems={exportItems}
               onExport={exportOrders}
-              exportDisabled={loading || exporting || total === 0}
+              exportDisabled={blocked || exporting || total === 0}
               exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
               onOpenColumnOrder={openColumnOrder}
             />
@@ -1489,24 +1512,26 @@ export default function SalesOrdersPage() {
         </SelectionActionBar>
       </BusinessOperationPanel>
 
+      {!reportSourceReadError && <OrderQueryFeedback failure={queryFailure} loading={loading} onRetry={loadOrders} onRestore={restoreQuery} />}
       <BusinessDataTable
+        interactionBlocked={blocked}
         rowKey="id"
         loading={loading}
         columns={orderColumns}
         taskDetailColumns={taskDetailColumns}
         dataSource={orders}
-        pagination={createBusinessTablePagination({
+        pagination={!queryFailure && createBusinessTablePagination({
           pagination,
           total,
           onChange: (current, pageSize) => setPagination({ current, pageSize }),
         })}
-        emptyDescription="暂无销售订单"
+        emptyDescription={queryFailure ? '未能读取销售订单，请重新查询' : '暂无销售订单'}
         rowSelection={{
           type: 'radio',
           selectedRowKeys: selectedOrder?.id ? [selectedOrder.id] : [],
-          getCheckboxProps: () => ({ disabled: saving }),
+          getCheckboxProps: () => ({ disabled: saving || blocked }),
           onChange: (_keys, selectedRows) => {
-            if (saving) return
+            if (saving || blocked) return
             setSelectedOrder(selectedRows[0] || null)
           },
         }}
@@ -1514,11 +1539,11 @@ export default function SalesOrdersPage() {
           record.id === selectedOrder?.id ? 'ant-table-row-selected' : ''
         }
         onRow={
-          saving
+          saving || blocked
             ? undefined
             : (record) => ({ onClick: () => setSelectedOrder(record) })
         }
-        onOpenRecord={saving ? undefined : openSalesOrderRecord}
+        onOpenRecord={saving || blocked ? undefined : openSalesOrderRecord}
       />
 
       <SalesOrderDetailsModal

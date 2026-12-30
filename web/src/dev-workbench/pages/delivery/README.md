@@ -4,6 +4,8 @@
 
 侧栏常驻交付核对、客户配置、版本与发布、安全与恢复。
 
+候选资格将发布状态和准备条件放在同一张核对表，待核对筛选只改变可见行。安全核验在流程、状态、明细和恢复路径间切换，流程节点和核验对象独立保留。恢复证据随恢复路径查阅。版本操作记录等用户打开后再显示详情。
+
 [交付概览](../DevWorkbenchAreaPage.jsx)按环境展示核对图和版本对照。点节点看说明及入口，切换到[明细表](/__dev/delivery?format=table)按状态筛选客户配置、固定版本与制品、数据结构与迁移、目标环境、备份与恢复、发布回执六项检查。[数据库迁移](../DevDatabaseMigrationPage.jsx)、[版本发布](../DevVersionCenterPage.jsx)和[安全与恢复](../DevDrillRecoveryPage.jsx)各自组织范围、当前操作与结果。客户配置沿用相邻的[客户配置模块](../customer-config/README.md)。
 
 <!-- dev-docs:overview -->
@@ -38,11 +40,15 @@
 
 客户配置在对照区核对基线、字段和来源。预检查工作区，样本试跑查已有记录，影响图放在验证区下方。发布交接按已选目标与批次查检查结果及执行器交接。日常迁移页只读，本机启动恢复模式下才提供准备、确认与重启。
 
+演练清单在读取期间只显示核验进度和操作风险。当前建议与行标共用同一项有效判断，详情可查频率、触发条件和所需证据。判定见[演练证据与复核期限](../../../../../docs/engineering/security/运维安全与勒索恢复.md#recovery-drill-evidence)。
+
+交付摘要按[证据用途与所选目标](../../../../../docs/engineering/持续交付设计.md#delivery-evidence-scope)展示告警。仓库身份缺失会阻止创建发布，交付核对也不能沿用上次提交匹配制品。恢复演练仍按目标、已发布制品和回执核对，备份记录按轮换结果与时效判断。
+
 状态读取失败时保留可用的历史证据，并停用依赖新鲜证据的写操作；未读到版本或目标不能解释为不存在。安全检查缺少专门回执仍显示未核验，数据库恢复回执只证明自身范围。
 
 ## 验证
 
-1. 运行 `devDelivery`、`devDatabaseMigration`、`devRecovery`、`devHub`、`devTimestamp` 和相关样式合同测试。静态合同通过 `web/scripts/test/pageSources.mjs` 读取实际页面模块，避免拆分后漏查。
+1. 运行 `devDelivery`、`devDatabaseMigration`、`devRecovery`、`devWorkspaceTools`、`devTimestamp` 和相关样式合同测试。静态合同通过 `web/scripts/test/pageSources.mjs` 读取实际页面模块，避免拆分后漏查。
 2. 在 `web/` 运行 `dev-delivery-workspace-views-desktop` 核对四个菜单的首屏、子视图和窄屏布局。`dev-database-migration-history-desktop` 核对点击类型或双击记录查看回执、关闭后返回列表。准备证据、迁移准备与确认、版本计划、历史详情和恢复回执分别运行对应定向场景。
 3. 对本目录和四个入口执行 ESLint、局部 CSS 检查及 workbench 构建。浏览器使用隔离夹具，不执行实际目标发布、迁移或恢复。
 

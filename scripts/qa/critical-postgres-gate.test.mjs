@@ -57,6 +57,13 @@ test("quality and deployment tools keep Python scoped to Git closeout, native gu
     );
   }
   for (const file of sources) {
+    if (file === "web/dev-server/gemini-delegation.py") {
+      const imports = [...read(file).matchAll(/^\s*(?:from|import) ([a-z_]+)/gmu)];
+      assert.deepEqual(imports.map((match) => match[1]).sort(), [
+        "datetime", "fcntl", "json", "os", "pathlib", "re", "stat", "sys", "uuid",
+      ]);
+      continue;
+    }
     if (file === "web/dev-server/codex-subagents.py") {
       const imports = [...read(file).matchAll(/^\s*(?:from|import) ([a-z_]+)/gmu)];
       assert.deepEqual(imports.map((match) => match[1]).sort(), [
@@ -68,7 +75,8 @@ test("quality and deployment tools keep Python scoped to Git closeout, native gu
     if (file === "web/dev-server/devSubagentPolicyPlugin.mjs") {
       const source = read(file);
       const invocation = "execFile('python3', ['-I', script, intent ? 'apply' : 'status'],";
-      assert.match(source, /const script = join\(home, '\.codex', 'subagents\.py'\)/u);
+      assert(source.includes("runInstalledPolicy(join(home, '.codex', 'subagents.py'), './codex-subagents.py', intent)"));
+      assert(source.includes("runInstalledPolicy(join(home, '.codex', 'gemini-delegation.py'), './gemini-delegation.py', intent)"));
       const versionCheck = source.indexOf("if (!installed.equals(source)) throw");
       assert(versionCheck >= 0 && source.indexOf(invocation) > versionCheck);
       assert.doesNotMatch(source.replace(invocation, ""), /\bpython(?:[23](?:\.\d+)*)?\b/iu);
@@ -414,6 +422,7 @@ test("critical PostgreSQL registry covers every database helper-backed test", ()
   assert.equal(new Set(requiredPrefixes).size, requiredPrefixes.length);
   const helperBackedTests = helperBackedPostgresTests();
   const newlyCoveredTests = [
+    "TestFinanceMonthReviewConcurrentPostgres",
     "TestBusinessDocumentSearchPostgres",
     "TestDatabaseGovernancePostgresInventoryConstraints",
     "TestDatabaseGovernancePostgresPurchaseStatusConstraints",

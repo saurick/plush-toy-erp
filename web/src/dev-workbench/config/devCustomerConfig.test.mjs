@@ -75,6 +75,10 @@ test('devCustomerConfig: 汇总已接前端运行时的 yoyoosun 菜单配置', 
   assert.equal(summary.routeOnlyItemCount, 2)
   assert.equal(summary.formalPageCount, 31)
   assert.deepEqual(
+    summary.sections.find(({ title }) => title === '工作中心')?.items,
+    ['task-board', 'business-dashboard', 'global-dashboard']
+  )
+  assert.deepEqual(
     summary.sections.find(({ title }) => title === '生产管理')?.items,
     ['production-orders', 'production-progress', 'production-monthly-cost']
   )
@@ -89,7 +93,7 @@ test('devCustomerConfig: 汇总已接前端运行时的 yoyoosun 菜单配置', 
   assert.deepEqual(
     summary.sections.map((section) => section.title),
     [
-      '看板中心',
+      '工作中心',
       '基础资料',
       '销售管理',
       '产品工程',
@@ -917,7 +921,9 @@ test('devCustomerConfig: 配置字段直接显示路径和取值，技术状态�
   assert.match(source, /aria-label="客户包声明"/u)
   assert.match(source, /<code\b[^>]*>\{row\.path\}<\/code>/u)
   assert.match(source, /data-customer-value-label="记录条件">\s*\{row\.conditions\.length \? row\.conditions\.map/u)
-  assert.match(source, /data-customer-value-label="声明值">\s*<code\b[^>]*>\{row\.value\}<\/code>/u)
+  assert.match(source, /const value = <code\b[^>]*>\{row\.value\}<\/code>/u)
+  assert.match(source, /data-customer-value-label="声明值">\s*\{wide \? [^\n]+ : value\}/u)
+  assert.match(source, /<td colSpan=\{4\}[^>]*>\{value\}<\/td>/u)
 
   assert.doesNotMatch(source, />runtime off</)
   assert.doesNotMatch(source, />handler forbidden</)

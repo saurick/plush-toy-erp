@@ -1,14 +1,7 @@
 export const commandCenterGroups = Object.freeze([
   {
-    title: '看板中心',
+    title: '工作中心',
     items: [
-      {
-        key: 'workbench',
-        label: '工作概览',
-        shortLabel: '工作概览',
-        path: '/erp/dashboard',
-        description: '查看获准的销售订单、材料和收付款汇总。',
-      },
       {
         key: 'task-board',
         label: '任务管理',
@@ -18,10 +11,17 @@ export const commandCenterGroups = Object.freeze([
       },
       {
         key: 'business-board',
-        label: '进度看板',
+        label: '交付进度',
         shortLabel: '业务',
         path: '/erp/business-dashboard',
         description: '查看各类业务数量、办理情况和需要关注的事项。',
+      },
+      {
+        key: 'workbench',
+        label: '业务汇总',
+        shortLabel: '业务汇总',
+        path: '/erp/dashboard',
+        description: '查看获准的销售订单、材料核对、收付款汇总和经营统计。',
       },
     ],
   },

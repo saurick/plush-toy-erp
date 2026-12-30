@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { auditSources, getAuditActionOptions } from './auditActionFilters.mjs'
+import { auditFocusOptions, auditSources, getAuditActionOptions } from './auditActionFilters.mjs'
 
 test('each audit action belongs to exactly one source and can be cleared independently', () => {
   assert.deepEqual(getAuditActionOptions(''), [])
@@ -34,4 +34,22 @@ test('approval settings activation is a high-risk event-key filter under custome
   )
   assert.equal(auditSources.customer_config.actions[action].risk, 'high')
   assert.equal(Boolean(auditSources.customer_config.actions[action].byEventType), false)
+})
+
+test('重点聚焦使用受控查询值，主数据动作按风险分组', () => {
+  assert.deepEqual(auditFocusOptions.map(({ value }) => value), [
+    '', 'security_anomalies', 'sensitive_exports', 'privilege_control', 'masterdata_changes',
+  ])
+  const { actions } = auditSources.masterdata
+  for (const kind of ['customer', 'supplier', 'material', 'product', 'product_sku']) {
+    assert.equal(actions[`${kind}.created`].risk, 'normal')
+    assert.equal(actions[`${kind}.updated`].risk, 'normal')
+    assert.equal(actions[`${kind}.status_changed`].risk, 'warning')
+  }
+  for (const key of ['customer.terms_changed', 'supplier.terms_changed', 'bom.updated', 'bom.activated', 'bom.archived']) {
+    assert.equal(actions[key].risk, 'warning')
+  }
+  assert.equal(actions['bom.copied'].risk, 'normal')
+  assert.equal(actions['bom.created'].risk, 'normal')
+  assert.equal(auditSources.security.actions['auth.login_failure'].label, '登录失败')
 })

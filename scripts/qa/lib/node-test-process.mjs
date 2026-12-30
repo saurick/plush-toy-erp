@@ -45,8 +45,8 @@ export function nodeTestProcessArgs(args, { timeoutMs = NODE_TEST_LIMITS.timeout
 const SNAPSHOT_TIMEOUT_MS = 2000;
 
 // Linux 的 stat 第 2 字段允许空格、换行和右括号。只从最后一个右括号后
-// 读取状态、父进程、进程组和按系统页计量的 RSS，不读取命令行或环境。
-export function parseLinuxProcessStat(stat, pid, pageBytes) {
+// 读取进程关系、RSS 和可选的 CPU 计数，不读取命令行或环境。
+export function parseLinuxProcessStat(stat, pid, pageBytes, clockTicks = 0) {
   const prefix = String(pid) + " (";
   const end = stat.lastIndexOf(")");
   const fields = stat.slice(end + 2).split(" ", 22);
@@ -62,15 +62,24 @@ export function parseLinuxProcessStat(stat, pid, pageBytes) {
       ![ppid, pgid, rssPages].every(Number.isSafeInteger)) {
     throw Object.assign(new Error("invalid Linux process stat"), { code: "ERR_PROC_STAT" });
   }
-  return {
+  const row = {
     pid, ppid, pgid, rssMiB: rssPages * pageBytes / (1024 * 1024),
     zombie: fields[0] === "Z", executable: path.basename(stat.slice(prefix.length, end)),
   };
+  if (clockTicks) {
+    // 浏览器样本用启动时间区分 PID 复用。进程清理保持原有字段及检查范围。
+    if (![fields[11], fields[12], fields[19]].every((value) => /^\d+$/u.test(value))) {
+      throw Object.assign(new Error("invalid Linux process stat"), { code: "ERR_PROC_STAT" });
+    }
+    row.started = fields[19];
+    row.cpuMs = (Number(fields[11]) + Number(fields[12])) * 1000 / clockTicks;
+  }
+  return row;
 }
 
 // Parallel lanes sample every 100 ms. Avoid starting a new ps for each sample,
 // while retaining the full group membership needed for safe descendant cleanup.
-async function linuxProcessSnapshot(pageBytes) {
+export async function linuxProcessSnapshot(pageBytes, clockTicks = 0) {
   const started = performance.now();
   const rows = [];
   for (const entry of readdirSync("/proc")) {
@@ -78,7 +87,7 @@ async function linuxProcessSnapshot(pageBytes) {
     if (rows.length && rows.length % 64 === 0) await yieldToEventLoop();
     try {
       const stat = readFileSync(path.join("/proc", entry, "stat"), "utf8");
-      const row = parseLinuxProcessStat(stat, Number(entry), pageBytes);
+      const row = parseLinuxProcessStat(stat, Number(entry), pageBytes, clockTicks);
       if (row) rows.push(row);
     } catch (error) {
       // A short-lived worker can exit between the directory and file reads.
@@ -111,7 +120,7 @@ function macProcessSnapshot() {
   });
 }
 
-function ownedProcesses(rows, rootPid) {
+export function ownedProcesses(rows, rootPid) {
   const owned = new Set([rootPid]);
   let size;
   do {
@@ -119,6 +128,15 @@ function ownedProcesses(rows, rootPid) {
     for (const row of rows) if (owned.has(row.ppid)) owned.add(row.pid);
   } while (owned.size !== size);
   return rows.filter((row) => owned.has(row.pid));
+}
+
+// 长套件中系统会复用已退出的 PID。保留仍在运行的直接子进程的起始时间，
+// 即使本轮读取可执行文件名时发生了退出竞争，也不重置仍在场的进程。
+export function pruneWorkerDeadlines(workers, owned, runnerPid) {
+  const live = new Set(owned.filter((row) => row.ppid === runnerPid && !row.zombie).map((row) => row.pid));
+  for (const pid of workers.keys()) {
+    if (!live.has(pid)) workers.delete(pid);
+  }
 }
 
 // Each invocation owns a fresh process group. Detached descendants are killed
@@ -213,6 +231,7 @@ export async function runNodeTestProcess(args, {
       if (closed || reason) return;
       rows = snapshot;
       const owned = ownedProcesses(rows, child.pid).filter((row) => !row.zombie);
+      pruneWorkerDeadlines(workers, owned, child.pid);
       const total = owned.reduce((sum, row) => sum + row.rssMiB, 0);
       peakTotalRssMiB = Math.max(peakTotalRssMiB, total);
       for (const row of owned) {

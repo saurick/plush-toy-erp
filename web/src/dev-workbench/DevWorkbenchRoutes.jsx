@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
@@ -14,7 +14,6 @@ import {
   DEV_CUSTOMER_CONFIG_ROUTE,
   DEV_DATABASE_MIGRATION_ROUTE,
   DEV_DELIVERY_ROUTE,
-  DEV_DEVELOPMENT_RESOURCES_ROUTE,
   DEV_DOCS_ROUTE,
   isDevReadingDetail,
   DEV_PROJECT_SKILLS_ROUTE,
@@ -24,11 +23,9 @@ import {
   DEV_INTEGRATION_ROUTE,
   DEV_PERMISSION_RELATIONSHIPS_ROUTE,
   DEV_PRODUCT_CORE_ROUTE,
-  DEV_PRODUCT_ENGINEERING_ROUTE,
   DEV_UI_DESIGN_ROUTE,
   DEV_QUALITY_GATES_ROUTE,
   DEV_QUALITY_ROUTE,
-  DEV_STATUS_FLOWS_ROUTE,
   DEV_FLOW_EXPLORER_ROUTE,
   DEV_TASK_HANDLING_ROUTE,
   DEV_TESTING_ROUTE,
@@ -40,7 +37,7 @@ import {
 } from './config/devRoutes.mjs'
 import { createDevLazyRoute } from './config/devRouteModules.mjs'
 import { isDevDatabaseMigrationRecoveryActive } from './config/devRuntimeRecovery.mjs'
-import { resolveDevWorkspaceTool } from './config/devWorkspaceTools.mjs'
+import { devWorkspaceRedirect, resolveDevWorkspaceTool } from './config/devWorkspaceTools.mjs'
 import './styles/index.css'
 
 function applyDevWorkbenchFavicon(documentRef, href) {
@@ -55,20 +52,9 @@ function applyDevWorkbenchFavicon(documentRef, href) {
   if (!link.parentNode) documentRef.head.appendChild(link)
 }
 
-const importDevWorkbenchAreaPage = () =>
-  import('./pages/DevWorkbenchAreaPage.jsx')
-
-const DevProductEngineeringPage = createDevLazyRoute(
-  DEV_PRODUCT_ENGINEERING_ROUTE,
-  importDevWorkbenchAreaPage
-)
-const DevDevelopmentResourcesPage = createDevLazyRoute(
-  DEV_DEVELOPMENT_RESOURCES_ROUTE,
-  importDevWorkbenchAreaPage
-)
 const DevDeliveryPage = createDevLazyRoute(
   DEV_DELIVERY_ROUTE,
-  importDevWorkbenchAreaPage
+  () => import('./pages/DevWorkbenchAreaPage.jsx')
 )
 const DevProductCorePage = createDevLazyRoute(
   DEV_PRODUCT_CORE_ROUTE,
@@ -95,17 +81,13 @@ const DevProjectSkillsPage = createDevLazyRoute(
   () => import('./pages/DevProjectSkillsPage.jsx')
 )
 const DevFlowStateObservatoryPage = createDevLazyRoute(
-  DEV_STATUS_FLOWS_ROUTE,
+  DEV_BUSINESS_RULES_ROUTE,
   () => import('./pages/DevFlowStateObservatoryPage.jsx')
 )
 const DevTaskHandlingPage = createDevLazyRoute(DEV_TASK_HANDLING_ROUTE, () => import('./pages/DevTaskHandlingPage.jsx'))
 const DevFlowExplorerPage = createDevLazyRoute(
   DEV_FLOW_EXPLORER_ROUTE,
   () => import('./pages/DevFlowExplorerPage.jsx')
-)
-const DevBusinessRulesPage = createDevLazyRoute(
-  DEV_BUSINESS_RULES_ROUTE,
-  () => import('./pages/DevFlowStateObservatoryPage.jsx')
 )
 const DevUIDesignPage = createDevLazyRoute(
   DEV_UI_DESIGN_ROUTE,
@@ -149,13 +131,20 @@ const DevDrillRecoveryPage = createDevLazyRoute(
   () => import('./pages/DevDrillRecoveryPage.jsx')
 )
 
-function DevProductEngineeringEntry() {
-  const { search, hash } = useLocation()
-  // 既有项目图深链保留全部选择，在新的责任区继续查看。
-  if (new URLSearchParams(search).get('view') === 'relationships') {
-    return <Navigate to={{ pathname: DEV_DEVELOPMENT_RESOURCES_ROUTE, search, hash }} replace />
-  }
-  return <DevProductEngineeringPage areaKey={DEV_WORKBENCH_AREA_KEYS.productEngineering} />
+function WorkspaceRedirect() {
+  const { pathname, search, hash, state } = useLocation()
+  const target = devWorkspaceRedirect(pathname.replace(/\/+$/u, ''), search)
+  return <Navigate replace to={{ ...target, hash }} state={state} />
+}
+
+function TestingEntry({ gates = false }) {
+  const { pathname, search, hash } = useLocation()
+  const route = pathname.replace(/\/+$/u, '')
+  if (devWorkspaceRedirect(route, search)) return <WorkspaceRedirect />
+  const selection = resolveDevWorkspaceTool(route, search, hash)
+  if (selection?.view.review) return <ModelReviewPage tool={selection.tool} view={selection.view.review} />
+  const evidence = route === DEV_QUALITY_ROUTE && ['gaps', 'checks'].includes(new URLSearchParams(search).get('view'))
+  return gates || evidence ? <DevQualityGatesPage /> : <DevTestingPage />
 }
 
 function DevRouteLoadingFallback({ title = '正在加载研发控制台' }) {
@@ -174,11 +163,12 @@ export default function DevWorkbenchRoutes() {
   const source = current.state?.readingSource && isDevReadingDetail(current) ? current.state.readingSource : undefined
   const location = source || current
   const appTitle = import.meta.env.VITE_APP_TITLE || '毛绒玩具管理系统'
-  const workspaceTool = resolveDevWorkspaceTool(location.pathname, location.search, location.hash)?.tool
-  // 共享测试路由同时承载 CI 和环境核验，浏览器标题跟随当前任务。独立工具保留专用标题。
+  const selection = resolveDevWorkspaceTool(location.pathname, location.search, location.hash)
+  const workspaceTool = selection?.tool
+  // 共享测试路由同时承载用例和执行记录，浏览器标题跟随当前任务。独立工具保留专用标题。
   const route = location.pathname.replace(/\/+$/u, '')
   const taskTitle = [DEV_WORKBENCH_AREA_KEYS.productEngineering, DEV_WORKBENCH_AREA_KEYS.quality, DEV_WORKBENCH_AREA_KEYS.delivery].includes(workspaceTool?.areaKey)
-    && route !== DEV_VERSION_GUIDE_ROUTE && !(route === DEV_DATABASE_MIGRATION_ROUTE && isDevDatabaseMigrationRecoveryActive())
+    && !selection?.view.standaloneDocument && !(route === DEV_DATABASE_MIGRATION_ROUTE && isDevDatabaseMigrationRecoveryActive())
   const documentTitle = taskTitle
     ? `${workspaceTool.label} · ${appTitle}`
     : resolveDevPageTitle(location.pathname, appTitle)
@@ -207,54 +197,35 @@ const ModelReviewPage = React.lazy(() => import('./pages/model-review/ModelRevie
 
 function WorkbenchContent({ location }) {
   // 查阅独立的规则、事实与用例后仍能返回未发布的方案；离开控制台即释放。
-  const modelSession = useRef(null)
-  const selection = resolveDevWorkspaceTool(location.pathname, location.search, location.hash)
-  if (selection?.view.review) return <ModelReviewPage tool={selection.tool} view={selection.view.review} />
   return (
     <Routes location={location}>
-      <Route index element={<Navigate to={DEV_PRODUCT_ENGINEERING_ROUTE} replace />} />
-      <Route
-        path="product-engineering"
-        element={<DevProductEngineeringEntry />}
-      />
-      <Route
-        path="development-resources"
-        element={
-          <DevDevelopmentResourcesPage
-            areaKey={DEV_WORKBENCH_AREA_KEYS.developmentResources}
-          />
-        }
-      />
-      <Route
-        path="delivery"
-        element={
-          <DevDeliveryPage areaKey={DEV_WORKBENCH_AREA_KEYS.delivery} />
-        }
-      />
+      <Route index element={<Navigate to={DEV_FLOW_EXPLORER_ROUTE} replace />} />
+      <Route path="product-engineering" element={<WorkspaceRedirect />} />
+      <Route path="development-resources" element={<WorkspaceRedirect />} />
+      <Route path="delivery" element={<DevDeliveryPage />} />
       <Route path="product-core" element={<DevProductCorePage />} />
       <Route
         path="permission-relationships"
         element={<DevPermissionRelationshipsPage />}
       />
-      <Route element={<BusinessMapNavigation session={modelSession} />}>
-        <Route path="status-flows" element={<DevFlowStateObservatoryPage />} />
+      <Route element={<BusinessMapNavigation />}>
         <Route path="flow-explorer" element={<DevFlowExplorerPage />} />
       </Route>
       <Route path="task-handling" element={<DevTaskHandlingPage />} />
-      <Route path="business-rules" element={<DevBusinessRulesPage />} />
+      <Route path="business-rules" element={<DevFlowStateObservatoryPage />} />
       <Route path="infrastructure" element={<DevInfrastructurePage />} />
       <Route path="integration" element={<DevIntegrationPage />} />
+      <Route path="project-skills" element={<DevProjectSkillsPage />} />
       <Route element={<DevWorkspaceDocuments />}>
         <Route path="docs" element={<DevDocsPage />} />
-        <Route path="project-skills" element={<DevProjectSkillsPage />} />
         <Route path="visualization" element={<DevVisualizationPage />} />
       </Route>
-      <Route element={<DevTestingPage />}>
+      <Route element={<TestingEntry />}>
         <Route path="quality" element={null} />
         <Route path="testing" element={null} />
         <Route path="business-chain-audit" element={<DevBusinessChainAuditPage />} />
       </Route>
-      <Route path="quality-gates" element={<DevQualityGatesPage />} />
+      <Route path="quality-gates" element={<TestingEntry gates />} />
       <Route path="ui-design" element={<DevUIDesignPage />} />
       <Route path="customer-config" element={<DevCustomerConfigPage />} />
       <Route
@@ -264,7 +235,7 @@ function WorkbenchContent({ location }) {
       <Route path="version-center" element={<DevVersionCenterPage />} />
       <Route path="version-center/guide" element={<DevVersionGuidePage />} />
       <Route path="drill-recovery" element={<DevDrillRecoveryPage />} />
-      <Route path="*" element={<Navigate to={DEV_PRODUCT_ENGINEERING_ROUTE} replace />} />
+      <Route path="*" element={<Navigate to={DEV_FLOW_EXPLORER_ROUTE} replace />} />
     </Routes>
   )
 }

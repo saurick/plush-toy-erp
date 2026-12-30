@@ -203,8 +203,8 @@ func (uc *OutsourcingFactUsecase) saveOutsourcingFactDraft(ctx context.Context, 
 }
 
 func (uc *OutsourcingFactUsecase) PostOutsourcingFact(ctx context.Context, in *OperationalFactStatusMutation) (_ *OutsourcingFact, err error) {
-	ctx, finish := startBusinessTrace(ctx, "outsourcing.post_fact")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "outsourcing.post_fact")
+	defer endBusinessTrace(span, &err)
 	normalized, err := normalizeOperationalFactStatusMutation(in, false)
 	if uc == nil || uc.repo == nil || err != nil {
 		return nil, ErrBadParam
@@ -212,7 +212,9 @@ func (uc *OutsourcingFactUsecase) PostOutsourcingFact(ctx context.Context, in *O
 	return uc.repo.PostOutsourcingFact(ctx, normalized)
 }
 
-func (uc *OutsourcingFactUsecase) CancelPostedOutsourcingFact(ctx context.Context, in *OperationalFactStatusMutation) (*OutsourcingFact, error) {
+func (uc *OutsourcingFactUsecase) CancelPostedOutsourcingFact(ctx context.Context, in *OperationalFactStatusMutation) (_ *OutsourcingFact, err error) {
+	ctx, span := startBusinessTrace(ctx, "outsourcing.cancel_fact")
+	defer endBusinessTrace(span, &err)
 	normalized, err := normalizeOperationalFactStatusMutation(in, true)
 	if uc == nil || uc.repo == nil || err != nil {
 		return nil, ErrBadParam

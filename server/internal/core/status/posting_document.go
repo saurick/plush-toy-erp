@@ -50,14 +50,6 @@ func CanAddPurchaseReceiptItem(current string) bool {
 	return NormalizeUpperStatus(current) == PurchaseReceiptDraft
 }
 
-func CanAddPurchaseReturnItem(current string) bool {
-	return NormalizeUpperStatus(current) == PurchaseReturnDraft
-}
-
-func CanAddPurchaseReceiptAdjustmentItem(current string) bool {
-	return NormalizeUpperStatus(current) == PurchaseReceiptAdjustmentDraft
-}
-
 func PostPurchaseReceipt(current string) (PostingDocumentTransition, bool) {
 	return postDraftDocument(current, PurchaseReceiptPosted)
 }

@@ -74,21 +74,9 @@ func setSalesOrderDemandFieldsOnUpdate(update *ent.SalesOrderItemUpdateOne, in *
 		update.ClearProductID()
 	}
 	update.SetOrderCategory(in.OrderCategory).SetPreShipmentSampleQuantity(in.PreShipmentSampleQuantity)
-	if in.RequestedProductName == nil {
-		update.ClearRequestedProductName()
-	} else {
-		update.SetRequestedProductName(*in.RequestedProductName)
-	}
-	if in.CustomerProductNo == nil {
-		update.ClearCustomerProductNo()
-	} else {
-		update.SetCustomerProductNo(*in.CustomerProductNo)
-	}
-	if in.ProcessRequirement == nil {
-		update.ClearProcessRequirement()
-	} else {
-		update.SetProcessRequirement(*in.ProcessRequirement)
-	}
+	replaceOptional(in.RequestedProductName, update.SetRequestedProductName, update.ClearRequestedProductName)
+	replaceOptional(in.CustomerProductNo, update.SetCustomerProductNo, update.ClearCustomerProductNo)
+	replaceOptional(in.ProcessRequirement, update.SetProcessRequirement, update.ClearProcessRequirement)
 }
 
 func validateSalesOrderCommercialEngineeringChange(ctx context.Context, client *ent.Client, id int, in *biz.SalesOrderItemMutation) error {

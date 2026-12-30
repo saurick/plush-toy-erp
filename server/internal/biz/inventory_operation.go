@@ -160,7 +160,9 @@ func (uc *InventoryOperationUsecase) SaveInventoryOperationDraft(ctx context.Con
 	}
 	return uc.repo.SaveInventoryOperationDraft(ctx, normalized)
 }
-func (uc *InventoryOperationUsecase) PostInventoryOperation(ctx context.Context, in *InventoryOperationMutation) (*InventoryOperation, error) {
+func (uc *InventoryOperationUsecase) PostInventoryOperation(ctx context.Context, in *InventoryOperationMutation) (_ *InventoryOperation, err error) {
+	ctx, span := startBusinessTrace(ctx, "inventory.post_operation")
+	defer endBusinessTrace(span, &err)
 	if !validInventoryOperationMutation(uc, in) {
 		return nil, ErrBadParam
 	}
@@ -176,7 +178,9 @@ func (uc *InventoryOperationUsecase) PostInventoryOperation(ctx context.Context,
 	}
 	return uc.repo.PostInventoryOperation(ctx, in)
 }
-func (uc *InventoryOperationUsecase) CancelInventoryOperation(ctx context.Context, in *InventoryOperationMutation) (*InventoryOperation, error) {
+func (uc *InventoryOperationUsecase) CancelInventoryOperation(ctx context.Context, in *InventoryOperationMutation) (_ *InventoryOperation, err error) {
+	ctx, span := startBusinessTrace(ctx, "inventory.cancel_operation")
+	defer endBusinessTrace(span, &err)
 	if !validInventoryOperationMutation(uc, in) {
 		return nil, ErrBadParam
 	}

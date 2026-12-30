@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Space, Typography } from 'antd'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import Table from '@/common/components/table/AppTable'
@@ -24,7 +25,8 @@ const hookRows = QUALITY_GATE_HOOK_GROUPS.flatMap((hook) => hook.files.map((file
 })))
 const preparationRows = Object.entries(QUALITY_GATE_HOOK_FILES)
   .filter(([file]) => !hookRows.some((row) => row.file === file))
-  .map(([file, entry]) => ({ file, ...entry }))
+  .map(([file, entry]) => ({ file, ...entry, stage: '准备' }))
+const guideRows = [...hookRows, ...preparationRows]
 const GUIDE_ONLY_VIEWS = QUALITY_GATE_RULE_VIEWS.filter(({ value }) => value !== 'catalog')
 
 function FlowReader({ flowKey, selectedNode, onFlow, onNode }) {
@@ -45,22 +47,7 @@ function FlowReader({ flowKey, selectedNode, onFlow, onNode }) {
   )
   return (
     <div>
-      <DevTaskNav
-        boxed
-        ariaLabel="门禁流程专题"
-        items={Object.entries(QUALITY_GATE_FLOWS).map(([value, item]) => ({
-          value,
-          label: item.label,
-        }))}
-        value={flowKey}
-        onChange={onFlow}
-        idPrefix="quality-flow-topic"
-      />
-      <div
-        role="tabpanel"
-        id={`quality-flow-topic-panel-${flowKey}`}
-        aria-labelledby={`quality-flow-topic-tab-${flowKey}`}
-      >
+      <div role="region" aria-label={flow.label}>
         <WorkbenchSection
           title={flow.title}
           description={flow.description}
@@ -143,30 +130,15 @@ function HookIndex({ selectedFile, onFile, onFlow }) {
         onRow={onRow}
         size="small"
         pagination={false}
-        dataSource={hookRows}
+        dataSource={guideRows}
         scroll={{ x: 720 }}
         columns={[
-          { title: 'Hook / 触发时机', key: 'hook', width: 180, render: (_, { hook }) => <><Text strong>{hook.name}</Text><div>{hook.when}</div></> },
+          { title: 'Hook / 触发时机', key: 'hook', width: 180, render: (_, { hook }) => hook ? <><Text strong>{hook.name}</Text><div>{hook.when}</div></> : '提交和推送准备' },
           { title: '环节', dataIndex: 'stage', width: 72 },
           { title: '事项', dataIndex: 'label', width: 160 },
-          { title: '检查对象与目的', key: 'purpose', render: (_, { hook, purpose }) => <>{purpose}<div><Text type="secondary">输入：{hook.input}</Text></div></> },
+          { title: '检查对象与目的', key: 'purpose', render: (_, { hook, purpose }) => <>{purpose}{hook && <div><Text type="secondary">输入：{hook.input}</Text></div>}</> },
         ]}
       />
-      <section className="erp-dev-reading-section">
-        <h3>提交和推送准备</h3>
-        <Table
-          aria-label="提交和推送准备"
-          rowKey="file"
-          onRow={onRow}
-          size="small"
-          pagination={false}
-          dataSource={preparationRows}
-          columns={[
-            { title: '事项', dataIndex: 'label' },
-            { title: '职责', dataIndex: 'purpose' },
-          ]}
-        />
-      </section>
       <AppPanel
         key={selectedFile}
         title={entry?.label || 'Hook 检查说明'}
@@ -254,19 +226,28 @@ export default function QualityGateRulesView({
   )
   return (
     <div ref={root} hidden={!active} className="erp-dev-quality-guide">
-      <WorkbenchSurface kind="operations">
-        <WorkbenchToolbar tools={tools}>
-          <DevTaskNav
-            boxed
-            ariaLabel="门禁规则内容"
-            items={sectionOnly ? GUIDE_ONLY_VIEWS : QUALITY_GATE_RULE_VIEWS}
-            value={guide}
-            onChange={selectGuide}
-            idPrefix="quality-rules"
+      <WorkbenchToolbar
+        surface
+        tools={tools}
+        actions={guide === 'flows' && (
+          <FixedFilterPicker
+            label="门禁流程专题"
+            options={Object.entries(QUALITY_GATE_FLOWS).map(([value, item]) => ({ value, label: item.label }))}
+            value={flowKey}
+            onChange={selectFlow}
           />
-        </WorkbenchToolbar>
+        )}
+      >
+        <DevTaskNav
+          boxed
+          ariaLabel="门禁规则内容"
+          items={sectionOnly ? GUIDE_ONLY_VIEWS : QUALITY_GATE_RULE_VIEWS}
+          value={guide}
+          onChange={selectGuide}
+          idPrefix="quality-rules"
+        />
         {guide === 'catalog' && filters}
-      </WorkbenchSurface>
+      </WorkbenchToolbar>
       <WorkbenchSurface
         role="tabpanel"
         id={`quality-rules-panel-${guide}`}

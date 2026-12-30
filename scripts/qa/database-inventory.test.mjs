@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -124,6 +126,24 @@ test("database inventory runtime never returns or logs the credential-bearing UR
     },
   });
   assert.doesNotMatch(JSON.stringify(report), /inventory-secret|postgres:\/\//u);
+});
+
+test("盘点报告按执行账号隔离，新建目录私有且不修改已有目录", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "plush-inventory-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(path.join(root, "psql"), "#!/bin/sh\necho '[]'\n", { mode: 0o700 });
+  const mode = (file) => statSync(file).mode & 0o777;
+  const existing = path.join(root, "existing");
+  mkdirSync(existing, { mode: 0o750 });
+  const previous = mode(existing);
+  for (const dir of [path.join(root, "new"), existing]) {
+    const file = path.join(dir, "inventory.json");
+    execFileSync(process.execPath, [path.join(import.meta.dirname, "database-inventory.mjs"), "--out", file], {
+      env: { ...process.env, PATH: root, LOCAL_DATABASE_ADMIN_URL: "postgresql://localhost:5432/postgres" },
+    });
+    assert.equal(mode(file), 0o600);
+    assert.equal(mode(dir), dir === existing ? previous : 0o700);
+  }
 });
 
 test("database inventory source has no destructive SQL or arbitrary command input", () => {

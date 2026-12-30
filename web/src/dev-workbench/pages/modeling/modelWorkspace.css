@@ -23,6 +23,19 @@
   gap: 8px;
 }
 
+/* 桌面优先给当前方案留出空间，窄屏按整组选项换行。 */
+.erp-model-versions__toolbar > .erp-workbench-toolbar__controls {
+  flex-basis: 580px;
+}
+.erp-model-versions__toolbar .erp-choice-popover {
+  max-inline-size: min(100%, 230px);
+}
+@media (min-width: 1440px) {
+  .erp-model-versions__toolbar .erp-choice-popover {
+    flex: 1 1 140px;
+  }
+}
+
 .erp-model-search {
   width: clamp(200px, 17vw, 265px);
   max-width: 100%;
@@ -192,67 +205,6 @@
 .erp-model-meter i {
   background: var(--erp-primary);
 }
-.erp-model-compose-foot {
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border-top: 1px solid var(--erp-border);
-  background: var(--erp-surface-bg-soft);
-}
-.erp-model-flow-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-}
-.erp-model-flow-list button {
-  display: flex;
-  align-items: center;
-  text-align: left;
-  gap: 10px;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  border: 1px solid var(--erp-border);
-  border-radius: 7px;
-  padding: 8px 12px;
-  background: var(--erp-surface-bg);
-  overflow-wrap: anywhere;
-}
-.erp-model-flow-list button > .erp-model-order {
-  font-variant-numeric: tabular-nums;
-  background: var(--erp-surface-bg-soft);
-  border: 1px solid var(--erp-border);
-  min-width: 26px;
-  border-radius: 5px;
-  text-align: center;
-}
-.erp-model-flow-list small {
-  margin-inline-start: auto;
-}
-.erp-model-flow-list button:hover {
-  background: var(--erp-primary-softer);
-}
-.erp-model-flow-list button[aria-pressed='true'] {
-  background: var(--erp-primary-soft);
-  color: var(--erp-primary-strong);
-  border-color: var(--erp-primary);
-}
-.erp-model-flow-list .erp-model-wire {
-  justify-self: start;
-  background: transparent;
-  border-color: transparent;
-  padding: 2px 16px;
-  color: var(--erp-text-muted);
-}
-.erp-model-wire[aria-current='step'] {
-  color: var(--erp-primary-strong);
-  font-weight: 600;
-}
-.erp-model-flow-list .erp-model-wire[data-warn='true'] {
-  border: 1px dashed currentColor;
-  font-weight: 600;
-}
-
 .erp-model-page,
 .erp-dev-flow-node-catalog {
   min-width: 0;
@@ -298,16 +250,13 @@
   font-weight: 400;
   color: var(--erp-text-muted);
 }
-.erp-model-dir-head,
-.erp-model-pager {
+.erp-model-dir-head {
   padding: 8px 12px;
   border-bottom: 1px solid var(--erp-border);
 }
 .erp-model-pager {
-  border-block: 1px solid var(--erp-border);
-  border-block-end: 0;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
+  padding: var(--erp-layout-pager-block) var(--erp-layout-pager-inline);
+  border-top: 1px solid var(--erp-border);
 }
 .erp-model-link:hover,
 .erp-model-directory button:hover {

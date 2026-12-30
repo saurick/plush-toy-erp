@@ -1,7 +1,8 @@
-import { DEV_FLOW_DEFAULT_SCENE as PRODUCTION_SCENE, DEV_STATUS_FLOWS_ROUTE } from './devRoutes.mjs'
+import { DEV_FLOW_DEFAULT_SCENE as PRODUCTION_SCENE, DEV_FLOW_EXPLORER_ROUTE } from './devRoutes.mjs'
 import { buildFulfillmentSubflow } from './devFulfillmentSubflow.mjs'
 import { buildFulfillmentRelations, CUTTING_START } from './devFulfillmentRelations.mjs'
 import { businessChainRoleLabel } from './devBusinessChainNodeCatalog.mjs'
+import { routeRoleLabel } from '../../common/utils/workflowRouteRole.mjs'
 import { WorkflowTaskDiscoveryCatalog } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
 
 export { PRODUCTION_SCENE }
@@ -57,12 +58,12 @@ function productionSections(node, stage, catalog) {
   ]
   const section = (key, title, hint, rows, branch) => ({ key, title, hint, rows, branch })
   return [
-    section('release', '下达生产', '同次生成根批与排程任务', [
+    section('release', '下达生产', '同步生成根批和排程', [
       part(release, 'create'),
       part(release, 'release'),
       step('released_production_order:posts_fact:wip_batch', '发布时自动生成首工序根批'),
     ]),
-    section('prepare', '核对齐套', '按需查询可领量和缺口', [
+    section('prepare', '核对齐套', '按需查可领量与缺口', [
       step('released_production_order:derives:production_preparation', '按需核对物料齐套'),
     ]),
     section('make', '领料与加工', '主布和辅料分开', [
@@ -85,8 +86,8 @@ function productionSections(node, stage, catalog) {
       stage('handwork_execute', 'route'),
       stage('handwork_execute', 'internal', '本厂手工与交接'),
     ]),
-    section('receive', '质检与入库', '质量放行后才能收仓', [...quality(), ...incoming()]),
-    section('pack', '查货包装', '按收仓批次移交', [
+    section('receive', '质检与入库', '手工批已接收且无未反转异常', [...quality(), ...incoming()]),
+    section('pack', '查货包装', '按已过账收仓单扣减余额', [
       step('finished_quality:requires:packaging_execution'),
       step('finished_goods_lot:requires:packaging_execution'),
       step('released_production_order:requires:packaging_confirmation'),
@@ -128,7 +129,7 @@ function productionSections(node, stage, catalog) {
         step('purchase_accepted:posts_fact:purchase_lot'),
         step('released_production_order:derives:production_preparation'),
       ],
-      { at: 'prepare', side: 'below', next: 'prepare', outcome: '入库后再查料' }
+      { at: 'prepare', side: 'below', next: 'prepare', outcome: '入库过账后重算齐套' }
     ),
     section(
       'return',
@@ -139,7 +140,7 @@ function productionSections(node, stage, catalog) {
         step('production_material_return:posts_fact:returned_material_stock'),
         step('returned_material_stock:reverses:production_material_return', '退仓有误时冲正'),
       ],
-      { at: 'hand', side: 'below', outcome: '退回原仓原批，与成品收仓分别办理' }
+      { at: 'hand', side: 'below', outcome: '退回原仓原批，与成品收仓分别办理，不阻塞合格批次发货' }
     ),
     section(
       'rework',
@@ -174,18 +175,222 @@ function productionSections(node, stage, catalog) {
           '批准后按收仓情况分派'
         ),
         step('production_exception_execution_task:calls_domain_command:production_exception_execution'),
-        step('production_exception_execution:reworks:affected_wip', '批准返工后接续新批'),
+        step('production_exception_execution:reworks:affected_wip', '返工重做用新批，让步核原批'),
       ],
-      { at: 'receive', side: 'above', exception: true, next: 'hand', outcome: '本厂手工返工后重新检验' }
+      { at: 'receive', side: 'above', exception: true, next: 'hand', outcome: '手工返工后重新检验' }
     ),
   ]
+}
+
+// 生产阶段按业务键登记。自动分层的阶段核对全部并列来源，分支核对完整步骤，不能由中轴位置推断路线。
+const sceneRoles = {
+  [PRODUCTION_SCENE]: {
+    mainline: ['release', 'prepare', 'make', 'hand', 'receive', 'pack'],
+    blocking_branch: ['change', 'replan', 'short'],
+    non_blocking_branch: ['return'],
+    exception_route: ['rework', 'exception'],
+  },
+  sales_to_production: {
+    mainline: ['sales_order', 'sales_acceptance+sales_tasks', 'effective_bom'],
+    blocking_branch: ['material_request'],
+    non_blocking_branch: ['branch-sales_order:posts_fact:stock_reservation'],
+    exception_route: ['branch-sales_tasks:returns:sales_order'],
+  },
+  purchase_to_inventory: {
+    mainline: [
+      'purchase_order', 'purchase_receipt', 'purchase_quality', 'purchase_accepted',
+      'purchase_lot+purchase_payable_draft', 'branch-purchase_order:creates_fact_draft:purchase_receipt',
+    ],
+    blocking_branch: ['purchase_approval+purchase_task'],
+    exception_route: [
+      'branch-purchase_quality:creates_fact_draft:purchase_quality_correction',
+      'branch-purchase_task:returns:purchase_rejected',
+    ],
+  },
+  outsourcing_to_inventory: {
+    mainline: [
+      'outsourcing_order', 'outsourcing_issue', 'outsourcing_return',
+      'outsourcing_quality', 'outsourcing_lot', 'outsourcing_payable_draft',
+    ],
+    blocking_branch: ['branch-outsourcing_order:posts_fact:outsourcing_stage'],
+  },
+  delivery_to_settlement: {
+    mainline: ['shipment_draft', 'shipment_release', 'shipped', 'receivable_draft'],
+    blocking_branch: ['shipment_release_process', 'shipment_release_task'],
+    exception_route: ['branch-shipped:reverses:shipment_cancelled', 'branch-shipment_release_task:returns:shipment_rejected'],
+  },
+  finance_payment_and_reversal: {
+    mainline: [
+      'payment_order+open_finance_fact', 'finance_payment', 'finance_allocation',
+      'branch-finance_allocation:derives:open_finance_fact',
+    ],
+    blocking_branch: ['finance_payment_process'],
+    exception_route: [
+      'branch-finance_payment:starts_process:finance_payment_process',
+      'branch-finance_allocation:reverses:finance_payment', 'branch-finance_payment:reverses:open_finance_fact',
+      'branch-open_finance_fact:posts_fact:finance_credit_note', 'branch-finance_credit_note:reverses:open_finance_fact',
+    ],
+  },
+  inventory_adjustment: {
+    exception_route: [
+      'inventory_operation', 'inventory_adjustment_process+inventory_adjustment_task',
+      'branch-inventory_operation:posts_fact:adjusted_inventory_lot',
+      'branch-adjusted_inventory_lot:reverses:inventory_operation',
+      'branch-inventory_adjustment_task:returns:inventory_operation',
+    ],
+  },
+  production_exception: {
+    exception_route: [
+      'production_exception_decision', 'production_exception_process', 'production_exception_task',
+      'production_exception_execution_task', 'production_exception_execution', 'affected_wip',
+      'branch-production_exception_task:returns:production_exception_rejected',
+      'branch-production_exception_task:returns:production_exception_over_issue',
+      'branch-production_exception_execution:reworks:scrapped_wip',
+    ],
+  },
+  purchase_quality_disposition: {
+    exception_route: [
+      'rejected_purchase_quality', 'purchase_disposition', 'replacement_receipt',
+      'branch-purchase_disposition:returns:vendor_return_result',
+    ],
+  },
+  outsourcing_quality_disposition: {
+    exception_route: ['rejected_outsourcing_quality', 'outsourcing_disposition', 'outsourcing_correction'],
+  },
+  purchase_posting_corrections: {
+    exception_route: [
+      'posted_purchase_receipt', 'purchase_return_correction+purchase_adjustment_correction',
+      'corrected_purchase_inventory', 'purchase_finance_adjustment',
+      'branch-purchase_return_correction:reverses:posted_purchase_receipt',
+      'branch-purchase_adjustment_correction:reverses:posted_purchase_receipt',
+    ],
+  },
+}
+
+function sectionRole(chain, section) {
+  const key = section.sources ? section.sources.join('+') : section.key
+  const matches = Object.entries(sceneRoles[chain.key] ?? {}).filter(([, keys]) => keys.includes(key))
+  if (matches.length !== 1 || !routeRoleLabel(matches[0][0])) {
+    throw new Error(`阶段路线缺失、重复或无效：${chain.key}/${key}`)
+  }
+  return matches[0][0]
+}
+
+// 只标注已有步骤的去向，不把审批终点或执行岗位另挂成生产阶段。
+const exceptionOutcomes = {
+  production_exception_rejected: { end: 'rejected_end', caption: '拒绝或取消', hint: '申请结束，不执行处置' },
+  production_exception_over_issue: { end: 'over_issue_end', caption: '超领批准', hint: '仅核定额度，领料另办' },
+  affected_wip: { caption: '返工或让步', hint: '返工重做新批复检，让步原批核对其余关口' },
+  scrapped_wip: { caption: '报废执行', hint: '原批终止，不再复检' },
+}
+
+const dispatch = '未收仓由车间生产经理执行，已收仓由仓库核实库存后执行。审批和接收任务均不代替执行。'
+
+function describeSection(chain, section) {
+  const routeRole = sectionRole(chain, section)
+  const role = { routeRole, routeLabel: routeRoleLabel(routeRole) }
+  if (chain.key !== 'production_exception') return { ...section, ...role }
+  const { target } = section.rows[0]
+  const outcome = exceptionOutcomes[target]
+  if (outcome) return { ...section, ...role, outcome, hint: outcome.hint }
+  if (target === 'production_exception_execution_task') {
+    return { ...section, ...role, hint: '未收仓交车间，已收仓交仓库' }
+  }
+  return { ...section, ...role }
+}
+
+// 回货、退货建单和获批返工本身推进专项链。只沿登记的分支对象收集后续步骤。
+const continuingOutcomes = new Set(['outsourcing_return', 'outsourcing_correction', 'purchase_return_correction', 'affected_wip'])
+const conditionalTargets = new Set([
+  'stock_reservation', 'purchase_quality_correction', 'outsourcing_stage', 'finance_credit_note',
+  'production_exception_over_issue',
+])
+
+function isBranch(step) {
+  const { fromNodeKey: from, toNodeKey: to, ports } = step
+  if (continuingOutcomes.has(to)) return false
+  return conditionalTargets.has(to) ||
+    ['returns', 'reverses', 'reworks'].includes(ports.outcomeKind) ||
+    (from === 'finance_payment' && to === 'finance_payment_process') ||
+    (from === 'inventory_operation' && to === 'adjusted_inventory_lot') ||
+    (from === 'purchase_order' && to === 'purchase_receipt') ||
+    (from === 'finance_allocation' && to === 'open_finance_fact')
+}
+
+// 任务回写归入发起审批的阶段。并列来源按同一层展示，长链末端的相邻过账合并阅读。
+function stageGroups(steps) {
+  const parent = new Map()
+  for (const step of steps) {
+    if (step.ports.outcomeKind === 'creates_task' && steps.some((other) =>
+      other.fromNodeKey === step.toNodeKey && other.toNodeKey === step.fromNodeKey
+    )) parent.set(step.toNodeKey, step.fromNodeKey)
+  }
+  const group = (key) => parent.get(key) || key
+  const pending = Map.groupBy(steps, (step) => group(step.fromNodeKey))
+  const groups = []
+  while (pending.size) {
+    const ready = [...pending.keys()].filter((key) => !steps.some((step) =>
+      group(step.toNodeKey) === key && group(step.fromNodeKey) !== key && pending.has(group(step.fromNodeKey))
+    ))
+    if (!ready.length) throw new Error(`阶段存在未分类回路：${[...pending.keys()].join('、')}`)
+    const level = ready.flatMap((key) => pending.get(key))
+    if (groups.length < 6) groups.push(level)
+    else groups.at(-1).push(...level)
+    ready.forEach((key) => pending.delete(key))
+  }
+  return groups
+}
+
+function chainSections(chain, node) {
+  const labels = new Map(chain.nodes.map((item) => [item.key, item.label]))
+  const rows = (steps) => steps.map((step) => node(`step:${step.key}`))
+  const main = chain.steps.filter((step) => !isBranch(step) && !conditionalTargets.has(step.fromNodeKey))
+  const routes = stageGroups(main).map((steps) => {
+    const sources = unique(steps.map((step) => step.fromNodeKey))
+    return {
+      sources,
+      key: objectSectionKey(sources[0]),
+      title: sources.map((source) => labels.get(source)).join('、'),
+      hint: steps[0].label,
+      rows: rows(steps),
+    }
+  })
+  const owner = (key) => routes.find((route) => route.sources.includes(key))
+  const branches = []
+  for (const step of chain.steps.filter(isBranch)) {
+    const { fromNodeKey: from, toNodeKey: target, ports } = step
+    // 仅有冲正出口的结果（如已调整批次）挂在实际产生该结果的阶段。
+    const source = conditionalTargets.has(from) ? chain.steps.find((item) => item.toNodeKey === from)?.fromNodeKey : from
+    const route = owner(source) || owner(main.find((item) => item.toNodeKey === source)?.fromNodeKey)
+    const count = branches.filter((item) => item.branch.at === route.key).length
+    if (count >= 2) throw new Error(`分支超出阶段布局：${chain.key}/${route.key}`)
+    const continuation = conditionalTargets.has(target)
+      ? chain.steps.filter((item) => item.fromNodeKey === target && !isBranch(item)) : []
+    const rejected = ports.outcomeKind === 'returns' && target !== 'production_exception_over_issue'
+    const destination = continuation.length ? continuation[0].toNodeKey : target
+    const resume = !rejected && continuation.every((item) => item.toNodeKey === destination) && owner(destination)
+    branches.push({
+      key: `branch-${step.key}`,
+      title: owner(target) ? step.label : labels.get(target),
+      hint: owner(target) ? labels.get(from) : step.label,
+      rows: rows([step, ...continuation]),
+      branch: {
+        at: route.key,
+        side: count ? 'below' : 'above',
+        exception: rejected || ['reverses', 'reworks'].includes(ports.outcomeKind) || target === 'purchase_quality_correction',
+        outcome: continuation.length === 1 ? continuation[0].label : step.label,
+        ...(resume && { next: resume.key }),
+      },
+    })
+  }
+  return [...routes, ...branches]
 }
 
 // Keep layout out of the frozen scenario references used by trial receipts.
 export function sceneResultSection(scene, section, action, composition) {
   if (scene.key === PRODUCTION_SCENE || section.check) return null
   const target = composition.get(action.nodeID).node.source.toNodeKey
-  return scene.routes.find((route) => route.key === objectSectionKey(target) && route !== section)
+  return scene.routes.find((route) => route !== section && route.sources.includes(target))
 }
 
 export function planReviewActions(section) {
@@ -311,9 +516,9 @@ export function sceneHandoff(row, stages) {
 }
 
 export function fulfillmentTarget(stage, substep) {
-  const url = new URLSearchParams({ view: 'chain', flow_stage: stage })
+  const url = new URLSearchParams({ workspace: 'atlas', flow_stage: stage })
   if (substep) url.set('flow_substep', substep)
-  return `${DEV_STATUS_FLOWS_ROUTE}?${url}`
+  return `${DEV_FLOW_EXPLORER_ROUTE}?${url}`
 }
 
 export function buildBusinessScenes(catalog, library) {
@@ -332,6 +537,7 @@ export function buildBusinessScenes(catalog, library) {
     return {
       id,
       nodeID: id,
+      target: step.toNodeKey,
       label: label || item.label,
       roles: roles.length ? roles : ['按权限办理'],
       input: item.atomicEvidence?.inputStates?.join('、') || object(step.fromNodeKey),
@@ -380,24 +586,11 @@ export function buildBusinessScenes(catalog, library) {
     }
   }
   const flows = new Map()
-  return [...chains.values()].map((chain) => {
-    const bySource = new Map()
-    if (chain.key !== PRODUCTION_SCENE) {
-      for (const step of chain.steps) {
-        const from = step.fromNodeKey
-        if (!bySource.has(from))
-          { bySource.set(from, {
-            key: objectSectionKey(from),
-            title: chain.nodes.find((n) => n.key === from).label,
-            rows: [],
-          }) }
-        bySource.get(from).rows.push(node(`step:${step.key}`))
-      }
-    }
-    const sections =
-      chain.key === PRODUCTION_SCENE
-        ? productionSections(node, stage, catalog)
-        : [...bySource.values()].map((item) => ({ ...item, hint: `${item.rows.length} 个动作` }))
+  const scenes = [...chains.values()].map((chain) => {
+    const stagesForChain = chain.key === PRODUCTION_SCENE
+      ? productionSections(node, stage, catalog)
+      : chainSections(chain, node)
+    const sections = stagesForChain.map((section) => describeSection(chain, section))
     const handoffs = new Map()
     for (const item of sections) {
       for (const row of item.rows) {
@@ -442,6 +635,17 @@ export function buildBusinessScenes(catalog, library) {
       roles: unique(sections.flatMap((section) => section.rows.flatMap((item) => item.roles))),
     }
   })
+
+  const exception = scenes.find((scene) => scene.key === 'production_exception')
+  const production = scenes.find((scene) => scene.key === PRODUCTION_SCENE)
+  if (exception) {
+    const exits = exception.sections.filter((section) => section.outcome).map(({ key, outcome }) => ({
+      ...outcome, scene: exception.key, stage: key,
+    }))
+    exception.disposition = { dispatch, exits }
+    if (production) production.sections.find((section) => section.key === 'exception').disposition = exception.disposition
+  }
+  return scenes
 }
 
 export function resolveBusinessScene(scenes, params) {

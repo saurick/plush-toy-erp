@@ -259,6 +259,21 @@ func (r *operationalFactRepo) applyOperationalFactInventory(ctx context.Context,
 	return err
 }
 
+// The credit ledger is append-only. Serialize reversals with every other
+// settlement on the parent, then read the ledger again after any lock wait.
+func lockCreditNoteFinanceFact(ctx context.Context, tx *inventoryDBTx, creditID int) (int, error) {
+	query := "SELECT f.id FROM finance_facts f WHERE f.id = (SELECT finance_fact_id FROM finance_credit_notes WHERE id = " + inventorySQLPlaceholders(tx.dialect, 1)[0] + ")"
+	if tx.dialect == dialect.Postgres {
+		query += " FOR UPDATE OF f"
+	}
+	var factID int
+	err := tx.sqlTx.QueryRowContext(ctx, query, creditID).Scan(&factID)
+	if errors.Is(err, stdsql.ErrNoRows) {
+		return 0, biz.ErrBadParam
+	}
+	return factID, err
+}
+
 func lockOperationalFactRow(ctx context.Context, tx *inventoryDBTx, table string, id int, notFound error) error {
 	if tx.dialect != dialect.Postgres {
 		return nil

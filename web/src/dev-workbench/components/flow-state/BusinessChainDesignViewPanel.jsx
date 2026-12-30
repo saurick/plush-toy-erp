@@ -7,7 +7,7 @@ export default function BusinessChainDesignViewPanel({ mode, layout, onModeChang
   const id = useId()
   return (
     <>
-      <div className="erp-chain-design__granularity" role="radiogroup" aria-labelledby={id}>
+      <div className="erp-chain-design__granularity" data-diagram-controls="" role="radiogroup" aria-labelledby={id}>
         <span id={id}>展示粒度</span>
         <Radio.Group
           name={id}

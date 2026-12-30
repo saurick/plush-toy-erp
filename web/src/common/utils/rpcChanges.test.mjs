@@ -50,3 +50,18 @@ test('only confirmed known writes announce the request origin; queries, failures
   await ui.rpc.call('create_material')
   assert.equal(ui.changes.length, 1)
 })
+
+test('计划调整、改期申请与删除付款方式按领域通知，试算不通知', async (t) => {
+  const { events, changes } = await harness(t)
+  const source = events.captureRpcChangeSource()
+  for (const [domain, method] of [
+    ['production_order', 'adjust_production_order_plan'],
+    ['sales_order', 'request_delivery_change'],
+    ['masterdata', 'delete_payment_method'],
+    ['production_order', 'get_production_cost_basis'],
+    ['workflow', 'delete_payment_method'],
+  ]) events.notifyRpcRecordsChanged(domain, method, source)
+  assert.deepEqual(changes.map(({ method }) => method), [
+    'adjust_production_order_plan', 'request_delivery_change', 'delete_payment_method',
+  ])
+})

@@ -226,6 +226,17 @@ function isGeneratedEntFile(file) {
   return /^server\/internal\/data\/model\/ent\//u.test(file);
 }
 
+// ent.Mutation.Field returns (value, present). An edge builder's Field returns
+// one builder, so it cannot be the sole RHS of a two-result assignment.
+// Keep every other expression, including chained and multi-RHS calls, for
+// both structural detection and the per-statement DDL proof.
+function schemaDdlDiff(diff) {
+  return diff.replace(
+    /^([+-][ \t]*(?:(?:if|var)[ \t]+)?\w+[ \t]*,[ \t]*\w+[ \t]*:?=[ \t]*)\w+\.Field\([ \t]*(?:\w+|"[a-z0-9_]+")[ \t]*\)(?=[ \t]*(?:;|\/\/|$))/gmu,
+    "$1",
+  );
+}
+
 function schemaDiffText(root, file, range, untrackedFiles, unified = 0) {
   let combined = "";
   if (range) combined += diffText(root, [range], file, unified);
@@ -238,7 +249,7 @@ function schemaDiffText(root, file, range, untrackedFiles, unified = 0) {
       .map((line) => `+${line}`)
       .join("\n");
   }
-  return combined;
+  return isSchemaFile(file) ? schemaDdlDiff(combined) : combined;
 }
 
 function schemaDiffRequiresMigration(root, file, range, untrackedFiles) {

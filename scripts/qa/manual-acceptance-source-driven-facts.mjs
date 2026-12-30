@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { MANUAL_ACCEPTANCE_CORE_CONTRACT } from "./manual-acceptance-core-contract.mjs";
 import { assertSeedBusinessValues } from "./seed-business-values.mjs";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -92,6 +93,7 @@ const BUSINESS_NO_CODES = new Set([
 ]);
 
 export const FORMAL_RPC_PARAM_ALLOWLIST = Object.freeze({
+  "attachment.list_product_image_references": Object.freeze(["product_ids"]),
   "sales_order.get_sales_order": Object.freeze(["id"]),
   "purchase_order.get_purchase_order": Object.freeze(["id"]),
   "outsourcing_order.get_outsourcing_order": Object.freeze(["id"]),
@@ -148,7 +150,6 @@ export const FORMAL_RPC_PARAM_ALLOWLIST = Object.freeze({
     "expected_return_date",
   ]),
   "inventory.list_inventory_balances": Object.freeze([
-    "customer_key",
     "subject_type",
     "subject_id",
     "product_sku_id",
@@ -159,6 +160,7 @@ export const FORMAL_RPC_PARAM_ALLOWLIST = Object.freeze({
   ]),
   "production_order.create_production_order": Object.freeze([
     "order_no",
+    "planned_start_at",
     "note",
     "items",
     "idempotency_key",
@@ -226,6 +228,7 @@ export const FORMAL_RPC_PARAM_ALLOWLIST = Object.freeze({
     "idempotency_key",
     "execution_mode",
     "outsourcing_allocations",
+    "splits",
     "quantity",
     "packaging_version_snapshot",
     "note",
@@ -325,7 +328,7 @@ export const FORMAL_RPC_PARAM_ALLOWLIST = Object.freeze({
   "quality.list_finished_goods_quality_inspections": Object.freeze([
     "shipment_id", "keyword", "limit", "offset",
   ]),
-  "quality.get_quality_inspection": Object.freeze(["customer_key", "id"]),
+  "quality.get_quality_inspection": Object.freeze(["id"]),
   "quality.submit_quality_inspection": Object.freeze(["customer_key", "id"]),
   "quality.pass_quality_inspection": Object.freeze([
     "customer_key",
@@ -350,6 +353,7 @@ export const FORMAL_RPC_PARAM_ALLOWLIST = Object.freeze({
   "operational_fact.create_shipment_with_items": Object.freeze([
     "customer_key",
     "shipment_no",
+    "planned_ship_at",
     "sales_order_id",
     "customer_id",
     "customer_snapshot",
@@ -392,7 +396,6 @@ export const FORMAL_RPC_PARAM_ALLOWLIST = Object.freeze({
     "note",
   ]),
   "operational_fact.list_finance_facts": Object.freeze([
-    "customer_key",
     "keyword",
     "fact_type",
     "limit",
@@ -435,6 +438,13 @@ export const FORMAL_RPC_PARAM_ALLOWLIST = Object.freeze({
 });
 
 const RAW_RPC_ENDPOINTS = new Set([
+  "purchase.get_purchase_invoice_check",
+  "purchase.save_purchase_invoice_check",
+  "purchase_order.list_purchase_order_items",
+  "sales_order.list_delivery_changes",
+  "sales_order.request_delivery_change",
+  "sales_order.confirm_delivery_change",
+  "inventory.post_inventory_operation",
   "purchase.list_purchase_returns",
   "purchase.list_purchase_receipt_adjustments",
   "operational_fact.cancel_finance_fact",
@@ -650,7 +660,15 @@ function normalizeProduction(source) {
     }
     completion.checkpoint = checkpoint;
   }
-  if (
+  if (source.completion.handworkRemainder !== undefined) {
+    const remainder = quantity(source.completion.handworkRemainder, "handwork remainder");
+    if (source.rework || completion.checkpoint || remainder === completion.quantity ||
+        quantityUnits(remainder, "remainder") + quantityUnits(completion.quantity, "output") !==
+          quantityUnits(plannedQuantity, "plan")) {
+      throw new SourceDrivenFactError("handwork split does not conserve the planned quantity");
+    }
+    completion.handworkRemainder = remainder;
+  } else if (
     quantityUnits(completion.quantity, "production.completion.quantity") !==
     quantityUnits(plannedQuantity, "production.plannedQuantity")
   ) {
@@ -1341,6 +1359,7 @@ export function buildSourceDrivenFactPlan(sourceReport, options = {}) {
     retiredGenericFactWriter: false,
     customerKey: CUSTOMER_KEY,
     ...identity,
+    anchorDate: report.anchorDate || MANUAL_ACCEPTANCE_CORE_CONTRACT.anchorDateUtc.slice(0, 10),
     enabledPhases: Object.freeze([...enabledPhases]),
     lifecycleProfile:
       options.lifecycleProfile == null
@@ -1487,9 +1506,14 @@ async function aggregateInventoryBudgets(plan, rpc) {
           const link = requirements.find((entry) =>
             entry.budget.materialId === budget.subjectId && entry.budget.unitId === budget.unitId);
           assertStockGrain(issue, {
+            source_id: orderID,
+            source_line_id: link.requirement.id,
+            production_order_id: null,
+            production_order_item_id: null,
+          }, identity.materialIssues[index].businessNo);
+          assertStockGrain(link.requirement, {
             production_order_id: orderID,
             production_order_item_id: item.id,
-            source_line_id: link.requirement.id,
           }, identity.materialIssues[index].businessNo);
         });
       if (!posted) budgets.push(budget);
@@ -1634,7 +1658,6 @@ export async function preflightSourceDrivenFactPlan(plan, { rpc } = {}) {
   const inventory = [];
   for (const budget of await aggregateInventoryBudgets(plan, rpc)) {
     const params = {
-      customer_key: CUSTOMER_KEY,
       subject_type: budget.subjectType,
       subject_id: budget.subjectId,
       ...(budget.productSkuId == null
@@ -1770,12 +1793,7 @@ async function exactReceivableLead(rpc, { factNo, shipmentID }) {
     rpc,
     "operational_fact",
     "list_finance_facts",
-    customerParams({
-      keyword: factNo,
-      fact_type: "RECEIVABLE",
-      limit: 20,
-      offset: 0,
-    }),
+    { keyword: factNo, fact_type: "RECEIVABLE", limit: 20, offset: 0 },
   );
   const facts = Array.isArray(data?.finance_facts)
     ? data.finance_facts.filter(
@@ -1924,7 +1942,7 @@ export async function applyFinishedGoodsDeliveryProcess({
       rpc,
       "quality",
       "get_quality_inspection",
-      customerParams({ id: inspection.id }),
+      { id: inspection.id },
     ),
     "quality_inspection",
     "PASSED",
@@ -2377,6 +2395,22 @@ async function readProductionWIP(
       "production WIP packaging snapshot does not match its source plan",
     );
   }
+  // 只有明确登记的手工分批允许两个有效子批。余量须留在未分派状态。
+  const remainder = source.completion.handworkRemainder;
+  if (remainder) {
+    const handwork = operations.find((row) => row.operation_code === "HANDWORK");
+    const rows = batches.filter((row) => row.production_order_operation_id === handwork.id && row.flow_type === "NORMAL");
+    const parent = rows.find((row) => row.status === "SPLIT");
+    if (parent) {
+      const pending = rows.find((row) => row.source_batch_id === parent.id && row.quantity === remainder);
+      const active = rows.find((row) => row.source_batch_id === parent.id && row.quantity === source.completion.quantity);
+      if (rows.length !== 3 || pending?.status !== "PLANNED" || pending.execution_mode || !active ||
+          parent.quantity !== source.plannedQuantity) {
+        throw new SourceDrivenFactError("handwork split readback differs from the production plan");
+      }
+      return { aggregate, operations, batches: batches.filter((row) => row !== parent && row !== pending), confirmations };
+    }
+  }
   return { aggregate, operations, batches, confirmations };
 }
 
@@ -2499,6 +2533,11 @@ async function passCurrentProductionWIPQualityGate(rpc, batchID) {
   );
 }
 
+export function productionReceiptStatusAtCheckpoint(checkpoint) {
+  if (["pending-return", "pending-inspection"].includes(checkpoint)) return undefined;
+  return checkpoint === "draft-receipt" ? "DRAFT" : "POSTED";
+}
+
 export async function advanceProductionWIPRoute({
   rpc,
   order,
@@ -2508,6 +2547,7 @@ export async function advanceProductionWIPRoute({
   fabricAllocation,
   finishedGoodsReceipt,
 }) {
+  const checkpoint = source.completion.checkpoint;
   const orderID = positiveID(order?.id, "production WIP order.id");
   const itemID = positiveID(item?.id, "production WIP item.id");
   let state = await readProductionWIP(rpc, orderID, itemID, source);
@@ -2555,8 +2595,24 @@ export async function advanceProductionWIPRoute({
       batch = exactNormalProductionWIPBatch(state, operation.id);
     }
 
+    if (operation.operation_code === "HANDWORK" && source.completion.handworkRemainder &&
+        batch.quantity === source.plannedQuantity && batch.status === "PLANNED") {
+      await executeProductionWIPAction(rpc, {
+        action: "SPLIT_BATCH", production_order_id: orderID, production_wip_batch_id: batch.id,
+        expected_version: batch.version, idempotency_key: productionWIPIdempotencyKey(identity, "handwork:split"),
+        splits: [source.completion.quantity, source.completion.handworkRemainder].map((quantity) => ({ quantity })),
+      }, operation.operation_code);
+      state = await readProductionWIP(rpc, orderID, itemID, source);
+      batch = exactNormalProductionWIPBatch(state, operation.id);
+    }
+    if (operation.operation_code === "HANDWORK" && source.completion.handworkRemainder &&
+        batch.quantity !== source.completion.quantity) throw new SourceDrivenFactError("handwork split is missing");
+
     if (String(operation.operation_code) === "PACKAGING") {
-      if (source.completion.checkpoint === "pending-packaging") return batch;
+      if (checkpoint === "pending-packaging") {
+        if (batch.status !== "PLANNED") throw new SourceDrivenFactError("packaging sample is not awaiting handling");
+        return batch;
+      }
       const confirmations = state.confirmations.filter(
         (confirmation) =>
           Number(confirmation?.production_order_item_id) === itemID,
@@ -2602,15 +2658,15 @@ export async function advanceProductionWIPRoute({
     let accepted = false;
     for (let attempt = 0; attempt < 16; attempt += 1) {
       const status = String(batch?.status || "").toUpperCase();
-      if (
-        !finishedGoodsReceipt &&
-        operation.operation_code === "HANDWORK" &&
-        ["WAITING_QUALITY", "ACCEPTED"].includes(status)
-      ) {
+      if (operation.operation_code === "FABRIC_PROCESSING" && checkpoint === "pending-return" && status === "OUTSOURCED") {
         return batch;
       }
-      if (source.completion.checkpoint === "pending-return" && operation.operation_code === "FABRIC_PROCESSING" && status === "OUTSOURCED") {
-        return batch;
+      if (operation.operation_code === "HANDWORK" && !finishedGoodsReceipt) {
+        if (checkpoint === "pending-inspection" && status === "WAITING_QUALITY") return batch;
+        if (status === "ACCEPTED") {
+          if (checkpoint === "pending-inspection") throw new SourceDrivenFactError("handwork sample already passed inspection");
+          return batch;
+        }
       }
       if (status === "ACCEPTED") {
         accepted = true;
@@ -2745,64 +2801,62 @@ export async function ensureSourceDrivenProductionRoute({
   const identity = plan.identities.production;
   const checkpoint = source.completion.checkpoint;
   const orderID = positiveID(order.id, "production route order");
-  if (checkpoint === "pending-return") {
-    if (completion) throw new SourceDrivenFactError("return sample already has a finished goods receipt");
+  const receiptStatus = productionReceiptStatusAtCheckpoint(checkpoint);
+  let advanced = false;
+  let matched;
+  if (!receiptStatus) {
+    if (completion) throw new SourceDrivenFactError(`${checkpoint} sample already has a finished goods receipt`);
     const detail = await invoke(rpc, "production_order", "get_production_order", { production_order_id: orderID });
-    const matched = matchProductionRequirements(detail, source);
-    const { item } = matched;
-    const state = await readProductionWIP(rpc, orderID, item.id, source);
-    const operation = state.operations.find((row) => row.operation_code === "FABRIC_PROCESSING");
-    const batch = operation ? exactNormalProductionWIPBatch(state, operation.id) : null;
-    if (batch?.status === "PLANNED" && apply && order.status === "RELEASED") {
-      await advanceProductionWIPRoute({ rpc, order, item, source, identity, fabricAllocation: productionFabricAllocation(source, matched) });
-      return;
-    }
-    if (batch?.status !== "OUTSOURCED") {
-      throw new SourceDrivenFactError("cutting sample is not awaiting outsourcing return");
-    }
-    return;
-  }
-  if (
-    completion?.status !== (checkpoint === "draft-receipt" ? "DRAFT" : "POSTED") ||
-    Number(completion.source_id) !== Number(order.id)
-  )
+    matched = matchProductionRequirements(detail, source);
+  } else if (
+    completion?.status !== receiptStatus ||
+    Number(completion.source_id) !== orderID
+  ) {
     throw new SourceDrivenFactError(
       "production route requires its exact completion at the expected status",
     );
-  const itemID = positiveID(
-    completion.production_order_item_id,
-    "production route completion item",
-  );
-  const state = await readProductionWIP(
-    rpc,
-    orderID,
-    itemID,
-    source,
-  );
-  const packagingOperation = state.operations.at(-1);
-  const packaging = exactNormalProductionWIPBatch(state, packagingOperation.id, { optional: true });
-  const heldBeforeInspection = checkpoint === "pending-inspection" || checkpoint === "draft-receipt";
-  for (const operation of state.operations.slice(0, -1)) {
-    const expectedStatus = heldBeforeInspection && operation.operation_code === "HANDWORK"
-      ? "WAITING_QUALITY"
-      : "ACCEPTED";
-    const status = exactNormalProductionWIPBatch(state, operation.id).status;
-    if (
-      status !== expectedStatus && !(apply && checkpoint === "pending-packaging" && !packaging && operation.operation_code === "HANDWORK" && status === "WAITING_QUALITY")
-    )
-      throw new SourceDrivenFactError(
-        `posted completion expected ${operation.operation_code} in ${expectedStatus}`,
-      );
   }
-  if (heldBeforeInspection) {
-    if (packaging) throw new SourceDrivenFactError("inspection sample already entered packaging");
-    return;
+  const itemID = positiveID(
+    receiptStatus ? completion.production_order_item_id : matched.item.id,
+    "production route item",
+  );
+  let state = await readProductionWIP(rpc, orderID, itemID, source);
+  const pendingReturn = checkpoint === "pending-return";
+  const targetCode = pendingReturn ? "FABRIC_PROCESSING" : "HANDWORK";
+  const targetStatus = pendingReturn ? "OUTSOURCED" : receiptStatus ? "ACCEPTED" : "WAITING_QUALITY";
+  if (!receiptStatus && apply && order.status === "RELEASED") {
+    const target = state.operations.find((row) => row.operation_code === targetCode);
+    const batch = exactNormalProductionWIPBatch(state, target.id, { optional: !pendingReturn });
+    const canAdvance = pendingReturn ? batch.status === "PLANNED"
+      : !batch || ["PLANNED", "IN_PROGRESS", "OUTSOURCED"].includes(batch.status);
+    if (canAdvance && !exactNormalProductionWIPBatch(state, state.operations.at(-1).id, { optional: true })) {
+      await advanceProductionWIPRoute({
+        rpc, order, item: matched.item, source, identity, fabricAllocation: productionFabricAllocation(source, matched),
+      });
+      advanced = true;
+      state = await readProductionWIP(rpc, orderID, itemID, source);
+    }
+  }
+  const packaging = exactNormalProductionWIPBatch(state, state.operations.at(-1).id, { optional: true });
+  for (const operation of state.operations.slice(0, pendingReturn ? 1 : -1)) {
+    const expected = operation.operation_code === targetCode ? targetStatus : "ACCEPTED";
+    const batch = exactNormalProductionWIPBatch(state, operation.id, { optional: true });
+    if (batch?.status !== expected) {
+      throw new SourceDrivenFactError(`production route expected ${operation.operation_code} in ${expected}`);
+    }
+    if (operation.operation_code === "HANDWORK" && completion && Number(completion.production_wip_batch_id) !== Number(batch.id)) {
+      throw new SourceDrivenFactError("production completion does not match its accepted handwork WIP batch");
+    }
+  }
+  if (receiptStatus !== "POSTED") {
+    if (packaging) throw new SourceDrivenFactError(`${checkpoint} sample already entered packaging`);
+    return advanced;
   }
   if (checkpoint === "pending-packaging" && packaging) {
     if (packaging?.status !== "PLANNED") throw new SourceDrivenFactError("packaging sample is not awaiting handling");
-    return;
+    return false;
   }
-  if (packaging?.status === "ACCEPTED") return;
+  if (packaging?.status === "ACCEPTED") return false;
   if (!apply)
     throw new SourceDrivenFactError(
       "production packaging is incomplete after ledger posting",
@@ -2822,6 +2876,7 @@ export async function ensureSourceDrivenProductionRoute({
     identity,
     finishedGoodsReceipt: completion,
   });
+  return true;
 }
 
 function productionFabricAllocation(source, matched) {
@@ -2840,6 +2895,7 @@ async function applyProduction(plan, rpc) {
     "create_production_order",
     {
       order_no: identity.order.businessNo,
+      planned_start_at: Date.parse(plan.anchorDate + "T08:00:00+08:00") / 1000,
       note: SIMULATED_NOTE,
       items: [
         {
@@ -2960,8 +3016,8 @@ async function applyProduction(plan, rpc) {
     identity,
     fabricAllocation,
   });
-  const checkpoint = source.completion.checkpoint;
-  const completion = checkpoint === "pending-return" ? undefined : await createPostFact({
+  const receiptStatus = productionReceiptStatusAtCheckpoint(source.completion.checkpoint);
+  const completion = !receiptStatus ? undefined : await createPostFact({
     rpc,
     createMethod: "create_production_completion_from_order",
     createParams: customerParams({
@@ -2979,7 +3035,7 @@ async function applyProduction(plan, rpc) {
       note: SIMULATED_NOTE,
     }),
     resultKey: "production_fact",
-    postMethod: checkpoint === "draft-receipt" ? null : "post_production_fact",
+    postMethod: receiptStatus === "DRAFT" ? null : "post_production_fact",
   });
   if (
     completion && Number(completion.production_wip_batch_id) !== Number(completionWIPBatch.id)
@@ -2988,7 +3044,7 @@ async function applyProduction(plan, rpc) {
       "production completion does not match its accepted handwork WIP batch",
     );
   }
-  if (completion?.status === "POSTED" && checkpoint !== "pending-inspection") {
+  if (completion?.status === "POSTED") {
     await advanceProductionWIPRoute({
       rpc,
       order,
@@ -3288,6 +3344,7 @@ async function applySales(plan, rpc) {
       "create_shipment_with_items",
       customerParams({
         shipment_no: identity.shipment.businessNo,
+        planned_ship_at: plan.anchorDate,
         sales_order_id: source.order.id,
         customer_id: source.order.customerId,
         customer_snapshot: source.order.customerSnapshot,

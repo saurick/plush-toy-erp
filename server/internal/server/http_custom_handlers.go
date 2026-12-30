@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"server/internal/biz"
+
 	"github.com/go-kratos/kratos/v2/log"
 	httpx "github.com/go-kratos/kratos/v2/transport/http"
 	"go.opentelemetry.io/otel"
@@ -49,7 +51,8 @@ type templatePDFWarmupReadiness interface {
 
 type statusCapturingResponseWriter struct {
 	stdhttp.ResponseWriter
-	status int
+	status  int
+	failure error // A masked HTTP denial can be caused by a failed dependency.
 }
 
 func (w *statusCapturingResponseWriter) WriteHeader(status int) {
@@ -170,7 +173,7 @@ func newObservedHTTPHandler(
 	operation string,
 	handler func(ctx context.Context, w stdhttp.ResponseWriter, r *stdhttp.Request),
 ) stdhttp.Handler {
-	helper := log.NewHelper(log.With(logger, "logger.name", "server.http.custom"))
+	observed := observeHTTPResponse(logger, operation, func(ctx context.Context, w *statusCapturingResponseWriter, r *stdhttp.Request) { handler(ctx, w, r) })
 	tracer := otel.Tracer("server.http.custom")
 	if tp != nil {
 		tracer = tp.Tracer("server.http.custom")
@@ -184,8 +187,20 @@ func newObservedHTTPHandler(
 		ctx, span := tracer.Start(baseCtx, operation, oteltrace.WithSpanKind(oteltrace.SpanKindServer))
 		defer span.End()
 
+		observed.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// HTTP routes using Kratos middleware already have a server span before auth.
+// This wrapper owns the actual HTTP outcome, even when the Go handler returns nil.
+type observedHTTPResult struct{}
+
+func observeHTTPResponse(logger log.Logger, operation string, handler func(context.Context, *statusCapturingResponseWriter, *stdhttp.Request)) stdhttp.Handler {
+	helper := log.NewHelper(log.With(logger, "logger.name", "server.http.custom"))
+	return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, req *stdhttp.Request) {
+		ctx := req.Context()
+		span := oteltrace.SpanFromContext(ctx)
 		recorder := &statusCapturingResponseWriter{ResponseWriter: w}
-		req := r.WithContext(ctx)
 		requestID := requestIDFromRequest(req)
 		start := time.Now()
 		var panicErr error
@@ -204,7 +219,7 @@ func newObservedHTTPHandler(
 			}
 
 			if panicErr != nil {
-				span.RecordError(panicErr)
+				span.SetAttributes(attribute.String("outcome", "error"))
 				span.SetStatus(codes.Error, panicErr.Error())
 				helper.WithContext(ctx).Errorw(
 					"msg", "custom http handler panic",
@@ -222,18 +237,19 @@ func newObservedHTTPHandler(
 				return
 			}
 
-			if status >= stdhttp.StatusBadRequest {
-				span.SetStatus(codes.Error, stdhttp.StatusText(status))
-			} else {
-				span.SetStatus(codes.Ok, "OK")
-			}
-
 			level, outcome := log.LevelDebug, "success"
-			if status >= stdhttp.StatusInternalServerError {
+			if biz.IsRequestCancellation(ctx, recorder.failure) {
+				level, outcome = log.LevelInfo, "canceled"
+			} else if recorder.failure != nil || status >= stdhttp.StatusInternalServerError {
 				level, outcome = log.LevelError, "error"
+				span.SetStatus(codes.Error, "HTTP request failed")
 			} else if status >= stdhttp.StatusBadRequest {
 				level, outcome = log.LevelWarn, "rejected"
 			}
+			if outcome != "error" {
+				span.SetStatus(codes.Ok, "")
+			}
+			span.SetAttributes(attribute.String("outcome", outcome))
 			// Readiness state changes already have a dedicated record; polls must
 			// not inflate error counts while the same dependency stays down.
 			if operation == "server.http.healthz" || operation == "server.http.readyz" {

@@ -56,7 +56,7 @@ export default function BOMExcelImportPreview({
   const replacing = detailsOnly && existingCount > 0 && mode === 'replace'
   const fallbackColumns = [
     {
-      title: '材料 / 原表名称',
+      title: '材料与原表名称',
       key: 'material',
       align: 'left',
       render: (_, item) => (

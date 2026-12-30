@@ -1,13 +1,10 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { resolvePlanLayout } from "./lib/page-layout-plan.mjs";
-import { sha256File } from "../lib/file-digest.mjs";
 import {
   parseGateStageTimings,
   summarizeGateCategories,
@@ -20,7 +17,7 @@ import {
   loadCiQualityStageLaneSet,
 } from "./ci-quality-stage-lane.mjs";
 import { stableSha256 } from "../lib/stable-json.mjs";
-import { writeCiReceiptJson, runCiReceiptGit } from "./lib/ci-receipt-support.mjs";
+import { readCiPlan, writeCiReceiptJson, runCiReceiptGit, captureCiOutput } from "./lib/ci-receipt-support.mjs";
 
 export const CI_QUALITY_SHARD_SCHEMA = "plush.ci-quality-shard/v1";
 export const CI_QUALITY_SHARDS = Object.freeze({
@@ -108,8 +105,6 @@ export const CI_STRICT_PIPELINE_SOURCES = Object.freeze(["push", "web"]);
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/u;
 const TAGGED_SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/u;
-const RANGE_PATTERN = /^(?:[0-9a-f]{40}|HEAD\^)\.\.\.?HEAD$/u;
-const MAX_CAPTURE_BYTES = 512 * 1024 * 1024;
 
 export function hasCompleteSourceArchiveLightEvidence(
   report,
@@ -190,26 +185,6 @@ function assertGitLabIdentity(root, shard, env) {
   return definition;
 }
 
-function readPlan(root, planFile, rangeFile, shard) {
-  const absolutePlan = path.resolve(root, planFile);
-  const absoluteRange = path.resolve(root, rangeFile);
-  const plan = JSON.parse(readFileSync(absolutePlan, "utf8"));
-  const range = readFileSync(absoluteRange, "utf8").trim();
-  if (
-    plan?.schemaVersion !== "plush.ci-plan/v2" ||
-    plan?.effectiveMode !== "full" ||
-    !RANGE_PATTERN.test(range)
-  ) {
-    throw new Error("quality shard CI plan is invalid");
-  }
-  return Object.freeze({
-    range,
-    ...(shard === "browser" ? resolvePlanLayout(plan) : {}),
-    planSha256: sha256File(absolutePlan),
-    rangeSha256: sha256File(absoluteRange),
-  });
-}
-
 async function runProcess(command, args, { cwd, env, stream = true } = {}) {
   const startedAt = Date.now();
   const child = spawn(command, args, {
@@ -217,24 +192,7 @@ async function runProcess(command, args, { cwd, env, stream = true } = {}) {
     env,
     stdio: ["ignore", "pipe", "pipe"],
   });
-  const stdout = [];
-  const stderr = [];
-  const output = [];
-  let capturedBytes = 0;
-  let overflow = false;
-  const consume = (chunk, values, target) => {
-    if (stream) target.write(chunk);
-    if (overflow) return;
-    capturedBytes += chunk.length;
-    if (capturedBytes > MAX_CAPTURE_BYTES) {
-      overflow = true;
-      return;
-    }
-    values.push(chunk);
-    output.push(chunk);
-  };
-  child.stdout.on("data", (chunk) => consume(chunk, stdout, process.stdout));
-  child.stderr.on("data", (chunk) => consume(chunk, stderr, process.stderr));
+  const readOutput = captureCiOutput(child, stream);
   const result = await new Promise((resolve) => {
     let settled = false;
     const finish = (value) => {
@@ -247,12 +205,12 @@ async function runProcess(command, args, { cwd, env, stream = true } = {}) {
       finish({ status, signal: signal || "", error: null }),
     );
   });
+  const durationMs = Date.now() - startedAt;
+  const { overflow, ...captured } = readOutput();
   const value = {
     ...result,
-    durationMs: Date.now() - startedAt,
-    stdout: Buffer.concat(stdout).toString("utf8"),
-    stderr: Buffer.concat(stderr).toString("utf8"),
-    output: Buffer.concat(output).toString("utf8"),
+    durationMs,
+    ...captured,
   };
   if (overflow) {
     const error = new Error("quality shard output exceeded capture limit");
@@ -287,7 +245,7 @@ export async function runCiQualityShard({
   env = process.env,
 } = {}) {
   const definition = assertGitLabIdentity(root, shard, env);
-  const plan = readPlan(root, planFile, rangeFile, shard);
+  const plan = readCiPlan(root, planFile, rangeFile, "quality shard", shard);
   const startedEpoch = Date.now();
   const startedAt = new Date(startedEpoch).toISOString();
   const childEnv = {
@@ -451,6 +409,7 @@ export async function runCiQualityShard({
       } else {
         invariants.browserLanes = {
           ...laneEvidence,
+          observation: lanes.browser.observation,
           scenarioCount: lanes.browser.scenarioCount,
           productionBoundaryCount: lanes.browser.productionBoundaryCount,
           retries: lanes.browser.retries,

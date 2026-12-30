@@ -149,6 +149,7 @@ const (
 	PermissionFinanceReceivableConfirm        = "finance.receivable.confirm"
 	PermissionFinanceReconciliationRead       = "finance.reconciliation.read"
 	PermissionFinanceReconciliationConfirm    = "finance.reconciliation.confirm"
+	PermissionFinanceCostConfirm              = "finance.cost.confirm"
 	PermissionFinanceReportRead               = "finance.report.read"
 	PermissionFinancePaymentRead              = "finance.payment.read"
 	PermissionFinancePaymentCreate            = "finance.payment.create"
@@ -205,7 +206,7 @@ var builtinPermissionModuleNames = map[string]string{
 	"system":          "系统管理",
 	"customer_config": "客户配置",
 	"process_runtime": "异常流程恢复",
-	"erp":             "工作概览与通用工具",
+	"erp":             "业务汇总与通用工具",
 	"field":           "敏感字段",
 	"masterdata":      "基础资料",
 	"bom":             "物料清单（BOM）",
@@ -312,8 +313,8 @@ var builtinPermissions = withBuiltinPermissionMetadata([]PermissionDefinition{
 	{Key: PermissionCustomerConfigActivate, Name: "激活客户配置版本", Module: "customer_config", Action: "activate", Resource: "revision", Builtin: true},
 	{Key: PermissionCustomerConfigRollback, Name: "回滚客户配置版本", Module: "customer_config", Action: "rollback", Resource: "revision", Builtin: true},
 	{Key: PermissionProcessRuntimeRecover, Name: "恢复异常流程运行实例", Module: "process_runtime", Action: "recover", Resource: "domain_command", Builtin: true},
-	{Key: PermissionERPWorkbenchRead, Name: "查看工作概览", Description: "进入工作概览查看已获准的业务汇总，配合任务读取权限查看风险任务。", Module: "erp", Action: "read", Resource: "workbench", Builtin: true},
-	{Key: PermissionERPBusinessDashboardRead, Name: "查看进度看板", Description: "查看业务进度；明细仍受来源读取权限控制，不授予编辑权。", Module: "erp", Action: "read", Resource: "business_dashboard", Builtin: true},
+	{Key: PermissionERPWorkbenchRead, Name: "查看业务汇总", Description: "按来源权限核对销售订单、材料和收付款。查看风险任务还需任务读取权限。", Module: "erp", Action: "read", Resource: "workbench", Builtin: true},
+	{Key: PermissionERPBusinessDashboardRead, Name: "查看交付进度", Description: "按来源和字段权限查看交付、生产进度及经营统计，不授予编辑权。", Module: "erp", Action: "read", Resource: "business_dashboard", Builtin: true},
 	{Key: PermissionERPPrintTemplateRead, Name: "查看打印模板", Module: "erp", Action: "read", Resource: "print_template", Builtin: true},
 	{Key: PermissionERPBusinessChainDebugRead, Name: "查看业务链路调试能力", Module: "erp", Action: "read", Resource: "business_chain_debug", Builtin: true},
 	{Key: PermissionFieldPartyPrivateRead, Name: "查看往来单位隐私字段", Description: "查看客户、供应商和联系人中的电话、地址、税号及账户等隐私字段。", Module: "field", Action: "read", Resource: "party_private", Builtin: true},
@@ -439,6 +440,7 @@ var builtinPermissions = withBuiltinPermissionMetadata([]PermissionDefinition{
 	{Key: PermissionFinanceReceivableConfirm, Name: "确认应收", Module: "finance", Action: "confirm", Resource: "receivable", Builtin: true},
 	{Key: PermissionFinanceReconciliationRead, Name: "查看对账", Module: "finance", Action: "read", Resource: "reconciliation", Builtin: true},
 	{Key: PermissionFinanceReconciliationConfirm, Name: "处理对账", Module: "finance", Action: "confirm", Resource: "reconciliation", Builtin: true},
+	{Key: PermissionFinanceCostConfirm, Name: "保存工单成本核对", Module: "finance", Action: "confirm", Resource: "cost", Builtin: true},
 	{Key: PermissionFinanceReportRead, Name: "查看财务报表", Module: "finance", Action: "read", Resource: "report", Builtin: true},
 	{Key: PermissionFinancePaymentRead, Name: "查看收付款", Module: "finance", Action: "read", Resource: "payment", Builtin: true},
 	{Key: PermissionFinancePaymentCreate, Name: "登记收付款", Module: "finance", Action: "create", Resource: "payment", Builtin: true},
@@ -759,7 +761,7 @@ func BuiltinRoles() []RoleDefinition {
 		{Key: PurchaseRoleKey, Name: "采购", Description: "采购、收货、退货相关入口，任务处理仍受采购 责任岗位和当前处理人 约束。", Builtin: true, SortOrder: 30, Permissions: []string{PermissionEngineeringMaterialRead, PermissionERPWorkbenchRead, PermissionERPPrintTemplateRead, PermissionFieldPartyPrivateRead, PermissionFieldProcurementCommercialRead, PermissionSupplierRead, PermissionSupplierCreate, PermissionSupplierUpdate, PermissionSupplierDisable, PermissionMaterialRead, PermissionProcessRead, PermissionProductRead, PermissionMaterialCreate, PermissionMaterialUpdate, PermissionMaterialDisable, PermissionProductSKURead, PermissionBOMRead, PermissionContactRead, PermissionContactCreate, PermissionContactUpdate, PermissionContactDisable, PermissionContactSetPrimary, PermissionWorkflowTaskRead, PermissionWorkflowTaskCreate, PermissionWorkflowTaskUpdate, PermissionWorkflowTaskComplete, PermissionWorkflowTaskReject, PermissionPurchaseOrderRead, PermissionPurchaseOrderCreate, PermissionPurchaseOrderUpdate, PermissionPurchaseOrderSubmit, PermissionPurchaseOrderClose, PermissionPurchaseOrderCancel, PermissionOutsourcingOrderRead, PermissionOutsourcingOrderCreate, PermissionOutsourcingOrderUpdate, PermissionOutsourcingOrderSubmit, PermissionOutsourcingOrderConfirm, PermissionOutsourcingOrderClose, PermissionOutsourcingOrderCancel, PermissionOutsourcingFactRead, PermissionPurchaseReceiptRead, PermissionPurchaseReceiptAdjustmentRead, PermissionPurchaseReceiptAdjustmentCreate, PermissionPurchaseReceiptAdjustmentPost, PermissionPurchaseReceiptAdjustmentCancel, PermissionPurchaseReturnRead, PermissionPurchaseReturnCreate, PermissionPurchaseReturnPost, PermissionPurchaseReturnCancel, PermissionQualityInspectionRead, PermissionWarehouseInventoryRead, PermissionMobilePurchaseAccess}},
 		{Key: WarehouseRoleKey, Name: "仓库", Description: "库存、采购与成品入库、出库、盘点相关入口，任务处理仍受仓库 责任岗位和当前处理人 约束。", Builtin: true, SortOrder: 40, Permissions: []string{PermissionProductionReworkHandover, PermissionProductionExceptionExecute, PermissionWarehousePackagingExecute, PermissionProductionCompletionCreate, PermissionPurchaseReceiptCancelDraft, PermissionContactRead, PermissionOutsourcingOrderRead, PermissionPurchaseReceiptCreate, PermissionPurchaseOrderRead, PermissionWarehouseManage, PermissionERPWorkbenchRead, PermissionCustomerRead, PermissionSupplierRead, PermissionMaterialRead, PermissionProcessRead, PermissionProductRead, PermissionProductSKURead, PermissionSalesOrderRead, PermissionSalesOrderItemRead, PermissionWorkflowTaskRead, PermissionWorkflowTaskUpdate, PermissionWorkflowTaskComplete, PermissionWorkflowTaskReject, PermissionPurchaseReceiptRead, PermissionPurchaseReceiptAdjustmentRead, PermissionPurchaseReceiptAdjustmentCreate, PermissionPurchaseReceiptAdjustmentPost, PermissionPurchaseReceiptAdjustmentCancel, PermissionPurchaseReturnRead, PermissionPurchaseReturnCreate, PermissionPurchaseReturnPost, PermissionPurchaseReturnCancel, PermissionOutsourcingFactRead, PermissionOutsourcingMaterialIssueCreate, PermissionOutsourcingReturnReceiptCreate, PermissionOutsourcingFactPost, PermissionOutsourcingFactCancel, PermissionProductionFactRead, PermissionProductionWIPRead, PermissionQualityInspectionRead, PermissionWarehouseInventoryRead, PermissionWarehouseInboundRead, PermissionWarehouseInboundConfirm, PermissionWarehouseOutboundRead, PermissionWarehouseOutboundConfirm, PermissionWarehouseAdjustmentCreate, PermissionStockReservationCreate, PermissionStockReservationRelease, PermissionShipmentRead, PermissionMobileWarehouseAccess, PermissionPMCPlanRead, PermissionProductionMaterialIssueCreate}},
 		{Key: QualityRoleKey, Name: "品质", Description: "检验、异常、返工相关入口，任务处理仍受品质 责任岗位和当前处理人 约束。", Builtin: true, SortOrder: 50, Permissions: []string{PermissionERPWorkbenchRead, PermissionCustomerRead, PermissionSupplierRead, PermissionContactRead, PermissionMaterialRead, PermissionProcessRead, PermissionProductRead, PermissionProductSKURead, PermissionSalesOrderRead, PermissionSalesOrderItemRead, PermissionOutsourcingOrderRead, PermissionOutsourcingFactRead, PermissionWorkflowTaskRead, PermissionWorkflowTaskUpdate, PermissionWorkflowTaskComplete, PermissionWorkflowTaskReject, PermissionPurchaseOrderRead, PermissionPurchaseReceiptRead, PermissionPurchaseReturnRead, PermissionPurchaseReturnCreate, PermissionWarehouseInventoryRead, PermissionShipmentRead, PermissionProductionWIPRead, PermissionQualityInspectionRead, PermissionQualityInspectionCreate, PermissionQualityInspectionUpdate, PermissionQualityExceptionHandle, PermissionMobileQualityAccess}},
-		{Key: FinanceRoleKey, Name: "财务", Description: "应收、应付、发票、对账、收付款和财务报表相关入口，任务处理仍受财务 责任岗位和当前处理人 约束。", Builtin: true, SortOrder: 60, Permissions: []string{PermissionEngineeringMaterialRead, PermissionEngineeringMaterialFinanceApprove, PermissionERPWorkbenchRead, PermissionERPPrintTemplateRead, PermissionFieldPartyPrivateRead, PermissionFieldSalesCommercialRead, PermissionFieldProcurementCommercialRead, PermissionFieldFinanceSettlementRead, PermissionCustomerRead, PermissionSupplierRead, PermissionContactRead, PermissionMaterialRead, PermissionProcessRead, PermissionProductRead, PermissionProductSKURead, PermissionPurchaseOrderRead, PermissionOutsourcingOrderRead, PermissionOutsourcingFactRead, PermissionPurchaseReceiptRead, PermissionPurchaseReceiptAdjustmentRead, PermissionPurchaseReturnRead, PermissionQualityInspectionRead, PermissionSalesOrderRead, PermissionSalesOrderItemRead, PermissionWarehouseInventoryRead, PermissionShipmentRead, PermissionWorkflowTaskRead, PermissionWorkflowTaskUpdate, PermissionWorkflowTaskComplete, PermissionWorkflowTaskReject, PermissionFinancePayableRead, PermissionFinancePayableConfirm, PermissionFinanceInvoiceRead, PermissionFinanceInvoiceConfirm, PermissionFinanceReceivableRead, PermissionFinanceReceivableConfirm, PermissionFinanceReconciliationRead, PermissionFinanceReconciliationConfirm, PermissionFinanceReportRead, PermissionFinancePaymentRead, PermissionFinancePaymentCreate, PermissionFinancePaymentPost, PermissionFinancePaymentReverse, PermissionFinanceCreditNoteCreate, PermissionFinanceCreditNoteReverse, PermissionMobileFinanceAccess, PermissionPMCPlanRead, PermissionProductionWIPRead}},
+		{Key: FinanceRoleKey, Name: "财务", Description: "应收、应付、发票、对账、收付款和财务报表相关入口，任务处理仍受财务 责任岗位和当前处理人 约束。", Builtin: true, SortOrder: 60, Permissions: []string{PermissionEngineeringMaterialRead, PermissionEngineeringMaterialFinanceApprove, PermissionERPWorkbenchRead, PermissionERPPrintTemplateRead, PermissionFieldPartyPrivateRead, PermissionFieldSalesCommercialRead, PermissionFieldProcurementCommercialRead, PermissionFieldFinanceSettlementRead, PermissionCustomerRead, PermissionSupplierRead, PermissionContactRead, PermissionMaterialRead, PermissionProcessRead, PermissionProductRead, PermissionProductSKURead, PermissionPurchaseOrderRead, PermissionOutsourcingOrderRead, PermissionOutsourcingFactRead, PermissionPurchaseReceiptRead, PermissionPurchaseReceiptAdjustmentRead, PermissionPurchaseReturnRead, PermissionQualityInspectionRead, PermissionSalesOrderRead, PermissionSalesOrderItemRead, PermissionWarehouseInventoryRead, PermissionShipmentRead, PermissionWorkflowTaskRead, PermissionWorkflowTaskUpdate, PermissionWorkflowTaskComplete, PermissionWorkflowTaskReject, PermissionFinancePayableRead, PermissionFinancePayableConfirm, PermissionFinanceInvoiceRead, PermissionFinanceInvoiceConfirm, PermissionFinanceReceivableRead, PermissionFinanceReceivableConfirm, PermissionFinanceReconciliationRead, PermissionFinanceReconciliationConfirm, PermissionProductionFactRead, PermissionFinanceCostConfirm, PermissionFinanceReportRead, PermissionFinancePaymentRead, PermissionFinancePaymentCreate, PermissionFinancePaymentPost, PermissionFinancePaymentReverse, PermissionFinanceCreditNoteCreate, PermissionFinanceCreditNoteReverse, PermissionMobileFinanceAccess, PermissionPMCPlanRead, PermissionProductionWIPRead}},
 		{Key: PMCRoleKey, Name: "PMC", Description: "生产计划、进度和风险跟进；可查看风险，不等于可代替其他角色完成任务。", Builtin: true, SortOrder: 70, Permissions: []string{PermissionProductionReplanSubmit, PermissionEngineeringMaterialRead, PermissionERPWorkbenchRead, PermissionCustomerRead, PermissionContactRead, PermissionSalesOrderRead, PermissionSalesOrderItemRead, PermissionMaterialRead, PermissionProcessRead, PermissionProcessCreate, PermissionProcessUpdate, PermissionProcessDisable, PermissionProductRead, PermissionMaterialCreate, PermissionMaterialUpdate, PermissionProductCreate, PermissionProductUpdate, PermissionProductDisable, PermissionProductSKURead, PermissionProductSKUCreate, PermissionProductSKUUpdate, PermissionProductSKUDisable, PermissionBOMRead, PermissionBOMCreate, PermissionBOMUpdate, PermissionBOMActivate, PermissionShipmentRead, PermissionWorkflowTaskRead, PermissionWorkflowTaskSupervise, PermissionWorkflowTaskCreate, PermissionWorkflowTaskUpdate, PermissionWorkflowTaskComplete, PermissionWorkflowTaskReject, PermissionProductionFactRead, PermissionProductionWIPRead, PermissionPMCPlanRead, PermissionPMCPlanCreate, PermissionPMCPlanUpdate, PermissionPMCRiskRead, PermissionPMCRiskHandle, PermissionMobilePMCAccess}},
 		{Key: ProductionRoleKey, Name: "生产", Description: "排产、委外加工、进度、返工和生产异常处置，任务处理仍受生产 责任岗位和当前处理人 约束。", Builtin: true, SortOrder: 80, Permissions: []string{PermissionProductionReplanApprove, PermissionProductionExceptionExecute, PermissionERPWorkbenchRead, PermissionERPPrintTemplateRead, PermissionFieldPartyPrivateRead, PermissionFieldProcurementCommercialRead, PermissionSupplierRead, PermissionMaterialRead, PermissionProcessRead, PermissionProductRead, PermissionProductSKURead, PermissionContactRead, PermissionOutsourcingOrderRead, PermissionOutsourcingFactRead, PermissionQualityInspectionRead, PermissionWarehouseInventoryRead, PermissionWorkflowTaskRead, PermissionWorkflowTaskUpdate, PermissionWorkflowTaskComplete, PermissionWorkflowTaskReject, PermissionProductionFactRead, PermissionProductionWIPRead, PermissionProductionWIPAssign, PermissionProductionWIPExecute, PermissionProductionReworkCreate, PermissionProductionFactPost, PermissionProductionFactCancel, PermissionPMCPlanRead, PermissionPMCPlanUpdate, PermissionPMCRiskRead, PermissionPMCRiskHandle, PermissionMobileProductionAccess, PermissionProductionOverIssueSubmit}},
 		{Key: EngineeringRoleKey, Name: "工程", Description: "产品资料、材料、BOM 和工程资料任务入口，任务处理仍受工程 责任岗位和当前处理人 约束。", Builtin: true, SortOrder: 90, Permissions: []string{PermissionEngineeringMaterialRead, PermissionEngineeringMaterialSubmit, PermissionSalesOrderEngineeringUpdate, PermissionERPWorkbenchRead, PermissionERPPrintTemplateRead, PermissionCustomerRead, PermissionContactRead, PermissionSalesOrderRead, PermissionSalesOrderItemRead, PermissionSupplierRead, PermissionMaterialRead, PermissionMaterialCreate, PermissionMaterialUpdate, PermissionMaterialDisable, PermissionProcessRead, PermissionProductRead, PermissionProductCreate, PermissionProductUpdate, PermissionProductSKURead, PermissionProductSKUCreate, PermissionProductSKUUpdate, PermissionBOMRead, PermissionBOMCreate, PermissionBOMUpdate, PermissionBOMActivate, PermissionWorkflowTaskRead, PermissionWorkflowTaskUpdate, PermissionWorkflowTaskComplete, PermissionWorkflowTaskReject, PermissionMobileEngineeringAccess, PermissionProductDisable, PermissionProductSKUDisable}},
@@ -881,9 +883,9 @@ func AdminCanAccessMobileRole(admin *AdminUser, roleKey string) bool {
 }
 
 var builtinAdminMenus = []AdminMenu{
-	{Key: "global-dashboard", Label: "工作概览", Path: "/erp/dashboard", RequiredAny: []string{PermissionERPWorkbenchRead}},
 	{Key: "task-board", Label: "任务管理", Path: "/erp/task-board", RequiredAny: []string{PermissionWorkflowTaskRead}},
-	{Key: "business-dashboard", Label: "进度看板", Path: "/erp/business-dashboard", RequiredAny: []string{PermissionSalesOrderRead, PermissionERPBusinessDashboardRead}},
+	{Key: "business-dashboard", Label: "交付进度", Path: "/erp/business-dashboard", RequiredAny: []string{PermissionSalesOrderRead, PermissionERPBusinessDashboardRead}},
+	{Key: "global-dashboard", Label: "业务汇总", Path: "/erp/dashboard", RequiredAny: []string{PermissionERPWorkbenchRead, PermissionERPBusinessDashboardRead}},
 	{Key: "customers", Label: "客户档案", Path: "/erp/master/partners/customers", RequiredAny: []string{PermissionCustomerRead}},
 	{Key: "suppliers", Label: "供应商与加工厂", Path: "/erp/master/partners/suppliers", RequiredAny: []string{PermissionSupplierRead}},
 	{Key: "products", Label: "产品档案", Path: "/erp/master/products", RequiredAny: []string{PermissionProductRead, PermissionProductSKURead}},
@@ -935,7 +937,7 @@ func AdminVisibleMenus(admin *AdminUser) []AdminMenu {
 	permissionSet := PermissionKeySet(admin.Permissions)
 	out := make([]AdminMenu, 0, len(builtinAdminMenus))
 	for _, item := range builtinAdminMenus {
-		if AdminMenuRequirementsSatisfied(permissionSet, item) && (item.Key != "business-dashboard" || canViewBusinessProgress(permissionSet, AdminRoleKeys(admin))) {
+		if adminMenuVisible(permissionSet, item, AdminRoleKeys(admin)) {
 			cloned := item
 			cloned.RequiredAny = append([]string(nil), item.RequiredAny...)
 			cloned.RequiredAll = append([]string(nil), item.RequiredAll...)
@@ -945,11 +947,31 @@ func AdminVisibleMenus(admin *AdminUser) []AdminMenu {
 	return out
 }
 
-// A progress menu needs at least one readable delivery, production or statistics view.
+func canViewBusinessStatistics(actions map[string]struct{}) bool {
+	return PermissionSetHasAny(actions, PermissionERPBusinessDashboardRead) &&
+		(PermissionSetHasAll(actions, PermissionSalesOrderRead, PermissionSalesOrderItemRead) ||
+			PermissionSetHasAll(actions, PermissionFinanceReceivableRead, PermissionFieldFinanceSettlementRead))
+}
+
+func adminMenuVisible(actions map[string]struct{}, item AdminMenu, roles []string) bool {
+	if !AdminMenuRequirementsSatisfied(actions, item) {
+		return false
+	}
+	switch item.Key {
+	case "business-dashboard":
+		return canViewBusinessProgress(actions, roles)
+	case "global-dashboard":
+		return canViewBusinessStatistics(actions) || (PermissionSetHasAny(actions, PermissionERPWorkbenchRead) &&
+			(PermissionSetHasAny(actions, PermissionFinancePaymentRead) ||
+				(PermissionSetHasAny(actions, PermissionSalesOrderRead) && PermissionSetHasAny(actions, PermissionSalesOrderItemRead, PermissionEngineeringMaterialRead))))
+	}
+	return true
+}
+
 func canViewBusinessProgress(actions map[string]struct{}, roles []string) bool {
 	sales := PermissionSetHasAll(actions, PermissionSalesOrderRead, PermissionSalesOrderItemRead)
 	if PermissionSetHasAny(actions, PermissionERPBusinessDashboardRead) {
-		return sales || PermissionSetHasAny(actions, PermissionPMCPlanRead, PermissionProductionWIPRead) || PermissionSetHasAll(actions, PermissionFinanceReceivableRead, PermissionFieldFinanceSettlementRead)
+		return sales || PermissionSetHasAny(actions, PermissionPMCPlanRead, PermissionProductionWIPRead)
 	}
 	for _, role := range roles {
 		if role == SalesRoleKey {

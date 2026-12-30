@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
-import { openMobileTaskView } from './mobileTaskNavigation.mjs'
+import { openMobileTaskView, returnFromMobileTaskAction } from './mobileTaskNavigation.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 
 export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
@@ -181,17 +181,35 @@ export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
       const savedTop = await scroll.evaluate((node) => node.scrollTop)
       assert(savedTop > 0)
       await openLast.click()
+      await returnFromMobileTaskAction(page)
       await detail.getByRole('heading', { name: overdue.at(-1).task_name, exact: true }).waitFor()
       await back.click()
       await openLast.waitFor()
       await page.waitForFunction((top) => Math.abs(document.querySelector('[data-testid="mobile-role-scroll"]').scrollTop - top) <= 1, savedTop)
       assert.equal(await rows.count(), 95, '返回保留已追加的记录')
       await openLast.click()
+      await returnFromMobileTaskAction(page)
       await detail.getByRole('heading', { name: overdue.at(-1).task_name, exact: true }).waitFor()
+      failNextOverdueBatch = true
+      const beforeRestore = requests.length
       await page.reload()
+      const retryRestore = page.getByRole('button', { name: '重试并返回原任务' })
+      await retryRestore.waitFor()
+      await page.getByText(/已保留前 50 项/u).waitFor()
+      assert.equal(await scroll.getByRole('button', { name: '重试', exact: true }).count(), 0)
+      await scroll.evaluate((node) => { node.scrollTop = 150 })
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+      assert.equal(requests.slice(beforeRestore).filter((query) => query.cursor).length, 1)
+      await retryRestore.click()
+      await returnFromMobileTaskAction(page)
       await detail.getByRole('heading', { name: overdue.at(-1).task_name, exact: true }).waitFor()
+      const restored = requests.slice(beforeRestore).filter((query) => query.cursor)
+      assert.equal(restored.length, 2)
+      assert.deepEqual(restored[1], restored[0], '等待手动恢复，重用原筛选与续页游标')
       await back.click()
       await page.waitForFunction(() => document.querySelectorAll('[data-mobile-task-id]').length === 95)
+      await page.waitForFunction(() => document.activeElement?.closest('[data-mobile-task-id]')?.dataset.mobileTaskId === '100094')
+      assert(Math.abs(await scroll.evaluate((node) => node.scrollTop) - savedTop) <= 2, '恢复过程中浏览临时列表不覆盖原位置')
       assert.equal(await taskOverdue.getAttribute('aria-pressed'), 'true')
       await page.reload()
       await waitFirst(100000)

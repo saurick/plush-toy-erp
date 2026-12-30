@@ -3,12 +3,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseEvidenceArgs } from "./release-evidence-args.mjs";
 import {
   RELEASE_EVIDENCE_PROFILES,
   normalizeReleaseEvidenceProfile,
   releaseEvidenceFieldFromMarkdown,
 } from "./release-evidence-contract.mjs";
 import { buildReleaseEvidenceStatus } from "./release-evidence-status.mjs";
+import { CommandError } from "../lib/cli.mjs";
 
 const DEFAULT_CUSTOMER = "yoyoosun";
 const DEFAULT_ENV_FILE = "server/deploy/compose/prod/.env";
@@ -187,73 +189,31 @@ const OPERATOR_INPUT_GUIDE = {
   },
 };
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 export function parseCliArgs(argv) {
-  const options = {
-    customer: DEFAULT_CUSTOMER,
-    profile: RELEASE_EVIDENCE_PROFILES.BASE_RELEASE,
-    envFile: DEFAULT_ENV_FILE,
-    json: false,
-    failOnBlocked: false,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (token === "--json") {
-      options.json = true;
-      continue;
-    }
-    if (token === "--fail-on-blocked") {
-      options.failOnBlocked = true;
-      continue;
-    }
-    if (!token.startsWith("--")) {
-      throw new CliError(`Unexpected argument: ${token}`, 2);
-    }
-    const equalIndex = token.indexOf("=");
-    const key = token.slice(2, equalIndex === -1 ? undefined : equalIndex);
-    const inlineValue =
-      equalIndex === -1 ? undefined : token.slice(equalIndex + 1);
-    const value = inlineValue ?? argv[index + 1];
-    if (inlineValue === undefined) {
-      index += 1;
-    }
-    if (value === undefined || String(value).startsWith("--")) {
-      throw new CliError(`Missing value for --${key}`, 2);
-    }
-    switch (key) {
-      case "customer":
-        options.customer = value;
-        break;
-      case "profile":
-        options.profile = value;
-        break;
-      case "evidence-dir":
-        options.evidenceDir = value;
-        break;
-      case "deployment-target":
-        options.deploymentTarget = value;
-        break;
-      case "env-file":
-      case "runtime-env-file":
-      case "preflight-env-file":
-        options.envFile = value;
-        break;
-      default:
-        throw new CliError(`Unknown option --${key}`, 2);
-    }
-  }
-  return options;
+  return parseEvidenceArgs(argv, CliError, {
+    defaults: {
+      customer: DEFAULT_CUSTOMER,
+      profile: RELEASE_EVIDENCE_PROFILES.BASE_RELEASE,
+      envFile: DEFAULT_ENV_FILE,
+      json: false,
+      failOnBlocked: false,
+    },
+    flags: {
+      "--json": { json: true },
+      "--fail-on-blocked": { failOnBlocked: true },
+    },
+    values: {
+      customer: "customer",
+      profile: "profile",
+      "evidence-dir": "evidenceDir",
+      "deployment-target": "deploymentTarget",
+      "env-file": "envFile",
+      "runtime-env-file": "envFile",
+      "preflight-env-file": "envFile",
+    },
+  });
 }
 
 function printHelp() {

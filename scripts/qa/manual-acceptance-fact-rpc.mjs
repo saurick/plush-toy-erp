@@ -1,16 +1,8 @@
 import { assertSeedBusinessValues } from "./seed-business-values.mjs";
+import { CommandError } from "../lib/cli.mjs";
+import { rpcURL } from "./lib/manual-acceptance-rpc.mjs";
 
-export class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
-
-function rpcURL(backendURL, domain) {
-  return new URL(`/rpc/${domain}`, `${backendURL}/`).toString();
-}
+export class CliError extends CommandError {}
 
 export async function manualAcceptanceFactRPCCall({
   backendURL,

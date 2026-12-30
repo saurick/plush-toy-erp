@@ -152,8 +152,11 @@ test('workbench reading renders diagrams and formal examples without exposing im
   for (const drawing of container.querySelectorAll('figure[data-doc-diagram]')) {
     const canvas = drawing.closest('[data-layout="inline"]')
     assert.equal(canvas.querySelectorAll('.erp-diagram-view-controls').length, 1)
-    assert.equal(canvas.querySelectorAll('.erp-diagram-view-controls__actions button').length, 8)
-    assert.equal(canvas.querySelectorAll('.erp-diagram-view-controls button').length, 9)
+    assert.equal(canvas.querySelectorAll('.erp-diagram-view-controls__actions button').length, 9)
+    assert.equal(canvas.querySelectorAll('.erp-diagram-view-controls button').length, 10)
+    const legend = canvas.querySelector('[data-diagram-legend-target]')
+    assert.ok(legend.textContent.trim())
+    assert.equal(canvas.querySelector('[data-diagram-legend-action]').getAttribute('aria-controls'), legend.id)
     assert.equal(canvas.querySelector('[data-diagram-layout-action]').disabled, false)
     assert.ok(canvas.querySelector('[data-diagram-export-action]'))
     assert.equal(canvas.querySelector('[role="region"]').getAttribute('aria-label'), `${drawing.getAttribute('aria-label')}画布`)

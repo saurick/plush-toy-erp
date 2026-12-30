@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { discoverWebUnitTests } from "../../web/scripts/runUnitTests.mjs";
 
 import {
   buildAffectedPlan,
@@ -17,6 +18,14 @@ const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../..",
 );
+
+
+const webSuite = new Set(discoverWebUnitTests().map((file) => "web/" + file));
+function executionCount(plan, file) {
+  return plan.commands.filter(({ id, args }) =>
+    id === "web-test" ? webSuite.has(file) : id.startsWith("node-tests:") && args.includes(file),
+  ).length;
+}
 
 function ids(plan) {
   return plan.commands.map((item) => item.id);
@@ -109,7 +118,7 @@ test("shared diagram semantics select workbench and ERP consumer verification", 
       "dev-page-docs-desktop-light",
       "dev-flow-explorer-overview-lanes-desktop",
       "dev-business-chain-design-viewport-desktop",
-      "dev-business-chain-customer-review-print",
+      "dev-business-chain-reading",
       "finance-visual-status-semantics",
     ]) assert.ok(followUp.text.includes(scenario), `${file}: ${scenario}`);
     for (const testFile of [
@@ -117,7 +126,7 @@ test("shared diagram semantics select workbench and ERP consumer verification", 
       "web/src/common/components/diagram/mermaidSemantics.test.mjs",
       "web/src/common/components/markdown/markdown.test.mjs",
     ]) {
-      assert.ok(plan.commands.some(({ args }) => args?.includes(testFile)), file);
+      assert.equal(executionCount(plan, testFile), 1, file);
     }
   }
 });
@@ -141,6 +150,11 @@ test("warehouse draft page consumers select source and recovery regression", () 
     for (const scenario of ["warehouse-draft-page-cycle_count", "warehouse-draft-page-transfer", "warehouse-draft-page-manual_adjustment", "outsourcing-material-draft-form-page", "outsourcing-return-draft-form-page", "purchase-receipt-return-rapid-add", "WebKit", "Chromium"]) assert.ok(followUp.text.includes(scenario), `${file}: ${scenario}`);
     assert.ok(plan.commands.some(({ args }) => args?.includes("web/src/erp/components/inventory/InventoryOperationModal.behavior.test.mjs")), file);
   }
+});
+
+test("只改采购跟进 Hook 也应选中分页刷新和恢复回归", () => {
+  const { followUps } = buildAffectedPlan(["web/src/erp/hooks/usePurchaseFollowups.js"], { root: ROOT });
+  assert.ok(followUps.some(({ text }) => text.includes("purchase-followup-server-pagination")));
 });
 
 test("composed business toolbars select shared tests and both-engine consumer regression", () => {
@@ -209,7 +223,7 @@ test("business column changes retain empty-state, default-field and output brows
     const followUp = plan.followUps.find((entry) => entry.id === "business-column-width-browser");
     assert.ok(followUp, file);
     for (const name of ["business-column-width-empty-recovery", "business-column-width-shipment-defaults", "business-column-width-inventory-defaults"]) assert.ok(followUp.text.includes(name), `${file}: ${name}`);
-    assert.ok(plan.commands.some((entry) => entry.args?.includes("web/src/erp/utils/businessDefaultColumns.test.mjs")), file);
+    assert.equal(executionCount(plan, "web/src/erp/utils/businessDefaultColumns.test.mjs"), 1, file);
   }
   assert.equal(buildAffectedPlan(["web/src/erp/utils/paymentConditions.mjs"], { root: ROOT }).followUps.some((entry) => entry.id === "business-column-width-browser"), false);
 });
@@ -734,7 +748,14 @@ test("affected: short push checks retain CI contracts when full subsumes the pla
 
 test("浏览器执行器和 CI 调度共用一份推送前并行回归", () => {
   const suite = "web/scripts/styleL1.test.mjs";
-  const files = ["web/scripts/styleL1.mjs", suite, "scripts/qa/ci-quality-stage-lane.mjs"];
+  const files = ["web/scripts/styleL1.mjs", suite, "scripts/qa/ci-quality-stage-lane.mjs",
+    "scripts/qa/lib/browser-evidence.mjs", "web/scripts/style-l1/previewColdStart.mjs",
+    "web/scripts/style-l1/taskCalendarScenarios.mjs", "web/scripts/style-l1/browserResources.mjs"];
+  for (const source of ["scripts/qa/lib/browser-evidence.mjs", "web/scripts/style-l1/pageLayoutWorkbench.mjs"]) {
+    const tests = buildAffectedPlan([source], { root: ROOT }).prePushNodeTests;
+    assert(tests.includes("scripts/qa/ci-quality-stage-lane.test.mjs"));
+    assert(tests.includes("scripts/qa/ci-quality-aggregate.test.mjs"));
+  }
   for (const paths of [...files.map((file) => [file]), files]) {
     const { prePushNodeTests } = buildAffectedPlan(paths, { root: ROOT });
     assert.deepEqual(prePushNodeTests.filter((file) => file === suite), [suite]);
@@ -763,11 +784,22 @@ test("affected: short push checks reuse fast classification and exclude costly g
 });
 
 test("文档基准和核对入口改动需要重新检查同版文档与消费者", () => {
-  for (const file of ["document-baselines.json", "document-sync.mjs", "check-document-sync.mjs"]) {
+  for (const file of ["document-baselines.json", "document-sync.mjs", "check-document-sync.mjs", "document-contracts.mjs"]) {
     const plan = buildAffectedPlan([`scripts/docs/${file}`], { root: ROOT });
     assert(ids(plan).includes("docs-inventory"), file);
     assert(plan.prePushNodeTests.includes("scripts/qa/docs-inventory.test.mjs"), file);
     assert(selectedTests(plan).includes("web/src/dev-workbench/config/devDocs.test.mjs"), file);
+  }
+});
+
+test("文档探针的输入变动同时进入定向检查和推送选测", () => {
+  for (const file of ["scripts/docs/document-contracts.mjs", "scripts/qa/lib/source-probes.mjs",
+    "scripts/qa/check-source-probes.mjs", "server/internal/service/jsonrpc_production_order.go",
+    "docs/business/页面来源生成入口规则.md"]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    const suite = "scripts/qa/source-probes.test.mjs";
+    assert(plan.prePushNodeTests.includes(suite), file);
+    assert(selectedTests(plan).includes(suite), file);
   }
 });
 
@@ -967,6 +999,7 @@ test("affected: project Skill guides select the workbench route tests once, in a
     "skill-health",
   ]);
   assert.deepEqual(selectedTests(plan).sort(), [
+    "scripts/qa/source-probes.test.mjs",
     "web/scripts/style-l1/diagramGeometry.test.mjs",
     "web/src/dev-workbench/config/devProjectSkills.test.mjs",
   ]);
@@ -1494,18 +1527,15 @@ test("affected: 流程探索保留场景读图、链路导航及失效链接检�
   }
 });
 
-test("affected: 业务链导出改动选择专用 PDF 回归", () => {
+test("affected: 规则页面改动选择规则导航回归", () => {
   for (const file of [
-    "web/src/dev-workbench/pages/DevBusinessChainCustomerReviewPrint.jsx",
-    "web/src/dev-workbench/config/devBusinessChainCustomerReview.mjs",
-    "web/scripts/style-l1/devBusinessChainPrintScenarios.mjs",
     "web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx",
     "web/src/dev-workbench/styles/dev-flow-state-observatory.css",
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
     const browser = plan.followUps.find((item) => item.id === "browser-regression");
     assert(browser, file);
-    assert.match(browser.text, /dev-business-chain-customer-review-print/u, file);
+    assert.match(browser.text, /dev-business-rules-navigation-desktop/u, file);
     assert.doesNotMatch(browser.text, /dev-quality-gates-desktop-light/u, file);
     assert(plan.commands.some((item) => item.args.includes("scripts/qa/dev-page-governance.test.mjs")), file);
   }
@@ -1548,6 +1578,8 @@ test("affected: shared DEV navigation expands only to the canonical desktop scen
 
   assert(browser);
   assert.match(browser.text, /dev-page-product-engineering-desktop-light/u);
+  assert.match(browser.text, /dev-page-product-core-desktop-light/u);
+  assert(plan.commands.some(({ args }) => args?.includes("web/src/dev-workbench/config/devWorkspaceTools.test.mjs")));
   assert.match(browser.text, /dev-page-development-resources-desktop-light/u);
   assert.match(browser.text, /dev-quality-gates-desktop-light/u);
   assert.match(browser.text, /dev-version-center-tabs-pagination-desktop/u);
@@ -1625,6 +1657,7 @@ test("affected: DEV server ordinary plugins stay focused while privileged bridge
 test("affected: 子代理开关脚本和插件单独变更也要验证本机权限与隔离同步", () => {
   for (const file of [
     "web/dev-server/codex-subagents.py",
+    "web/dev-server/gemini-delegation.py",
     "web/dev-server/devSubagentPolicyPlugin.mjs",
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
@@ -2135,6 +2168,10 @@ test('workbench consumers select task regressions directly and independent build
     ['styles/dev-quality-gates.css', 'dev-quality-gates-local-diagnostics-desktop-light'],
     ['pages/DevQualityGatesPage.jsx', 'dev-quality-gates-local-diagnostics-desktop-light', 'dev-quality-menu-navigation-desktop-light'],
     ['pages/DevTestingPage.jsx', 'dev-pressure-desktop', 'dev-quality-menu-navigation-desktop-light'],
+    ['components/DevChainScenarioMatrix.jsx', 'dev-testing-report-layout-desktop-light', 'dev-quality-menu-navigation-desktop-light'],
+    ['styles/dev-testing-overview.css', 'dev-testing-report-layout-desktop-light'],
+    ['styles/dev-quality-workflow.css', 'dev-testing-report-layout-desktop-light'],
+    ['styles/dev-business-rules.css', 'dev-testing-source-cases', 'dev-quality-menu-navigation-desktop-light'],
     ['components/quality-gates/QualityGateGovernanceViews.jsx', 'dev-quality-gates-layout-desktop-light'],
     ['pages/data-preparation/DataPreparationReport.jsx', 'dev-data-preparation-workflow-desktop'],
     ['components/flow-state/RuntimeView.jsx', 'dev-flow-state-details-desktop-light'],
@@ -2244,5 +2281,58 @@ test("affected: 业务动作及其生成依据和具名测试触发相同的对�
       assert(plan.localGate === "full" || selectedTests(plan).includes(suite) ||
         (suite.startsWith("web/") && ids(plan).includes("web-test")), file);
     }
+  }
+});
+
+test("角色聚合的实现与竞态用例各自选择一次真库验证", () => {
+  for (const name of ["admin_manage_repo.go", "admin_manage_postgres_concurrency_test.go"]) {
+    const plan = buildAffectedPlan(["server/internal/data/" + name]);
+    assert.equal(ids(plan).filter((id) => id === "critical-pg-test").length, 1);
+  }
+});
+
+test("合并已覆盖的领域与图形检查，保留触发原因和浏览器验证", () => {
+  const files = ["server/internal/biz/purchase_return.go", "server/internal/service/jsonrpc_purchase_return.go"];
+  const go = buildAffectedPlan(files);
+  assert(!ids(go).includes("server-domain"));
+  assert.deepEqual(go.commands.find((item) => item.id === "server-api").reasons, files);
+  const css = "web/src/common/components/diagram/diagramConnections.css";
+  const plan = buildAffectedPlan([css]);
+  assert(ids(plan).includes("web-test"));
+  assert(!selectedTests(plan).some((file) => file.endsWith("mermaidFlowLayout.test.mjs")));
+  assert(plan.followUps.some(({ id }) => id === "diagram-routing-browser"));
+  assert(plan.commands.find(({ id }) => id === "web-test").reasons.includes(css));
+});
+
+test("删除或改名保留旧路径分析，只对仍在的脚本做语法检查", async () => {
+  await withTempGitRepo(async (root) => {
+    for (const file of ["web/dev-server/removed.mjs", "scripts/qa/removed.sh"]) {
+      const check = (plan, target) => plan.commands.find(({ args }) =>
+        args.at(-1) === target && ["--check", "-n"].includes(args[0]));
+      const renamed = file.replace("removed", "renamed");
+      await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await writeFile(path.join(root, file), "");
+      execFileSync("git", ["add", file], { cwd: root });
+      await rm(path.join(root, file));
+      await writeFile(path.join(root, renamed), file.endsWith(".sh") ? "if then" : "const =");
+      const files = collectChangedFiles({ root });
+      const plan = buildAffectedPlan(files, { root });
+      assert(plan.changedFiles.includes(file));
+      assert(!check(plan, file));
+      const { bin, args } = check(plan, renamed);
+      assert.throws(() => execFileSync(bin, args, { cwd: root, stdio: "pipe" }));
+      const missing = file.replace("removed", "unknown");
+      assert(check(buildAffectedPlan([missing], { root }), missing));
+    }
+  });
+});
+
+test("图形样式与部署专项混合时保留串行约束和完整测试集合", () => {
+  const deployment = "scripts/deploy/gitlab-replica.test.mjs";
+  const plan = buildAffectedPlan(["web/src/common/components/diagram/diagramConnections.css", deployment]);
+  assert.equal(executionCount(plan, deployment), 1);
+  assert(plan.commands.some(({ args }) => args.includes(deployment) && args.includes("--test-concurrency=1")));
+  for (const file of ["web/src/common/components/diagram/mermaidFlowLayout.test.mjs", "web/src/common/components/diagram/diagramConnections.test.mjs"]) {
+    assert.equal(executionCount(plan, file), 1);
   }
 });

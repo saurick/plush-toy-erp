@@ -27,7 +27,6 @@ const devOnlyPrefixes = [
 
 const allowedRawConfigPaths = new Set([
   "web/src/dev-workbench/config/devCustomerConfig.mjs",
-  "web/src/dev-workbench/config/devHub.mjs",
 ]);
 
 const forbiddenRawConfigTokens = [

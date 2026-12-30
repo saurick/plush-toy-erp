@@ -6,7 +6,6 @@ import { getMermaidDirection, toggleMermaidDirection, withMermaidDirection } fro
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
 import { buildDevFlowStateRuleGraph, buildDevFlowRecordRelationship } from '../../src/dev-workbench/pages/devFlowStateRulePresentation.mjs'
 import { buildFactRuleGraph, buildActionRelationGraph, buildMasterLifecycleGraph } from '../../src/dev-workbench/config/devBusinessRuleGraphs.mjs'
-import { buildDevBusinessChainCustomerReview } from '../../src/dev-workbench/config/devBusinessChainCustomerReview.mjs'
 import { QUALITY_GATE_FLOWS } from '../../src/dev-workbench/config/devQualityGateGuide.mjs'
 import { CI_WORKFLOW_SECTIONS } from '../../src/dev-workbench/config/devCiWorkflow.mjs'
 import { BUSINESS_RULE_DIAGRAMS } from '../../src/dev-workbench/config/devBusinessRules.mjs'
@@ -84,8 +83,6 @@ export function diagramCases() {
   for (const item of catalog.processDefinitions) flow(`process/${item.key}`, item, true)
   for (const chain of catalog.businessChains) {
     flow(`chain/${chain.key}`, chain, false, 'dependency')
-    const { chain: review } = buildDevBusinessChainCustomerReview({ catalog, chainKey: chain.key })
-    for (const part of review.diagram.parts) add(`review/${chain.key}/${part.key}`, part.mermaidSource, { flowchartHtmlLabels: false })
   }
   for (const key of Object.keys(DEV_PROJECT_GRAPH_EXAMPLES)) {
     const graph = buildProjectGraph(key)

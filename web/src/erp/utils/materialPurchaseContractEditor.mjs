@@ -3,6 +3,7 @@ import {
   applyTableCellMerge,
   cloneDetailCellMerges,
   findRowMergeAtLine,
+  isDetailCellHiddenByMerge,
   shiftMergesAfterDelete,
   shiftMergesAfterInsert,
   splitTableCellMerge,
@@ -20,6 +21,7 @@ import {
   numeric20Scale6Units,
   sumNumeric20Scale6Values,
 } from './numeric20Scale6.mjs'
+import { contractAmountInput } from './contractAmountInput.mjs'
 
 export {
   findMergeAtCell,
@@ -154,56 +156,8 @@ const resolveAmountModeForColumn = (
   return 'auto'
 }
 
-const sanitizePositiveDecimalText = (
-  raw,
-  { fractionDigits = 2, preserveTrailingDot = false } = {}
-) => {
-  const source = String(raw ?? '')
-  let normalized = ''
-  let hasDot = false
-
-  for (const char of source) {
-    if (/\d/.test(char)) {
-      normalized += char
-      continue
-    }
-    if (char === '.' && !hasDot) {
-      if (!normalized) {
-        normalized = '0'
-      }
-      normalized += '.'
-      hasDot = true
-    }
-  }
-
-  if (!normalized) {
-    return ''
-  }
-
-  const endsWithDot = normalized.endsWith('.')
-  const [rawInteger = '', rawFraction = ''] = normalized.split('.')
-  const integer = rawInteger.replace(/^0+(?=\d)/, '') || '0'
-  const fraction = rawFraction.slice(0, Math.max(0, fractionDigits))
-
-  if (!hasDot) {
-    return integer
-  }
-  if (fraction || (preserveTrailingDot && endsWithDot)) {
-    return `${integer}.${fraction}`
-  }
-  return integer
-}
-
-const normalizeAmountDraftText = (raw) =>
-  sanitizePositiveDecimalText(raw, {
-    fractionDigits: 2,
-    preserveTrailingDot: true,
-  })
-
 const normalizeAmountText = (raw) => {
-  const sanitized = sanitizePositiveDecimalText(raw, {
-    fractionDigits: 2,
-  })
+  const sanitized = contractAmountInput(raw)
   const normalized = normalizeNumeric20Scale6(sanitized)
   return normalized ? formatNumeric20Scale6Summary(normalized, 2) : ''
 }
@@ -227,7 +181,7 @@ export const normalizeMaterialPurchaseLine = (
     normalized.quantity,
     normalized.unitPrice
   )
-  const draftAmount = normalizeAmountDraftText(normalized.amount)
+  const draftAmount = contractAmountInput(normalized.amount, { preserveTrailingDot: true })
   const explicitAmount = normalizeAmountText(normalized.amount)
   if (amountMode === 'manual-draft') {
     normalized.amount = draftAmount
@@ -341,36 +295,8 @@ export const clearMaterialPurchaseContractSignatureDraft = (draft = {}) => ({
   supplierSigner: '',
 })
 
-const isMaterialPurchaseCellHiddenByMerge = (merges, rowIndex, columnKey) => {
-  const colIndex = DETAIL_COLUMN_INDEX[columnKey]
-  if (!Number.isInteger(colIndex) || !Array.isArray(merges)) {
-    return false
-  }
-
-  return merges.some((merge = {}) => {
-    const rowStart = Number(merge.rowStart)
-    const rowEnd = Number(merge.rowEnd)
-    const colStart = Number(merge.colStart)
-    const colEnd = Number(merge.colEnd)
-    if (
-      !Number.isInteger(rowStart) ||
-      !Number.isInteger(rowEnd) ||
-      !Number.isInteger(colStart) ||
-      !Number.isInteger(colEnd)
-    ) {
-      return false
-    }
-    if (
-      rowIndex < rowStart ||
-      rowIndex > rowEnd ||
-      colIndex < colStart ||
-      colIndex > colEnd
-    ) {
-      return false
-    }
-    return rowIndex !== rowStart || colIndex !== colStart
-  })
-}
+const isMaterialPurchaseCellHiddenByMerge = (merges, rowIndex, columnKey) =>
+  isDetailCellHiddenByMerge(merges, rowIndex, DETAIL_COLUMN_INDEX[columnKey])
 
 export const computeMaterialPurchaseTotals = (
   lines = [],

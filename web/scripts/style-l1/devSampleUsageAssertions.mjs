@@ -162,12 +162,14 @@ export async function assertSampleUsageCatalog(page, assert, entries) {
       const listed = await page.locator(tables).locator('.erp-control-usage-table > tbody > tr').evaluateAll((rows) => rows.map((row) => ({
         table: row.closest('section').getAttribute('aria-label'),
         name: row.querySelector('th')?.textContent.trim(),
+        locationKey: row.dataset.usageLocation,
+        target: row.dataset.usageTarget,
       })))
       const checks = names ? listed.filter(({ name }) => names.includes(name)) : listed
       if (names) assert.deepEqual(checks.map(({ name }) => name).sort(), [...names].sort())
       const usage = page.getByRole('region', { name: '用法要求', exact: true })
       await usage.getByRole('columnheader', { name: '检查项', exact: true }).waitFor()
-      for (const { table, name } of checks) {
+      for (const { table, name, locationKey, target } of checks) {
         const label = `${theme} · ${control} · ${name}`
         assert(name, label)
         const section = page.getByRole('region', { name: table, exact: true })
@@ -184,11 +186,23 @@ export async function assertSampleUsageCatalog(page, assert, entries) {
           destination = { control: 'business-form-modal' }
           await enter()
         } else {
-          const selectors = expectedParts(control, table, name)
+          const selectors = expectedParts(locationKey || control, table, locationKey ? target : name)
+          if (control === 'business-form' && name === '失败与离开') {
+            const editor = page.locator('.erp-control-business-editor:visible')
+            await editor.getByRole('radio', { name: '首次失败后重试', exact: true }).locator('..').click()
+            const subject = editor.getByLabel('草稿名称', { exact: true })
+            await expect(subject).toBeEditable()
+            assert(await subject.evaluate((node) => node.labels?.length === 1 &&
+              document.querySelectorAll(`#${CSS.escape(node.id)}`).length === 1), '每个变体的标签只指向本表单')
+            await subject.fill('核对保存与离开')
+            await editor.getByRole('button', { name: '保存', exact: true }).click()
+            await editor.getByRole('alert').filter({ hasText: '演示保存失败' }).waitFor()
+          }
           assert(selectors?.length, `${label} 缺少定位声明`)
           await page.waitForFunction(({ marker, selectors }) => {
             const visible = [...document.querySelectorAll(marker)].filter((element) => (
-              element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden'
+              element.getBoundingClientRect().width > 1 && element.getBoundingClientRect().height > 1 &&
+              getComputedStyle(element).clipPath !== 'inset(50%)' && getComputedStyle(element).visibility !== 'hidden'
             ))
             return selectors.every((selector) => visible.some((element) => {
               if (!element.matches(selector)) return false
@@ -231,12 +245,17 @@ export async function assertSampleUsageCatalog(page, assert, entries) {
             await target.dispose()
           }
           if (control === 'business-form' && name === '失败与离开') {
-            const back = page.locator('.erp-control-business-editor').getByRole('button', { name: '返回列表', exact: true })
-            await back.click()
+            const editor = page.locator('.erp-control-business-editor:visible')
+            await editor.getByRole('button', { name: '保存', exact: true }).click()
+            await editor.getByText(/上次保存成功.*核对保存与离开/).waitFor()
+            await editor.getByLabel('草稿名称', { exact: true }).fill('未保存的内容')
+            await page.getByRole('navigation', { name: '组件设计目录' }).getByRole('button', { name: '组件使用指南', exact: true }).click()
             const discard = page.getByRole('dialog', { name: /放弃未保存的修改/u })
             await discard.getByRole('button', { name: '放弃修改', exact: true }).click()
-            await back.waitFor({ state: 'hidden' })
+            await page.getByRole('heading', { name: '组件使用指南', exact: true }).waitFor()
+            assert.equal(await editor.count(), 0)
             await discard.waitFor({ state: 'hidden' })
+            await enter()
           }
           if (await page.locator('[role="dialog"]:visible,[role="alertdialog"]:visible').count() ||
             await page.locator('.ant-popover:visible').filter({ has: page.locator(marker) }).count()) await enter()

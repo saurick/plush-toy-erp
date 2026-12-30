@@ -232,6 +232,7 @@ func TestInventoryPostgresFactTimeIdempotency(t *testing.T) {
 		create func(key string, at time.Time) (int, error)
 		load   func(id int) (bool, time.Time, error)
 	}
+	rsvLine := reservationLine(t, client, fixtures.productID, fixtures.unitID, nil)
 	cases := []factTimeCase{
 		{
 			name: "production",
@@ -302,10 +303,9 @@ func TestInventoryPostgresFactTimeIdempotency(t *testing.T) {
 		{
 			name: "stock_reservation",
 			create: func(key string, at time.Time) (int, error) {
-				row, err := operationalUC.CreateStockReservation(ctx, &biz.StockReservationCreate{
-					ReservationNo: key, ProductID: fixtures.productID,
-					WarehouseID: fixtures.productWarehouseID, UnitID: fixtures.unitID,
-					Quantity: decimal.NewFromInt(1), IdempotencyKey: key, ReservedAt: at,
+				row, err := operationalUC.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+					SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
+					ReservationNo: key, WarehouseID: fixtures.productWarehouseID, Quantity: decimal.NewFromInt(1), IdempotencyKey: key, ReservedAt: at,
 				})
 				if err != nil {
 					return 0, err
@@ -734,14 +734,14 @@ func TestOperationalFactPostgresConcurrentStockReservationDoesNotOversubscribe(t
 	for i := 0; i < attempts; i++ {
 		i := i
 		wg.Add(1)
+		rsvLine := reservationLine(t, client, fixtures.productID, fixtures.unitID, nil)
 		go func() {
 			defer wg.Done()
 			<-start
-			_, err := operationalRepo.CreateStockReservation(ctx, &biz.StockReservationCreate{
+			_, err := operationalRepo.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+				SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
 				ReservationNo:  fmt.Sprintf("PG-RSV-%s-%02d", fixtures.suffix, i),
-				ProductID:      fixtures.productID,
 				WarehouseID:    fixtures.productWarehouseID,
-				UnitID:         fixtures.unitID,
 				Quantity:       decimal.NewFromInt(1),
 				IdempotencyKey: fmt.Sprintf("reservation-pg-concurrent-%s-%02d", fixtures.suffix, i),
 			})
@@ -1061,12 +1061,13 @@ func TestInventoryPostgresConcurrentReservationAndOutboundPreserveAvailableStock
 	for index := 0; index < perKind; index++ {
 		index := index
 		wg.Add(2)
+		rsvLine := reservationLine(t, client, fixtures.productID, fixtures.unitID, nil)
 		go func() {
 			defer wg.Done()
 			<-start
-			_, err := operationalRepo.CreateStockReservation(ctx, &biz.StockReservationCreate{
-				ReservationNo: fmt.Sprintf("PG-MIX-RSV-%s-%02d", fixtures.suffix, index), ProductID: fixtures.productID,
-				WarehouseID: fixtures.productWarehouseID, UnitID: fixtures.unitID, Quantity: decimal.NewFromInt(1),
+			_, err := operationalRepo.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+				SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
+				ReservationNo: fmt.Sprintf("PG-MIX-RSV-%s-%02d", fixtures.suffix, index), WarehouseID: fixtures.productWarehouseID, Quantity: decimal.NewFromInt(1),
 				IdempotencyKey: fmt.Sprintf("pg-mix-rsv-%s-%02d", fixtures.suffix, index),
 			})
 			results <- operationResult{kind: "reservation", err: err}
@@ -1157,10 +1158,9 @@ func TestOperationalFactPostgresConcurrentReservationReleaseAndShipmentPreserveR
 	if _, err := salesUC.ActivateSalesOrder(ctx, order.ID); err != nil {
 		t.Fatalf("activate postgres sales order failed: %v", err)
 	}
-	reservation, err := operationalUC.CreateStockReservation(ctx, &biz.StockReservationCreate{
-		ReservationNo: "PG-RSV-RELEASE-SHIP-" + fixtures.suffix, SalesOrderID: &order.ID, SalesOrderItemID: &item.ID,
-		ProductID: fixtures.productID, WarehouseID: fixtures.productWarehouseID, UnitID: fixtures.unitID,
-		Quantity: decimal.NewFromInt(5), IdempotencyKey: "pg-rsv-release-ship-" + fixtures.suffix,
+	reservation, err := operationalUC.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+		ReservationNo: "PG-RSV-RELEASE-SHIP-" + fixtures.suffix, SalesOrderID: order.ID, SalesOrderItemID: item.ID,
+		WarehouseID: fixtures.productWarehouseID, Quantity: decimal.NewFromInt(5), IdempotencyKey: "pg-rsv-release-ship-" + fixtures.suffix,
 	})
 	if err != nil {
 		t.Fatalf("create postgres reservation failed: %v", err)
@@ -1256,10 +1256,9 @@ func TestOperationalFactPostgresShipmentRejectsRemainingReservationAcrossInvento
 	if _, err := salesUC.ActivateSalesOrder(ctx, order.ID); err != nil {
 		t.Fatalf("activate postgres sales order failed: %v", err)
 	}
-	reservation, err := operationalUC.CreateStockReservation(ctx, &biz.StockReservationCreate{
-		ReservationNo: "PG-RSV-CROSS-" + fixtures.suffix, SalesOrderID: &order.ID, SalesOrderItemID: &item.ID,
-		ProductID: fixtures.productID, WarehouseID: fixtures.productWarehouseID, UnitID: fixtures.unitID,
-		Quantity: decimal.NewFromInt(5), IdempotencyKey: "pg-rsv-cross-" + fixtures.suffix,
+	reservation, err := operationalUC.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+		ReservationNo: "PG-RSV-CROSS-" + fixtures.suffix, SalesOrderID: order.ID, SalesOrderItemID: item.ID,
+		WarehouseID: fixtures.productWarehouseID, Quantity: decimal.NewFromInt(5), IdempotencyKey: "pg-rsv-cross-" + fixtures.suffix,
 	})
 	if err != nil {
 		t.Fatalf("create postgres source reservation failed: %v", err)
@@ -1682,4 +1681,20 @@ WHERE schemaname = current_schema() AND tablename = $1 AND indexname = $2`,
 	if !strings.Contains(strings.ToUpper(indexDef), "UNIQUE") {
 		t.Fatalf("expected postgres index %s.%s to be unique, got %s", table, indexName, indexDef)
 	}
+}
+
+func purchaseInventorySetup(t *testing.T, ctx context.Context, data *Data, client *ent.Client) (purchaseOperationalPostgresFixtures, *biz.InventoryUsecase, inventoryTestFixtures) {
+	t.Helper()
+	fixtures := createPurchaseOperationalPostgresFixtures(t, ctx, client)
+	uc := biz.NewInventoryUsecase(NewInventoryRepo(
+		data,
+		log.NewStdLogger(io.Discard),
+	))
+	invFixtures := inventoryTestFixtures{
+		unitID:      fixtures.unitID,
+		materialID:  fixtures.materialID,
+		productID:   fixtures.productID,
+		warehouseID: fixtures.warehouseID,
+	}
+	return fixtures, uc, invFixtures
 }

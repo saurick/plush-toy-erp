@@ -141,20 +141,7 @@ export function createGroupedSelectScenarios({ assert, assertNoHorizontalOverflo
         }
         await assertNoHorizontalOverflow(page, '业务规则分组浮层')
 
-        await page.goto(new URL('/__dev/status-flows?view=chain&chain=sales_to_production', page.url()).href)
-        const chainControl = page.getByRole('button', { name: /^业务流程：/u })
-        const popup = page.getByRole('dialog', { name: '切换业务流程' })
         const overview = DEV_FLOW_STATE_CATALOG.businessChainOverview
-        await chainControl.click()
-        await expect(popup.getByRole('button', { name: overview.label, exact: true })).toBeVisible()
-        await expect(popup.locator('legend')).toHaveText(overview.lanes.map(({ label, chainKeys }) => `${label} · ${chainKeys.length}`))
-        evidence['切换业务流程'] = await popup.locator('legend').allTextContents()
-        await popup.getByRole('button', { name: '采购下单到入库应付', exact: true }).click()
-        await page.waitForURL((url) => url.searchParams.get('chain') === 'purchase_to_inventory')
-        await chainControl.click()
-        await popup.getByRole('button', { name: overview.label, exact: true }).click()
-        await page.waitForURL((url) => url.searchParams.get('chain') === overview.key)
-
         await page.goto(new URL('/__dev/flow-explorer?chain=purchase_to_inventory', page.url()).href)
         const editor = page.getByRole('region', { name: '流程探索', exact: true })
         await expect(editor.getByRole('button', { name: '节点目录' })).toHaveCount(0)

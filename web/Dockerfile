@@ -3,8 +3,8 @@
 # Build from the repository root:
 # docker build -f web/Dockerfile -t plush-toy-erp-web:dev .
 
-ARG NODE_BUILDER_IMAGE=node:24.22.1
-ARG RUNTIME_BASE_IMAGE=node:24.22.1-slim
+ARG NODE_BUILDER_IMAGE=node:24.24.0
+ARG RUNTIME_BASE_IMAGE=node:24.24.0-slim
 
 FROM ${NODE_BUILDER_IMAGE} AS builder
 
@@ -14,7 +14,7 @@ COPY web/package.json web/pnpm-lock.yaml ./web/
 COPY web/patches ./web/patches
 
 RUN npm config set registry https://registry.npmmirror.com && \
-    npm install -g pnpm@10.34.5 && \
+    npm install -g pnpm@10.34.10 && \
     pnpm config set store-dir /app/.pnpm-store && \
     pnpm config set registry https://registry.npmmirror.com && \
     cd web && \

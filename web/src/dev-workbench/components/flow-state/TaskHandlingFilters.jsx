@@ -6,7 +6,7 @@ import SearchInput from '@/common/components/SearchInput'
 import { WorkbenchToolbar } from '../WorkbenchPattern.jsx'
 import { TASK_HANDLING_FILTERS } from '../../config/devTaskHandling.mjs'
 
-export default function TaskHandlingFilters({ values, onChange, onClear, examplesAction }) {
+export default function TaskHandlingFilters({ values, onChange, onClear, examplesAction, summary }) {
   const hasFilters = values.q || values.examples || TASK_HANDLING_FILTERS.some(({ key }) => values[key])
 
   return (
@@ -15,25 +15,24 @@ export default function TaskHandlingFilters({ values, onChange, onClear, example
       className="erp-dev-task-filters"
       aria-label="任务清单筛选"
       tabIndex={-1}
+      actions={summary}
       tools={(
-        <>
-          <ToolbarButton
-            disabled={!hasFilters}
-            icon={<RollbackOutlined aria-hidden="true" />}
-            onClick={(event) => {
-              const filters = event.currentTarget.closest('[role="group"]')
-              onClear()
-              filters?.focus({ preventScroll: true })
-            }}
-          >
-            清空筛选
-          </ToolbarButton>
-          {examplesAction}
-        </>
+        <ToolbarButton
+          disabled={!hasFilters}
+          icon={<RollbackOutlined aria-hidden="true" />}
+          onClick={(event) => {
+            const filters = event.currentTarget.closest('[role="group"]')
+            onClear()
+            filters?.focus({ preventScroll: true })
+          }}
+        >
+          清空筛选
+        </ToolbarButton>
       )}
     >
       <div className="erp-dev-task-filters__groups">
         <SearchInput allowClear aria-label="搜索办理事项" placeholder="搜索办理事项" value={values.q} maxLength={100} onSearch={(value) => onChange('q', value)} />
+        {examplesAction}
         {TASK_HANDLING_FILTERS.map(({ key, label, options, placeholder }) => (
           <FixedFilterPicker
             key={key}

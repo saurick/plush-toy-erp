@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
   Alert,
@@ -6,6 +6,8 @@ import {
   Tag,
   Typography,
 } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
+import SectionJump from '@/common/components/navigation/SectionJump.jsx'
 import { DiagramHeading } from '@/common/components/diagram/DiagramNotationHelp.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
@@ -132,7 +134,7 @@ function StageChart({ levels }) {
       ) : null}
       <p className="erp-dev-pressure-note">报告提供阶段聚合、方法延迟和对账。当前没有逐时延迟采样。</p>
       <div className="erp-dev-tool-table-wrap">
-        <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="业务负载阶段明细">
+        <AppReadTable className="erp-dev-tool-table" aria-label="业务负载阶段明细">
           <thead>
             <tr>
               <th>阶段</th>
@@ -168,7 +170,7 @@ function StageChart({ levels }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </AppReadTable>
       </div>
     </section>
   )
@@ -188,9 +190,8 @@ function MethodLatency({ level }) {
         {format(level.limits.minMethodSamples)} 个成功样本。蓝色 p95，绿色 p99。
       </p>
       <div className="erp-dev-tool-table-wrap">
-        <table
+        <AppReadTable
           className="erp-dev-tool-table erp-dev-pressure-methods"
-          data-table-lines="appearance"
           aria-label="每方法延迟与样本"
         >
           <thead>
@@ -255,12 +256,13 @@ function MethodLatency({ level }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </AppReadTable>
       </div>
     </section>
   )
 }
 function PressureReportDetails({ report, reports, part }) {
+  const baseline = useRef(null)
   const main = pressureMainLevel(report)
   const readMain = pressureMainLevel(report, 'reads')
   const p95Values =
@@ -397,7 +399,9 @@ function PressureReportDetails({ report, reports, part }) {
             className="erp-dev-pressure-section"
             aria-label="业务正确性与恢复"
           >
-            <Title level={3}>业务正确性与恢复</Title>
+            <WorkbenchToolbar tools={<SectionJump target={baseline}>查询基线与生命周期</SectionJump>}>
+              <Title level={3}>业务正确性与恢复</Title>
+            </WorkbenchToolbar>
             <div className="erp-dev-pressure-checks">
               {Object.entries(DEV_PRESSURE_CHECKS).map(([key, label]) => (
                 <div key={key}>
@@ -413,8 +417,25 @@ function PressureReportDetails({ report, reports, part }) {
             </div>
             <section className="erp-dev-reading-section">
               <h3>数据库对账与资源采样</h3>
+              <p>
+                数据库采样 {format(report.database.samples)} 次，采样错误{' '}
+                {format(report.database.sampleErrors)}，死锁{' '}
+                {format(report.database.deadlocks)}，冲突{' '}
+                {format(report.database.conflicts)}，最大连接{' '}
+                {format(report.database.maxConnections)}，最大等待锁{' '}
+                {format(report.database.maxLockWaiters)}；临时文件 {format(report.database.tempFiles)} 个 / {format(report.database.tempBytes)} 字节。
+              </p>
+              <p>
+                运行采样 {format(report.runtime.samples)} 次，采样错误{' '}
+                {format(report.runtime.sampleErrors)}，堆内存峰值{' '}
+                {report.runtime.maxHeapBytes === null
+                  ? '—'
+                  : format(report.runtime.maxHeapBytes / 1048576, 1)}{' '}
+                MiB，连接峰值 {format(report.runtime.maxConnections)}，goroutine
+                峰值 {format(report.runtime.maxGoroutines)}。
+              </p>
               <div className="erp-dev-tool-table-wrap">
-                <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="数据库前后对账">
+                <AppReadTable className="erp-dev-tool-table" aria-label="数据库前后对账">
                   <thead>
                     <tr>
                       <th>核对项</th>
@@ -433,29 +454,12 @@ function PressureReportDetails({ report, reports, part }) {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </AppReadTable>
               </div>
-              <p>
-                数据库采样 {format(report.database.samples)} 次，采样错误{' '}
-                {format(report.database.sampleErrors)}，死锁{' '}
-                {format(report.database.deadlocks)}，冲突{' '}
-                {format(report.database.conflicts)}，最大连接{' '}
-                {format(report.database.maxConnections)}，最大等待锁{' '}
-                {format(report.database.maxLockWaiters)}；临时文件 {format(report.database.tempFiles)} 个 / {format(report.database.tempBytes)} 字节。
-              </p>
-              <p>
-                运行采样 {format(report.runtime.samples)} 次，采样错误{' '}
-                {format(report.runtime.sampleErrors)}，堆内存峰值{' '}
-                {report.runtime.maxHeapBytes === null
-                  ? '—'
-                  : format(report.runtime.maxHeapBytes / 1048576, 1)}{' '}
-                MiB，连接峰值 {format(report.runtime.maxConnections)}，goroutine
-                峰值 {format(report.runtime.maxGoroutines)}。
-              </p>
             </section>
           </section>
           <section className="erp-dev-reading-section erp-dev-pressure-section">
-            <h3>查询基线与生命周期明细</h3>
+            <h3 ref={baseline} tabIndex={-1}>查询基线与生命周期明细</h3>
             {readMain ? (
               <p>
                 独立查询基线：{format(readMain.operations.successes)} 次成功，

@@ -153,6 +153,13 @@ export function createTableAlignmentScenarios({
         await page.getByText('整表对照', { exact: true }).click()
       }
       const materialSheet = page.locator('#material-table')
+      if (mode !== 'mobile') {
+        await assertTableSemanticAlignment(materialSheet, {
+          scenarioName: `global-table-alignment-${mode}-material-usage`,
+          tableSelector: '.erp-material-sheet__table',
+          expected: { 产品编号与名称: 'left', 材料耗量: 'right' },
+        })
+      }
       const purchaseBasis = materialSheet.locator(
         '.erp-material-sheet__purchase-basis'
       )
@@ -308,12 +315,13 @@ export function createTableAlignmentScenarios({
         scenarioName: `global-table-alignment-${mode}-parts`,
         tableSelector: '.erp-material-parts',
         expected: {
-          '产品 / 订单行': 'left',
+          '产品与订单行': 'left',
           [BOM_VERSION_LABEL]: 'left',
           部位: 'left',
           片数: 'right',
           单位用量: 'right',
-          '加工 / 备注': 'left',
+          加工方式: 'left',
+          备注: 'left',
         },
       })
       await parts.locator('.ant-modal-close').press('Escape')

@@ -39,22 +39,6 @@ type StockReservation struct {
 	UpdatedAt        time.Time
 }
 
-type StockReservationCreate struct {
-	ReservationNo       string
-	SalesOrderID        *int
-	SalesOrderItemID    *int
-	ProductID           int
-	ProductSkuID        *int
-	WarehouseID         int
-	UnitID              int
-	LotID               *int
-	Quantity            decimal.Decimal
-	IdempotencyKey      string
-	ReservedAt          time.Time
-	ReservedAtSpecified bool
-	Note                *string
-}
-
 // StockReservationFromSalesOrderCreate contains only operator-owned fields.
 // Product, SKU and unit are resolved from the locked sales-order item by the
 // repository transaction.
@@ -73,7 +57,6 @@ type StockReservationFromSalesOrderCreate struct {
 
 type StockReservationRepo interface {
 	StockReservationReadRepo
-	CreateStockReservation(ctx context.Context, in *StockReservationCreate) (*StockReservation, error)
 	CreateStockReservationFromSalesOrder(ctx context.Context, in *StockReservationFromSalesOrderCreate) (*StockReservation, error)
 	ReleaseStockReservation(ctx context.Context, id int) (*StockReservation, error)
 	ListStockReservations(ctx context.Context, filter OperationalFactFilter) ([]*StockReservation, int, error)
@@ -104,20 +87,6 @@ type StockReservationUsecase struct {
 
 func NewStockReservationUsecase(repo StockReservationUsecaseRepo) *StockReservationUsecase {
 	return &StockReservationUsecase{repo: repo}
-}
-
-func (uc *StockReservationUsecase) CreateStockReservation(ctx context.Context, in *StockReservationCreate) (*StockReservation, error) {
-	if uc == nil || uc.repo == nil {
-		return nil, ErrBadParam
-	}
-	normalized, err := normalizeStockReservationCreate(in)
-	if err != nil {
-		return nil, err
-	}
-	if err := validateSalesLineReferences(ctx, uc.repo, normalized.SalesOrderItemID, normalized.ProductID, normalized.ProductSkuID, normalized.UnitID, normalized.WarehouseID); err != nil {
-		return nil, err
-	}
-	return uc.repo.CreateStockReservation(ctx, normalized)
 }
 
 func (uc *StockReservationUsecase) CreateStockReservationFromSalesOrder(ctx context.Context, in *StockReservationFromSalesOrderCreate) (*StockReservation, error) {

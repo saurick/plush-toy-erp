@@ -53,6 +53,7 @@ type PurchaseInvoiceComparison struct {
 }
 
 type PurchaseInvoiceCheck struct {
+	ReceiptID  int                        `json:"receipt_id"`
 	Revision   int                        `json:"revision"`
 	CreatedBy  int                        `json:"created_by"`
 	CreatedAt  int64                      `json:"created_at"`

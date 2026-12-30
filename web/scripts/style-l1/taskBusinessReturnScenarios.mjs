@@ -29,7 +29,7 @@ priority: 0,
     let failFocusedRead = false
     const secondOrder = { key: 'orders:2', kind: 'sales_order', no: 'SO-STYLE-L1-SECOND' }
     return {
-      name: scopedOrder ? 'task-order-progress-return-'+(mobile?'mobile':'desktop') : `task-business-return-${mobile ? 'mobile' : 'desktop'}`,
+      name: scopedOrder ? `task-order-progress-return-${mobile ? 'mobile' : 'desktop'}` : `task-business-return-${mobile ? 'mobile' : 'desktop'}`,
       path: mobile ? '/m/sales/tasks' : '/erp/task-board',
       auth: 'admin',
 productionOrderReleased: true,
@@ -66,15 +66,18 @@ menus: [
               return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 500, message: '读取失败' } } })
             }
             const item = (id, task_name, patch = {}) => ({ id, task_name, task_group: '', task_status_key: 'ready', owner_role_key: 'sales', source_type: 'production_wip_batch', source_no: 'MO-STYLE-L1-20260713', discovery: { stage_key: 'packaging_version' }, operation_code: '', batch_no: '', exception_id: 0, ...patch })
-            data = { truncated: false, ...(params.view === 'order' ? workflowOrderScopeFixture() : {}),
-items: [
-              item(98001, '成品正式入库', { task_group: 'handoff_production_completion', discovery: { stage_key: 'finished_inbound' }, task_status_key: 'done', owner_role_key: 'warehouse' }),
-              item(task.id, taskName, { task_group: task.task_group }),
-              ...Array.from({ length: 5 }, (_, index) => item(98100 + index, '其他单据包材确认', { task_group: task.task_group, source_no: `MO-PARALLEL-${index + 1}` })),
-              item(98002, '业务发货', { source_type: 'shipment', discovery: { stage_key: 'shipment' }, task_status_key: 'blocked' }),
-              item(98003, '裁片不合格处理方案', { discovery: { stage_key: 'cutting_exception' }, exception_id: 7, exception_no: 'EX-007', exception_operation_code: 'FABRIC_PROCESSING', task_status_key: 'done' }),
-              item(98004, '换厂返工回货复检', { discovery: { stage_key: 'cutting_exception' }, exception_id: 7, exception_no: 'EX-007', exception_operation_code: 'FABRIC_PROCESSING', operation_code: 'SEWING', task_status_key: 'blocked', batch_no: '返工批次-尺寸颜色规格核对-'.repeat(4) }),
-            ] }
+            data = {
+              truncated: false,
+              ...(params.view === 'order' ? workflowOrderScopeFixture() : {}),
+              items: [
+                item(98001, '成品正式入库', { task_group: 'handoff_production_completion', discovery: { stage_key: 'finished_inbound' }, task_status_key: 'done', owner_role_key: 'warehouse' }),
+                item(task.id, taskName, { task_group: task.task_group }),
+                ...Array.from({ length: 5 }, (_, index) => item(98100 + index, '其他单据包材确认', { task_group: task.task_group, source_no: `MO-PARALLEL-${index + 1}` })),
+                item(98002, '业务发货', { source_type: 'shipment', discovery: { stage_key: 'shipment' }, task_status_key: 'blocked' }),
+                item(98003, '裁片不合格处理方案', { discovery: { stage_key: 'cutting_exception' }, exception_id: 7, exception_no: 'EX-007', exception_operation_code: 'FABRIC_PROCESSING', task_status_key: 'done' }),
+                item(98004, '换厂返工回货复检', { discovery: { stage_key: 'cutting_exception' }, exception_id: 7, exception_no: 'EX-007', exception_operation_code: 'FABRIC_PROCESSING', operation_code: 'SEWING', task_status_key: 'blocked', batch_no: '返工批次-尺寸颜色规格核对-'.repeat(4) }),
+              ]
+            }
             if (params.view === 'task') data.items = data.items.filter((item) => item.id === task.id)
             if (params.view === 'order' && scopedOrder) {
               data.sources = [...data.sources, secondOrder]
@@ -106,7 +109,10 @@ items: [
             const done = historyView && params.status_key && params.status_key !== 'done' ? 0 : 1
             data = {
               items: historyView && done ? [{ ...task, task_status_key: 'done', version: 2, completed_at: 1791648100 }] : [],
-              next_cursor: '', has_more: false, server_time: 1791648100, risk_scope: 'role',
+              next_cursor: '',
+              has_more: false,
+              server_time: 1791648100,
+              risk_scope: 'role',
               status_counts: historyView ? { done: 1 } : {},
               counts: { approval: 0, blocked: 0, done, history: done, overdue: 0, ready: 0, rejected: 0, risk: 0, todo: 0, total: done, withdrawn: 0 },
             }
@@ -165,9 +171,9 @@ items: [
           await assertNoHorizontalOverflow(page, `task-order-progress-return-${mobile ? 'mobile' : 'desktop'}`)
           return
         }
-        const retry=chain.getByRole('button',{name:'重试关联任务',exact:true})
+        const retry = chain.getByRole('button', { name: '重试关联任务', exact: true })
         await retry.waitFor()
-        failFocusedRead=false
+        failFocusedRead = false
         await retry.click()
         await chain.getByRole('tablist', { name: '相关工作分类' }).waitFor()
         await chain.getByRole('tab', { name: '受阻 2', selected: true }).waitFor()
@@ -179,9 +185,9 @@ items: [
         await other.click()
         assert.match(await other.innerText(), /尺寸颜色规格核对/u)
         await other.click()
-        const renderedIDs=await chain.locator('[data-task-row]').evaluateAll(nodes=>nodes.map(n=>n.dataset.taskRow))
-        assert.equal(new Set(renderedIDs).size,renderedIDs.length)
-        await chain.screenshot({path:path.join(outputDir,`order-flow-compact-${mobile?'mobile':'desktop'}.png`),animations:'disabled'})
+        const renderedIDs = await chain.locator('[data-task-row]').evaluateAll((nodes) => nodes.map((n) => n.dataset.taskRow))
+        assert.equal(new Set(renderedIDs).size, renderedIDs.length)
+        await chain.screenshot({ path: path.join(outputDir, `order-flow-compact-${mobile ? 'mobile' : 'desktop'}.png`), animations: 'disabled' })
         const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
         const originURL = page.url()
         const informationTab = steps.getByRole('tab', { name: /任务信息/u })
@@ -413,6 +419,7 @@ function createFocusedExceptionScenarios({
       verify: async (page) => {
         if (mobile) await page.getByTestId('mobile-role-nav-tasks').click()
         await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
+        await page.getByRole('tab', { name: '同单关联', exact: true }).click()
         const chain = page.getByRole('region', { name: '相关工作', exact: true })
         await chain.getByRole('tabpanel').waitFor()
         await chain.getByRole('tab', { name: '受阻 66', exact: true, selected: true }).waitFor()

@@ -1,5 +1,6 @@
 import React from 'react'
 import { Tag, Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { roleTasks } from '../config/devPermissionReview.mjs'
 import { WorkbenchEmpty } from './WorkbenchPattern.jsx'
@@ -15,9 +16,8 @@ export function DevPermissionMobileOverview({ entries, rows }) {
         手机仅办理已分派且状态允许的任务。入口授权与各事项办理条件分别核对。
       </Text>
       <div className="erp-dev-tool-table-wrap">
-        <table
+        <AppReadTable
           className="erp-dev-tool-table"
-          data-table-lines="appearance"
           aria-label="手机入口授权"
         >
           <thead>
@@ -79,7 +79,7 @@ export function DevPermissionMobileOverview({ entries, rows }) {
               })
             })}
           </tbody>
-        </table>
+        </AppReadTable>
       </div>
     </div>
   )

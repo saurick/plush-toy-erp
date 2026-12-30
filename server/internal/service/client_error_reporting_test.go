@@ -79,3 +79,19 @@ func TestClientErrorReportingRejectsRawPayloadsAndLimitsFlood(t *testing.T) {
 		t.Fatal("report flood exceeded the server budget")
 	}
 }
+
+func TestBrowserReportPathRequiresKnownTemplates(t *testing.T) {
+	for path, want := range map[string]string{
+		"/erp/warehouse/inbound?token=private": "/erp/warehouse/inbound",
+		"/erp/warehouse/outbound":              "/erp/warehouse/outbound",
+		"/erp/finance/payments":                "/erp/finance/payments",
+		"/m/{page}/tasks":                      "/m/{page}/tasks",
+		"/m/warehouse/tasks":                   "/unknown",
+		"/task-link/123":                       "/unknown",
+		"/erp/warehouse/private":               "/unknown",
+	} {
+		if got := safeBrowserReportPath(path); got != want {
+			t.Errorf("got %s want %s", got, want)
+		}
+	}
+}

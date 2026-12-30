@@ -140,6 +140,10 @@ export const BUSINESS_RULES = Object.freeze([
     [
       source("data/production_material_lifecycle_test.go", "TestProductionMaterialReturnAfterHandworkPostsAndReversesOriginalBatch", "server"),
       source("data/production_order_fact_postgres_concurrency_test.go", "TestProductionMaterialReturnPostgresSerializesConcurrentRegistrationAndPosting"),
+      source("data/production_cost_test.go", "TestProductionMaterialReturnPostgresFrozenCostCorrection", "postgres", {
+        purpose: "前月退料冲正后，次月成本承接一次差额，历史版和重放均保持不变。",
+        scope: "隔离 PostgreSQL · 领料、退仓、跨月核对与冲正",
+      }),
     ],
   ),
   rule(
@@ -677,7 +681,7 @@ export const BUSINESS_RULES = Object.freeze([
       ),
       source(
         "data/inventory_postgres_purchase_adjustment_test.go",
-        "TestPurchaseReceiptAdjustmentPostgresAddItemVsPostConcurrency",
+        "TestPurchaseReceiptAdjustmentPostgresChangedReplayVsPostConcurrency",
       ),
     ],
   ),
@@ -881,6 +885,8 @@ export const BUSINESS_RULES = Object.freeze([
       source(
         "data/admin_manage_postgres_concurrency_test.go",
         "TestAdminManagePostgresConcurrentRoleSettingsKeepsOneCompleteAggregate",
+        "postgres",
+        { implementation: "server/internal/data/admin_manage_repo.go" },
       ),
     ],
   ),

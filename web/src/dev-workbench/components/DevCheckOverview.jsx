@@ -1,8 +1,8 @@
-import { Grid, Space } from 'antd'
+import { Grid } from 'antd'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { DevReferenceLink } from './DevReadingNavigation.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
-import { WorkbenchFacts, WorkbenchSection, WorkbenchSectionHeading, WorkbenchSurface } from './WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchSection, WorkbenchSurface, WorkbenchToolbar } from './WorkbenchPattern.jsx'
 import WorkbenchObject from './WorkbenchObject.jsx'
 import { checkTopologies } from '../config/devWorkbenchTopology.mjs'
 import WorkbenchTopology from './WorkbenchTopology.jsx'
@@ -49,21 +49,19 @@ export default function DevCheckOverview({
     <DevReferenceLink buttonType="default" to={item.to}>{item.link}</DevReferenceLink>
   ) : null
   const controls = (
-    <WorkbenchSectionHeading
-      title={title}
-      description={summary}
-      tools={(
-        <Space wrap>
-          {tools}
-          <Segmented
-            aria-label="核对方式"
-            options={formats}
-            value={table ? 'table' : 'graph'}
-            onChange={(value) => update('format', value)}
-          />
-        </Space>
+    <WorkbenchToolbar
+      view={(
+        <Segmented
+          aria-label="核对方式"
+          options={formats}
+          value={table ? 'table' : 'graph'}
+          onChange={(value) => update('format', value)}
+        />
       )}
-    />
+      tools={tools}
+    >
+      <span role="status">{summary}</span>
+    </WorkbenchToolbar>
   )
   return (
     <WorkbenchSection {...section} flat aria-label={label}>

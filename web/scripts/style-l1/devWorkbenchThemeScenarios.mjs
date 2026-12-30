@@ -101,9 +101,10 @@ export function createDevWorkbenchThemeScenarios({ assertNoHorizontalOverflow })
       await page.goto(new URL('/__dev/permission-relationships', docsURL).href)
       for (const accent of ['blue', 'pink']) {
         await selectAppearance(page, mode, accent)
-        await assertPaint(page, '.erp-dev-permission-relationships-header__icon', {
+        assert.equal(await page.locator('.erp-dev-page-header [class$="header__icon"]').count(), 0)
+        await assertPaint(page, '.erp-dev-workspace-nav [aria-current="page"]', {
           backgroundColor: '--erp-primary-soft', color: '--erp-primary-strong',
-        })
+        }, { visibleBackground: true })
       }
       await assertNoHorizontalOverflow(page, `workbench-accent-${mode}-permissions`)
       await page.goto(docsURL)

@@ -70,6 +70,9 @@ function ProductLineRecord({ record, selected, stage }) {
         </span>
         <span className="erp-progress-product-quantities">
           <span>{line.quantity}</span>
+          {stage === 'engineering' && record.production_base != null && (
+            <span>船头样 {record.sample_quantity} · 生产基数 {record.production_base} {record.unit}</span>
+          )}
           {stage !== 'engineering' && line.note && <span>{line.note}</span>}
         </span>
         <span className="erp-progress-product-meta">
@@ -213,7 +216,7 @@ export default function BusinessProgressDrawer({
   const requestKey = selection ? `${selection.view}:${selection.id}` : ''
   const selectedID = selection?.id
   const selectedView = selection?.view
-  const inlineOrder = !mobile && selectedView === 'orders'
+  const inlineOrder = selectedView === 'orders'
   const { data, loading, error, load } = useProgressDetail(selectedView, selectedID, adminProfile)
   useLayoutEffect(() => {
     setExpanded(selection?.expandedProduction || null)
@@ -268,7 +271,7 @@ export default function BusinessProgressDrawer({
   const navigationTab =
     mobile && PRODUCTION_SECTIONS.includes(activeTab) ? 'execution' : activeTab
   // 同一组授权入口决定选中项和显示内容，按需加载的记录不决定导航。
-  const navigationItems = mobile ? mobileItems : items
+  const navigationItems = mobile && !inlineOrder ? mobileItems : items
   const panel = navigationItems.length > 1
     ? { role: 'tabpanel', 'aria-labelledby': `${tabID}-${navigationTab}`, tabIndex: 0 }
     : { role: 'region', 'aria-label': navigationItems[0]?.label, tabIndex: -1 }
@@ -339,21 +342,20 @@ export default function BusinessProgressDrawer({
   }
   const orderFocus = data?.row.view === 'orders' ? {
     mobile,
-    tracking: canTrack && (mobile || activeTab === 'tracking') ? (
+    tracking: canTrack && activeTab === 'tracking' ? (
       <OrderProcessTracking
         key={requestKey}
         orderID={data.row.id}
         total={data.task_total}
         mobile={mobile}
-        visible={!covered && (mobile || activeTab === 'tracking')}
+        visible={!covered && activeTab === 'tracking'}
         scrollRef={recordsRef}
         onOpenTask={onOpenTask ? (task) => onOpenTask(task.id, currentContext()) : undefined}
-        onShowTasks={mobile && data.sections.tasks ? () => showSection('tasks') : undefined}
       />
     ) : null,
   } : undefined
   const title = selectedView === 'production' ? '生产单进度' : '订单进度'
-  const backLabel = '返回进度看板'
+  const backLabel = '返回交付进度'
   const footer = mobile && (
     <div className="mobile-role-action-bar mobile-progress-detail-actions">
       <Button onClick={onClose}>{backLabel}</Button>

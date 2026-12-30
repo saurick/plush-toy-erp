@@ -152,7 +152,9 @@ func (_c *SalesOrderDeliveryChangeCreate) Mutation() *SalesOrderDeliveryChangeMu
 
 // Save creates the SalesOrderDeliveryChange in the database.
 func (_c *SalesOrderDeliveryChangeCreate) Save(ctx context.Context) (*SalesOrderDeliveryChange, error) {
-	_c.defaults()
+	if err := _c.defaults(); err != nil {
+		return nil, err
+	}
 	return withHooks(ctx, _c.sqlSave, _c.mutation, _c.hooks)
 }
 
@@ -179,11 +181,15 @@ func (_c *SalesOrderDeliveryChangeCreate) ExecX(ctx context.Context) {
 }
 
 // defaults sets the default values of the builder before save.
-func (_c *SalesOrderDeliveryChangeCreate) defaults() {
+func (_c *SalesOrderDeliveryChangeCreate) defaults() error {
 	if _, ok := _c.mutation.RequestedAt(); !ok {
+		if salesorderdeliverychange.DefaultRequestedAt == nil {
+			return fmt.Errorf("ent: uninitialized salesorderdeliverychange.DefaultRequestedAt (forgotten import ent/runtime?)")
+		}
 		v := salesorderdeliverychange.DefaultRequestedAt()
 		_c.mutation.SetRequestedAt(v)
 	}
+	return nil
 }
 
 // check runs all checks and user-defined validators on the builder.

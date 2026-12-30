@@ -19,6 +19,7 @@ import {
   validateGitlabReleaseCandidateManifest,
   validateReleaseRehearsalReceipt,
 } from "./gitlab-release-candidate.mjs";
+import { rehearsalReceiptFixture } from "./release-catalog-test-fixtures.mjs";
 
 const sha = "a".repeat(40);
 const digest = "b".repeat(64);
@@ -109,72 +110,14 @@ test("rehearsal receipt requires migration, two runtime reads, backup restore, r
       { kind: "web", contentId: `sha256:${"e".repeat(64)}` },
     ],
   };
-  const runtime = {
-    serverHealth: "passed",
-    serverReady: "passed",
-    webHealth: "passed",
-    webRoot: "passed",
-    runtimeIdentity: "passed",
-    authenticatedAdmin: "passed",
-    embeddedGitSha: sha,
-  };
-  const receipt = {
-    schemaVersion: "plush-local-release-rehearsal/v1",
-    passed: true,
-    customer: "yoyoosun",
+  const receipt = rehearsalReceiptFixture({
+    artifact,
+    gitSha: sha,
     generatedAt: "2026-08-29T00:00:00.000Z",
     finishedAt: "2026-08-29T00:05:00.000Z",
-    git: { commit: sha, head: sha, worktreeClean: true },
-    artifact: {
-      manifestSchema: artifact.schemaVersion,
-      server: artifact.images[0].contentId,
-      web: artifact.images[1].contentId,
-      migrationSequenceSha256: digest,
-      sbomSha256: artifact.sbom.sha256,
-    },
-    environment: {
-      kind: "local-isolated-release-compose",
-      databaseIdentityBound: true,
-      composeSource: "server/deploy/compose/prod/compose.yml",
-    },
-    migration: {
-      latest: artifact.migration.latest,
-      sequenceSha256: digest,
-      directoryValidation: "passed",
-      dryRun: "passed",
-      apply: "passed",
-      readback: "passed",
-    },
-    runtime: { initial: runtime, steadyStateRestart: runtime },
-    backupRestore: {
-      status: "passed",
-      backupSha256: "f".repeat(64),
-      backupSizeBytes: 1,
-      dumpRetained: false,
-    },
-    recoveryRestart: {
-      status: "passed",
-      bootstrapSecretRemoved: true,
-      sameServerContentId: true,
-      sameWebContentId: true,
-      healthReadyAndLoginRecovered: true,
-      customerConfigRecovered: true,
-    },
-    cleanup: {
-      attempted: true,
-      passed: true,
-      residualContainers: 0,
-      temporaryDatabaseRetained: false,
-    },
-    failure: null,
-    redaction: {
-      containsSecrets: false,
-      containsCredentials: false,
-      containsFullDsn: false,
-      containsAbsoluteWorkspacePaths: false,
-      containsRawCustomerRows: false,
-    },
-  };
+    backupSha256: "f".repeat(64),
+    backupSizeBytes: 1,
+  });
   assert.equal(
     validateReleaseRehearsalReceipt(receipt, artifact, {
       sha,

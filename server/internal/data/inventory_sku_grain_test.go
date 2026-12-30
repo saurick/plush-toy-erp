@@ -226,10 +226,10 @@ func TestShipmentAndReservationUseExactSKUAvailability(t *testing.T) {
 			t.Fatalf("seed SKU allocation stock %d: %v", index, err)
 		}
 	}
-	reservation, err := operationalUC.CreateStockReservation(ctx, &biz.StockReservationCreate{
-		ReservationNo: "RSV-SKU-A", ProductID: fixtures.productID, ProductSkuID: &skuA.ID,
-		WarehouseID: fixtures.productWarehouseID, UnitID: fixtures.unitID,
-		Quantity: decimal.NewFromInt(2), IdempotencyKey: "RSV-SKU-A",
+	rsvLine := reservationLine(t, client, fixtures.productID, fixtures.unitID, &skuA.ID)
+	reservation, err := operationalUC.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+		SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
+		ReservationNo: "RSV-SKU-A", WarehouseID: fixtures.productWarehouseID, Quantity: decimal.NewFromInt(2), IdempotencyKey: "RSV-SKU-A",
 	})
 	if err != nil {
 		t.Fatalf("reserve SKU A: %v", err)

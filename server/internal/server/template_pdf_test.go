@@ -206,7 +206,6 @@ func TestRegisterTemplatePDFHandlerRunsKratosAuthenticationMiddleware(t *testing
 		srv,
 		log.NewStdLogger(io.Discard),
 		nil,
-		nil,
 		&stubTemplatePDFModuleGuard{},
 	)
 

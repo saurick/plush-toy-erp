@@ -170,10 +170,6 @@ test('purchase edit refresh preserves pagination while refreshing purchase follo
     'registerPageRefresh?.(refreshPageData)'
   )
   assert.match(refresh, /loadOrders\(\)/u)
-  assert.match(
-    refresh,
-    /if \(contentView === 'followup'\) reloadFollowupData\(\)/u
-  )
   assert.doesNotMatch(refresh, /setPagination|resetBusinessPaginationCurrent/u)
 })
 
@@ -328,11 +324,6 @@ test('purchase sort changes reset page one before applying the new server sort',
   assert.match(
     sortControl,
     /onChange=\{\(value\) => \{\s*resetPagination\(\)\s*setSortValue\(value\)\s*\}\}/u
-  )
-  assert.ok(
-    sortControl.indexOf('resetPagination()') <
-      sortControl.indexOf('setSortValue(value)'),
-    'page reset must be scheduled before the sort state changes'
   )
 })
 

@@ -420,40 +420,6 @@ func normalizeShipmentDraftSave(in *ShipmentDraftSave) (*ShipmentDraftSave, erro
 	return &out, nil
 }
 
-func normalizeStockReservationCreate(in *StockReservationCreate) (*StockReservationCreate, error) {
-	if in == nil {
-		return nil, ErrBadParam
-	}
-	out := *in
-	out.ReservationNo = strings.TrimSpace(out.ReservationNo)
-	out.Note = normalizeOptionalString(out.Note)
-	idempotencyKey, err := value.NewIdempotencyKey(out.IdempotencyKey)
-	if err != nil {
-		return nil, ErrBadParam
-	}
-	out.IdempotencyKey = idempotencyKey.String()
-	if out.SalesOrderID != nil && *out.SalesOrderID <= 0 {
-		out.SalesOrderID = nil
-	}
-	if out.SalesOrderItemID != nil && *out.SalesOrderItemID <= 0 {
-		out.SalesOrderItemID = nil
-	}
-	if out.ProductSkuID != nil && *out.ProductSkuID <= 0 {
-		return nil, ErrBadParam
-	}
-	if out.LotID != nil && *out.LotID <= 0 {
-		out.LotID = nil
-	}
-	out.ReservedAt, out.ReservedAtSpecified = normalizeIdempotencyIntentTime(out.ReservedAt)
-	if out.ReservationNo == "" || out.ProductID <= 0 || out.WarehouseID <= 0 || out.UnitID <= 0 {
-		return nil, ErrBadParam
-	}
-	if _, err := value.NewPositiveQuantity(out.Quantity); err != nil {
-		return nil, ErrBadParam
-	}
-	return &out, nil
-}
-
 func normalizeStockReservationFromSalesOrderCreate(in *StockReservationFromSalesOrderCreate) (*StockReservationFromSalesOrderCreate, error) {
 	if in == nil {
 		return nil, ErrBadParam

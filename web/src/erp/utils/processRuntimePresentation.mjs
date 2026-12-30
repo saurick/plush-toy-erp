@@ -266,8 +266,3 @@ export function buildWorkflowProcessStageModel(value) {
     items,
   }
 }
-
-export function formatProcessStartedAt(value) {
-  if (!Number.isSafeInteger(value) || value <= 0) return '-'
-  return new Date(value * 1000).toLocaleString('zh-CN', { hour12: false })
-}

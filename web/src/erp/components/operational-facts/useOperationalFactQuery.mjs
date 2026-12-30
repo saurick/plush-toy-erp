@@ -77,6 +77,7 @@ export function useOperationalFactQuery({
     {}
   )
 
+  const [listFailed, setListFailed] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const [rowsByKey, setRowsByKey] = useState({})
@@ -289,6 +290,7 @@ export function useOperationalFactQuery({
         setLoading(false)
         return
       }
+      setListFailed(false)
       setLoading(true)
       setStatusCountsByKey((prev) => ({ ...prev, [key]: null }))
       try {
@@ -392,6 +394,7 @@ export function useOperationalFactQuery({
         if (shouldApplyRequest()) {
           setSelectedByKey((prev) => ({ ...prev, [key]: null }))
           setDetailRecord(null)
+          setListFailed(true)
           message.error(getActionErrorMessage(error, `加载${config.title}`))
         }
         return null
@@ -544,6 +547,7 @@ export function useOperationalFactQuery({
     dateRangeByKey,
     setDateRangeByKey,
     loading,
+    listFailed,
     rowsByKey,
     setPaginationByKey,
     selectedByKey,

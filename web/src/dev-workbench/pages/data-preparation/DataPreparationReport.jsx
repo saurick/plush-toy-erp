@@ -579,7 +579,7 @@ function FullAcceptanceHistory({ summary, scope, local }) {
       </ToolbarButton>
     )
     return (
-      <WorkbenchSection title="指定回归回执" flat={local} controls={local ? null : <WorkbenchToolbar tools={range}>{back}</WorkbenchToolbar>}>
+      <WorkbenchSection aria-label="指定回归回执" flat={local} controls={local ? null : <WorkbenchToolbar tools={range}>{back}</WorkbenchToolbar>}>
         {local && <WorkbenchToolbar tools={range}>{back}</WorkbenchToolbar>}
         {receipt ? <FullAcceptanceReceiptFacts receipt={receipt} /> : <WorkbenchEmpty title="未找到指定回归回执" />}
       </WorkbenchSection>
@@ -587,7 +587,6 @@ function FullAcceptanceHistory({ summary, scope, local }) {
   }
   const controls = (
     <WorkbenchToolbar tools={range}>
-      {acceptance ? <FullAcceptanceCurrentStatus report={acceptance} repository={summary.repository} /> : null}
       {operations.length > 1 ? (
         <Select
           aria-label="选择执行记录"
@@ -601,6 +600,7 @@ function FullAcceptanceHistory({ summary, scope, local }) {
   return (
     <WorkbenchSection flat={local} controls={local ? null : controls} aria-label="回归结果">
       {local && controls}
+      {acceptance ? <FullAcceptanceCurrentStatus report={acceptance} repository={summary.repository} /> : null}
       {selected ? <OperationDetail key={selected.id} operation={selected} acceptancePlan={summary.acceptancePlan} lifecycleReceipt={operationReceipts.get(selected.id)} /> : null}
       <FullAcceptanceReceiptList receipts={independentReceipts} />
       {references.length ? (

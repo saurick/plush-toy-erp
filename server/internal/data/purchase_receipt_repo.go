@@ -13,7 +13,6 @@ import (
 	corestatus "server/internal/core/status"
 	"server/internal/data/model/ent"
 	"server/internal/data/model/ent/inventorybalance"
-	"server/internal/data/model/ent/inventorylot"
 	"server/internal/data/model/ent/inventorytxn"
 	"server/internal/data/model/ent/predicate"
 	"server/internal/data/model/ent/purchaseorder"
@@ -1787,22 +1786,7 @@ func validatePurchaseReceiptItemReferences(ctx context.Context, client *ent.Clie
 	if err := validateIncomingWarehouse(ctx, client, in.WarehouseID, biz.InventorySubjectMaterial, in.MaterialID); err != nil {
 		return err
 	}
-	if _, err := client.Material.Get(ctx, in.MaterialID); err != nil {
-		if ent.IsNotFound(err) {
-			return biz.ErrBadParam
-		}
-		return err
-	}
-	if _, err := client.Warehouse.Get(ctx, in.WarehouseID); err != nil {
-		if ent.IsNotFound(err) {
-			return biz.ErrBadParam
-		}
-		return err
-	}
-	if _, err := client.Unit.Get(ctx, in.UnitID); err != nil {
-		if ent.IsNotFound(err) {
-			return biz.ErrBadParam
-		}
+	if err := validatePurchaseItemReferences(ctx, client, in.MaterialID, in.WarehouseID, in.UnitID); err != nil {
 		return err
 	}
 	if in.PurchaseOrderItemID != nil {
@@ -2059,78 +2043,6 @@ func purchaseReceiptInitialQualityInspectionsForItems(ctx context.Context, clien
 	return out, nil
 }
 
-func ensurePurchaseReceiptItemLot(ctx context.Context, tx *inventoryDBTx, receipt *ent.PurchaseReceipt, item *ent.PurchaseReceiptItem) (*int, error) {
-	client := tx.client
-	if item.LotID != nil {
-		lot, err := client.InventoryLot.Get(ctx, *item.LotID)
-		if err != nil {
-			if ent.IsNotFound(err) {
-				return nil, biz.ErrInventoryLotNotFound
-			}
-			return nil, err
-		}
-		if lot.SubjectType != biz.InventorySubjectMaterial || lot.SubjectID != item.MaterialID {
-			return nil, biz.ErrBadParam
-		}
-		return item.LotID, nil
-	}
-	if item.LotNo == nil || *item.LotNo == "" {
-		return nil, nil
-	}
-	lot, err := client.InventoryLot.Query().
-		Where(
-			inventorylot.SubjectType(biz.InventorySubjectMaterial),
-			inventorylot.SubjectID(item.MaterialID),
-			inventorylot.LotNo(*item.LotNo),
-		).
-		Only(ctx)
-	if err != nil && !ent.IsNotFound(err) {
-		return nil, err
-	}
-	if ent.IsNotFound(err) {
-		if err := insertMaterialLotIgnoreConflict(ctx, tx, item.MaterialID, *item.LotNo, receipt.ReceivedAt); err != nil {
-			return nil, err
-		}
-		lot, err = client.InventoryLot.Query().
-			Where(
-				inventorylot.SubjectType(biz.InventorySubjectMaterial),
-				inventorylot.SubjectID(item.MaterialID),
-				inventorylot.LotNo(*item.LotNo),
-			).
-			Only(ctx)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if item.LotID == nil || *item.LotID != lot.ID {
-		if err := updatePurchaseReceiptItemLotID(ctx, tx, item.ID, lot.ID); err != nil {
-			return nil, err
-		}
-		item.LotID = &lot.ID
-	}
-	return &lot.ID, nil
-}
-
-func insertMaterialLotIgnoreConflict(ctx context.Context, tx *inventoryDBTx, materialID int, lotNo string, receivedAt time.Time) error {
-	now := time.Now()
-	p := inventorySQLPlaceholders(tx.dialect, 7)
-	query := fmt.Sprintf(
-		`INSERT INTO inventory_lots (subject_type, subject_id, lot_no, status, received_at, created_at, updated_at)
-VALUES (%s, %s, %s, %s, %s, %s, %s)
-ON CONFLICT (subject_type, subject_id, lot_no) DO NOTHING`,
-		p[0], p[1], p[2], p[3], p[4], p[5], p[6],
-	)
-	_, err := tx.sqlTx.ExecContext(ctx, query, biz.InventorySubjectMaterial, materialID, lotNo, biz.InventoryLotActive, receivedAt, now, now)
-	return err
-}
-
-func updatePurchaseReceiptItemLotID(ctx context.Context, tx *inventoryDBTx, itemID, lotID int) error {
-	p := inventorySQLPlaceholders(tx.dialect, 3)
-	query := fmt.Sprintf(`UPDATE purchase_receipt_items SET lot_id = %s, updated_at = %s WHERE id = %s`, p[0], p[1], p[2])
-	_, err := tx.sqlTx.ExecContext(ctx, query, lotID, time.Now(), itemID)
-	return err
-}
-
 func updatePurchaseReceiptPosted(ctx context.Context, tx *inventoryDBTx, receiptID int, postedAt time.Time) error {
 	p := inventorySQLPlaceholders(tx.dialect, 4)
 	query := fmt.Sprintf(`UPDATE purchase_receipts SET status = %s, posted_at = %s, updated_at = %s WHERE id = %s`, p[0], p[1], p[2], p[3])
@@ -2318,4 +2230,52 @@ func validatePurchaseReceiptLineWarehouses(ctx context.Context, client *ent.Clie
 func (r *inventoryRepo) CountPurchaseReceiptsByStatus(ctx context.Context, filter biz.PurchaseReceiptFilter) (map[string]int, error) {
 	filter.Status = ""
 	return scanBusinessStatusCounts(ctx, r.purchaseReceiptListQuery(filter).GroupBy(purchasereceipt.FieldStatus).Aggregate(ent.Count()).Scan)
+}
+
+func validateMaterialAndWarehouse(ctx context.Context, client *ent.Client, materialID, warehouseID int) error {
+	if _, err := client.Material.Get(ctx, materialID); err != nil {
+		if ent.IsNotFound(err) {
+			return biz.ErrBadParam
+		}
+		return err
+	}
+	if _, err := client.Warehouse.Get(ctx, warehouseID); err != nil {
+		if ent.IsNotFound(err) {
+			return biz.ErrBadParam
+		}
+		return err
+	}
+	return nil
+}
+
+func validatePurchaseItemReferences(ctx context.Context, client *ent.Client, materialID, warehouseID, unitID int) error {
+	if err := validateMaterialAndWarehouse(ctx, client, materialID, warehouseID); err != nil {
+		return err
+	}
+	if _, err := client.Unit.Get(ctx, unitID); err != nil {
+		if ent.IsNotFound(err) {
+			return biz.ErrBadParam
+		}
+		return err
+	}
+	return nil
+}
+
+func validateLinkedPurchaseItem(ctx context.Context, client *ent.Client, materialID, warehouseID, unitID int, lotID *int) error {
+	if err := validatePurchaseItemReferences(ctx, client, materialID, warehouseID, unitID); err != nil {
+		return err
+	}
+	if lotID != nil {
+		lot, err := client.InventoryLot.Get(ctx, *lotID)
+		if err != nil {
+			if ent.IsNotFound(err) {
+				return biz.ErrInventoryLotNotFound
+			}
+			return err
+		}
+		if lot.SubjectType != biz.InventorySubjectMaterial || lot.SubjectID != materialID {
+			return biz.ErrBadParam
+		}
+	}
+	return nil
 }

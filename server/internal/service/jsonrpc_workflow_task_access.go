@@ -717,6 +717,10 @@ func workflowAdminCanHandleTask(admin *biz.AdminUser, task *biz.WorkflowTask, ne
 	if !biz.CanTransitionWorkflowTaskStatus(task.TaskStatusKey, nextStatusKey) {
 		return false
 	}
+	return workflowTaskWriteScopeMatched(admin, task, visibleOwnerRoleKeys)
+}
+
+func workflowTaskWriteScopeMatched(admin *biz.AdminUser, task *biz.WorkflowTask, visibleOwnerRoleKeys []string) bool {
 	if task.AssigneeID != nil {
 		return *task.AssigneeID == admin.ID &&
 			workflowAssignedRuntimeTaskScopeMatched(task, visibleOwnerRoleKeys)

@@ -527,18 +527,7 @@
 }
 
 .erp-dev-testing-coverage-domain-table {
-  width: 100%;
   min-width: 720px;
-  border-collapse: collapse;
-  font-size: var(--erp-font-small);
-}
-
-.erp-dev-testing-coverage-domain-table th,
-.erp-dev-testing-coverage-domain-table td {
-  border-bottom: 1px solid var(--erp-border);
-  padding: 10px 12px;
-  text-align: left;
-  vertical-align: middle;
 }
 
 .erp-dev-testing-coverage-domain-table th:first-child {

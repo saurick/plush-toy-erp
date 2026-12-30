@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
 import { writeFile } from 'node:fs/promises'
-import { readListWorkbook } from './businessTableTools.mjs'
+import { readListWorkbook, selectWorkCenterPageSize } from './businessTableTools.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { chooseSelectOption } from './selectControlActions.mjs'
 import { assertTaskCopy } from './taskCopyAssertions.mjs'
 
 async function verifyCreditReversal(page, screenshotPath) {
-  await page.getByRole('row').filter({ hasText: 'CR-NAV-901' }).click()
+  await page.getByRole('row').filter({ hasText: 'CR-NAV-901' }).getByRole('radio').check()
   const reverse = page.getByRole('button', { name: '冲回当前调整', exact: true })
   if (!(await reverse.isVisible())) {
     await page.getByRole('button', { name: /^更多操作，共/u }).click()
@@ -345,12 +346,25 @@ export function createFinanceWorkspaceScenarios({
         await header.getByRole('tab', { name: '应付', exact: true }).click()
         await nav.getByRole('tab', { name: '采购待调整', exact: true }).click()
         await page.getByText('RET-NAV-81', { exact: true }).waitFor()
+        assert.equal(await page.getByRole('button', { name: /^刷新/u }).count(), 1)
+        const refresh = header.getByRole('button', { name: '刷新当前页', exact: true })
+        const reread = page.waitForRequest((req) => req.url().endsWith('/rpc/operational_fact') &&
+          req.postDataJSON().method === 'list_finance_source_adjustments')
+        await refresh.click()
+        assert.equal((await reread).postDataJSON().params.offset, 0)
+        await page.getByText('当前页面数据已刷新', { exact: true }).waitFor()
         if (width === 1920) {
           const row = page.getByRole('row').filter({ hasText: 'RET-NAV-81' })
           await assertTaskCopy(page, row.getByRole('button', { name: '复制来源单号', exact: true }), 'RET-NAV-81', { keyboard: true })
           await page.getByRole('button', { name: '关闭「来源单号已复制」提示', exact: true }).click()
           await assertTaskCopy(page, row.getByRole('button', { name: '复制应付单号', exact: true }), 'AP-NAV-81', { keyboard: true })
           await page.getByRole('button', { name: '关闭「应付单号已复制」提示', exact: true }).click()
+          const adjusted = page.waitForRequest((req) => req.url().endsWith('/rpc/operational_fact') &&
+            req.postDataJSON().method === 'list_finance_source_adjustments' && req.postDataJSON().params.limit === 50)
+          await selectWorkCenterPageSize(page, page.locator('.ant-pagination:visible'), 50)
+          assert.equal((await adjusted).postDataJSON().params.offset, 0)
+          await page.locator('.ant-pagination:visible').locator('.ant-select-selection-item[title="50 条/页"]').waitFor()
+          await page.locator('.ant-select-dropdown:visible').waitFor({ state: 'hidden' })
         }
         await page.screenshot({
           path: `${outputDir}/finance-payables-${width}.png`,
@@ -359,30 +373,98 @@ export function createFinanceWorkspaceScenarios({
         await nav
           .getByRole('tab', { name: '单笔核对', exact: true, selected: true })
           .waitFor()
+        const queries = []
+        const trackStatement = (request) => {
+          if (!request.url().endsWith('/rpc/operational_fact')) return
+          const { method, params } = request.postDataJSON()
+          if (method === 'get_finance_statement') queries.push(params)
+        }
+        page.on('request', trackStatement)
         await nav.getByRole('tab', { name: '期间对账', exact: true }).click()
         await nav
           .getByRole('tab', { name: '期间对账', exact: true, selected: true })
           .waitFor()
         if (width === 1920) {
-          await page.getByRole('button', { name: '筛选', exact: true }).click()
-          await page
-            .getByRole('combobox', { name: '对账往来方', exact: true })
-            .click()
-          await page
-            .locator('.ant-select-dropdown:visible .ant-select-item-option')
-            .first()
-            .click()
-          await page.keyboard.press('Escape')
-          await page
-            .getByRole('button', { name: '查询对账', exact: true })
-            .click()
-          await page.getByText('期末 210.00 CNY', { exact: true }).waitFor()
+          const quick = page.getByRole('group', { name: '快捷筛选', exact: true })
+          const type = quick.getByRole('combobox', { name: '对账往来类型' })
+          const party = quick.getByRole('combobox', { name: '对账往来方' })
+          const currency = quick.getByRole('combobox', { name: '对账币种' })
+          const period = quick.getByRole('button', { name: /^记账日期/u })
+          const run = page.getByRole('button', { name: '查询对账', exact: true })
+          await expect(page.getByText('期末 210.00 CNY', { exact: true })).toBeVisible()
+          expect(queries).toHaveLength(1)
+          expect(queries[0]).toMatchObject({ counterparty_type: 'CUSTOMER', counterparty_id: 1, currency: 'CNY', offset: 0 })
+          for (const viewport of [1440, 1024, width]) {
+            await page.setViewportSize({ width: viewport, height: 1080 })
+            await waitForFiniteAnimations(page)
+            for (const control of [type, party, period, currency, run]) await expect(control).toBeInViewport()
+            const metrics = await quick.evaluate((node) => ({
+              overflow: node.scrollWidth - node.clientWidth,
+              heights: [...node.querySelectorAll('.ant-select, .erp-filter-date-trigger')].map((el) => el.getBoundingClientRect().height),
+            }))
+            console.log('[finance-statement]', JSON.stringify({ viewport, ...metrics }))
+            expect(metrics.overflow).toBeLessThanOrEqual(1)
+            expect(metrics.heights).toHaveLength(4)
+            expect(Math.max(...metrics.heights) - Math.min(...metrics.heights)).toBeLessThanOrEqual(1)
+            await assertNoHorizontalOverflow(page)
+          }
+          await chooseSelectOption(type, { label: '供应商' })
+          await expect.poll(() => queries.at(-1).counterparty_type).toBe('SUPPLIER')
+          expect(queries.at(-1).counterparty_id).toBe(1)
+          await chooseSelectOption(currency, { label: '美元（USD）' })
+          await expect(page.getByText('期末 210.00 USD', { exact: true })).toBeVisible()
+          await chooseSelectOption(currency, { label: '人民币（CNY）' })
+          await expect(page.getByText('期末 210.00 CNY', { exact: true })).toBeVisible()
+          const { date_from: from, date_to: to } = queries.at(-1)
+          await period.click()
+          await page.getByRole('button', { name: from === to ? '近 7 天' : '今天', exact: true }).click()
+          await expect.poll(() => queries.at(-1).date_from).not.toBe(from)
+          await expect(page.getByText('期末 210.00 CNY', { exact: true })).toBeVisible()
+          const previous = queries.length
+          await run.click()
+          await expect.poll(() => queries.length).toBe(previous + 1)
+          expect(queries.at(-1).snapshot_at).toBeUndefined()
+          await expect(page.getByText('期末 210.00 CNY', { exact: true })).toBeVisible()
+          const statement = page.waitForRequest((req) => req.url().endsWith('/rpc/operational_fact') &&
+            req.postDataJSON().method === 'get_finance_statement' && req.postDataJSON().params.limit === 100)
+          await selectWorkCenterPageSize(page, page.locator('.ant-pagination:visible'), 100)
+          const { snapshot_at, offset } = (await statement).postDataJSON().params
+          assert.equal(snapshot_at, 1793880000)
+          assert.equal(offset, 0)
+          await page.locator('.ant-pagination:visible').locator('.ant-select-selection-item[title="100 条/页"]').waitFor()
+          const [download] = await Promise.all([
+            page.waitForEvent('download'),
+            page.getByRole('button', { name: '导出对账单', exact: true }).click(),
+          ])
+          assert.match((await readListWorkbook(download)).flat().join(' '), /AR-NAV-71/u)
+          expect(queries.at(-1)).toMatchObject({ snapshot_at: 1793880000, counterparty_type: 'SUPPLIER', limit: 200 })
+        } else {
+          await expect(page.getByText('期末 210.00 CNY', { exact: true })).toBeVisible()
+          await assertNoHorizontalOverflow(page)
         }
         await nav.getByRole('tab', { name: '单笔核对', exact: true }).click()
         await page
           .locator('.erp-business-operation-panel__search input')
           .waitFor()
+        // 再次进入时模拟客户为空。窄屏同时覆盖两类均为空的情况。
+        const previousCount = queries.length
+        await page.route('**/rpc/masterdata', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method !== 'list_customers' && !(width === 390 && method === 'list_suppliers')) return route.fallback()
+          const data = stylePaginatedRpcData([], method === 'list_customers' ? 'customers' : 'suppliers', params)
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
+        })
         await nav.getByRole('tab', { name: '期间对账', exact: true }).click()
+        if (width === 390) {
+          await expect(page.getByText('当前类型暂无可用往来方')).toBeVisible()
+          await expect(page.getByRole('button', { name: '查询对账', exact: true })).toBeDisabled()
+          expect(queries).toHaveLength(previousCount)
+        } else {
+          await expect(page.getByText('期末 210.00 CNY', { exact: true })).toBeVisible()
+          expect(queries).toHaveLength(previousCount + 1)
+          expect(queries.at(-1)).toMatchObject({ counterparty_type: 'SUPPLIER', counterparty_id: 1 })
+        }
+        page.off('request', trackStatement)
         await page.goBack()
         await nav
           .getByRole('tab', { name: '单笔核对', exact: true, selected: true })

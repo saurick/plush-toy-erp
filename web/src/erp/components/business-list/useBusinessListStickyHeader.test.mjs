@@ -3,6 +3,39 @@ import test from 'node:test'
 import { createElement as h, useEffect } from 'react'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 
+test('文档主表只在声明区域且桌面空间足够时吸顶，退出该区域后停止跟踪', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: useBusinessListStickyHeader } = await import('./useBusinessListStickyHeader.js')
+  const desktop = Object.assign(new window.EventTarget(), { matches: true })
+  t.mock.method(window, 'matchMedia', () => desktop)
+  const region = document.createElement('section')
+  const cardRef = { current: region.appendChild(document.createElement('div')) }
+  let sticky
+  function Fixture({ enabled }) {
+    sticky = useBusinessListStickyHeader(cardRef, enabled).sticky
+    return null
+  }
+  const render = (enabled) => ui.render(h(Fixture, { enabled }))
+  const resize = (matches) => ui.act(() => {
+    desktop.matches = matches
+    desktop.dispatchEvent(new window.Event('change'))
+  })
+  region.dataset.pageTableRegion = 'document'
+  await render(true)
+  assert.equal(sticky.offsetHeader, 0)
+  assert.equal(sticky.getContainer() === window, true)
+  await resize(false)
+  assert.equal(sticky, false)
+  await resize(true)
+  assert.equal(sticky.getContainer() === window, true)
+  await render(false)
+  assert.equal(sticky, false)
+  region.removeAttribute('data-page-table-region')
+  await render(true)
+  await resize(true)
+  assert.equal(sticky, false)
+})
+
 test('桌面首次挂载保留表体，测量只更新吸顶偏移且不重复写样式', async (t) => {
   const ui = await createReactTestHarness(t)
   const { default: useBusinessListStickyHeader } = await import('./useBusinessListStickyHeader.js')

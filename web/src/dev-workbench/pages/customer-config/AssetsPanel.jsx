@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Checkbox, Space, Tag, Typography } from 'antd'
+import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
@@ -46,11 +48,21 @@ function PrintFieldEvidence({ template }) {
 }
 
 export function AssetsPanel({ menuSummary, fieldNumberingSummary, printTemplateSummary }) {
+  const id = useId()
+  const [view, setView] = useState('菜单分组')
   const [showMenuKeys, setShowMenuKeys] = useState(false)
   const [templateKey, setTemplateKey] = useState('')
   const { templates } = printTemplateSummary
   const selectedTemplate = templates.find(({ key }) => key === templateKey)
   const { fieldCandidates, numberingRules, boundaries } = fieldNumberingSummary
+  const tabs = [
+    ['菜单分组', menuSummary.sections.length],
+    ['字段显示', fieldCandidates.length],
+    ['编号规则', numberingRules.length],
+    ['打印模板', templates.length],
+  ].map(([value, count]) => ({
+    value, label: `${value}（${count}）`, tabId: `${id}-${value}`, panelId: id,
+  }))
   const boundaryIssues = boundaries.filter((item) => !item.ok)
 
   return (
@@ -66,6 +78,17 @@ export function AssetsPanel({ menuSummary, fieldNumberingSummary, printTemplateS
           </Space>
         </div>
       </section>
+      <SlidingTabList
+        boxed
+        className="erp-dev-customer-panel--wide erp-dev-customer-preview-tabs"
+        aria-label="界面预览分类"
+        options={tabs}
+        value={view}
+        onChange={(next) => {
+          setTemplateKey('')
+          setView(next)
+        }}
+      />
       {boundaryIssues.length > 0 ? (
         <section className={wide}>
           <WorkbenchNotice
@@ -84,121 +107,131 @@ export function AssetsPanel({ menuSummary, fieldNumberingSummary, printTemplateS
           />
         </section>
       ) : null}
-      <WorkbenchSection
-        flat
-        title="菜单分组"
-        description={`${menuSummary.sections.length} 个分组 · ${menuSummary.itemCount} 个菜单项`}
-        tools={menuSummary.sections.length > 0 ? (
-          <Space size={4}>
-            <Checkbox checked={showMenuKeys} onChange={(event) => setShowMenuKeys(event.target.checked)}>
-              显示菜单代码
-            </Checkbox>
-            <SupplementalHelp
-              label="菜单代码"
-              placement="bottomRight"
-              content={<p>在配置文件里用代码指定菜单项。例如 <code>global-dashboard</code> 是「工作概览」的代码。</p>}
-            />
-          </Space>
-        ) : null}
-        className={wide}
-      >
-        {menuSummary.sections.length > 0 ? (
-          <div className="erp-dev-tool-table-wrap">
-            <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="菜单分组与页面">
-              <thead><tr><th scope="col">分组</th><th scope="col">页面</th></tr></thead>
-              <tbody>
-                {menuSummary.sections.map((section) => (
-                  <tr key={section.title}>
-                    <th scope="row">{section.title}</th>
-                    <td>
-                      <ul className="erp-dev-customer-menu-items">
-                        {section.items.map((item) => (
-                          <MenuPreviewItem
-                            key={item}
-                            itemKey={item}
-                            label={menuSummary.itemLabels?.[item]}
-                            showKey={showMenuKeys}
-                          />
-                        ))}
-                      </ul>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <Text type="secondary">暂无登记菜单。</Text>}
-      </WorkbenchSection>
-      <WorkbenchSection flat title="字段显示候选" description="仅供评审。" className={wide}>
-        {fieldCandidates.length > 0 ? (
-          <div className="erp-dev-tool-table-wrap">
-            <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="字段显示候选">
-              <thead><tr><th scope="col">字段</th><th scope="col">模块</th><th scope="col">建议</th><th scope="col">说明</th></tr></thead>
-              <tbody>
-                {fieldCandidates.map((candidate) => (
-                  <tr key={`${candidate.module}:${candidate.key}`}>
-                    <th scope="row">{candidate.label}</th>
-                    <td>{candidate.moduleLabel}</td>
-                    <td><StatusTag status={candidate.decisionLabel} /></td>
-                    <td>
-                      {candidate.note}
-                      <br /><Text type="secondary">{candidate.fieldKeyLabel} / {candidate.sourceLabel}</Text>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <Text type="secondary">暂无字段候选。</Text>}
-      </WorkbenchSection>
-      <WorkbenchSection flat title="编号规则候选" description="仅供评审。" className={wide}>
-        {numberingRules.length > 0 ? (
-          <div className="erp-dev-tool-table-wrap">
-            <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="编号规则候选">
-              <thead><tr><th scope="col">规则</th><th scope="col">业务范围</th><th scope="col">状态</th><th scope="col">待确认</th></tr></thead>
-              <tbody>
-                {numberingRules.map((rule) => (
-                  <tr key={rule.key}>
-                    <th scope="row">{rule.label}</th>
-                    <td>{rule.domain}</td>
-                    <td><StatusTag status={rule.decisionLabel} /></td>
-                    <td>{rule.unresolvedQuestion}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <Text type="secondary">暂无编号规则。</Text>}
-      </WorkbenchSection>
-      <WorkbenchSection
-        flat
-        title="打印模板"
-        description="销售订单受理当前未接打印模板；客户抬头、签章和固定文案不进入产品核心表单。"
-        className={wide}
-      >
-        {templates.length > 0 ? (
-          <div className="erp-dev-tool-table-wrap">
-            <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="打印模板清单">
-              <thead><tr><th scope="col">模板</th><th scope="col">类型与边界</th><th scope="col">字段</th><th scope="col">状态</th></tr></thead>
-              <tbody>
-                {templates.map((template) => {
-                  return (
-                    <tr key={template.key} {...recordRowAction(() => setTemplateKey(template.key), { title: `${template.title}字段依据` })}>
-                      <th scope="row">{template.title}</th>
-                      <td>{template.category} · {template.factBoundaryLabel}</td>
-                      <td>{template.fieldTruthCountLabel} · {template.fieldRequirementCountLabel}</td>
-                      <td><StatusTag status={template.readiness} /></td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : <Text type="secondary">暂无登记模板。</Text>}
-        <AppPanel title="打印模板字段依据" width={760} open={Boolean(selectedTemplate)} onClose={() => setTemplateKey('')} destroyOnHidden>
-          {selectedTemplate ? <><Text type="secondary">{selectedTemplate.templateKeyLabel}</Text><PrintFieldEvidence template={selectedTemplate} /></> : null}
-        </AppPanel>
-      </WorkbenchSection>
+      <div className={wide} role="tabpanel" id={id} aria-labelledby={`${id}-${view}`}>
+        {view === '菜单分组' && (
+          <WorkbenchSection
+            flat
+            title="菜单分组"
+            description={`${menuSummary.sections.length} 个分组 · ${menuSummary.itemCount} 个菜单项`}
+            tools={menuSummary.sections.length > 0 ? (
+              <Space size={4}>
+                <Checkbox checked={showMenuKeys} onChange={(event) => setShowMenuKeys(event.target.checked)}>
+                  显示菜单代码
+                </Checkbox>
+                <SupplementalHelp
+                  label="菜单代码"
+                  placement="bottomRight"
+                  content={<p>在配置文件里用代码指定菜单项。例如 <code>global-dashboard</code> 是「工作概览」的代码。</p>}
+                />
+              </Space>
+            ) : null}
+            className={wide}
+          >
+            {menuSummary.sections.length > 0 ? (
+              <div className="erp-dev-tool-table-wrap">
+                <AppReadTable className="erp-dev-tool-table" aria-label="菜单分组与页面">
+                  <thead><tr><th scope="col">分组</th><th scope="col">页面</th></tr></thead>
+                  <tbody>
+                    {menuSummary.sections.map((section) => (
+                      <tr key={section.title}>
+                        <th scope="row">{section.title}</th>
+                        <td>
+                          <ul className="erp-dev-customer-menu-items">
+                            {section.items.map((item) => (
+                              <MenuPreviewItem
+                                key={item}
+                                itemKey={item}
+                                label={menuSummary.itemLabels?.[item]}
+                                showKey={showMenuKeys}
+                              />
+                            ))}
+                          </ul>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </AppReadTable>
+              </div>
+            ) : <Text type="secondary">暂无登记菜单。</Text>}
+          </WorkbenchSection>
+        )}
+        {view === '字段显示' && (
+          <WorkbenchSection flat title="字段显示候选" description="仅供评审。" className={wide}>
+            {fieldCandidates.length > 0 ? (
+              <div className="erp-dev-tool-table-wrap">
+                <AppReadTable className="erp-dev-tool-table" aria-label="字段显示候选">
+                  <thead><tr><th scope="col">字段</th><th scope="col">模块</th><th scope="col">建议</th><th scope="col">说明</th></tr></thead>
+                  <tbody>
+                    {fieldCandidates.map((candidate) => (
+                      <tr key={`${candidate.module}:${candidate.key}`}>
+                        <th scope="row">{candidate.label}</th>
+                        <td>{candidate.moduleLabel}</td>
+                        <td><StatusTag status={candidate.decisionLabel} /></td>
+                        <td>
+                          {candidate.note}
+                          <br /><Text type="secondary">{candidate.fieldKeyLabel} / {candidate.sourceLabel}</Text>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </AppReadTable>
+              </div>
+            ) : <Text type="secondary">暂无字段候选。</Text>}
+          </WorkbenchSection>
+        )}
+        {view === '编号规则' && (
+          <WorkbenchSection flat title="编号规则候选" description="仅供评审。" className={wide}>
+            {numberingRules.length > 0 ? (
+              <div className="erp-dev-tool-table-wrap">
+                <AppReadTable className="erp-dev-tool-table" aria-label="编号规则候选">
+                  <thead><tr><th scope="col">规则</th><th scope="col">业务范围</th><th scope="col">状态</th><th scope="col">待确认</th></tr></thead>
+                  <tbody>
+                    {numberingRules.map((rule) => (
+                      <tr key={rule.key}>
+                        <th scope="row">{rule.label}</th>
+                        <td>{rule.domain}</td>
+                        <td><StatusTag status={rule.decisionLabel} /></td>
+                        <td>{rule.unresolvedQuestion}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </AppReadTable>
+              </div>
+            ) : <Text type="secondary">暂无编号规则。</Text>}
+          </WorkbenchSection>
+        )}
+        {view === '打印模板' && (
+          <WorkbenchSection
+            flat
+            title="打印模板"
+            description="销售订单受理当前未接打印模板；客户抬头、签章和固定文案不进入产品核心表单。"
+            className={wide}
+          >
+            {templates.length > 0 ? (
+              <div className="erp-dev-tool-table-wrap">
+                <AppReadTable className="erp-dev-tool-table" aria-label="打印模板清单">
+                  <thead><tr><th scope="col">模板</th><th scope="col">类型与边界</th><th scope="col">字段</th><th scope="col">状态</th></tr></thead>
+                  <tbody>
+                    {templates.map((template) => {
+                      return (
+                        <tr key={template.key} {...recordRowAction(() => setTemplateKey(template.key), { title: `${template.title}字段依据` })}>
+                          <th scope="row">{template.title}</th>
+                          <td>{template.category} · {template.factBoundaryLabel}</td>
+                          <td>{template.fieldTruthCountLabel} · {template.fieldRequirementCountLabel}</td>
+                          <td><StatusTag status={template.readiness} /></td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </AppReadTable>
+              </div>
+            ) : <Text type="secondary">暂无登记模板。</Text>}
+            <AppPanel title="打印模板字段依据" width={760} open={Boolean(selectedTemplate)} onClose={() => setTemplateKey('')} destroyOnHidden>
+              {selectedTemplate ? <><Text type="secondary">{selectedTemplate.templateKeyLabel}</Text><PrintFieldEvidence template={selectedTemplate} /></> : null}
+            </AppPanel>
+          </WorkbenchSection>
+        )}
+      </div>
     </div>
   )
 }

@@ -1,9 +1,15 @@
 import { useMemo, useState } from 'react'
 import { Tag } from 'antd'
+import { ReadingSwitch } from '../../components/WorkbenchReadingViews.jsx'
 import { WorkbenchToolbar as Toolbar } from '../../components/WorkbenchPattern.jsx'
 import { BpmnFlow } from '../../components/flow-state/TaskSwimlanes.jsx'
 import { QUALITY_GATE_FLOWS } from '../../config/devQualityGateGuide.mjs'
 import { inventoryCheck } from '../../config/devModelReview.mjs'
+import formulaDoc from '../../../../../docs/business/业务公式与计算口径.md?raw'
+import { auditBusinessFormulasAgainstDoc } from '../../config/devBusinessFormulas.mjs'
+import { summarizeModelErpParity } from '../../config/devModelErpBindings.mjs'
+import { DEV_FLOW_STATE_CATALOG } from '../../config/devFlowStateCatalog.mjs'
+import { composition, scenes } from '../../config/devModelIndex.mjs'
 import { modelLibrary } from '../../config/devModelLibrary.mjs'
 import { directorySelection } from '../../config/devModelWorkspace.mjs'
 import { TextRow } from '../modeling/ModelParts.jsx'
@@ -70,44 +76,64 @@ const guide = {
 }
 
 function GateGuide({ params, update }) {
+  const [view, setView] = useState('guide')
   const key = params.get('item') || checks[0].key
   const active = checks.find((item) => item.key === key)
-  if (!active) return <ClearFilter onClear={() => update({ item: null })}>所选检查已变化。</ClearFilter>
+  if (!active) {
+    return <ClearFilter onClear={() => update({ item: null })}>所选检查已变化。</ClearFilter>
+  }
   const choose = (id) => {
-    if (checks.some((x) => x.key === id)) update({ item: id })
+    if (checks.some((x) => x.key === id)) {
+      update({ item: id })
+    }
   }
   return (
     <>
       <Toolbar surface>
-        <strong>CI 与原型门禁</strong>
+        <ReadingSwitch
+          label="门禁查阅方式"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'guide', label: '检查指引' },
+            { value: 'policy', label: '正式 CI 门禁依据' },
+          ]}
+        />
         <span>按改动选择适用项，实际作业和结论以同一提交的流水线为准。</span>
       </Toolbar>
       <section data-workbench-area="content" className="erp-review-sheet erp-model-stack erp-review-ci">
-        <BpmnFlow
-          label="同源契约、共享控件与隔离验证的核对顺序"
-          model={guide}
-          selectedKey={key}
-          onSelect={choose}
-          onSelectEdge={choose}
-        />
-        <div className="erp-archive-note" aria-live="polite">
-          <div className="erp-model-row erp-model-apart">
-            <h2>{active.label}</h2>
-            <Tag color="blue">检查指引</Tag>
-          </div>
-          <TextRow title="校验规则">{active.rule}</TextRow>
-          <TextRow title="触发时机">{active.when}</TextRow>
-          <TextRow title="拦截反例">{active.example}</TextRow>
-          <TextRow title="修复指引">{active.fix}</TextRow>
-        </div>
-        <strong>{QUALITY_GATE_FLOWS.ci.title}</strong>
-        <p>{QUALITY_GATE_FLOWS.ci.description}</p>
-        <ReviewTable
-          label="正式 CI 门禁依据"
-          columns={[['环节', '18%'], ['触发条件', '22%'], ['核对内容', '30%'], ['失败处理']]}
-          rows={Object.entries(QUALITY_GATE_FLOWS.ci.nodes).map(([id, item]) => ({ ...item, key: id }))}
-          render={(item) => [item.label, item.trigger, item.checks.join('、'), item.failure]}
-        />
+        {view === 'guide' ? (
+          <>
+            <BpmnFlow
+              label="同源契约、共享控件与隔离验证的核对顺序"
+              model={guide}
+              selectedKey={key}
+              onSelect={choose}
+              onSelectEdge={choose}
+            />
+            <div className="erp-archive-note" aria-live="polite">
+              <div className="erp-model-row erp-model-apart">
+                <h2>{active.label}</h2>
+                <Tag color="blue">检查指引</Tag>
+              </div>
+              <TextRow title="校验规则">{active.rule}</TextRow>
+              <TextRow title="触发时机">{active.when}</TextRow>
+              <TextRow title="拦截反例">{active.example}</TextRow>
+              <TextRow title="修复指引">{active.fix}</TextRow>
+            </div>
+          </>
+        ) : (
+          <>
+            <strong>{QUALITY_GATE_FLOWS.ci.title}</strong>
+            <p>{QUALITY_GATE_FLOWS.ci.description}</p>
+            <ReviewTable
+              label="正式 CI 门禁依据"
+              columns={[['环节', '18%'], ['触发条件', '22%'], ['核对内容', '30%'], ['失败处理']]}
+              rows={Object.entries(QUALITY_GATE_FLOWS.ci.nodes).map(([id, item]) => ({ ...item, key: id }))}
+              render={(item) => [item.label, item.trigger, item.checks.join('、'), item.failure]}
+            />
+          </>
+        )}
       </section>
     </>
   )
@@ -123,8 +149,11 @@ const tones = [
   '#884071',
   '#725245',
 ]
+const formulas = auditBusinessFormulasAgainstDoc(formulaDoc)
+
 function Sources({ params, update }) {
   const [type, chooseType] = useState(null)
+  const parity = useMemo(() => summarizeModelErpParity(DEV_FLOW_STATE_CATALOG, modelLibrary, composition, scenes), [])
   const inventory = useMemo(() => inventoryCheck(), [])
   const graph = useMemo(() => sourceGraph(inventory), [inventory])
   const key = params.get('item')
@@ -157,6 +186,20 @@ function Sources({ params, update }) {
       </Toolbar>
       <div data-workbench-area="content" className="erp-review-sheet erp-model-stack erp-review-overview">
         <section className="erp-model-stack">
+          <h2>建模 ↔ ERP 系统 1:1 双向核对</h2>
+          <div className="erp-model-row" aria-label="建模与 ERP 登记核对">
+            <strong>业务链 {parity.chainsMapped} / {parity.chainsTotal}</strong>
+            <span>标准动作 {parity.standardActionsMapped} / {parity.standardActionsTotal}</span>
+            <span>业务对象 {parity.objectsMapped} / {parity.objectsTotal}</span>
+            <span>RPC {parity.rpcVerified} / {parity.rpcTotal}</span>
+            <span>权限码 {parity.permissionsVerified} / {parity.permissionsTotal}</span>
+          </div>
+          <p>{parity.nodes} 项登记 · {parity.actions} 个动作契约 · {parity.problems.length} 项登记异常。路由挂载、Go 声明和 Ent 实表另查同版 --erp-parity 回执。</p>
+          {parity.problems.map((problem) => <p role="alert" key={problem}>{problem}</p>)}
+          <h3>业务计算与守恒公式同源核对</h3>
+          <p>正式公式 {formulas.formal} / 25 · 预览与草稿 {formulas.preview} / 6 · 任务守恒 {formulas.task} / 4 · 禁止推导边界 {formulas.forbiddenDerivations} 项 · {formulas.drift} 项编号漂移</p>
+          <p>核对同版文档的编号与名称。F 系列含政策待确认项，计算结果另查业务回执。</p>
+          {formulas.problems.map((problem) => <p role="alert" key={problem}>{problem}</p>)}
           <ModelChart graph={graph} kind="truth" active={key} select={select} />
           {key && (
             <div aria-live="polite" className="erp-model-row">

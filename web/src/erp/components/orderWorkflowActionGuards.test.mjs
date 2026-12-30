@@ -175,6 +175,7 @@ for (const surface of ['purchase_orders', 'outsourcing_orders']) {
   })
 
   for (const [action, invoke, method, status] of [
+    ['block', 'blockWorkflowTask', 'block_task_action', 'blocked'],
     ['reject', 'rejectWorkflowTask', 'reject_task_action', 'rejected'],
     ['urge', 'urgeSourceWorkflowTask', 'urge_task', 'ready'],
   ]) {
@@ -193,7 +194,7 @@ for (const surface of ['purchase_orders', 'outsourcing_orders']) {
         payload: { surface_key: surface },
         ...(action === 'urge'
           ? { action: 'urge_task' }
-          : { action_key: 'reject' }),
+          : { action_key: action }),
       })
       const updated = {
         id: 42,

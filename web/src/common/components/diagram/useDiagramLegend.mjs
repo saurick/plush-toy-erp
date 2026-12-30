@@ -11,10 +11,6 @@ export function useConnectionLegend() {
   return useContext(ConnectionLegendContext)?.legend
 }
 
-export function useConnectionLegendId() {
-  return useContext(ConnectionLegendContext)?.legendId
-}
-
 // 专用图形保留自己的关系语义，复用预览、多选、逐条查看和返回行为。
 export function useDiagramLegendSelection(groups, byId, selectedEdgeKey) {
   const [selection, select] = useState([])

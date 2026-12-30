@@ -1,5 +1,10 @@
+import { readFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
+import { measureWorkbenchAreas, workbenchAreas } from './pageLayoutAreas.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
+import { assertReadingView } from './diagramViewControlsAssertions.mjs'
+import { measureDiagramFit } from './diagramFitMeasurements.mjs'
+import { verifyLegendDivider } from './splitDividerAssertions.mjs'
 import { switchMermaidLayout } from './mermaidViewerAssertions.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
 
@@ -65,7 +70,7 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
     },
   }, {
     name: 'dev-business-rules-navigation-desktop',
-    path: '/__dev/status-flows',
+    path: '/__dev/flow-explorer',
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 2,
     auth: 'admin',
@@ -81,7 +86,7 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
       assert.equal(new URL(page.url()).pathname, '/__dev/business-rules')
       await expect(primary).toHaveCount(0)
       const tabs = page.getByRole('tablist', { name: '规则与事实视图', exact: true })
-      await expect(tabs.getByRole('tab')).toHaveText(['状态流转', '审批流程', '决策规则', '业务事实', '财务口径'])
+      await expect(tabs.getByRole('tab')).toHaveText(['状态流转', '审批流程', '决策规则', '业务事实', '财务口径', '公式体系'])
       await expect(tabs.getByRole('tab', { name: '状态流转', exact: true })).toHaveAttribute('aria-selected', 'true')
       const header = page.locator('.erp-dev-flow-header')
       const selector = page.locator('#dev-flow-state-select')
@@ -117,9 +122,234 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
       await page.setViewportSize({ width: 1920, height: 1080 })
       const strip = await tabs.elementHandle()
       const stripBox = await tabs.boundingBox()
-      for (const [label, view] of [['审批流程', 'processes'], ['决策规则', 'decisions'], ['业务事实', 'facts'], ['财务口径', 'finance_rules'], ['状态流转', 'states']]) {
+      for (const [label, view] of [['审批流程', 'processes'], ['决策规则', 'decisions'], ['业务事实', 'facts'], ['财务口径', 'finance_rules'], ['公式体系', 'formulas'], ['状态流转', 'states']]) {
         await tabs.getByRole('tab', { name: label, exact: true }).click()
         await expect(page.locator('[data-flow-state-view]')).toHaveAttribute('data-flow-state-view', view)
+        const workspace = page.locator('[data-dev-flow-state-observatory]')
+        await expect(workspace).toHaveAttribute('data-catalog-status', 'ready')
+        const commands = workspace.locator('[data-workbench-area="operations"]')
+        await expect(commands).toBeVisible()
+        await expect(commands.locator('h2')).toHaveCount(0)
+        await expect.poll(async () => {
+          const areas = await workspace.evaluate(measureWorkbenchAreas, { selectors: workbenchAreas })
+          return { kinds: areas.kinds, errors: areas.errors }
+        }, { message: label }).toEqual({ kinds: ['title', 'operations', 'content'], errors: [] })
+        if (view === 'formulas') {
+          const bookmark = page.url()
+          const operations = page.locator('[data-workbench-area="operations"][aria-label="公式体系操作"]')
+          const checkLine = async () => {
+            await expect(operations.getByRole('searchbox', { name: '搜索计算公式' })).toBeVisible()
+            await expect(operations.locator('button[data-picker="fixed"]')).toHaveCount(2)
+            await expect.poll(() => operations.locator('.erp-business-formulas__filters').evaluate((row) => {
+              const boxes = [...row.children].map((item) => item.getBoundingClientRect()).filter((box) => box.width && box.height)
+              const centers = boxes.map((box) => box.top + box.height / 2)
+              return boxes.length >= 5 && Math.max(...centers) - Math.min(...centers) <= 1 && row.scrollWidth <= row.clientWidth + 1
+            }), { message: '公式类别、搜索、筛选与计数在操作区同排可见' }).toBe(true)
+          }
+          const category = operations.getByRole('radiogroup', { name: '公式类别' })
+          await category.getByText('建模架构', { exact: true }).click()
+          await expect(page.locator('[data-workbench-area="content"] [aria-label="建模与架构公式"]')).toBeVisible()
+          await expect(operations.getByRole('tablist')).toHaveCount(1)
+          const topics = operations.getByRole('tablist', { name: '建模公式主题' })
+          await expect(topics.getByRole('tab')).toHaveCount(4)
+          const diagram = page.locator('[data-chart="guide"]')
+          const tools = diagram.locator('.erp-diagram-view-controls')
+          await expect(tools).toHaveCount(1)
+          await expect(tools).toBeInViewport({ ratio: 1 })
+          const frame = await tools.boundingBox()
+          await diagram.locator('[data-graph-node="Verify"]').press('Enter')
+          await expect(page.getByRole('link', { name: '前往改动核对 ↗' })).toBeVisible()
+          await diagram.locator('path[data-graph-edge][role="button"]').first().press('Enter')
+          await expect(diagram.locator('[data-graph-node="Node"]')).toHaveAttribute('aria-pressed', 'true')
+          assert.deepEqual(await tools.boundingBox(), frame)
+          const scale = tools.locator('[data-diagram-zoom-label]')
+          const initial = await scale.innerText()
+          await tools.locator('[data-diagram-zoom-action="zoom-in"]').click()
+          await expect(scale).not.toHaveText(initial)
+          await tools.locator('[data-diagram-zoom-action="fit-all"]').click()
+          await expect(scale).toHaveText(initial)
+          await expect(tools.locator('[data-diagram-export-action="svg"]')).toBeEnabled()
+          await expect(tools.locator('[data-diagram-fullscreen-action="open"]')).toBeEnabled()
+          await topics.getByRole('tab', { name: '层级与场景' }).click()
+          await diagram.locator('[data-graph-node="L1"]').press('Enter')
+          await expect(page.getByText(/算例在链内/u)).toBeVisible()
+          await topics.getByRole('tab', { name: '五问切分律' }).click()
+          const gates = page.locator('[data-chart="guide-split"]')
+          await gates.locator('[data-graph-node="q2"]').press('Space')
+          await expect(page.getByRole('checkbox', { name: /等待现实事件/u })).toBeChecked()
+          await expect(gates.locator('[data-verdict="true"]')).toHaveText(/拆分为独立节点/u)
+          await page.getByRole('button', { name: '清空自测' }).click()
+          await expect(gates.locator('[data-verdict="true"]')).toHaveText(/必须合并为同一节点/u)
+          await topics.getByRole('tab', { name: '节点契约' }).click()
+          await page.locator('[data-chart="guide-contract"] [data-graph-node="commit"]').press('Enter')
+          await expect(page.locator('[data-part="commit"]')).toHaveAttribute('aria-pressed', 'true')
+          await page.getByRole('button', { name: '35 条计算公式总表' }).click()
+          await expect(page).toHaveURL(bookmark)
+          const directory = page.getByRole('table', { name: '业务计算公式清单' })
+          const details = page.getByRole('region', { name: '公式图解与边界' })
+          const chart = details.locator('.erp-business-formulas__chart > svg[viewBox]')
+          const drawing = details.locator('.erp-business-formulas__chart')
+          const expression = details.locator('[data-expression]')
+          await expect(directory.locator('tbody tr')).toHaveCount(35)
+          const controls = details.locator('.erp-diagram-view-controls')
+          for (const row of await directory.locator('tbody tr').all()) {
+            await row.press('Enter')
+            await expect(row).toHaveAttribute('aria-selected', 'true')
+            await expect(controls).toHaveCount(1)
+            await expect(controls.locator('[data-diagram-legend-target]')).toHaveCount(0)
+            const target = details.locator('.erp-connections > aside[data-diagram-legend-target]')
+            await expect(target).toBeVisible()
+            await expect(target).toHaveText(/\S/u)
+            await expect(controls.getByRole('button', { name: '隐藏图例' })).toHaveAttribute('aria-controls', await target.getAttribute('id'))
+            await expect(controls.getByRole('button', { name: '导出 SVG' })).toBeEnabled()
+            await expect(details.locator('.erp-diagram-canvas')).toBeVisible()
+            await expression.locator('button').first().click()
+            await expect(drawing.locator('[data-measure][aria-pressed="true"]').first()).toBeVisible()
+            await drawing.locator('[data-measure]').last().press('Enter')
+            await expect(details.locator('[data-formula-term][aria-pressed="true"]').first()).toBeVisible()
+            await expect(details.locator('.erp-formula-reading')).not.toContainText('点选原式')
+          }
+          await directory.getByRole('row').filter({ hasText: 'F04' }).press('Enter')
+          await expect(details.getByRole('heading', { name: /^F04/u })).toBeVisible()
+          for (const width of [1280, 1440, 1920]) {
+            await page.setViewportSize({ width, height: 1080 })
+            await checkLine()
+            await expect.poll(async () => {
+              const fits = await details.evaluate(measureDiagramFit)
+              const marks = fits.find(({ layer }) => layer === '.erp-dev-visualization__figure-viewport/content')
+              return marks?.count === 6 && !marks.error && Math.abs(marks.dy) <= 1
+            }, { message: `${width}px F04 瀑布图和算例说明共同居中` }).toBe(true)
+          }
+          const split = details.locator('.erp-connections')
+          // 切换算例会重建图纸。一次读取同一分栏的两个区域，避免跨帧比较旧图和新图。
+          const expectLegendPosition = async (layout) => {
+            await expect(split).toHaveAttribute('data-split-layout', layout)
+            await expect.poll(() => split.evaluate((root, mode) => {
+              const plot = root.querySelector('.erp-connections__plot').getBoundingClientRect()
+              const panel = root.querySelector('aside[data-diagram-legend-target]').getBoundingClientRect()
+              return plot.width > 0 && plot.height > 0 && panel.width > 0 && panel.height > 0 &&
+                (mode === 'right' ? panel.left >= plot.right : panel.top >= plot.bottom)
+            }, layout)).toBe(true)
+          }
+          await expectLegendPosition('right')
+          const fit = controls.locator('[data-diagram-zoom-action="fit-all"]')
+          await expect(drawing.locator(':scope > p .erp-formula-reading')).toBeVisible()
+          await assertReadingView(fit)
+          await verifyLegendDivider(page, details)
+          await assertReadingView(fit)
+          await page.setViewportSize({ width: 640, height: 1080 })
+          await expectLegendPosition('stack')
+          await page.setViewportSize({ width: 1920, height: 1080 })
+          await expectLegendPosition('right')
+          await directory.getByRole('row').filter({ hasText: 'F25' }).press('Enter')
+          const legend = details.locator('[data-diagram-legend-target]')
+          await expect(legend).toHaveText(/增加.*减少.*结余.*上一步余额/u)
+          await controls.getByRole('button', { name: '隐藏图例' }).click()
+          await expect(legend).toBeHidden()
+          const exportChart = page.waitForEvent('download')
+          await controls.getByRole('button', { name: '导出 SVG' }).click()
+          const exported = await readFile(await (await exportChart).path(), 'utf8')
+          assert.match(exported, /增加（＋）.*减少（−）.*结余（不再累加）.*上一步余额/su)
+          await expect(legend).toBeHidden()
+          await controls.locator('[data-diagram-fullscreen-action="open"]').click()
+          await expect(controls.locator('[data-diagram-fullscreen-action="close"]')).toBeVisible()
+          await expect(page.locator(':fullscreen [data-expression]')).toBeVisible()
+          await expect(legend).toBeHidden()
+          await controls.getByRole('button', { name: '显示图例' }).click()
+          await expect(legend).toBeVisible()
+          await controls.locator('[data-diagram-fullscreen-action="close"]').click()
+          await expect(controls.locator('[data-diagram-fullscreen-action="open"]')).toBeVisible()
+          await expect(legend).toBeVisible()
+          await directory.getByRole('row').filter({ hasText: 'F09' }).press('Enter')
+          const limits = details.locator('.erp-formula-limits')
+          await expect(limits).toContainText('库存不足，差 5 件')
+          const top = (await limits.boundingBox()).y
+          await details.getByText('订单超限', { exact: true }).click()
+          await expect(limits).toContainText('订单余量不足，差 10 件')
+          await limits.getByRole('button', { name: /F08 可用库存/u }).click()
+          await expect(limits).toContainText('主体 × SKU × 仓库 × 单位 × 批次')
+          await details.getByText('均满足', { exact: true }).click()
+          await expect(limits).toContainText('两项同时满足')
+          assert.equal((await limits.boundingBox()).y, top)
+          await controls.locator('[data-diagram-zoom-action="zoom-in"]').click()
+          await expect(controls.locator('[data-diagram-zoom-label]')).not.toHaveText('100%')
+          await controls.getByRole('button', { name: /^适应.*全图$/u }).click()
+          await expect(controls.locator('[data-diagram-zoom-label]')).toHaveText('100%')
+          for (const [code, example, result] of [
+            ['F01', '订购 5 件', '销售货款 500 元'],
+            ['F02', null, '还可退 48'],
+            ['F10', '他单预留不可借用阻断', '缺 20，阻断出货'],
+            ['F15', '超领审批上限', '用料上限 115'],
+            ['F16', null, '子批合计等于父批'],
+            ['F24', '冲回等额追加 REVERSED 重开账款', '账款重开为 POSTED'],
+            ['W03', '跨岗督办视角', '跨岗风险 26'],
+          ]) {
+            const row = directory.getByRole('row').filter({ hasText: code })
+            await row.press(code === 'F10' ? 'Space' : 'Enter')
+            await expect(row).toHaveAttribute('aria-selected', 'true')
+            await expect(details.getByRole('heading', { name: new RegExp(`^${code}`) })).toBeVisible()
+            const graphic = code === 'F01' ? drawing.locator('.erp-formula-steps') : chart
+            await expect(graphic).toBeVisible()
+            if (example) {
+              const before = await graphic.innerHTML()
+              const segment = details.getByText(example, { exact: true })
+              const picker = details.getByRole('button', { name: /^切换算例：/u })
+              await expect(segment.or(picker).first()).toBeVisible()
+              if (await segment.isVisible()) await segment.click()
+              else await choose(page, '切换算例', example)
+              await expect(details).toContainText(result)
+              assert.notEqual(await graphic.innerHTML(), before)
+            } else {
+              await expect(details).toContainText(result)
+              await expect(details.getByRole('button', { name: /^切换算例：/u })).toHaveCount(0)
+            }
+            for (const width of [1920, 1280, 640, 390]) {
+              await page.setViewportSize({ width, height: 1080 })
+              await assertNoHorizontalOverflow(page, `${width}px 计算公式 ${code}`)
+              if (code === 'F01') {
+                await expect(graphic.getByRole('button')).toHaveCount(3)
+                continue
+              }
+              await expect.poll(() => chart.evaluate((svg) => {
+                const box = svg.viewBox.baseVal
+                const rect = svg.getBoundingClientRect()
+                return Math.abs(rect.width - box.width) < 1.1 && [...svg.querySelectorAll('text')].every((text) => {
+                  const bounds = text.getBoundingClientRect()
+                  return bounds.left >= rect.left && bounds.right <= rect.right &&
+                    bounds.top >= rect.top && bounds.bottom <= rect.bottom && parseFloat(getComputedStyle(text).fontSize) >= 12
+                })
+              })).toBe(true)
+            }
+            await page.setViewportSize({ width: 1920, height: 1080 })
+          }
+          await chart.getByRole('button', { name: /待处理 6/u }).press('Enter')
+          await expect(details.locator('.erp-formula-reading')).toContainText('分段累计 6')
+          await directory.getByRole('row').filter({ hasText: 'F04' }).press('Enter')
+          await chart.getByRole('button', { name: /退货 · /u }).press('Space')
+          await expect(details.locator('.erp-formula-reading')).toContainText('600 − 120 = 480')
+          const search = page.getByRole('searchbox', { name: '搜索计算公式' })
+          await search.fill('F08')
+          await expect(directory.locator('tbody tr')).toHaveCount(1)
+          await expect(details).toContainText('库存可用量')
+          await expect(details).not.toContainText('待包装')
+          await expression.getByRole('button', { name: 'Σ同粒度 ACTIVE 预留' }).click()
+          await expect(drawing.locator('[data-measure="活动预留"]')).toHaveAttribute('aria-pressed', 'true')
+          await expect(drawing).toContainText('剩余 70 件')
+          await details.getByText('预留 80 件', { exact: true }).click()
+          await expect(drawing).toContainText('剩余 40 件')
+          await expect(drawing).toContainText('缺 20 件')
+          await search.fill('F22')
+          await expect(drawing.locator('[data-measure="活动预留"]')).toHaveCount(0)
+          await expect(chart).toBeVisible()
+          await expect(details).toContainText('出货总净重')
+          await expect(details).not.toContainText(/入库|价外税/u)
+          await expect(details.getByRole('button', { name: '公式图解' })).toHaveCount(0)
+          await page.getByRole('button', { name: '清空筛选' }).click()
+          await choose(page, '公式层级', '禁止推导红线 (6)')
+          await checkLine()
+          await expect(page).toHaveURL((url) => url.searchParams.get('formula_layer') === 'forbidden')
+          await expect(page.getByRole('table', { name: '禁止推导红线' }).locator('tbody tr')).toHaveCount(6)
+        }
         if (view === 'decisions') {
           const directory = page.locator('.erp-decision-directory')
           const details = page.getByRole('region', { name: '决策依据', exact: true })
@@ -134,7 +364,10 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
             await expect(details.getByRole('heading', { name: object, exact: true })).toBeVisible()
             await expect(details.getByRole('table', { name: `${object}决策表` })).toContainText('输入条件 · 同时满足')
             await expect(details).toContainText('漏项 0 · 重叠 0 · 输出冲突 0 · 无法单独命中 0')
+            await details.getByRole('button', { name: '决策需求图', exact: true }).click()
             await expect(details.locator('.erp-decision-graph')).toBeVisible()
+            await expect(details.getByRole('table')).toHaveCount(0)
+            await details.getByRole('button', { name: '规则明细', exact: true }).click()
             await expect(details.getByRole('table')).toHaveCount(1)
           }
           const search = page.getByRole('searchbox', { name: '搜索决策规则' })
@@ -149,6 +382,7 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
           await search.fill('采购收货行 已处置')
           await expect(details.locator('tbody tr')).toHaveCount(6)
           await expect(details).toContainText('不重复入库')
+          await details.getByRole('button', { name: '决策需求图', exact: true }).click()
           const graph = details.locator('.erp-decision-graph')
           await expect(graph.locator('[data-graph-node]')).toHaveCount(5)
           await expect(graph.locator('path[data-from][data-to="fact.purchase_receipt"]')).toHaveCount(4)
@@ -308,21 +542,17 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
       await quality.getByRole('button', { name: '关联查看', exact: true }).click()
       const chain = catalog.businessChains.find((item) => item.key === 'purchase_to_inventory')
       await page.getByRole('menuitem', { name: `${chain.label} / 纠正后新待检记录`, exact: true }).click()
-      await expect.poll(() => new URL(page.url()).searchParams.get('node')).toBe('purchase_quality_correction')
-      const chainDetails = page.locator('[data-business-chain-technical]')
-      await expect(chainDetails.getByRole('heading', { name: '单据、状态与系统衔接', exact: true })).toBeVisible()
-      await expect(chainDetails.locator('[data-selected-chain-node]')).toHaveAttribute('data-selected-chain-node', 'purchase_quality_correction')
-      const correctionGraph = chainDetails.locator('[data-business-flow]').filter({ hasText: '纠正后新待检记录' })
+      await expect(page).toHaveURL((url) => url.pathname === '/__dev/flow-explorer')
+      const correctionGraph = page.getByRole('region', { name: '流程探索', exact: true })
       await expect(correctionGraph).toBeVisible()
-      await expect(correctionGraph).toHaveAttribute('data-graph-status', 'rendered')
-      await expect(correctionGraph.locator('[data-graph-node="purchase_quality_correction"]')).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.getByText('纠正后新待检记录', { exact: true }).first()).toBeVisible()
       for (const width of [1024, 1920]) {
         await page.setViewportSize({ width, height: 1080 })
         await assertNoHorizontalOverflow(page, `质检纠正关联 ${width}`)
       }
       await correctionGraph.scrollIntoViewIfNeeded()
       await page.screenshot({ path: path.join(outputDir, 'business-chain-quality-correction-4k.png'), fullPage: false })
-      await page.goto(`${origin}/__dev/status-flows?view=states&flow=source.sales_order&state=active`)
+      await page.goto(`${origin}/__dev/business-rules?view=states&flow=source.sales_order&state=active`)
       await expect(page.locator('[data-selected-flow="source.sales_order"]')).toBeVisible()
       assert.equal(new URL(page.url()).pathname, '/__dev/business-rules', '规则深链落在唯一入口')
       await tabs.getByRole('tab', { name: '业务事实', exact: true }).click()
@@ -348,7 +578,7 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
       await expect(page.locator('.erp-dev-flow-main [data-workbench-area="operations"]')).toHaveCount(0)
       await expect(exportButton).toHaveCount(0)
       await expect(definitions).toHaveCount(0)
-      await expect(page.getByRole('button', { name: '恢复到业务总图' })).toBeEnabled()
+      await expect(page.getByRole('button', { name: '返回状态流转' })).toBeEnabled()
     },
   }, {
     name: 'dev-business-rules-selection-recovery-desktop',
@@ -404,7 +634,7 @@ export function createDevBusinessRulesScenarios({ assert, assertNoHorizontalOver
     },
   }, {
     name: 'dev-business-rules-context-return-desktop',
-    path: '/__dev/status-flows?flow_stage=incoming_quality&flow_substep=inbound&flow_role=warehouse',
+    path: '/__dev/flow-explorer?flow_stage=incoming_quality&flow_substep=inbound&flow_role=warehouse',
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 2,
     auth: 'admin',

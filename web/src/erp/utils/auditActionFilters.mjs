@@ -2,7 +2,54 @@ export const APPROVAL_SETTINGS_APPLY_AUDIT_ACTION =
   'customer_config.approval_settings.apply'
 export const PROCESS_INITIATION_AUDIT_EVENT_TYPE = 'process_instance_created'
 
+export const auditFocusOptions = [
+  { value: '', label: '全部记录' },
+  { value: 'security_anomalies', label: '登录失败与越权' },
+  { value: 'sensitive_exports', label: '敏感读取与导出' },
+  { value: 'privilege_control', label: '权限与高危操作' },
+  { value: 'masterdata_changes', label: '主数据与商业条款' },
+]
+
+export const masterAuditTargets = {
+  customer: '客户',
+supplier: '供应商',
+material: '物料',
+product: '产品',
+  product_sku: '产品规格',
+bom: 'BOM 版本',
+payment_method: '付款方式',
+}
+
+const masterActions = {}
+for (const kind of ['customer', 'supplier', 'material', 'product', 'product_sku']) {
+  const label = masterAuditTargets[kind]
+  masterActions[`${kind}.created`] = { label: `新建${label}`, risk: 'normal' }
+  masterActions[`${kind}.updated`] = { label: `修改${label}资料`, risk: 'normal' }
+  masterActions[`${kind}.status_changed`] = { label: `${label}启停`, risk: 'warning' }
+}
+
 export const auditSources = {
+  security: {
+    label: '登录与访问',
+    actions: {
+      'auth.login_success': { label: '登录成功', risk: 'normal' },
+      'auth.login_failure': { label: '登录失败', risk: 'warning' },
+      'auth.permission_denied': { label: '越权访问被拒绝', risk: 'high' },
+    },
+  },
+  masterdata: {
+    label: '主数据',
+    actions: {
+      ...masterActions,
+      'customer.terms_changed': { label: '客户结算或税号变更', risk: 'warning' },
+      'supplier.terms_changed': { label: '供应商结算或开票资料变更', risk: 'warning' },
+      'bom.created': { label: '新建 BOM 版本', risk: 'normal' },
+      'bom.copied': { label: '复制 BOM 版本', risk: 'normal' },
+      'bom.updated': { label: '修改 BOM 用料', risk: 'warning' },
+      'bom.activated': { label: '启用 BOM 版本', risk: 'warning' },
+      'bom.archived': { label: '归档 BOM 版本', risk: 'warning' },
+    },
+  },
   admin_manage: {
     label: '系统管理',
     actions: {
@@ -123,6 +170,11 @@ export const auditSources = {
   sensitive_access: {
     label: '敏感访问',
     actions: {
+      'business_list.export': { label: '登记敏感列表导出', risk: 'high' },
+      'business_list.export_operational': { label: '登记业务列表导出', risk: 'warning' },
+      'print_template.render_pdf': { label: '生成打印 PDF', risk: 'warning' },
+      'finance.month_review': { label: '查阅月末核对记录', risk: 'high' },
+      'production_order.cost_review': { label: '查看工单成本与毛利', risk: 'high' },
       'attachment.download': { label: '读取附件原件' },
       'bom.export_usage': { label: '导出 BOM 用料明细' },
       'sales_order.export': { label: '导出销售订单' },

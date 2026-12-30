@@ -6,7 +6,6 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -30,11 +29,13 @@ import {
 import {
   LAYOUT_SCENARIO,
   LAYOUT_WIDTHS,
-  resolvePlanLayout,
   validDensityEvidence,
 } from "./lib/page-layout-plan.mjs";
+import { expectedWorkbenchChecks, validBrowserObservation, workbenchCoverage } from "./lib/browser-evidence.mjs";
 import { stableSha256 } from "../lib/stable-json.mjs";
 import {
+  captureCiOutput,
+  readCiPlan,
   writeCiReceiptJson,
   readCiReceiptJson,
   runCiReceiptGit,
@@ -161,6 +162,11 @@ export const CI_BROWSER_QUALITY_SCENARIOS = Object.freeze([
   "root-redirect-mobile",
   "print-workspace-all-empty-fields",
   "print-center-engineering-preview-tablet",
+  "task-event-paging-desktop",
+  "task-event-paging-mobile",
+  "business-production-workspaces-refresh",
+  "business-selection-production-scheduling-retry",
+  "sales-order-source-reservation-create-desktop",
   "sales-order-demand-and-material-approval-desktop",
   "shipment-batch-dropdown-stability",
   "material-summary-task-light",
@@ -186,29 +192,14 @@ export const CI_BROWSER_QUALITY_LANES = Object.freeze({
     webBuild: false,
     consumesWebBuild: true,
     productionBoundary: true,
+    browserEvidenceVersion: 2,
     portOffset: 50,
-    browserScenarios: Object.freeze([
-      "root-redirect-desktop",
-      "root-redirect-mobile",
-      "print-workspace-all-empty-fields",
-      "print-center-engineering-preview-tablet",
-      "sales-order-demand-and-material-approval-desktop",
-      "shipment-batch-dropdown-stability",
-      "material-summary-task-light",
-      "work-center-table-tasks-light",
-      "work-center-table-tasks-dark",
-      "task-calendar-desktop-light",
-      "task-calendar-desktop-dark",
-      "dev-diagram-geometry",
-      "dev-page-business-chain-audit-desktop-light",
-    ]),
+    browserScenarios: CI_BROWSER_QUALITY_SCENARIOS,
   }),
 });
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
-const RANGE_PATTERN = /^(?:[0-9a-f]{40}|HEAD\^)\.\.\.?HEAD$/u;
-const MAX_CAPTURE_BYTES = 512 * 1024 * 1024;
 
 export function validateCiBrowserQualityLaneRegistry(
   lanes = CI_BROWSER_QUALITY_LANES,
@@ -308,26 +299,6 @@ function assertGitLabIdentity(root, expectedJob, env) {
   }
 }
 
-function readPlan(root, planFile, rangeFile, shard) {
-  const absolutePlan = path.resolve(root, planFile);
-  const absoluteRange = path.resolve(root, rangeFile);
-  const plan = JSON.parse(readFileSync(absolutePlan, "utf8"));
-  const range = readFileSync(absoluteRange, "utf8").trim();
-  if (
-    plan?.schemaVersion !== "plush.ci-plan/v2" ||
-    plan?.effectiveMode !== "full" ||
-    !RANGE_PATTERN.test(range)
-  ) {
-    throw new Error("quality lane CI plan is invalid");
-  }
-  return Object.freeze({
-    range,
-    ...(shard === "browser" ? resolvePlanLayout(plan) : {}),
-    planSha256: sha256File(absolutePlan),
-    rangeSha256: sha256File(absoluteRange),
-  });
-}
-
 function signalExitCode(signal) {
   return signal === "SIGINT" ? 130 : 143;
 }
@@ -394,24 +365,7 @@ async function runProcess(
     stdio: ["ignore", "pipe", "pipe"],
   });
   termination?.attach(child);
-  const stdout = [];
-  const stderr = [];
-  const output = [];
-  let capturedBytes = 0;
-  let overflow = false;
-  const consume = (chunk, values, target) => {
-    if (stream) target.write(chunk);
-    if (overflow) return;
-    capturedBytes += chunk.length;
-    if (capturedBytes > MAX_CAPTURE_BYTES) {
-      overflow = true;
-      return;
-    }
-    values.push(chunk);
-    output.push(chunk);
-  };
-  child.stdout.on("data", (chunk) => consume(chunk, stdout, process.stdout));
-  child.stderr.on("data", (chunk) => consume(chunk, stderr, process.stderr));
+  const readOutput = captureCiOutput(child, stream);
   let result;
   try {
     result = await new Promise((resolve) => {
@@ -431,12 +385,12 @@ async function runProcess(
   } finally {
     termination?.detach(child);
   }
+  const durationMs = Date.now() - startedAt;
+  const { overflow, ...captured } = readOutput();
   const value = {
     ...result,
-    durationMs: Date.now() - startedAt,
-    stdout: Buffer.concat(stdout).toString("utf8"),
-    stderr: Buffer.concat(stderr).toString("utf8"),
-    output: Buffer.concat(output).toString("utf8"),
+    durationMs,
+    ...captured,
   };
   if (overflow) {
     const error = new Error("quality lane output exceeded capture limit");
@@ -631,6 +585,23 @@ export function browserScenarioPlan(definition, layoutRoutes) {
     : definition.browserScenarios;
 }
 
+export function readBrowserObservation(outputDirectory, scenarios, routes, durationMs, timings) {
+  const read = (file) => readCiReceiptJson(path.join(outputDirectory, file), file);
+  const { coldStart, groups, resources } = read("browser-run.json");
+  const file = "workbench-layouts.json";
+  const rows = expectedWorkbenchChecks(routes).length || existsSync(path.join(outputDirectory, file)) ? read(file) : [];
+  const workbench = workbenchCoverage(routes, rows);
+  const observation = { coldStart, groups, resources, workbench };
+  if (!validBrowserObservation(observation, scenarios, routes, durationMs, timings)) {
+    throw new Error("浏览器冷启动、并行分组或资源采样回执不完整");
+  }
+  // 原始页面数据在临时目录内，回执只保留登记路径、主题、宽度和分区测量。
+  const checks = rows.map(({ route, mode, width, reading, empty, gaps, kinds, errors, metrics }) => ({
+    route, mode, width, reading, empty, gaps, kinds, errors, metrics: { errors: metrics.errors },
+  }));
+  return { observation, checks };
+}
+
 function validLayoutEvidence(layout, routes = [], density = false) {
   if (!routes.length) return layout == null;
   return (
@@ -641,7 +612,8 @@ function validLayoutEvidence(layout, routes = [], density = false) {
     Array.isArray(layout.measurements) &&
     JSON.stringify(layout.measurements.map(({ route, width }) => [route, width])) ===
       JSON.stringify(routes.flatMap((route) => LAYOUT_WIDTHS.map((width) => [route, width]))) &&
-    layout.measurements.every(({ expected, gaps, sharedSurface, background, fills, overflow }) =>
+    layout.measurements.every(({ route, metrics, expected, gaps, sharedSurface, background, fills, overflow }) =>
+      (!route.startsWith("/erp/") || (Array.isArray(metrics?.errors) && metrics.errors.length === 0)) &&
       Number.isFinite(expected) && expected > 0 &&
       Array.isArray(gaps) && gaps.length === 2 && gaps.every((gap) => Number.isFinite(gap) && Math.abs(gap - expected) <= 1) &&
       sharedSurface === false && Boolean(background) && background !== "rgba(0, 0, 0, 0)" &&
@@ -702,13 +674,17 @@ async function runBrowserQualityLane({
     },
   );
   const timings = parseCiBrowserScenarioTimings(style.output, scenarios);
+  const { observation, checks } = readBrowserObservation(
+    runtimePaths.outputDirectory, definition.browserScenarios, layoutRoutes, style.durationMs, timings,
+  );
   const scenarioTimings = timings.filter(({ id }) => id !== LAYOUT_SCENARIO);
   const layout = layoutRoutes.length
     ? {
         ...timings.find(({ id }) => id === LAYOUT_SCENARIO),
-        measurements: JSON.parse(readFileSync(path.join(runtimePaths.outputDirectory, LAYOUT_SCENARIO + ".json"), "utf8")),
+        workbench: checks,
+        measurements: readCiReceiptJson(path.join(runtimePaths.outputDirectory, LAYOUT_SCENARIO + ".json"), "layout measurements"),
         ...(layoutDensity ? {
-          density: JSON.parse(readFileSync(path.join(runtimePaths.outputDirectory, "layout-density.json"), "utf8")),
+          density: readCiReceiptJson(path.join(runtimePaths.outputDirectory, "layout-density.json"), "layout density"),
         } : {}),
       }
     : null;
@@ -728,6 +704,7 @@ async function runBrowserQualityLane({
       scenarios: Object.freeze([...definition.browserScenarios]),
       scenarioTimings,
       layout,
+      observation,
       productionBoundary: definition.productionBoundary,
       boundaryDurationMs,
       portOffset: definition.portOffset,
@@ -961,6 +938,9 @@ export function validateCiQualityStageLaneReceipt(
       receipt.webBuildSha256 !== null) ||
     (browserLane &&
       (!validLayoutEvidence(receipt.browser?.layout, expected.layoutRoutes, expected.layoutDensity) ||
+        !validBrowserObservation(receipt.browser?.observation, definition.browserScenarios,
+          expected.layoutRoutes ?? [], receipt.stageTimings[0].durationMs - (receipt.browser?.boundaryDurationMs ?? 0),
+          [...(receipt.browser?.scenarioTimings ?? []), ...(receipt.browser?.layout ? [receipt.browser.layout] : [])]) ||
         JSON.stringify(receipt.browser?.scenarios) !==
         JSON.stringify(definition.browserScenarios) ||
         JSON.stringify(
@@ -989,6 +969,7 @@ export function validateCiQualityStageLaneReceipt(
   ) {
     throw new Error(`quality lane receipt is invalid: ${shard}/${lane}`);
   }
+  if (browserLane) workbenchCoverage(expected.layoutRoutes ?? [], receipt.browser.layout?.workbench ?? []);
   return receipt;
 }
 
@@ -1193,6 +1174,7 @@ export function loadCiQualityStageLaneSet({
     browser:
       shard === "browser"
         ? Object.freeze({
+            observation: receipts[0].browser.observation,
             scenarios: Object.freeze([...browserScenarios]),
             scenarioCount: browserScenarios.length,
             productionBoundaryCount: browserBoundaryCount,
@@ -1214,7 +1196,7 @@ export function aggregateCiQualityStageLanes({
   env = process.env,
 } = {}) {
   assertGitLabIdentity(root, `quality_${shard}`, env);
-  const plan = readPlan(root, planFile, rangeFile, shard);
+  const plan = readCiPlan(root, planFile, rangeFile, "quality lane", shard);
   const aggregate = loadCiQualityStageLaneSet({
     root,
     shard,
@@ -1265,7 +1247,7 @@ export async function runCiQualityStageLane({
 } = {}) {
   const definition = laneDefinition(shard, lane);
   assertGitLabIdentity(root, definition.job, env);
-  const plan = readPlan(root, planFile, rangeFile, shard);
+  const plan = readCiPlan(root, planFile, rangeFile, "quality lane", shard);
   const startedEpoch = Date.now();
   const startedAt = new Date(startedEpoch).toISOString();
   const childEnv = {

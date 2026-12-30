@@ -14,12 +14,14 @@ import { useConnectionLegend, useDiagramLegendVisibility } from './useDiagramLeg
 import { assertMermaidConnections, mermaidConnections } from './mermaidConnections.mjs'
 import { ERP_LIGHT_PALETTE, ERP_DARK_PALETTE } from '../../theme/erpThemePalette.mjs'
 import { DiagramPresentationContext } from './DiagramPresentationContext.mjs'
+import useDiagramReadingZoom from './useDiagramReadingZoom.js'
 import useDiagramPan from './useDiagramPan.js'
 import { deferSplitMeasure } from '../layout/splitMeasure.mjs'
 import { canRestoreOverlayFocus, useOverlayScope } from '../overlay/OverlayScopeContext.mjs'
 import { isolateOverlaySiblings, lockOverlayScroll } from '../overlay/ScopedOverlayDialog.jsx'
 import {
   DEFAULT_DIAGRAM_ZOOM_MODE,
+  DIAGRAM_READING_MODE,
   MERMAID_ZOOM,
   normalizeMermaidZoom,
   getMermaidDirection,
@@ -102,6 +104,35 @@ function measureDiagramArea(viewport, canvas, fixedHeight) {
   return width > 0 && height > 0 ? { width, height } : null
 }
 
+// 流程连线和业务节点优先使用各自的图例。其他 Mermaid 图按实际渲染的图种与标记说明。
+function mermaidItems(type, drawing) {
+  switch (type) {
+    case 'sequence':
+      return [
+        { label: '纵向生命线 · 参与者' },
+        ...(drawing?.querySelector('.messageText') ? [{ label: '横向消息 · 从发送方到接收方' }] : []),
+      ]
+    case 'er':
+      return [
+        { label: '实体框 · 数据对象及字段' },
+        ...(drawing?.querySelector('.relationshipLine, .edgePath') ? [{ label: '线端标记 · 关联数量约束' }] : []),
+      ]
+    case 'mindmap':
+      return [
+        { label: '中心节点 · 主题' },
+        ...(drawing?.querySelector('.mindmap-edge, .edge, .edgePaths path') ? [{ label: '分支 · 下级主题归属' }] : []),
+      ]
+    case 'stateDiagram':
+      return [{ label: '状态框 · 对象所处状态' }]
+    case 'flowchart':
+    case 'flowchart-v2':
+    case 'graph':
+      return [{ label: '独立节点 · 排列不表示办理顺序' }]
+    default:
+      return undefined
+  }
+}
+
 /* eslint-disable react/no-danger */
 export function MermaidRenderer({
   ViewControls,
@@ -153,14 +184,14 @@ export function MermaidRenderer({
   const { notation } = useDiagramLegendVisibility()
   const readSourceConnections = !printSize && !suppliedLegend
   const reserveInteractionSpace = Boolean(onNodeSelect && interactiveNodes?.length)
-  // 首次交互阅读统一适应全图。只有返回已有阅读位置时才恢复用户选择。
+  // 首次交互按完整图形取景。只有返回已有阅读位置时才恢复用户选择。
   const initialZoomMode = printSize ? 'manual' : DEFAULT_DIAGRAM_ZOOM_MODE
   const displayLabel = String(label || '').trim() || '文档插图'
   const diagramId = useMemo(() => {
     mermaidRenderSequence += 1
     return `erp-markdown-mermaid-${mermaidRenderSequence}`
   }, [])
-  const [zoom, setZoom] = useState(() => initialReadingViewport?.zoom ?? MERMAID_ZOOM.defaultValue)
+  const [requestedZoom, setZoom] = useState(() => initialReadingViewport?.zoom ?? MERMAID_ZOOM.defaultValue)
   const [zoomMode, setZoomMode] = useState(() => initialReadingViewport?.zoomMode ?? initialZoomMode)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
   const [fullscreenPlaceholder, setFullscreenPlaceholder] = useState(null)
@@ -200,7 +231,7 @@ export function MermaidRenderer({
   // 用已挂载的查看器测量分栏，首帧画布还在等待 SVG。拖动结束后再排版，保留手动方向和缩放。
   useLayoutEffect(() => {
     const container = diagramRef.current
-    if (!directionBreakpoint || direction || zoomMode !== 'fit-all' || !container) return undefined
+    if (!directionBreakpoint || direction || zoomMode !== DEFAULT_DIAGRAM_ZOOM_MODE || !container) return undefined
     let disposed = false
     const measure = () => {
       if (disposed || deferSplitMeasure(container, measure)) return
@@ -225,6 +256,8 @@ export function MermaidRenderer({
   const [exportFailed, setExportFailed] = useState(false)
   const fanOutSignature = workbenchFlow && fanOut ? JSON.stringify(fanOut) : ''
   const [fanOutViewport, setFanOutViewport] = useState(null)
+  const zoom = useDiagramReadingZoom(zoomMode, requestedZoom, canvasRef, renderState.svg, fullscreenOpen)
+  const naturalSize = nativeSize || zoomMode === DIAGRAM_READING_MODE || zoomMode === 'reading' || zoomMode === 'reset'
   const renderFailed = renderState.status === 'error'
   useLayoutEffect(() => {
     if (!fanOutSignature || renderFailed || !viewportRef.current) return undefined
@@ -379,6 +412,13 @@ export function MermaidRenderer({
     }, 0)
   }, [])
 
+  // SVG 的小数 viewBox 会被浏览器向下取整。原生阅读时两轴向上对齐像素，避免 12px 字框被二次压小。
+  const { intrinsicWidth, intrinsicHeight } = renderState
+  const paperWidth = intrinsicHeight > 0
+    ? Math.ceil(intrinsicWidth * Math.ceil(intrinsicHeight) / intrinsicHeight)
+    : intrinsicWidth
+  const paperHeight = intrinsicWidth > 0 ? intrinsicHeight * paperWidth / intrinsicWidth : intrinsicHeight
+  const canvasWidth = zoomMode === DIAGRAM_READING_MODE ? paperWidth : intrinsicWidth
   const zoomPercent = Math.round(zoom * 100)
   const setNextZoom = useCallback((nextZoom, { mode = 'manual' } = {}) => {
     setInspection(retainFocusedInspection)
@@ -402,14 +442,14 @@ export function MermaidRenderer({
       const area = measureDiagramArea(viewport, canvas, fullscreenOpen || inlineViewportHeight)
       if (!area) return false
       const fittedZoom = fitMermaidZoom({
-        width: renderState.intrinsicWidth,
-        height: renderState.intrinsicHeight,
+        width: mode === DIAGRAM_READING_MODE ? paperWidth : renderState.intrinsicWidth,
+        height: mode === DIAGRAM_READING_MODE ? paperHeight : renderState.intrinsicHeight,
         viewportWidth: area.width,
         viewportHeight:
           mode === 'fit-width' ? renderState.intrinsicHeight : area.height,
-        nativeSize,
+        nativeSize: nativeSize || mode === DIAGRAM_READING_MODE,
       })
-      if (!resetViewport && fittedZoom === zoom) return true
+      if (!resetViewport && fittedZoom === requestedZoom) return true
       setNextZoom(fittedZoom, { mode })
       viewport.scrollTo(0, 0)
       return true
@@ -419,9 +459,11 @@ export function MermaidRenderer({
       inlineViewportHeight,
       nativeSize,
       renderState.intrinsicWidth,
+      paperWidth,
+      paperHeight,
       renderState.intrinsicHeight,
       setNextZoom,
-      zoom,
+      requestedZoom,
     ]
   )
 
@@ -446,7 +488,7 @@ export function MermaidRenderer({
       renderState.status !== 'rendered' ||
       renderState.source !== renderedChart ||
       readingRestore ||
-      (zoomMode === 'manual' || zoomMode === 'reset')
+      (zoomMode === 'manual' || zoomMode === 'reset' || zoomMode === 'reading')
     ) {
       return undefined
     }
@@ -562,7 +604,7 @@ export function MermaidRenderer({
           const { mermaidIconPack } = await import('./mermaidIcons.jsx')
           mermaid.registerIconPacks([{ name: 'fa', icons: mermaidIconPack }])
         }
-        const renderTheme = getMermaidTheme({ mode: theme, detailed: detailedFlowchart, workbenchFlow })
+        const renderTheme = getMermaidTheme({ mode: theme, detailed: detailedFlowchart, workbenchFlow, fanOut: Boolean(fanOutSignature) })
         const prepared = prepareMermaidSource(source, {
           mode: theme,
           htmlLabels: useFlowchartHtmlLabels,
@@ -665,6 +707,7 @@ export function MermaidRenderer({
             chart,
             source: renderedChart,
             sourceLegend,
+            legendItems: !sourceLegend && readSourceConnections ? mermaidItems(diagramType ?? notation, svgElement) : undefined,
             diagramType,
             references: references.map((ref) => {
               const link = flowLinks.find((edge) => edge.id === ref.id)
@@ -786,6 +829,16 @@ export function MermaidRenderer({
     setFullscreenOpen(true)
   }
 
+  // 打印和首次测量只挂载图纸。交互画布的工具栏和图例区同时出现。
+  const interactive = !printSize && Boolean(svg || suppliedLegend || nodeLegend)
+  const Surface = interactive ? ConnectionSurface : React.Fragment
+  const surfaceProps = interactive ? {
+    legendExtra: nodeLegend,
+    legendItems: renderState.legendItems,
+    selectedEdgeKey: selectedEdge?.key,
+    intrinsicWidth: fanOutSignature ? undefined : renderState.intrinsicWidth,
+    preserveNaturalWidth: Boolean(sourceLegend),
+  } : {}
   const diagram = (
     <div
       ref={diagramRef}
@@ -804,7 +857,7 @@ export function MermaidRenderer({
       data-mermaid-workbench-flow={workbenchFlow || undefined}
       data-mermaid-direction={activeDirection || undefined}
       data-mermaid-fullscreen={fullscreenOpen ? 'true' : 'false'}
-      data-mermaid-native-size={nativeSize || undefined}
+      data-mermaid-native-size={naturalSize || undefined}
       data-mermaid-zoom-mode={zoomMode}
       popover={fullscreenOpen ? 'manual' : undefined}
       aria-busy={diagramStatus === 'loading'}
@@ -822,43 +875,44 @@ export function MermaidRenderer({
       ) : null}
       {svg || fullscreenOpen || (fanOutSignature && !renderFailed) ? (
         <>
-          <div
-            className="erp-markdown-mermaid__toolbar"
-            aria-label={`${displayLabel}工具`}
-          >
-            {toolbarAction}
-            <ViewControls
-              label={displayLabel}
-              heading={heading}
-              sourceType={renderState.diagramType}
-              legendId={nodeLegend ? `${diagramId}-legend` : undefined}
-              zoom={zoom}
-              zoomMode={zoomMode}
-              minZoom={MERMAID_ZOOM.min}
-              maxZoom={MERMAID_ZOOM.max}
-              onFit={fitToView}
-              nextLayoutDirection={nextDirection}
-              fixedLayoutReason={nextDirection ? undefined : '此图按图源固定方向阅读'}
-              onSwitchLayout={switchLayout}
-              onZoom={setNextZoom}
-              onReset={() => setNextZoom(MERMAID_ZOOM.defaultValue, { mode: 'reset' })}
-              exportAction={{ onClick: exportSvg, disabled: !canExport }}
-              fullscreen={fullscreenOpen}
-              fullscreenButtonRef={fullscreenOpen ? fullscreenExitRef : fullscreenOpenRef}
-              onFullscreen={fullscreenOpen ? closeFullscreen : openFullscreen}
-              disabled={!svg}
-            />
-            {canExport && exportFailed ? (
-              <div className="erp-markdown-mermaid__error" role="alert">SVG 导出失败，请重试。</div>
-            ) : null}
-          </div>
-          <ConnectionSurface
-            legendExtra={nodeLegend}
-            standaloneLegendId={`${diagramId}-legend`}
-            selectedEdgeKey={selectedEdge?.key}
-            intrinsicWidth={fanOutSignature ? undefined : renderState.intrinsicWidth}
-            preserveNaturalWidth={Boolean(sourceLegend)}
-          >
+          {fullscreenOpen && !interactive && (
+            <Button onClick={closeFullscreen}>退出全屏</Button>
+          )}
+          {interactive && (
+            <div
+              className="erp-markdown-mermaid__toolbar"
+              aria-label={`${displayLabel}工具`}
+            >
+              {toolbarAction}
+              <ViewControls
+                label={displayLabel}
+                heading={heading}
+                sourceType={renderState.diagramType}
+                zoom={zoom}
+                zoomMode={zoomMode}
+                readingCanvas={canvasRef}
+                readingViewport={viewportRef}
+                drawing={svg}
+                minZoom={MERMAID_ZOOM.min}
+                maxZoom={MERMAID_ZOOM.max}
+                onFit={fitToView}
+                nextLayoutDirection={nextDirection}
+                fixedLayoutReason={nextDirection ? undefined : '此图按图源固定方向阅读'}
+                onSwitchLayout={switchLayout}
+                onZoom={(scale) => setNextZoom(scale, { mode: naturalSize ? 'reading' : 'manual' })}
+                onReset={() => setNextZoom(MERMAID_ZOOM.defaultValue, { mode: 'reset' })}
+                exportAction={{ onClick: exportSvg, disabled: !canExport }}
+                fullscreen={fullscreenOpen}
+                fullscreenButtonRef={fullscreenOpen ? fullscreenExitRef : fullscreenOpenRef}
+                onFullscreen={fullscreenOpen ? closeFullscreen : openFullscreen}
+                disabled={!svg}
+              />
+              {canExport && exportFailed ? (
+                <div className="erp-markdown-mermaid__error" role="alert">SVG 导出失败，请重试。</div>
+              ) : null}
+            </div>
+          )}
+          <Surface {...surfaceProps}>
             {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- 说明区内的长文字需要键盘滚动。 */}
             <div
               ref={viewportRef}
@@ -883,16 +937,13 @@ export function MermaidRenderer({
                 style={{
                   '--mermaid-zoom': zoom,
                   '--mermaid-intrinsic-width':
-                    Number.isFinite(renderState.intrinsicWidth) &&
-                    renderState.intrinsicWidth > 0
-                      ? `${renderState.intrinsicWidth}px`
-                      : undefined,
+                    Number.isFinite(canvasWidth) && canvasWidth > 0 ? `${canvasWidth}px` : undefined,
                 }}
                 // Mermaid returns the rendered SVG; securityLevel=strict is set above.
                 dangerouslySetInnerHTML={{ __html: svg }}
               />
             </div>
-          </ConnectionSurface>
+          </Surface>
           {renderState.references?.length > 0 && (
             <div className="erp-markdown-mermaid__references" aria-label="连线说明">
               {renderState.references.map(({ id, text }) => {

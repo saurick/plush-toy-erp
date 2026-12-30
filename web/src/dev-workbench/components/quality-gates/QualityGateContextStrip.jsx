@@ -64,6 +64,7 @@ export function ContextStrip({
           {title}
         </Tag>
         <SupplementalHelp
+          toolbar
           label="工作区判断依据"
           aria-label="工作区判断依据"
           width={560}
@@ -96,7 +97,7 @@ export function ContextStrip({
         ]}
         />
         {flat && !blocked ? (
-          <SupplementalHelp label="工作区判断依据" aria-label="工作区判断依据" width={620} content={notice} placement="bottomLeft" popoverClassName="erp-dev-quality-context-help" />
+          <SupplementalHelp toolbar label="工作区判断依据" aria-label="工作区判断依据" width={620} content={notice} placement="bottomLeft" popoverClassName="erp-dev-quality-context-help" />
         ) : null}
       </div>
     </WorkbenchSection>

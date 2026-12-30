@@ -29,13 +29,6 @@ export {
   unitPrecisionErrorMessage,
 } from '../../utils/unitQuantity.mjs'
 
-export function singleUnitSuffixTextFromOptions(unitOptions) {
-  const options = Array.isArray(unitOptions) ? unitOptions : []
-  return options.length === 1
-    ? unitSuffixTextFromOptions(options, options[0].value)
-    : ''
-}
-
 export default function FieldWithUnitSuffix({
   control,
   unitText,

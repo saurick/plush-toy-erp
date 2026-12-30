@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   PlusOutlined,
 } from '@ant-design/icons'
@@ -8,6 +8,7 @@ import SupplierDraftImport from '../components/business-list/SupplierDraftImport
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { filterColumnsByEffectiveFieldPolicy, resolveDefaultFieldPolicySurface } from '../utils/adminProfileSync.mjs'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
+import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useTaskBusinessEditor from '../hooks/useTaskBusinessEditor.js'
 import useWorkflowTaskBusinessBusy from '../hooks/useWorkflowTaskBusinessBusy.js'
@@ -17,7 +18,8 @@ import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import BusinessTaskActions from '../components/workflow/BusinessTaskActions.jsx'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
-import { BusinessViewSwitch } from '../components/business-visualizations/BusinessVisualizationFrame.jsx'
+import { BusinessViewPanels, BusinessViewSwitch } from '../components/business-visualizations/BusinessVisualizationFrame.jsx'
+import { readOutsourcingSummaryFilters, updateOutsourcingSummarySearch } from '../utils/outsourcingOrderSummary.mjs'
 import { BUSINESS_SEARCH_SCOPES } from '../utils/businessSearchScopes.mjs'
 import { useOutsourcingOrderLifecycle } from '../components/outsourcing-orders/useOutsourcingOrderLifecycle.jsx'
 import { useOutsourcingOrderEditor } from '../components/outsourcing-orders/useOutsourcingOrderEditor.mjs'
@@ -122,7 +124,6 @@ import {
 } from '../components/outsourcing-orders/outsourcingOrderPageConfig.mjs'
 
 import {
-  canOpenRelatedDocumentPath,
   clearLinkedDocumentParams,
 } from '../utils/relatedDocumentNavigation.mjs'
 
@@ -255,26 +256,18 @@ export default function OutsourcingOrdersPage() {
     adminProfile,
     PermissionCode.OUTSOURCING_FACT_CANCEL
   )
-  const allowedMenuPaths = useMemo(
-    () => outletContext?.allowedMenuPaths || [],
-    [outletContext?.allowedMenuPaths]
-  )
-  const canOpenRelatedPath = useCallback(
-    (path) =>
-      canOpenRelatedDocumentPath({
-        path,
-        adminProfile,
-        allowedMenuPaths,
-      }),
-    [adminProfile, allowedMenuPaths]
-  )
+  const canOpenRelatedPath = useRelatedDocumentAccess(adminProfile, outletContext?.allowedMenuPaths)
 
   const canCreate = hasActionPermission(
     adminProfile,
     PermissionCode.OUTSOURCING_ORDER_CREATE
   )
   const canRead = hasActionPermission(adminProfile, PermissionCode.OUTSOURCING_ORDER_READ)
-  const summaryVisible = searchParams.get('view') === 'items' && canRead
+  const summaryVisible = searchParams.get('view') === 'items' && canRead && !outletContext?.taskBusiness
+  const activeView = summaryVisible ? 'items' : 'contracts'
+  const summaryFilters = useMemo(() => readOutsourcingSummaryFilters(searchParams), [searchParams])
+  const updateSummary = (values) =>
+    setSearchParams(updateOutsourcingSummarySearch(searchParams, values), { replace: true })
 
   const canCreateMaterialIssue = hasActionPermission(
     adminProfile,
@@ -679,20 +672,61 @@ export default function OutsourcingOrdersPage() {
       busyReason: `${getBusinessDocumentTitle('outsourcing_fact')}加载完成后可继续`,
     })
 
+  // 切换视图复用表格属性，双击仍由最近一次提交的权限和编辑状态处理。
+  const openOutsourcingOrderRecordRef = useRef(openOutsourcingOrderRecord)
+  useLayoutEffect(() => {
+    openOutsourcingOrderRecordRef.current = openOutsourcingOrderRecord
+  })
+  const orderTable = useMemo(
+    () => (
+      <BusinessDataTable
+        rowKey="id"
+        columns={columns}
+        taskDetailColumns={taskDetailColumns}
+        dataSource={rows}
+        loading={loading}
+        rowSelection={{
+          type: 'radio',
+          selectedRowKeys: selectedRow ? [selectedRow.id] : [],
+          onChange: (_keys, selectedRows) =>
+            setSelectedRow(selectedRows[0] || null),
+        }}
+        rowClassName={(record) =>
+          record.id === selectedRow?.id ? 'ant-table-row-selected' : ''
+        }
+        onRow={(record) => ({
+          onClick: () => setSelectedRow(record),
+        })}
+        onOpenRecord={(record) => openOutsourcingOrderRecordRef.current(record)}
+        emptyDescription="暂无加工合同"
+        pagination={createBusinessTablePagination({
+          pagination,
+          total,
+          onChange: (current, pageSize) =>
+            setPagination({ current, pageSize }),
+        })}
+        scroll={{ x: 1220 }}
+      />
+    ),
+    [columns, taskDetailColumns, rows, loading, selectedRow, setSelectedRow, pagination, total, setPagination]
+  )
+
+  const changeOrderView = (view) => {
+    const next = new URLSearchParams(searchParams)
+    if (view === 'items') next.set('view', 'items')
+    else next.delete('view')
+    setSearchParams(next, { replace: true })
+  }
+  const showContracts = () => changeOrderView('contracts')
   const outsourcingViewSwitch = (
     <BusinessViewSwitch
       aria-label="委外订单内容分类"
-      value={summaryVisible ? 'items' : 'contracts'}
+      value={activeView}
       options={[
         { value: 'contracts', label: getBusinessDocumentTitle('outsourcing_order') },
         ...(canRead ? [{ value: 'items', label: '加工明细' }] : []),
       ]}
-      onChange={(view) => {
-        const next = new URLSearchParams(searchParams)
-        if (view === 'items') next.set('view', 'items')
-        else next.delete('view')
-        setSearchParams(next, { replace: true })
-      }}
+      onChange={changeOrderView}
     />
   )
 
@@ -701,388 +735,377 @@ export default function OutsourcingOrdersPage() {
       <PageHeaderCard
         compact
         helpKey="processing-contracts"
+        helpViewKey={activeView}
+        onHelpParent={showContracts}
         title={getBusinessDocumentTitle('outsourcing_order')}
       />
-      <BusinessToolbarWorkspace contentSwitch={outsourcingViewSwitch}>
-        {summaryVisible ? (
-          <OutsourcingOrderSummaryPanel
-            ref={summaryRef}
-            adminProfile={adminProfile}
-            supplierOptions={supplierOptions}
-            processOptions={processOptions}
-            onOpenContract={(row) => {
-              const next = clearLinkedDocumentParams(searchParams)
-              next.delete('view')
-              next.delete('outsourcing_fact_id')
-              next.set('outsourcing_order_id', String(row.outsourcing_order_id))
-              setLifecycleScope('all')
-              setStatusFilter('')
-              setSearchParams(withLifecycleScopeSearchParam(next, 'all'))
-            }}
+      <BusinessToolbarWorkspace
+        contentSwitch={outsourcingViewSwitch}
+        search={
+          <BusinessSearchInput
+            resetKey={activeView}
+            {...(summaryVisible ? {
+              'aria-label': '搜索加工明细',
+              placeholder: '搜合同或加工项目',
+              searchHint: '可搜索：合同、产品订单、产品、加工项目',
+              maxLength: 100,
+              value: summaryFilters.keyword,
+              onSearch: (q) => updateSummary({ q }),
+            } : {
+              ...BUSINESS_SEARCH_SCOPES.outsourcing,
+              value: resolvedLinkedKeyword || linkedKeyword || keyword,
+              onSearch: (value) => {
+                if (linkedKeyword || routeOutsourcingOrderID || routeOutsourcingFactID) clearRouteContext()
+                setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
+                setKeyword(value)
+              },
+            })}
           />
-        ) : (
-          <>
-            <BusinessOperationPanel
-              inWorkspace
-              compact
-              viewSwitch={!routeOutsourcingOrderID && !routeOutsourcingFactID && !outletContext?.taskBusiness && (
-                <BusinessViewSwitch
-                  aria-label="委外合同分类"
-                  value={contractKind || 'all'}
-                  options={[
-                    { value: 'all', label: '全部合同' },
-                    { value: 'ordinary', label: '普通委外' },
-                    { value: 'stage', label: '工序委外' },
-                  ]}
-                  onChange={(kind) => {
-                    setContractKind(kind === 'all' ? '' : kind)
-                    setSelectedRow(null)
-                    setPagination((current) => ({ ...current, current: 1 }))
-                  }}
+        }
+      >
+        <BusinessOperationPanel
+          hidden={summaryVisible}
+          inWorkspace
+          compact
+          viewSwitch={!routeOutsourcingOrderID && !routeOutsourcingFactID && !outletContext?.taskBusiness && (
+            <BusinessViewSwitch
+              aria-label="委外合同分类"
+              value={contractKind || 'all'}
+              options={[
+                { value: 'all', label: '全部合同' },
+                { value: 'ordinary', label: '普通委外' },
+                { value: 'stage', label: '工序委外' },
+              ]}
+              onChange={(kind) => {
+                setContractKind(kind === 'all' ? '' : kind)
+                setSelectedRow(null)
+                setPagination((current) => ({ ...current, current: 1 }))
+              }}
+            />
+          )}
+          onClearFilters={clearFilters}
+          activeFilterCount={activeFilterCount}
+          filters={
+            <>
+              <LifecycleScopeFilter
+                value={lifecycleScope}
+                onChange={(nextScope) => {
+                  setLifecycleScope(nextScope)
+                  if (
+                    !lifecycleScopeIncludesStatus(nextScope, statusFilter, [
+                      'closed',
+                      'canceled',
+                    ])
+                  ) {
+                    setStatusFilter('')
+                  }
+                  const nextParams = clearLinkedDocumentParams(searchParams)
+                  nextParams.delete('outsourcing_order_id')
+                  nextParams.delete('outsourcing_fact_id')
+                  setSearchParams(
+                    withLifecycleScopeSearchParam(nextParams, nextScope),
+                    { replace: true }
+                  )
+                  setResolvedLinkedContext({ routeKey: '', keyword: '' })
+                  setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
+                }}
+              />
+              <BusinessStatusFilter
+                inline
+                aria-label="委外订单状态"
+                counts={statusCounts}
+                loading={loading}
+                exact={Boolean(
+                  routeOutsourcingOrderID || routeOutsourcingFactID
+                )}
+                value={statusFilter}
+                options={lifecycleStatusOptions}
+                onChange={(value) => {
+                  setStatusFilter(value)
+                  setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
+                }}
+              />
+              <SelectFilter
+                aria-label="加工厂"
+                className="erp-business-filter-control--status"
+                value={supplierFilter}
+                options={[
+                  { label: '全部加工厂', value: '' },
+                  ...supplierOptions,
+                ]}
+                placeholder="加工厂"
+                showSearch
+                optionFilterProp="label"
+                onChange={(value) => {
+                  setSupplierFilter(value || '')
+                  setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
+                }}
+              />
+              <DateRangeFilter
+                options={OUTSOURCING_ORDER_DATE_FILTER_OPTIONS}
+                value={dateField}
+                startValue={dateRange?.[0] || ''}
+                endValue={dateRange?.[1] || ''}
+                onRangeChange={(from, to, field) => {
+                  setDateField(field)
+                  setDateRange([from, to])
+                  setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
+                }}
+              />
+              <SelectFilter
+                emptyValue="updated_at:desc"
+                aria-label="排序方式"
+                purpose="sort"
+                value={sortValue}
+                options={OUTSOURCING_ORDER_SORT_OPTIONS}
+                onChange={(value) => {
+                  setSortValue(value)
+                  setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
+                }}
+              />
+            </>
+          }
+          actions={
+            <Space wrap>
+              {canCreate && canRead && !outletContext?.taskBusiness && (
+                <SupplierDraftImport
+                  profile={adminProfile}
+                  disabled={saving || modalOpen || !importReferences.units.length}
+                  outsourcingReferences={importReferences}
+                  apply={openCreate}
                 />
               )}
-              onClearFilters={clearFilters}
-              activeFilterCount={activeFilterCount}
-              filters={
-                <>
-                  <BusinessSearchInput
-                    value={resolvedLinkedKeyword || linkedKeyword || keyword}
-                    {...BUSINESS_SEARCH_SCOPES.outsourcing}
-                    onSearch={(value) => {
-                      if (
-                        linkedKeyword ||
-                        routeOutsourcingOrderID ||
-                        routeOutsourcingFactID
-                      ) {
-                        clearRouteContext()
-                      }
-                      setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
-                      setKeyword(value)
-                    }}
-                  />
-                  <LifecycleScopeFilter
-                    value={lifecycleScope}
-                    onChange={(nextScope) => {
-                      setLifecycleScope(nextScope)
-                      if (
-                        !lifecycleScopeIncludesStatus(nextScope, statusFilter, [
-                          'closed',
-                          'canceled',
-                        ])
-                      ) {
-                        setStatusFilter('')
-                      }
-                      const nextParams = clearLinkedDocumentParams(searchParams)
-                      nextParams.delete('outsourcing_order_id')
-                      nextParams.delete('outsourcing_fact_id')
-                      setSearchParams(
-                        withLifecycleScopeSearchParam(nextParams, nextScope),
-                        { replace: true }
-                      )
-                      setResolvedLinkedContext({ routeKey: '', keyword: '' })
-                      setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
-                    }}
-                  />
-                  <BusinessStatusFilter
-                    inline
-                    aria-label="委外订单状态"
-                    counts={statusCounts}
-                    loading={loading}
-                    exact={Boolean(
-                      routeOutsourcingOrderID || routeOutsourcingFactID
-                    )}
-                    value={statusFilter}
-                    options={lifecycleStatusOptions}
-                    onChange={(value) => {
-                      setStatusFilter(value)
-                      setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
-                    }}
-                  />
-                  <SelectFilter
-                    aria-label="加工厂"
-                    className="erp-business-filter-control--status"
-                    value={supplierFilter}
-                    options={[
-                      { label: '全部加工厂', value: '' },
-                      ...supplierOptions,
-                    ]}
-                    placeholder="加工厂"
-                    showSearch
-                    optionFilterProp="label"
-                    onChange={(value) => {
-                      setSupplierFilter(value || '')
-                      setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
-                    }}
-                  />
-                  <DateRangeFilter
-                    options={OUTSOURCING_ORDER_DATE_FILTER_OPTIONS}
-                    value={dateField}
-                    startValue={dateRange?.[0] || ''}
-                    endValue={dateRange?.[1] || ''}
-                    onRangeChange={(from, to, field) => {
-                      setDateField(field)
-                      setDateRange([from, to])
-                      setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
-                    }}
-                  />
-                  <SelectFilter
-                    emptyValue="updated_at:desc"
-                    aria-label="排序方式"
-                    purpose="sort"
-                    value={sortValue}
-                    options={OUTSOURCING_ORDER_SORT_OPTIONS}
-                    onChange={(value) => {
-                      setSortValue(value)
-                      setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
-                    }}
-                  />
-                </>
-              }
-              actions={
-                <Space wrap>
-                  {canCreate && canRead && !outletContext?.taskBusiness && (
-                    <SupplierDraftImport
-                      profile={adminProfile}
-                      disabled={saving || modalOpen || !importReferences.units.length}
-                      outsourcingReferences={importReferences}
-                      apply={openCreate}
-                    />
-                  )}
-                  <BusinessListToolbarActions
-                    onExport={exportOrders}
-                    exportItems={canRead && !outletContext?.taskBusiness ? manufacturingExports({
-                      source: loadExportOrders,
-                      loadOrderItems,
-                      facts: canReadOutsourcingFacts,
-                    }) : []}
-                    exportDisabled={loading || exporting || total === 0}
-                    exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
-                    onOpenColumnOrder={openColumnOrder}
-                  />
-                </Space>
-              }
-              primaryAction={
-                canCreate ? (
-                  <ToolbarButton
-                    type="primary"
-                    className="erp-business-list-toolbar__primary-action"
-                    icon={<PlusOutlined />}
-                    onClick={() => openCreate()}
-                  >
-                    新建加工合同
-                  </ToolbarButton>
-                ) : null
+              <BusinessListToolbarActions
+                onExport={exportOrders}
+                exportItems={canRead && !outletContext?.taskBusiness ? manufacturingExports({
+                  source: loadExportOrders,
+                  loadOrderItems,
+                  facts: canReadOutsourcingFacts,
+                }) : []}
+                exportDisabled={loading || exporting || total === 0}
+                exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
+                onOpenColumnOrder={openColumnOrder}
+              />
+            </Space>
+          }
+          primaryAction={
+            canCreate ? (
+              <ToolbarButton
+                type="primary"
+                className="erp-business-list-toolbar__primary-action"
+                icon={<PlusOutlined />}
+                onClick={() => openCreate()}
+              >
+                新建加工合同
+              </ToolbarButton>
+            ) : null
+          }
+        >
+          <SelectionActionBar
+            embedded
+            selectedCount={selectedRow ? 1 : 0}
+            selectedLabel={selectedLabel}
+            selectedItems={selectedItems}
+            summaryItems={
+              selectedRow
+                ? [
+                    {
+                      key: 'status',
+                      label: '状态',
+                      value: statusText(
+                        selectedRow.lifecycle_status,
+                        OUTSOURCING_ORDER_STATUS_LABELS,
+                        '委外订单状态'
+                      ),
+                    },
+                  ]
+                : []
+            }
+            boundaryText="确认下单只确认加工合同，不会同时完成发料、回货、质检或应付；这些事项请到对应页面继续办理。"
+          >
+            <SelectionClearAction
+              selectedCount={selectedRow ? 1 : 0}
+              selectionLabel="加工合同"
+              label="清空"
+              onClear={() => setSelectedRow(null)}
+            />
+            {canUpdate ? (
+              <BusinessActionTooltip
+                disabled={
+                  !selectedRow ||
+                  !canEditOutsourcingOrder(selectedRow) ||
+                  itemsLoading
+                }
+                disabledReason={
+                  !selectedRow
+                    ? '请先选择一条加工合同'
+                    : !canEditOutsourcingOrder(selectedRow)
+                      ? '只有草稿加工合同可以编辑'
+                      : itemsLoading
+                        ? '合同明细加载完成后可编辑'
+                        : ''
+                }
+              >
+                <Button
+                  data-business-action-key="outsourcing-edit"
+                  data-business-action-role="edit"
+                  size="small"
+                  icon={recordActionIcons.edit}
+                  loading={itemsLoading}
+                  disabled={
+                    !selectedRow ||
+                    !canEditOutsourcingOrder(selectedRow) ||
+                    itemsLoading
+                  }
+                  onClick={() => openEdit(selectedRow)}
+                >
+                  编辑
+                </Button>
+              </BusinessActionTooltip>
+            ) : null}
+            <BusinessActionTooltip
+              disabled={!selectedRow || itemsLoading}
+              disabledReason={
+                itemsLoading
+                  ? '合同资料加载完成后可查看'
+                  : '请先选择一条加工合同'
               }
             >
-              <SelectionActionBar
-                embedded
-                selectedCount={selectedRow ? 1 : 0}
-                selectedLabel={selectedLabel}
-                selectedItems={selectedItems}
-                summaryItems={
-                  selectedRow
-                    ? [
-                        {
-                          key: 'status',
-                          label: '状态',
-                          value: statusText(
-                            selectedRow.lifecycle_status,
-                            OUTSOURCING_ORDER_STATUS_LABELS,
-                            '委外订单状态'
-                          ),
-                        },
-                      ]
-                    : []
-                }
-                boundaryText="确认下单只确认加工合同，不会同时完成发料、回货、质检或应付；这些事项请到对应页面继续办理。"
+              <Button
+                data-business-action-key="outsourcing-details"
+                data-business-action-role="view"
+                size="small"
+                icon={recordActionIcons.view}
+                disabled={!selectedRow || itemsLoading}
+                onClick={() => openOutsourcingOrderDetails(selectedRow)}
               >
-                <SelectionClearAction
-                  selectedCount={selectedRow ? 1 : 0}
-                  selectionLabel="加工合同"
-                  label="清空"
-                  onClear={() => setSelectedRow(null)}
-                />
-                {canUpdate ? (
-                  <BusinessActionTooltip
-                    disabled={
-                      !selectedRow ||
-                      !canEditOutsourcingOrder(selectedRow) ||
-                      itemsLoading
-                    }
-                    disabledReason={
-                      !selectedRow
-                        ? '请先选择一条加工合同'
-                        : !canEditOutsourcingOrder(selectedRow)
-                          ? '只有草稿加工合同可以编辑'
-                          : itemsLoading
-                            ? '合同明细加载完成后可编辑'
-                            : ''
-                    }
-                  >
-                    <Button
-                      data-business-action-key="outsourcing-edit"
-                      data-business-action-role="edit"
-                      size="small"
-                      icon={recordActionIcons.edit}
-                      loading={itemsLoading}
-                      disabled={
-                        !selectedRow ||
-                        !canEditOutsourcingOrder(selectedRow) ||
-                        itemsLoading
-                      }
-                      onClick={() => openEdit(selectedRow)}
-                    >
-                      编辑
-                    </Button>
-                  </BusinessActionTooltip>
-                ) : null}
-                <BusinessActionTooltip
-                  disabled={!selectedRow || itemsLoading}
-                  disabledReason={
-                    itemsLoading
-                      ? '合同资料加载完成后可查看'
-                      : '请先选择一条加工合同'
-                  }
+                查看详情
+              </Button>
+            </BusinessActionTooltip>
+            {canHandleOutsourcingLines && !outletContext?.taskBusiness ? (
+              <BusinessActionTooltip
+                disabled={!selectedRow || saving || itemsLoading}
+                disabledReason={!selectedRow ? '请先选择一条加工合同' : '合同资料处理完成后可办理'}
+              >
+                <Button
+                  icon={recordActionIcons.handle}
+                  data-business-action-key="outsourcing-handle-items"
+                  data-business-action-role="action"
+                  size="small"
+                  disabled={!selectedRow || saving || itemsLoading}
+                  onClick={(event) => {
+                    // 鼠标点击不自动聚焦的浏览器也须保留返回入口。
+                    event.currentTarget.focus({ preventScroll: true })
+                    setHandlingOpen(true)
+                  }}
                 >
-                  <Button
-                    data-business-action-key="outsourcing-details"
-                    data-business-action-role="view"
-                    size="small"
-                    icon={recordActionIcons.view}
-                    disabled={!selectedRow || itemsLoading}
-                    onClick={() => openOutsourcingOrderDetails(selectedRow)}
-                  >
-                    查看详情
-                  </Button>
-                </BusinessActionTooltip>
-                {canHandleOutsourcingLines && !outletContext?.taskBusiness ? (
-                  <BusinessActionTooltip
-                    disabled={!selectedRow || saving || itemsLoading}
-                    disabledReason={!selectedRow ? '请先选择一条加工合同' : '合同资料处理完成后可办理'}
-                  >
-                    <Button
-                      icon={recordActionIcons.handle}
-                      data-business-action-key="outsourcing-handle-items"
-                      data-business-action-role="action"
-                      size="small"
-                      disabled={!selectedRow || saving || itemsLoading}
-                      onClick={(event) => {
-                        // 鼠标点击不自动聚焦的浏览器也须保留返回入口。
-                        event.currentTarget.focus({ preventScroll: true })
-                        setHandlingOpen(true)
-                      }}
-                    >
-                      办理明细
-                    </Button>
-                  </BusinessActionTooltip>
-                ) : null}
-                {relatedOutsourcingFactsAvailability.visible ? (
-                  <BusinessActionTooltip
-                    disabled={relatedOutsourcingFactsAvailability.disabled}
-                    disabledReason={
-                      relatedOutsourcingFactsAvailability.disabledReason
-                    }
-                  >
-                    <Button
-                      icon={recordActionIcons.related}
-                      data-business-action-key="related-outsourcing-facts"
-                      data-business-action-role={canHandleOutsourcingRecords ? 'action' : 'related'}
-                      size="small"
-                      disabled={relatedOutsourcingFactsAvailability.disabled}
-                      loading={returnRecordsLoading}
-                      onClick={() => openRelatedReturnRecords(selectedRow)}
-                    >
-                      {getBusinessDocumentTitle('outsourcing_fact')}
-                    </Button>
-                  </BusinessActionTooltip>
-                ) : null}
-                {renderPrimaryLifecycleAction()}
-                <BusinessActionTooltip
-                  disabled={!selectedRow || printingAction !== ''}
-                  disabledReason={
-                    !selectedRow
-                      ? '请先选择一条加工合同'
-                      : '当前打印任务完成后可继续'
-                  }
+                  办理明细
+                </Button>
+              </BusinessActionTooltip>
+            ) : null}
+            {relatedOutsourcingFactsAvailability.visible ? (
+              <BusinessActionTooltip
+                disabled={relatedOutsourcingFactsAvailability.disabled}
+                disabledReason={
+                  relatedOutsourcingFactsAvailability.disabledReason
+                }
+              >
+                <Button
+                  icon={recordActionIcons.related}
+                  data-business-action-key="related-outsourcing-facts"
+                  data-business-action-role={canHandleOutsourcingRecords ? 'action' : 'related'}
+                  size="small"
+                  disabled={relatedOutsourcingFactsAvailability.disabled}
+                  loading={returnRecordsLoading}
+                  onClick={() => openRelatedReturnRecords(selectedRow)}
                 >
-                  <Button
-                    data-business-action-key="processing-contract-print"
-                    data-business-action-role="output"
-                    size="small"
-                    icon={recordActionIcons.print}
-                    disabled={!selectedRow || printingAction !== ''}
-                    loading={printingAction === PROCESSING_CONTRACT_TEMPLATE_KEY}
-                    onClick={openProcessingContractPrint}
-                  >
-                    加工合同打印
-                  </Button>
-                </BusinessActionTooltip>
-                <BusinessActionTooltip
-                  disabled={!selectedRow || printingAction !== ''}
-                  disabledReason={
-                    !selectedRow
-                      ? '请先选择一条加工合同'
-                      : '当前打印任务完成后可继续'
-                  }
-                >
-                  <Button
-                    data-business-action-key="work-instruction-print"
-                    data-business-action-role="output"
-                    size="small"
-                    icon={recordActionIcons.print}
-                    disabled={!selectedRow || printingAction !== ''}
-                    loading={printingAction === WORK_INSTRUCTION_TEMPLATE_KEY}
-                    onClick={openWorkInstructionPrint}
-                  >
-                    作业指导书打印
-                  </Button>
-                </BusinessActionTooltip>
-                {secondaryLifecycleActions.map((action) => (
-                  <BusinessLifecycleSecondaryAction
-                    key={action.key}
-                    action={action}
-                    disabled={lifecycleActionStates[action.key]?.disabled}
-                    disabledReason={
-                      lifecycleActionStates[action.key]?.disabledReason
-                    }
-                    onAction={runLifecycleAction}
-                  />
-                ))}
-                <BusinessTaskActions sourceType="outsourcing_order" record={selectedRow} adminProfile={adminProfile} disabled={saving} />
-              </SelectionActionBar>
-            </BusinessOperationPanel>
-
-            <BusinessDataTable
-              rowKey="id"
-              columns={columns}
-              taskDetailColumns={taskDetailColumns}
-              dataSource={rows}
-              loading={loading}
-              rowSelection={{
-                type: 'radio',
-                selectedRowKeys: selectedRow ? [selectedRow.id] : [],
-                onChange: (_keys, selectedRows) =>
-                  setSelectedRow(selectedRows[0] || null),
-              }}
-              rowClassName={(record) =>
-                record.id === selectedRow?.id ? 'ant-table-row-selected' : ''
+                  {getBusinessDocumentTitle('outsourcing_fact')}
+                </Button>
+              </BusinessActionTooltip>
+            ) : null}
+            {renderPrimaryLifecycleAction()}
+            <BusinessActionTooltip
+              disabled={!selectedRow || printingAction !== ''}
+              disabledReason={
+                !selectedRow
+                  ? '请先选择一条加工合同'
+                  : '当前打印任务完成后可继续'
               }
-              onRow={(record) => ({
-                onClick: () => setSelectedRow(record),
-              })}
-              onOpenRecord={openOutsourcingOrderRecord}
-              emptyDescription="暂无加工合同"
-              pagination={createBusinessTablePagination({
-                pagination,
-                total,
-                onChange: (current, pageSize) =>
-                  setPagination({ current, pageSize }),
-              })}
-              scroll={{ x: 1220 }}
+            >
+              <Button
+                data-business-action-key="processing-contract-print"
+                data-business-action-role="output"
+                size="small"
+                icon={recordActionIcons.print}
+                disabled={!selectedRow || printingAction !== ''}
+                loading={printingAction === PROCESSING_CONTRACT_TEMPLATE_KEY}
+                onClick={openProcessingContractPrint}
+              >
+                加工合同打印
+              </Button>
+            </BusinessActionTooltip>
+            <BusinessActionTooltip
+              disabled={!selectedRow || printingAction !== ''}
+              disabledReason={
+                !selectedRow
+                  ? '请先选择一条加工合同'
+                  : '当前打印任务完成后可继续'
+              }
+            >
+              <Button
+                data-business-action-key="work-instruction-print"
+                data-business-action-role="output"
+                size="small"
+                icon={recordActionIcons.print}
+                disabled={!selectedRow || printingAction !== ''}
+                loading={printingAction === WORK_INSTRUCTION_TEMPLATE_KEY}
+                onClick={openWorkInstructionPrint}
+              >
+                作业指导书打印
+              </Button>
+            </BusinessActionTooltip>
+            {secondaryLifecycleActions.map((action) => (
+              <BusinessLifecycleSecondaryAction
+                key={action.key}
+                action={action}
+                disabled={lifecycleActionStates[action.key]?.disabled}
+                disabledReason={
+                  lifecycleActionStates[action.key]?.disabledReason
+                }
+                onAction={runLifecycleAction}
+              />
+            ))}
+            <BusinessTaskActions sourceType="outsourcing_order" record={selectedRow} adminProfile={adminProfile} disabled={saving} />
+          </SelectionActionBar>
+        </BusinessOperationPanel>
+        <BusinessViewPanels
+          key={adminAccessRequestIdentity(adminProfile)}
+          activeView={activeView}
+          views={canRead && !outletContext?.taskBusiness ? ['contracts', 'items'] : []}
+        >
+          {summaryVisible ? (
+            <OutsourcingOrderSummaryPanel
+              ref={summaryRef}
+              filters={summaryFilters}
+              onShowContracts={showContracts}
+              update={updateSummary}
+              adminProfile={adminProfile}
+              supplierOptions={supplierOptions}
+              processOptions={processOptions}
+              onOpenContract={(row) => {
+                const next = clearLinkedDocumentParams(searchParams)
+                next.delete('view')
+                next.delete('outsourcing_fact_id')
+                next.set('outsourcing_order_id', String(row.outsourcing_order_id))
+                setLifecycleScope('all')
+                setStatusFilter('')
+                setSearchParams(withLifecycleScopeSearchParam(next, 'all'))
+              }}
             />
-          </>
-        )}
-
+          ) : (
+            orderTable
+          )}
+        </BusinessViewPanels>
       </BusinessToolbarWorkspace>
       {outletContext?.taskBusiness ? (
         <MobileOutsourcingTaskActions record={selectedRow} load={loadOutsourcingOrderDetailsItems} getItemFields={getOutsourcingHandlingItemFields} refreshKey={outletContext.workflowTaskNavigation?.businessReceipt} />

@@ -1,3 +1,19 @@
+.erp-receipt-sample-lines {
+  max-height: min(38dvh, 360px);
+  overflow: auto;
+}
+
+.erp-receipt-sample-lines th {
+  position: sticky;
+  top: 0;
+  background: var(--erp-surface-bg-soft);
+}
+
+.erp-receipt-sample-lines tr[aria-current='true'] {
+  background: var(--erp-interactive-bg-hover);
+  font-weight: 600;
+}
+
 .erp-control-card-examples {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

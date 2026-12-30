@@ -850,8 +850,8 @@ stage=basic_smoke
 curl -fsS --max-time 10 -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":"target-init","method":"version","params":{}}' \
   "$web_endpoint/rpc/system" | jq -e --arg sha "$release_sha" --arg version "$release_version" \
-  '.result.code == 0 and .result.data.git_sha == $sha and .result.data.release_version == $version and .result.data.formal == true' \
-  >/dev/null
+    '.result.code == 0 and .result.data.git_sha == $sha and .result.data.release_version == $version and .result.data.formal == true' \
+    >/dev/null
 
 stage=backup_restore_check
 postgres_cid="$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter 'label=com.docker.compose.service=postgres')"

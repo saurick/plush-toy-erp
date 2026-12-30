@@ -81,7 +81,7 @@ func wireApp(confServer *conf.Server, confData *conf.Data, logger log.Logger, tr
 	partnerReadRepo := data.NewPartnerReadRepo(dataData)
 	partnerReadUsecase := biz.NewPartnerReadUsecase(partnerReadRepo)
 	jsonrpcService := service.NewJsonrpcService(confData, logger, adminAuthUsecase, adminManageUsecase, workflowUsecase, processRuntimeUsecase, debugUsecase, masterDataUsecase, salesOrderUsecase, purchaseOrderUsecase, productionOrderUsecase, productionWIPUsecase, outsourcingOrderUsecase, inventoryUsecase, inventoryOperationUsecase, bomUsecase, operationalFactUsecase, businessAttachmentUsecase, customerConfigUsecase, adminAuthRepo, businessProgressUsecase, businessStatisticsUsecase, partnerReadUsecase)
-	httpServer := server.NewHTTPServer(confServer, logger, jsonrpcService, tracerProvider, dataData, customerConfigUsecase, adminAuthUsecase, confData)
+	httpServer := server.NewHTTPServer(confServer, logger, jsonrpcService, tracerProvider, dataData, customerConfigUsecase, adminAuthUsecase, adminManageUsecase)
 	app := newApp(logger, httpServer, processRuntimeUsecase)
 	return app, func() {
 		cleanup()

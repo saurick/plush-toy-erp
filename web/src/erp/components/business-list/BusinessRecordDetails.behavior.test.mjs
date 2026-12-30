@@ -260,7 +260,7 @@ value: class { observe() {}
   const quality = { inspection_type: 'PRODUCTION_STAGE', subject_type: 'WIP', product_id: 70, product_code: 'P-70', product_name: '模拟小熊', wip_batch_no: 'BATCH-70', batch_quantity: '20' }
   await check('quality_inspection', qualityColumns, quality, ['模拟小熊', '20'])
   await check('quality_inspection', qualityColumns, quality, ['模拟小熊', '20'], { differentDocument: true })
-  await check('production-progress', buildOperationalFactColumns('production').filter((column) => column.title === '产品 / 材料'), {
+  await check('production-progress', buildOperationalFactColumns('production').filter((column) => column.title === '作业对象'), {
     subject_type: 'PRODUCT',
 subject_id: 70,
 fact_type: 'FINISHED_GOODS_RECEIPT',

@@ -16,24 +16,15 @@ const emptyPage = (status = 'loading') => ({
 })
 
 function useEventPage(taskID, identity, scope) {
-  const [remote, setRemote] = useState({ identity: '', page: emptyPage() })
-  const [request, setRequest] = useState({
-    identity: '',
-    cursor: 0,
-    attempt: 0,
-  })
-  const cursor = request.identity === identity ? request.cursor : 0
-  const attempt = request.identity === identity ? request.attempt : 0
+  const initial = () => ({ identity, cursor: 0, attempt: 0, page: emptyPage(identity ? 'loading' : 'idle') })
+  const [state, setState] = useState(initial)
+  // 切换任务或权限后，旧页和游标必须一起失效。
+  const current = state.identity === identity ? state : initial()
+  if (current !== state) setState(current)
+  const { cursor, attempt, page } = current
   useEffect(() => {
     if (!identity) return undefined
     const controller = new AbortController()
-    setRemote((previous) => ({
-      identity,
-      page:
-        cursor && previous.identity === identity
-          ? { ...previous.page, loadingMore: true, pageError: false }
-          : emptyPage(),
-    }))
     listWorkflowTaskEvents(taskID, {
       scope,
       beforeEventId: cursor,
@@ -41,7 +32,7 @@ function useEventPage(taskID, identity, scope) {
     })
       .then((data) => {
         if (controller.signal.aborted) return
-        setRemote((previous) => {
+        setState((previous) => {
           if (previous.identity !== identity) return previous
           const items = cursor
             ? [
@@ -54,17 +45,17 @@ function useEventPage(taskID, identity, scope) {
               ]
             : data.items
           return {
-            identity,
+            ...previous,
             page: { ...emptyPage('ready'), items, truncated: data.truncated },
           }
         })
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          setRemote((previous) =>
+          setState((previous) =>
             previous.identity === identity
               ? {
-                  identity,
+                  ...previous,
                   page: cursor && !isReadAccessDenied(error)
                     ? { ...previous.page, loadingMore: false, pageError: true }
                     : emptyPage('error'),
@@ -75,35 +66,23 @@ function useEventPage(taskID, identity, scope) {
       })
     return () => controller.abort()
   }, [identity, taskID, scope, cursor, attempt])
-  const page =
-    identity && remote.identity === identity
-      ? remote.page
-      : emptyPage(identity ? 'loading' : 'idle')
   const retry = useCallback(() => {
-    setRequest((previous) => ({
-      identity,
-      cursor: 0,
-      attempt: previous.attempt + 1,
-    }))
+    setState((previous) => previous.identity !== identity ? previous : {
+      ...previous, cursor: 0, attempt: previous.attempt + 1, page: emptyPage(),
+    })
   }, [identity])
   const loadOlder = useCallback(() => {
-    if (!page.truncated || page.loadingMore || !page.items.length) {
-      return
-    }
-    setRemote((previous) =>
-      previous.identity === identity
-        ? {
-            identity,
-            page: { ...previous.page, loadingMore: true, pageError: false },
-          }
-        : previous
-    )
-    setRequest((previous) => ({
-      identity,
-      cursor: page.items[page.items.length - 1].id,
-      attempt: previous.attempt + 1,
-    }))
-  }, [identity, page])
+    setState((previous) => {
+      const { page } = previous
+      if (previous.identity !== identity || !page.truncated || page.loadingMore || !page.items.length) return previous
+      return {
+        ...previous,
+        cursor: page.items.at(-1).id,
+        attempt: previous.attempt + 1,
+        page: { ...page, loadingMore: true, pageError: false },
+      }
+    })
+  }, [identity])
   return { ...page, retry, loadOlder }
 }
 

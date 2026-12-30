@@ -1,6 +1,7 @@
 import React from 'react'
 import { Tag } from 'antd'
 import { BOM_VERSION_LABEL } from '../../config/businessModules.mjs'
+import { BOM_STATUS_LABELS } from '../../utils/masterDataLabels.mjs'
 import ProductIdentity from '../master-data/ProductIdentity.jsx'
 
 import { formatUnixDate } from '../../utils/masterDataOrderView.mjs'
@@ -11,16 +12,10 @@ export const BOM_MODULE_KEY = 'material-bom'
 
 export const BOM_STATUS_OPTIONS = [
   { label: '全部状态', value: '' },
-  { label: '草稿', value: 'DRAFT' },
-  { label: '已启用', value: 'ACTIVE' },
-  { label: '历史版本', value: 'ARCHIVED' },
+  ...Object.entries(BOM_STATUS_LABELS).map(([value, label]) => ({ value, label })),
 ]
 
-export const BOM_STATUS_LABELS = {
-  DRAFT: '草稿',
-  ACTIVE: '已启用',
-  ARCHIVED: '历史版本',
-}
+export { BOM_STATUS_LABELS }
 
 const BOM_STATUS_COLORS = {
   DRAFT: 'gold',

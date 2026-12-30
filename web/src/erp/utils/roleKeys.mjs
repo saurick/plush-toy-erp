@@ -1,7 +1,3 @@
-export const SALES_ROLE_KEY = 'sales'
-export const PURCHASE_ROLE_KEY = 'purchase'
-export const BUSINESS_ROLE_KEY = SALES_ROLE_KEY
-
 export const ROLE_DISPLAY_NAMES = Object.freeze({
   boss: '老板',
   sales: '业务',

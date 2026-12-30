@@ -68,6 +68,15 @@ func TestMasterDataRepoCustomerSupplierCRUD(t *testing.T) {
 	if _, err := uc.CreateCustomer(ctx, &biz.CustomerMutation{Code: "C-001", Name: "重复客户"}); !ent.IsConstraintError(err) {
 		t.Fatalf("expected duplicate customer code rejected, got %v", err)
 	}
+	immediate, err := uc.UpdateCustomer(ctx, customer.ID, &biz.CustomerMutation{
+		Code: customer.Code, Name: customer.Name, ShortName: &shortName,
+		DefaultPaymentMethod: &defaultPaymentMethod, DefaultPaymentTermDays: new(0),
+		CountryRegion: &countryRegion, DefaultDeliveryRecipient: &deliveryRecipient,
+		DefaultDeliveryPhone: &deliveryPhone, DefaultDeliveryAddress: &deliveryAddress,
+	})
+	if err != nil || immediate.DefaultPaymentTermDays == nil || *immediate.DefaultPaymentTermDays != 0 {
+		t.Fatalf("expected explicit zero payment term, got %#v, err=%v", immediate, err)
+	}
 	updatedCustomer, err := uc.UpdateCustomer(ctx, customer.ID, &biz.CustomerMutation{Code: "C-001-A", Name: "测试客户A"})
 	if err != nil {
 		t.Fatalf("update customer failed: %v", err)

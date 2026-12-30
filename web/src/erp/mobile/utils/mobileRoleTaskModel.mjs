@@ -1,9 +1,6 @@
 import { getWorkflowTaskActionMeta } from '../../utils/workflowTaskActionPresentation.mjs'
 import { WorkflowTaskStatus } from '../../../common/consts/statuses.generated.mjs'
-import {
-  formatMobileTaskTime,
-  getMobileTaskDueStatusLabel,
-} from '../../utils/mobileTaskView.mjs'
+import { getMobileTaskDueStatusLabel } from '../../utils/mobileTaskView.mjs'
 import { formatWorkflowTaskSource } from '../../utils/dashboardTaskDisplay.mjs'
 import { MOBILE_ALL_ROLES_KEY } from '../../utils/mobileRolePermissions.mjs'
 import { getWorkflowTaskStatusMeta } from '../../utils/workflowTaskBoard.mjs'
@@ -92,13 +89,6 @@ const QC_RESULT_LABELS = Object.freeze({
   pending: '待检',
 })
 
-export const QUICK_REASONS = [
-  '材料不足',
-  '产能不足',
-  '工艺/模具问题',
-  '信息不清',
-]
-
 export const MOBILE_MAIN_TAB_KEYS = Object.freeze({
   WORKBENCH: 'workbench',
   PROGRESS: 'progress',
@@ -167,15 +157,6 @@ function resolveQcResultLabel(qcResult) {
     .toLowerCase()
   if (!normalized) return '-'
   return QC_RESULT_LABELS[normalized] || '质检已记录'
-}
-
-export function resolveLatestTaskTime(tasks) {
-  const latest = tasks
-    .map((task) => task.updated_at || task.created_at)
-    .filter(Boolean)
-    .sort()
-  const latestValue = latest[latest.length - 1]
-  return latestValue ? formatMobileTaskTime(latestValue) : '-'
 }
 
 export function getTaskSeverityView(task) {

@@ -3,6 +3,7 @@ import { CheckCircleOutlined, InfoCircleOutlined } from '@ant-design/icons'
 import { progressMetricDetails, progressStages } from '../../utils/businessProgress.mjs'
 import { ProgressBatches } from './ProgressDetailRecords.jsx'
 import { ProgressAttention } from './ProgressCompactContent.jsx'
+import OrderLineage from './OrderLineage.jsx'
 import ProgressMetricHint from './ProgressMetricHint.jsx'
 
 const labels = {
@@ -36,6 +37,7 @@ export default function OrderInlineProgress({ data, renderRecords }) {
   }
   return (
     <div className="erp-progress-overview erp-order-inline">
+      <OrderLineage key={row.id} trace={data.lineage} deliveryKnown={row.delivery_known} />
       <section className="erp-progress-overview-attention" aria-label="本单卡点">
         <ProgressAttention row={row} access={access} compact />
       </section>

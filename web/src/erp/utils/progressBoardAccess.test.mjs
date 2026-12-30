@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { TASK_BOARD_ROLE_OPTIONS } from './workflowTaskBoard.mjs'
-import { documentTaskAccess, progressBoardAccess, progressBoardViews, scopeProgressBoardQuery } from './progressBoardAccess.mjs'
+import { documentTaskAccess, progressBoardAccess, progressBoardViews, progressTaskNavigation, scopeProgressBoardQuery } from './progressBoardAccess.mjs'
 
 function profile(roles, permissions, effectiveRoles = roles) {
   return {
@@ -37,7 +37,7 @@ test('sales and global views use separate source rights', () => {
   assert.equal(request.owner, '')
   assert.equal(request.offset, 20)
   const boss = progressBoardAccess(profile(['boss'], [...permissions, PermissionCode.ERP_BUSINESS_DASHBOARD_READ]))
-  assert.deepEqual(progressBoardViews(boss).map((view) => view.value), ['orders', 'production', 'statistics'])
+  assert.deepEqual(progressBoardViews(boss).map((view) => view.value), ['orders', 'production'])
 })
 
 test('cross-role follow-up requires both board and workflow supervision permission', () => {
@@ -53,4 +53,18 @@ test('cross-role follow-up requires both board and workflow supervision permissi
   assert.deepEqual(access.roles.map(({ value }) => value), ['boss'])
   const managerWithoutBusinessRole = documentTaskAccess(profile([], [read, global, supervise]))
   assert.equal(managerWithoutBusinessRole.supervise, true)
+})
+
+test('统计与进度的本单任务入口同时核对菜单、有效页面和任务权限', () => {
+  const allowedMenuPaths = ['/erp/task-board']
+  const account = profile(['sales'], [PermissionCode.WORKFLOW_TASK_READ])
+  account.effective_session.pages = ['task-board']
+  const source = { adminProfile: account, allowedMenuPaths }
+  assert.equal(typeof progressTaskNavigation(source), 'function')
+  assert.equal(progressTaskNavigation({ ...source, allowedMenuPaths: [] }), undefined)
+  account.effective_session.pages = []
+  assert.equal(progressTaskNavigation(source), undefined)
+  account.effective_session.pages = ['task-board']
+  account.effective_session.actions = []
+  assert.equal(progressTaskNavigation(source), undefined)
 })

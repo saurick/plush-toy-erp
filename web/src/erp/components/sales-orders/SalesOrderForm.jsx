@@ -74,10 +74,10 @@ import {
   optionalMoneyRule,
   salesOrderCommercialRule,
 } from '../../utils/sourceOrderValidation.mjs'
-import { unitQuantityRule } from '../../utils/unitQuantity.mjs'
+import { quantityPrecisionRule } from '../../utils/unitQuantity.mjs'
 
 const SALES_ORDER_COLUMNS = [
-{ label: '订货产品 / 客户款号', width: 240, flexible: true },
+{ label: '订货产品与款号', width: 240, flexible: true },
 { label: '订单数量 / 单位', width: 200, required: true },
 { label: '船头版', width: 90 },
 { label: '生产数量', width: 112 },
@@ -171,17 +171,6 @@ function setOrderLineSourceFromSKU(form, lineIndex, sku) {
     ...(!sku?.id ? { unit_id: nextLines[lineIndex]?.unit_id } : {}),
   }
   form.setFieldsValue({ items: nextLines })
-}
-
-function quantityPrecisionRule({ form, fieldName, unitOptions }) {
-  return unitQuantityRule(
-    () =>
-      unitPrecisionFromOptions(
-        unitOptions,
-        form.getFieldValue(['items', fieldName, 'unit_id'])
-      ),
-    { positive: true }
-  )
 }
 
 function isOrderLineQuantityValidForUnit(line, quantityField, unitOptions) {

@@ -76,7 +76,8 @@ export const infrastructureCases = [
 
 export function resolveInfrastructure(params) {
   const requested = params.get('view')
-  const view = ['overview', 'storage', 'security', 'recovery'].includes(requested) ? requested : 'network'
+  const view = requested === 'recovery' ? 'backup'
+    : ['overview', 'storage', 'security', 'backup'].includes(requested) ? requested : 'network'
   const scenario = infrastructureCases.find(({ value }) => value === params.get('case')) ?? infrastructureCases[0]
   const graph = infrastructureGraphs[view]
   if (!graph) return { view, scenario }

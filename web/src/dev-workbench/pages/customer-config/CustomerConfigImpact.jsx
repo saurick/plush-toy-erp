@@ -54,7 +54,7 @@ export default function CustomerConfigImpact({ route }) {
     role: <ToolbarButton onClick={() => route.selectField(route.selectedField || 'workPoolRoleOverrides.order_review', REVIEW_FLOW)}>查配置关系与岗位矩阵</ToolbarButton>,
     workflow: <ToolbarButton onClick={() => route.selectSection(REVIEW_FLOW)}>查已登记流程</ToolbarButton>,
     'in-flight': (
-      <DevDocumentReferenceLink buttonType="default" path="docs/architecture/配置与权限策略.md" headingId="流程与责任--process-responsibility" fromLabel="整包校验">
+      <DevDocumentReferenceLink buttonType="default" path="docs/architecture/配置与权限策略.md" headingId="流程与责任--process-responsibility" fromLabel="影响分析">
         查冻结流程与责任
       </DevDocumentReferenceLink>
     ),

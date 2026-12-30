@@ -14,6 +14,7 @@ import { hashWorkbenchPassword } from '../dev-server/workbenchSession.mjs'
 import { createQualityGateStyleSummary } from './style-l1/devQualityGateScenarios.mjs'
 import { buildQualityGateGovernance } from '../../scripts/qa/quality-gate-catalog.mjs'
 import { measureTableSpacing } from './style-l1/pageLayoutTables.mjs'
+import { assertInViewport } from './style-l1/pageLayoutViewport.mjs'
 import { assertButtonSpacing } from './style-l1/buttonSpacingAssertions.mjs'
 import { assertControlPreviewThemeIsolation } from './style-l1/controlThemeAssertions.mjs'
 import { openERPAppearance } from './style-l1/themeAssertions.mjs'
@@ -223,23 +224,36 @@ try {
   await records.waitFor()
   assert.equal(await page.getByRole('button', { name: /运行本机/u }).count(), 0)
   await page.getByRole('tab', { name: '查记录', exact: true }).click()
-  await page.getByRole('heading', { name: '执行记录', exact: true }).waitFor()
+  await page.getByRole('heading', { name: '执行与证据', level: 1, exact: true }).waitFor()
+  await page.getByRole('link', { name: '旧版归档', exact: true }).waitFor()
+  await page.getByLabel('查找记录', { exact: true }).waitFor()
   assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, '/__dev/testing?view=archive&section=batches')
   await records.waitFor()
   checks.push(
     'login restores deep link and the built standalone diagnostic branch'
   )
 
+  await page.goto(`${origin}/__dev/testing?view=coverage&coverage=acceptance`)
+  const matrix = page.getByRole('region', { name: '逐链验收矩阵', exact: true })
+  await matrix.getByText('读取失败', { exact: true }).first().waitFor()
+  await assertInViewport(page.getByRole('button', { name: '报告信息', exact: true }), '独立控制台报告入口', { initial: true })
+  await assertInViewport(matrix.getByLabel('链路与场景摘要'), '独立控制台缺证摘要', { initial: true })
+  checks.push('built acceptance keeps report identity and missing chain evidence discoverable')
+
   await page.goto(`${origin}/__dev/quality-gates?view=governance&guide=hooks`)
   await page.getByRole('heading', { name: 'Hook 入口与调用关系', exact: true }).waitFor()
-  await page.getByRole('button', { name: '提交标题校验', exact: true }).click()
+  const titleCheck = page.locator('[data-quality-hook-file="scripts/git-hooks/commit-msg.sh"]')
+  await titleCheck.getByRole('cell', { name: '提交标题校验', exact: true }).click()
+  const titleDetails = page.getByRole('dialog', { name: '提交标题校验', exact: true })
+  await titleDetails.waitFor()
   await page.screenshot({ path: path.join(output, 'quality-gate-hooks.png') })
   await page.getByRole('button', { name: '进入对应流程', exact: true }).click()
   await page.locator('[data-mermaid-node-id="MSG"]').first().waitFor()
   await page.getByRole('region', { name: '门禁节点说明', exact: true }).getByText('提交标题检查', { exact: true }).waitFor()
   await page.getByRole('link', { name: '查看本地提交规则', exact: true }).waitFor()
   await page.getByRole('tab', { name: 'Hook 入口', exact: true }).click()
-  await page.getByRole('link', { name: '查看 Git Hook 规则', exact: true }).waitFor()
+  await titleCheck.press('Enter')
+  await titleDetails.getByRole('link', { name: '查看 Git Hook 规则', exact: true }).waitFor()
   await page.goto(`${origin}/__dev/quality-gates?view=governance&guide=tests`)
   await page.waitForURL((url) => url.searchParams.get('guide') === 'catalog')
   await page.getByRole('tab', { name: '门禁目录', exact: true, selected: true }).waitFor()
@@ -261,6 +275,12 @@ try {
   await appearance.getByRole('button', { name: '关闭', exact: true }).click()
   await appearance.waitFor({ state: 'hidden' })
   checks.push('built standalone consumes the shared button baseline in both themes')
+
+  await page.goto(`${origin}/__dev/ui-design?view=unknown`)
+  await page.waitForURL((url) => url.pathname === '/__dev/ui-design' && !url.searchParams.has('view'))
+  await page.getByRole('tab', { name: '组件样例', selected: true, exact: true }).waitFor()
+  assert.equal(await page.locator('iframe.erp-dev-erp-design-frame').count(), 0)
+  checks.push('无效设计视图回到组件样例，未提前加载预览')
 
   const previewStart = requests.length
   await page.goto(`${origin}/__dev/ui-design?page=desktop`)
@@ -302,7 +322,7 @@ try {
   await page.setViewportSize(desktopViewport)
   checks.push('built component catalog retains guidance, directory search restores keyboard navigation, and sample outlines retain visible edges')
 
-  await page.goto(`${origin}/__dev/flow-explorer?library=all&node=step%3Apurchase_quality%3Aposts_fact%3Apurchase_accepted`)
+  await page.goto(`${origin}/__dev/flow-explorer?focus=step%3Apurchase_quality%3Aposts_fact%3Apurchase_accepted`)
   const purchaseStep = page.getByRole('dialog', { name: 'IQC 确认本行检验通过', exact: true })
   const purchasePath = purchaseStep.getByRole('region', { name: '输入、办理与结果', exact: true })
   await purchasePath.getByRole('button', { name: '仓库确认本次合格行入库', exact: true }).waitFor()
@@ -337,7 +357,7 @@ try {
   await page.getByRole('heading', { name: '改动核对', exact: true }).waitFor()
   const testingTabs = page.getByRole('tablist', { name: '改动核对视图', exact: true })
   await testingTabs.getByRole('tab', { name: '本次验证', exact: true, selected: true }).waitFor()
-  assert.deepEqual(await testingTabs.getByRole('tab').allTextContents(), ['本次验证', '风险与缺口', '接口变更', '门禁证据', '测试指引'])
+  assert.deepEqual(await testingTabs.getByRole('tab').allTextContents(), ['本次验证', '规则一致性', '风险与缺口', '门禁证据'])
   const results = page.getByRole('region', { name: '最近验证结果', exact: true })
   const verificationPath = results.getByRole('group', { name: '验证路径', exact: true })
   await verificationPath.getByText('服务端诊断', { exact: true }).waitFor()
@@ -357,11 +377,12 @@ try {
   const qualityReadCount = requests.filter(({ path }) => path === '/__dev/api/qa/quality-gates').length
   assert.equal(requests.filter(({ path }) => path === '/__dev/api/delivery/summary').length, deliveryReadCount)
   const deliverySidebar = page.getByRole('navigation', { name: '开发页面导航', exact: true })
-  await deliverySidebar.getByRole('link', { name: '交付实施', exact: true }).click()
+  await deliverySidebar.getByRole('group', { name: '交付实施工作入口', exact: true })
+    .getByRole('link', { name: '交付核对', exact: true }).click()
   const deploymentTabs = page.getByRole('tablist', { name: '交付核对视图', exact: true })
   const preparation = deploymentTabs.getByRole('tab', { name: '交付概览', exact: true, selected: true })
   await preparation.waitFor()
-  assert.deepEqual(await deploymentTabs.getByRole('tab').allTextContents(), ['交付概览', '环境核验', '数据库迁移'])
+  assert.deepEqual(await deploymentTabs.getByRole('tab').allTextContents(), ['交付概览', '环境核验', '开发库迁移（本机）'])
   const checklist = page.getByRole('region', { name: '交付状态', exact: true })
   await checklist.getByRole('group', { name: '交付状态', exact: true }).waitFor()
   await checklist.getByText('明细表', { exact: true }).click()
@@ -369,18 +390,15 @@ try {
   const afterPreparation = requests.filter(({ path }) => path === '/__dev/api/qa/quality-gates').length
   assert.equal(afterPreparation, qualityReadCount)
   await deploymentTabs.getByRole('tab', { name: '环境核验', exact: true }).click()
-  assert.equal(new URL(page.url()).searchParams.get('section'), 'targets')
-  const targetResults = page.getByRole('table', { name: '目标服务器验证结果', exact: true })
-  await page
+  assert.equal(new URL(page.url()).pathname, '/__dev/delivery')
+  assert.equal(new URL(page.url()).searchParams.get('view'), 'environments')
+  const targetEvidence = page.getByRole('region', { name: '服务器测试与交付证据', exact: true })
+  const targetResults = targetEvidence.getByRole('table', { name: '目标服务器验证结果', exact: true })
+  await targetResults.waitFor()
+  await targetEvidence
     .getByText('目标服务器状态读取失败，请重新读取。', { exact: true })
     .waitFor()
-  assert.equal(
-    await page
-      .getByRole('table', { name: '目标服务器验证结果', exact: true })
-      .locator('tbody tr')
-      .count(),
-    3
-  )
+  assert.equal(await targetResults.locator('tbody > tr').count(), 3)
   assert.equal(await targetResults.getByRole('rowheader', { name: 'GitLab CI', exact: true }).count(), 0)
   const spacing = await page.locator('.erp-dev-workspace-page').evaluate(measureTableSpacing)
   assert.deepEqual(spacing.errors, [])

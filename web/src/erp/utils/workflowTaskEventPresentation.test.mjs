@@ -197,7 +197,7 @@ test('workflow task responsibility summary avoids exposing assignee ids', () => 
   const copy = items.map((item) => `${item.label}:${item.value}`).join('|')
 
   assert.match(copy, /当前负责岗位:品质/u)
-  assert.match(copy, /处理人:已指定办理人/u)
+  assert.match(copy, /办理人:已指定办理人/u)
   assert.match(copy, /催办情况:已催办 2 次/u)
   assert.match(copy, /当前升级责任:老板/u)
   assert.match(copy, /当前阻塞原因:等待复检/u)

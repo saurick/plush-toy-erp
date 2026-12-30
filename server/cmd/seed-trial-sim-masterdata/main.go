@@ -11,6 +11,7 @@ import (
 
 	"server/internal/biz"
 	"server/internal/commandconfig"
+	"server/internal/data"
 	"server/internal/devdbguard"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -66,22 +67,23 @@ func main() {
 		fail("ping postgres failed: %v", err)
 	}
 
-	unitID, err := upsertUnit(ctx, db, *unitCode, *unitName)
+	unitID, productID, err := seedMasterdata(ctx, db, *unitCode, *unitName, *productCode, *productName)
 	if err != nil {
-		fail("seed simulated unit failed: %v", err)
-	}
-	productID, err := upsertProduct(ctx, db, *productCode, *productName, unitID)
-	if err != nil {
-		fail("seed simulated product failed: %v", err)
+		fail("seed simulated masterdata failed: %v", err)
 	}
 
 	fmt.Printf("trial simulated masterdata seed completed prefix=%s unit_id=%d product_id=%d\n", simulationPrefix, unitID, productID)
 	fmt.Println("simulated_only=true real_customer_import=false no_shipment_inventory_finance_facts=true")
 }
 
-func upsertUnit(ctx context.Context, db *sql.DB, code, name string) (int, error) {
-	var id int
-	err := db.QueryRowContext(ctx, `
+func seedMasterdata(ctx context.Context, db *sql.DB, unitCode, unitName, productCode, productName string) (int, int, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var unitID int
+	err = tx.QueryRowContext(ctx, `
 INSERT INTO units (code, name, precision, is_active, created_at, updated_at)
 VALUES ($1, $2, 0, true, NOW(), NOW())
 ON CONFLICT (code) DO UPDATE SET
@@ -89,25 +91,19 @@ ON CONFLICT (code) DO UPDATE SET
   is_active = true,
   updated_at = NOW()
 RETURNING id
-`, strings.TrimSpace(code), strings.TrimSpace(name)).Scan(&id)
-	return id, err
-}
-
-func upsertProduct(ctx context.Context, db *sql.DB, code, name string, unitID int) (int, error) {
-	var id int
-	err := db.QueryRowContext(ctx, `
-INSERT INTO products (code, name, style_no, customer_style_no, default_unit_id, is_active, created_at, updated_at)
-VALUES ($1, $2, $3, $3, $4, true, NOW(), NOW())
-ON CONFLICT (code) DO UPDATE SET
-  name = EXCLUDED.name,
-  style_no = EXCLUDED.style_no,
-  customer_style_no = EXCLUDED.customer_style_no,
-  default_unit_id = EXCLUDED.default_unit_id,
-  is_active = true,
-  updated_at = NOW()
-RETURNING id
-`, strings.TrimSpace(code), strings.TrimSpace(name), code+"-STYLE", unitID).Scan(&id)
-	return id, err
+`, strings.TrimSpace(unitCode), strings.TrimSpace(unitName)).Scan(&unitID)
+	if err != nil {
+		return 0, 0, err
+	}
+	style := productCode + "-STYLE"
+	productID, err := data.UpsertSimulatedProductInTx(ctx, tx, data.CoreDemoProductSeed{
+		Code: strings.TrimSpace(productCode), Name: strings.TrimSpace(productName),
+		StyleNo: style, CustomerStyleNo: style,
+	}, unitID)
+	if err != nil {
+		return 0, 0, err
+	}
+	return unitID, productID, tx.Commit()
 }
 
 func fail(format string, args ...any) {

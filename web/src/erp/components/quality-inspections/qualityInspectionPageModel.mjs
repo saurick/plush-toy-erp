@@ -1,4 +1,5 @@
 import {
+  inspectionBatchNumber,
   isProductionStageQualityInspection,
   productionQualityGateLabel,
   qualityInspectionSubjectType,
@@ -22,7 +23,7 @@ export function findByPositiveID(id, records = []) {
 export function buildQualityInspectionDecisionSourceSummary({
   inspection,
   allPurchaseReceiptItemOptions,
-  inventoryLotOptions,
+  lotNumbers,
   materialOptions,
   productOptions,
   purchaseReceiptOptions,
@@ -43,7 +44,7 @@ export function buildQualityInspectionDecisionSourceSummary({
         `质量关口：${productionQualityGateLabel(inspection?.gate_code)}`,
       ].join('；'),
       secondary: [
-        `产品：${visibleWipText(inspection?.product_code)} / ${visibleWipText(
+        `产品：${visibleWipText(inspection?.product_code)} ${visibleWipText(
           inspection?.product_name
         )}`,
         `生产工序：${visibleWipText(inspection?.operation_name)}`,
@@ -91,13 +92,7 @@ export function buildQualityInspectionDecisionSourceSummary({
             { emptyText: '' }
           )
         : ''
-  const lot = inspection?.inventory_lot_id
-    ? referenceLabel(
-        inventoryLotOptions,
-        inspection.inventory_lot_id,
-        '批次'
-      )
-    : ''
+  const lot = inspectionBatchNumber(inspection, lotNumbers)
 
   return {
     sourceNo: sourceNo || '来源单据已关联',
@@ -123,7 +118,7 @@ export function buildPurchaseReturnSourceSummary({
   selectedRowPurchaseReceipt,
   materialOptions,
   warehouseOptions,
-  inventoryLotOptions,
+  lotNumbers,
 }) {
   const receipt =
     findByPositiveID(inspection?.purchase_receipt_id, purchaseReceipts) ||
@@ -154,10 +149,8 @@ export function buildPurchaseReturnSourceSummary({
       item?.warehouse_id || inspection?.warehouse_id,
       '仓库'
     ),
-    lot: referenceLabel(
-      inventoryLotOptions,
-      item?.lot_id || inspection?.inventory_lot_id,
-      '批次'
-    ),
+    lot: item?.lot_no || inspectionBatchNumber({
+      inventory_lot_id: item?.lot_id || inspection?.inventory_lot_id,
+    }, lotNumbers, '—'),
   }
 }

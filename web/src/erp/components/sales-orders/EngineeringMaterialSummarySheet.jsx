@@ -14,6 +14,7 @@ import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import BusinessModal from '../business-list/BusinessModal.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Table from '@/common/components/table/AppTable'
+import { tableColumnsMinimumWidth } from '@/common/components/table/tableColumns.mjs'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
 import {
@@ -40,11 +41,11 @@ function MaterialParts({ parts }) {
       rowKey={(part) => `${part.sales_order_item_id}:${part.bom_item_id}`}
       dataSource={parts}
       pagination={false}
-      scroll={{ x: 1050 }}
+      scroll={{ x: 1185 }}
       columns={[
         {
           align: 'left',
-          title: '产品 / 订单行',
+          title: '产品与订单行',
           width: 150,
           render: (_, part) =>
             `${part.product_name || '—'} · 第 ${part.line_no} 行`,
@@ -92,22 +93,16 @@ function MaterialParts({ parts }) {
         },
         {
           align: 'left',
-          title: '加工 / 备注',
-          width: 230,
-          render: (_, part) => (
-            <MaterialNotes
-              notes={[
-                ...new Set(
-                  [
-                    part.process_base,
-                    part.process_method,
-                    part.material_note,
-                  ].filter(Boolean)
-                ),
-              ]}
-              compact
-            />
-          ),
+          title: '加工方式',
+          width: 140,
+          render: (_, part) => <MaterialNotes notes={[...new Set([part.process_base, part.process_method].filter(Boolean))]} />,
+        },
+        {
+          align: 'left',
+          title: '备注',
+          dataIndex: 'material_note',
+          width: 140,
+          render: (value) => value || '—',
         },
       ]}
     />
@@ -128,6 +123,16 @@ export default function EngineeringMaterialSummarySheet({
   const [mobileView, setMobileView] = useState('cards')
   const [selectedMaterial, setSelectedMaterial] = useState(null)
   const rows = useMemo(() => materialSummaryRows(request), [request])
+  // 每个产品单独占一行，产品名称换行时耗量仍对齐。材料级信息只显示一次。
+  const tableRows = useMemo(() => mobile ? rows : rows.flatMap((item) => {
+    const usages = materialProductUsage(item.parts)
+    if (!usages.length) return [item]
+    return usages.map((usage, index) => ({
+      ...item,
+      usage,
+      materialRowSpan: index === 0 ? usages.length : 0,
+    }))
+  }), [mobile, rows])
   const material = rows.find((item) => materialRowKey(item) === selectedMaterial)
   const products = useMemo(
     () => materialSummaryProducts(request.sources),
@@ -197,7 +202,7 @@ export default function EngineeringMaterialSummarySheet({
     },
     {
       align: 'left',
-      title: '厂商料号 / 厂商',
+      title: '厂商料号与厂商',
       key: 'supplier',
       width: 176,
       render: (_, item) => (
@@ -216,17 +221,22 @@ export default function EngineeringMaterialSummarySheet({
       render: (value) => value || '—',
     },
     { title: '单位', dataIndex: 'unit_name', width: 65 },
-    ...(!mobile ? [{
-      title: '产品编号 / 产品名称 · 材料耗量',
-key: 'products',
-width: 238,
-align: 'left',
-      render: (_, item) => item.parts.length ? materialProductUsage(item.parts).map(({ product, quantity: usage }) => (
-        <div key={product.sales_order_item_id}>
-          {product.customer_product_no || '—'} / {product.product_name || '—'} · {quantity(usage)}
-        </div>
-      )) : '—',
-    }] : []),
+    ...(!mobile ? [
+      {
+        title: '产品编号与名称',
+        key: 'products',
+        width: 210,
+        align: 'left',
+        render: (_, { usage }) => [usage?.product.customer_product_no, usage?.product.product_name].filter(Boolean).join(' ') || '—',
+      },
+      {
+        title: '材料耗量',
+        key: 'usage',
+        width: 112,
+        align: 'right',
+        render: (_, { usage }) => usage ? displayQuantity(usage.quantity) : '—',
+      },
+    ] : []),
     {
       title: (
         <BusinessHelpLabel
@@ -271,7 +281,10 @@ align: 'left',
       width: 265,
       render: (_, item) => notes(item),
     },
-  ]
+  ].map((column) => mobile || ['products', 'usage'].includes(column.key) ? column : {
+    ...column,
+    onCell: (item) => ({ rowSpan: item.materialRowSpan ?? 1 }),
+  })
 
   return (
     <section
@@ -429,15 +442,17 @@ align: 'left',
           <Table
             size="small"
             bordered
-            rowKey={materialRowKey}
+            rowKey={(item) => item.materialRowSpan === 0
+              ? `${materialRowKey(item)}:${item.usage.product.sales_order_item_id}`
+              : materialRowKey(item)}
             columns={columns}
-            dataSource={rows}
+            dataSource={tableRows}
             pagination={false}
             locale={{
               emptyText: '暂无材料明细，请先补齐订单工程资料与 BOM',
             }}
             scroll={{
-              x: columns.reduce((sum, column) => sum + column.width, 0),
+              x: tableColumnsMinimumWidth(columns),
               y: mobile ? '58dvh' : '52dvh',
             }}
           />

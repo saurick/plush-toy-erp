@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { CommandError, optionalText, buildTimestampRunId, readOptionValue, requiredText } from "../lib/cli.mjs";
 
 const DEFAULT_BACKEND_URL = "http://127.0.0.1:8300";
 const DEFAULT_OUT_DIR =
@@ -60,26 +61,7 @@ Options:
 The report-only path never calls a backend, writes formal business data, imports real customer
 data, creates schema or migrations, or turns customer acceptance into a completion blocker.`;
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
-
-function optionalText(value) {
-  const text = String(value ?? "").trim();
-  return text || undefined;
-}
-
-function requiredText(value, pathName) {
-  const text = optionalText(value);
-  if (!text) {
-    throw new CliError(`${pathName} is required`);
-  }
-  return text;
-}
+class CliError extends CommandError {}
 
 function asPositiveInt(value, pathName) {
   const numberValue = Number(value);
@@ -160,20 +142,8 @@ function parseCliArgs(argv) {
       continue;
     }
     if (token === "--apply") throw new CliError(APPLY_RETIRED_MESSAGE, 2);
-    if (!token.startsWith("--")) {
-      throw new CliError(`Unexpected argument: ${token}`, 2);
-    }
-    const equalIndex = token.indexOf("=");
-    const key = token.slice(2, equalIndex === -1 ? undefined : equalIndex);
-    const inlineValue =
-      equalIndex === -1 ? undefined : token.slice(equalIndex + 1);
-    const value = inlineValue ?? argv[index + 1];
-    if (inlineValue === undefined) {
-      index += 1;
-    }
-    if (value === undefined || String(value).startsWith("--")) {
-      throw new CliError(`Missing value for --${key}`, 2);
-    }
+    const { key, value, index: valueIndex } = readOptionValue(argv, index, CliError);
+    index = valueIndex;
     switch (key) {
       case "backend-url":
         options.backendURL = value;
@@ -194,7 +164,7 @@ function parseCliArgs(argv) {
         options.customerId = asPositiveInt(value, "--customer-id");
         break;
       case "customer-name":
-        options.customerName = requiredText(value, "--customer-name");
+        options.customerName = requiredText(CliError, value, "--customer-name");
         break;
       case "sales-order-id":
         options.salesOrderId = asPositiveInt(value, "--sales-order-id");
@@ -215,7 +185,7 @@ function parseCliArgs(argv) {
         options.supplierId = asPositiveInt(value, "--supplier-id");
         break;
       case "supplier-name":
-        options.supplierName = requiredText(value, "--supplier-name");
+        options.supplierName = requiredText(CliError, value, "--supplier-name");
         break;
       case "payable-status":
         options.payableStatus = normalizeFinanceStatus(
@@ -312,15 +282,8 @@ function buildInputTemplate(options = {}) {
   };
 }
 
-function buildTimestampRunId(date = new Date()) {
-  return date
-    .toISOString()
-    .replace(/[-:]/gu, "")
-    .replace(/\.\d{3}Z$/u, "Z");
-}
-
 function sanitizeRunId(value) {
-  const text = requiredText(value, "runId")
+  const text = requiredText(CliError, value, "runId")
     .toUpperCase()
     .replace(/[^A-Z0-9_-]/gu, "-")
     .replace(/-+/gu, "-")
@@ -394,6 +357,7 @@ function normalizeShipmentItems(rawItems, fallback, salesOrderId) {
       ),
       unit_id: asPositiveInt(item.unit_id, `shipmentItems[${index}].unit_id`),
       quantity: requiredText(
+        CliError,
         item.quantity || "1",
         `shipmentItems[${index}].quantity`,
       ),

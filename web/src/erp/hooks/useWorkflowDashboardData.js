@@ -57,9 +57,11 @@ export default function useWorkflowDashboardData({
     [scopeKey, riskRequest]
   )
 
-  const riskKeyword = riskRequest?.keyword || ''
+  const riskScopeKey = riskRequest?.keyword || riskRequest?.route_role
+    ? JSON.stringify([riskRequest.keyword || '', riskRequest.route_role || ''])
+    : ''
   const riskFilterKey = riskRequest
-    ? JSON.stringify([riskKeyword, riskRequest.attention || ''])
+    ? JSON.stringify([riskScopeKey, riskRequest.attention || ''])
     : ''
   const quickCountKey = quickCountRequest ? getWorkflowTaskBoardRequestKey(quickCountRequest) : ''
   const loadQuickCount = useCallback(async () => {
@@ -107,11 +109,11 @@ export default function useWorkflowDashboardData({
         scopeKey: requestScopeKey,
         requestKey: riskRequestKey,
         filterKey: riskFilterKey,
-        keyword: riskKeyword,
-        attentionCounts: current?.scopeKey === requestScopeKey && current.keyword === riskKeyword
+        riskScopeKey,
+        attentionCounts: current?.scopeKey === requestScopeKey && current.riskScopeKey === riskScopeKey
           ? current.attentionCounts
           : null,
-        riskTotal: current?.scopeKey === requestScopeKey && current.keyword === riskKeyword
+        riskTotal: current?.scopeKey === requestScopeKey && current.riskScopeKey === riskScopeKey
           ? current.riskTotal
           : undefined,
         sort: current?.sort,
@@ -158,9 +160,9 @@ export default function useWorkflowDashboardData({
             scopeKey: requestScopeKey,
             requestKey: riskRequestKey,
             filterKey: riskFilterKey,
-            keyword: riskKeyword,
+            riskScopeKey,
             attentionCounts: riskResult.attention_counts,
-            riskTotal: !riskRequest.attention ? riskResult.total : !riskKeyword ? riskResult.counts.risk : current?.riskTotal,
+            riskTotal: !riskRequest.attention ? riskResult.total : !riskScopeKey ? riskResult.counts.risk : current?.riskTotal,
             sort: riskRequest.sort,
             response: riskResult,
             error: '',
@@ -193,7 +195,7 @@ export default function useWorkflowDashboardData({
             scopeKey: requestScopeKey,
             requestKey: riskRequestKey,
             filterKey: riskFilterKey,
-            keyword: riskKeyword,
+            riskScopeKey,
             attentionCounts: null,
             sort: current?.sort,
             response:
@@ -226,7 +228,7 @@ export default function useWorkflowDashboardData({
     riskRequest,
     riskRequestKey,
     riskFilterKey,
-    riskKeyword,
+    riskScopeKey,
     scopeKey,
   ])
 
@@ -254,8 +256,8 @@ export default function useWorkflowDashboardData({
   return {
     loading,
     riskResponseState: currentRisk?.filterKey === riskFilterKey ? currentRisk : null,
-    riskAttentionCounts: riskRequest && currentRisk?.keyword === riskKeyword ? currentRisk.attentionCounts : null,
-    riskTotal: riskRequest && currentRisk?.keyword === riskKeyword ? currentRisk.riskTotal : undefined,
+    riskAttentionCounts: riskRequest && currentRisk?.riskScopeKey === riskScopeKey ? currentRisk.attentionCounts : null,
+    riskTotal: riskRequest && currentRisk?.riskScopeKey === riskScopeKey ? currentRisk.riskTotal : undefined,
     quickCountState: currentScope(quickCountState)?.key === quickCountKey ? quickCountState : null,
     taskBoardResponseState: currentScope(taskBoardResponseState),
     taskBoardSummaryState: summary,

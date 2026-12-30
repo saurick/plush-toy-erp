@@ -7,7 +7,7 @@ import { CHAIN_DESIGN_TYPES, buildBusinessChainDesignLibrary } from '../config/d
 import { filterBusinessChainEntries } from '../config/devBusinessChainNodeCatalog.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 import { DEV_PRODUCT_CORE_ROUTE, DEV_VISUALIZATION_ROUTE, devFlowExplorerChainURL, devFlowExplorerLibraryURL } from '../config/devRoutes.mjs'
-import { DEV_WORKSPACE_TOOLS } from '../config/devWorkspaceTools.mjs'
+import { searchDevWorkspaceTools } from '../config/devWorkspaceTools.mjs'
 import { readDevWorkbenchRecent } from '../config/devWorkbenchRecent.mjs'
 import { filterVisualizationEntries, readVisualizationEntries } from '../config/devVisualization.mjs'
 import { filterProductChangeRecords, PRODUCT_CHANGE_API, PRODUCT_CHANGE_AREAS } from '../config/devProductCoreChangeRecords.mjs'
@@ -72,11 +72,7 @@ export default function DevWorkspaceSearchResults({ query, close }) {
   const figures = filterVisualizationEntries(diagrams, '', term).slice(0, RESULT_LIMIT).map((entry) => ({
     key: entry.label, label: entry.label, detail: entry.question, to: entry.links[0].to,
   }))
-  const tools = DEV_WORKSPACE_TOOLS.flatMap((tool) => {
-    const primary = matches(tool.label, tool.description) ? [{ key: tool.key, label: tool.label, detail: tool.description, to: tool.route + tool.search }] : []
-    return [...primary, ...[...tool.views, ...tool.subviews].filter((view) => matches(view.label, view.entryLabel, ...(view.keywords || [])) && !primary.some(({ to }) => to === view.route + view.search))
-      .map((view) => ({ key: view.route + view.search, label: view.entryLabel ? `${view.label} · ${view.entryLabel}` : view.label, detail: tool.label, to: view.route + view.search }))]
-  }).slice(0, RESULT_LIMIT)
+  const tools = searchDevWorkspaceTools(matches).slice(0, RESULT_LIMIT)
   const chains = library.chains.filter(({ label }) => matches(label)).map(({ value, label }) => ({
     key: value, label, to: devFlowExplorerChainURL(value),
   }))

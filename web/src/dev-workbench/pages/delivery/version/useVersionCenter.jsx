@@ -17,6 +17,7 @@ import { message } from '@/common/utils/antdApp'
 import { deliveryReadErrorMessage } from '../readError.mjs'
 import {
   DEV_VERSION_CENTER_VIEW_HISTORY,
+  deliveryVersionsUnavailable,
 } from '../../../config/devDelivery.mjs'
 import { formatDevSummaryCheckedAt } from '../../../config/devSummarySnapshot.mjs'
 
@@ -298,6 +299,12 @@ export function useVersionCenter() {
   })
   const versionOverview = (
     <VersionOverview
+      key={`${deliverySnapshotKey}:${selectedTargetKey}`}
+      summary={summary}
+      initialLoading={initialLoading}
+      recoverySearch={customerReady ? new URLSearchParams({
+        view: 'drills', drill: 'backup-restore-isolated', customer: customerScope.customerKey, target: selectedTargetKey,
+      }) : null}
       checkedAt={checkedAt}
       currentTargetSha={currentTargetSha}
       deliveryProviderName={deliveryProviderName}
@@ -314,6 +321,7 @@ export function useVersionCenter() {
       strictSummaryLabel={strictSummaryLabel}
       target={target}
       versions={versions}
+      versionsUnavailable={deliveryVersionsUnavailable(summary)}
     />
   )
 
@@ -321,10 +329,7 @@ export function useVersionCenter() {
     activeView,
     notices,
     environmentSearch: customerReady ? new URLSearchParams({
-      view: 'server', section: 'targets', customer: customerScope.customerKey, target: selectedTargetKey,
-    }) : null,
-    recoverySearch: customerReady ? new URLSearchParams({
-      view: 'drills', drill: 'backup-restore-isolated', customer: customerScope.customerKey, target: selectedTargetKey,
+      view: 'environments', customer: customerScope.customerKey, target: selectedTargetKey,
     }) : null,
     loadError,
     versionPagination: createBusinessTablePagination({

@@ -28,3 +28,16 @@ export function unixSecondsToBusinessDate(value) {
   if (!Number.isFinite(seconds)) return ''
   return formatBusinessDate(seconds * 1000)
 }
+
+export function formatDateTime(value) {
+  const timestamp = Number(value)
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return '-'
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(timestamp * 1000))
+}

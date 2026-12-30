@@ -15,13 +15,14 @@ function queryValue(params, key) {
 
 function resolveIntegrationView(params) {
   const view = queryValue(params, 'view')
+  if (view === 'verification') return 'evidence'
   if (views.includes(view)) return view
   return queryValue(params, 'node') ? 'guide' : 'inventory'
 }
 
 export function resolveIntegrationWorkspaceView(params) {
   const view = resolveIntegrationView(params)
-  return view === 'guide' ? 'evidence' : view
+  return ['guide', 'evidence'].includes(view) ? 'verification' : view
 }
 
 export function integrationViewSearch(search, workspaceView) {
@@ -29,11 +30,11 @@ export function integrationViewSearch(search, workspaceView) {
   const currentView = resolveIntegrationView(params)
   // 直达链接优先。离开核对时，两个子视图都要能从目录或架构页恢复。
   const access = ['guide', 'evidence'].includes(currentView) ? currentView : queryValue(params, 'access')
-  const view = workspaceView === 'evidence' && access === 'guide' ? 'guide' : workspaceView
+  const view = workspaceView === 'verification' && access === 'guide' ? 'guide' : workspaceView
   params.delete('view')
   params.delete('access')
   if (view !== 'inventory' || resolveIntegrationView(params) !== view) params.set('view', view)
-  if (workspaceView !== 'evidence' && ['guide', 'evidence'].includes(access)) params.set('access', access)
+  if (workspaceView !== 'verification' && ['guide', 'evidence'].includes(access)) params.set('access', access)
   return params.size ? `?${params}` : ''
 }
 

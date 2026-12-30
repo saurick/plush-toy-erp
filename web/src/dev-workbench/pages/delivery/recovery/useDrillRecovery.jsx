@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { deliveryReadErrorMessage } from '../readError.mjs'
-import { RECOVERY_VIEWS } from './shared.jsx'
+import { RECOVERY_VIEWS } from '../../../config/devWorkspaceTools.mjs'
 import {
   buildDevCustomerSnapshotKey,
 } from '../../../config/devCustomerScope.mjs'
@@ -162,7 +162,7 @@ export function useDrillRecovery() {
   }, [customerReady, deliverySnapshotKey, refresh])
 
   const overview = useMemo(
-    () => buildDevRecoveryOverview(summary || {}),
+    () => buildDevRecoveryOverview(summary),
     [summary]
   )
   const targetHealthy = overview.targetStatus === 'passed'
@@ -185,7 +185,7 @@ export function useDrillRecovery() {
     customerReady,
     customerScope,
     loadError,
-    loading,
+    loading: loading || (customerReady && !summary && !loadError),
     overview,
     publicHealthy,
     recoveryReady,

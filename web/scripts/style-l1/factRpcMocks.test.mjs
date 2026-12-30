@@ -11,6 +11,7 @@ import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { createWorkflowSourceTaskFixture } from './workflowSourceTaskFixtures.mjs'
 import { canEditShipmentDraft } from '../../src/erp/utils/operationalActionAvailability.mjs'
 import { requireTaskCalendarResponse } from '../../src/erp/utils/workflowTaskCalendar.mjs'
+import { rpcMockCall } from '../test/rpcMockCall.mjs'
 
 const factMockSource = readFileSync(
   new URL('./factRpcMocks.mjs', import.meta.url),
@@ -76,26 +77,7 @@ async function workflowMockHarness(
         : undefined,
   })
   const handler = handlers.get('**/rpc/workflow')
-  assert.equal(typeof handler, 'function')
-
-  return async function call(method, params = {}) {
-    let responseBody = null
-    const request = {
-      postDataJSON: () => ({
-        jsonrpc: '2.0',
-        id: method,
-        method,
-        params,
-      }),
-    }
-    await handler({
-      request: () => request,
-      fulfill: async ({ body }) => {
-        responseBody = JSON.parse(body)
-      },
-    })
-    return responseBody
-  }
+  return rpcMockCall(handler)
 }
 
 async function purchaseMockHarness() {
@@ -118,26 +100,7 @@ async function purchaseMockHarness() {
     resolveDelayFromReferer: () => 0,
   })
   const handler = handlers.get('**/rpc/purchase')
-  assert.equal(typeof handler, 'function')
-
-  return async function call(method, params = {}) {
-    let responseBody = null
-    const request = {
-      postDataJSON: () => ({
-        jsonrpc: '2.0',
-        id: method,
-        method,
-        params,
-      }),
-    }
-    await handler({
-      request: () => request,
-      fulfill: async ({ body }) => {
-        responseBody = JSON.parse(body)
-      },
-    })
-    return responseBody
-  }
+  return rpcMockCall(handler)
 }
 
 async function operationalFactMockHarness() {
@@ -159,26 +122,7 @@ async function operationalFactMockHarness() {
     resolveDelayFromReferer: () => 0,
   })
   const handler = handlers.get('**/rpc/operational_fact')
-  assert.equal(typeof handler, 'function')
-
-  return async function call(method, params = {}) {
-    let responseBody = null
-    const request = {
-      postDataJSON: () => ({
-        jsonrpc: '2.0',
-        id: method,
-        method,
-        params,
-      }),
-    }
-    await handler({
-      request: () => request,
-      fulfill: async ({ body }) => {
-        responseBody = JSON.parse(body)
-      },
-    })
-    return responseBody
-  }
+  return rpcMockCall(handler)
 }
 
 async function qualityMockHarness() {
@@ -200,25 +144,7 @@ async function qualityMockHarness() {
     resolveDelayFromReferer: () => 0,
   })
   const handler = handlers.get('**/rpc/quality')
-  assert.equal(typeof handler, 'function')
-
-  return async function call(method, params = {}) {
-    let responseBody = null
-    await handler({
-      request: () => ({
-        postDataJSON: () => ({
-          jsonrpc: '2.0',
-          id: method,
-          method,
-          params,
-        }),
-      }),
-      fulfill: async ({ body }) => {
-        responseBody = JSON.parse(body)
-      },
-    })
-    return responseBody
-  }
+  return rpcMockCall(handler)
 }
 
 test('style-l1 primary production draft has a canonical order source', async () => {

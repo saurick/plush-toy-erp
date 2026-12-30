@@ -68,6 +68,7 @@ export const printTemplateCatalog = [
       {
         title: '条款与签字',
         description: '确认来货、结算等约定，打印后由双方签字。',
+        revealEdge: 'end',
         selector:
           '.erp-material-contract-clauses, .erp-material-contract-signature',
       },
@@ -207,6 +208,7 @@ export const printTemplateCatalog = [
       {
         title: '条款与签字',
         description: '确认加工、交货和结算约定，打印后由双方签字。',
+        revealEdge: 'end',
         selector:
           '.erp-processing-contract-clauses, .erp-processing-contract-signature',
       },

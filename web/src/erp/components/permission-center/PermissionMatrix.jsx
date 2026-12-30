@@ -1,5 +1,6 @@
 import React from 'react'
 import { Typography } from 'antd'
+import { AppMatrixTable } from '@/common/components/table/AppReadTable.jsx'
 import { PERMISSION_MATRIX_COLUMNS } from '../../utils/permissionMatrix.mjs'
 
 const { Text } = Typography
@@ -13,9 +14,8 @@ export default function PermissionMatrix({
   renderPermission,
 }) {
   return (
-    <table
+    <AppMatrixTable
       className="erp-permission-matrix"
-      data-table-lines="appearance"
       aria-label="岗位功能权限"
     >
       <colgroup>
@@ -127,6 +127,6 @@ export default function PermissionMatrix({
           </tbody>
         )
       })}
-    </table>
+    </AppMatrixTable>
   )
 }

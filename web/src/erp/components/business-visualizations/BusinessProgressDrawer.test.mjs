@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { progressFixtureData } from '../../../../scripts/style-l1/businessProgressFixtures.mjs'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 
-async function openOrder(t, restricted, readProduction) {
+async function openOrder(t, restricted, readProduction, mobile = false) {
   const ui = await createReactTestHarness(t)
   const [{ default: Drawer }, { JsonRpc }, { MemoryRouter }] = await Promise.all([
     import('./BusinessProgressDrawer.jsx'),
@@ -23,11 +23,11 @@ async function openOrder(t, restricted, readProduction) {
   }
   const actions = restricted ? [] : ['workflow.task.read']
   const adminProfile = { id: 4, permissions: actions, effective_session: { actions } }
-  const detail = createElement(Drawer, { selection: { view: 'orders', id: 1 }, adminProfile, canReadProduction: true, onClose() {} })
+  const detail = createElement(Drawer, { mobile, selection: { view: 'orders', id: 1 }, adminProfile, canReadProduction: true, onClose() {} })
   const future = { v7_startTransition: true, v7_relativeSplatPath: true }
   await ui.render(createElement(MemoryRouter, { future }, detail))
   await ui.flush()
-  const root = document.querySelector('.erp-progress-drawer--desktop')
+  const root = document.querySelector(mobile ? '.erp-progress-drawer--mobile' : '.erp-progress-drawer--desktop')
   assert.ok(root, '应打开订单进度')
   const button = (text) => [...root.querySelectorAll('button')].find((node) => node.textContent === text)
   const click = async (text) => {
@@ -129,3 +129,48 @@ test('生产单只在展开时读，收起后忽略旧响应，错单重试不�
   assert.equal(entry.getAttribute('aria-expanded'), 'false')
   assert.equal(root.querySelector('.erp-related-production'), null)
 })
+
+test('手机订单按需读取本单流程，返回时保留固定页签', async (t) => {
+  const { root, reads, click } = await openOrder(t, false, null, true)
+  const tabs = root.querySelector('[aria-label="进度明细分类"]')
+  assert.deepEqual([...tabs.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ['业务追溯', '本单任务', '本单流程'])
+  assert.ok(root.querySelector('.erp-order-inline'))
+  assert.equal(reads.some(({ method }) => method === 'list_tracking'), false)
+  await click('本单流程')
+  assert.ok(reads.some(({ method, params }) => method === 'list_tracking' && params.source_id === 1))
+  await click('业务追溯')
+  assert.equal(root.querySelector('[aria-label="进度明细分类"]'), tabs)
+})
+
+for (const mobile of [false, true]) {
+  for (const restricted of [false, true]) {
+    test(`${mobile ? '手机' : '桌面'}按授权展示${restricted ? 5 : 6}段，原位筛选保留业务明细`, async (t) => {
+      const { root, reads, ui } = await openOrder(t, restricted, null, mobile)
+      const region = root.querySelector('[aria-label="全生命周期单据血缘"]')
+      assert.ok(region)
+      const chips = [...region.querySelectorAll('button')]
+      assert.equal(chips.length, restricted ? 6 : 7)
+      const table = region.querySelector('table')
+      assert.match(table.textContent, /SO-0001/u)
+      assert.match(table.textContent, /SHP-LINK-01/u)
+      assert.match(root.textContent, /船头样 6 · 生产基数 806/u)
+      if (restricted) {
+        assert.match(region.textContent, /当前岗位范围不含财务结算段/u)
+        assert.doesNotMatch(region.textContent, /PAY-LINK|AR-LINK|CNY|PO-LINK/u)
+        assert.equal(region.querySelector('[aria-label="财务结算"]'), null)
+      } else {
+        assert.match(table.textContent, /QI-LINK-01/u)
+        assert.match(table.textContent, /未结 CNY 200/u)
+        assert.match(table.textContent, /CNY 950/u)
+      }
+      const shipment = region.querySelector('[aria-label="出货单"]')
+      await ui.act(async () => shipment.click())
+      assert.equal(table.querySelectorAll('tbody tr').length, 1)
+      assert.match(table.textContent, /财务已放行.*仓库已出货/u)
+      assert.ok(root.querySelector('[aria-label="本单卡点"]'))
+      await ui.act(async () => shipment.click())
+      assert.equal(table.querySelectorAll('tbody tr').length, restricted ? 2 : 9)
+      assert.deepEqual(reads.map(({ method }) => method), ['get_progress'])
+    })
+  }
+}

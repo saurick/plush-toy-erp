@@ -80,14 +80,17 @@ function DirectionSketch({ item, detailed = false }) {
 
 export default function DevConnectionDirections() {
   const [active, setActive] = useState(null)
+  const [preview, setPreview] = useState(null)
+  const shown = preview || active
   const trigger = useRef(null)
   const id = useId()
   const close = () => {
+    if (active) trigger.current?.focus({ preventScroll: true })
+    setPreview(null)
     setActive(null)
-    trigger.current?.focus({ preventScroll: true })
   }
   const onKeyDown = (event) => {
-    if (active && event.key === 'Escape') {
+    if (shown && event.key === 'Escape') {
       event.stopPropagation()
       close()
     }
@@ -105,10 +108,17 @@ export default function DevConnectionDirections() {
             key={item.key}
             type="button"
             className="erp-direction__item"
-            aria-controls={active === item ? id : undefined}
-            aria-expanded={active === item}
+            aria-controls={shown === item ? id : undefined}
+            data-related={preview === item || undefined}
+            onPointerEnter={(event) => { if (event.pointerType !== 'touch') setPreview(item) }}
+            onPointerLeave={() => setPreview(null)}
+            onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setPreview(item) }}
+            onBlur={() => setPreview(null)}
+            aria-pressed={active === item}
+            aria-expanded={shown === item}
             onKeyDown={onKeyDown}
             onClick={(event) => {
+              setPreview(null)
               trigger.current = event.currentTarget
               setActive(active === item ? null : item)
             }}
@@ -119,10 +129,10 @@ export default function DevConnectionDirections() {
           </button>
         ))}
       </div>
-      {active && (
+      {shown && (
         <div id={id} className="erp-direction__detail" aria-live="polite">
-          <DirectionSketch detailed item={active} />
-          <p>{active.detail}</p>
+          <DirectionSketch detailed item={shown} />
+          <p>{shown.detail}</p>
           <ToolbarButton onKeyDown={onKeyDown} onClick={close}>收起</ToolbarButton>
         </div>
       )}

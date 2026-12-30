@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Input, Space, Tag } from 'antd'
 import dayjs from 'dayjs'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { BusinessLineageEmptyState } from '@/erp/components/help/BusinessLineage.jsx'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
 import { resolveBusinessStatusCounts } from '../utils/businessStatusCounts.mjs'
 import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
+import { clearLinkedDocumentParams } from '../utils/relatedDocumentNavigation.mjs'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
@@ -40,10 +42,6 @@ import {
 } from '../components/business-list/BusinessListToolbarActions.jsx'
 import BusinessAttachmentModalButton from '../components/business-list/BusinessAttachmentModalButton.jsx'
 import BusinessDetailsModal from '../components/business-list/BusinessDetailsModal.jsx'
-import ProductionExceptionDecisionPanel from '../components/production-exceptions/ProductionExceptionDecisionPanel.jsx'
-import {
-  canReadProductionExceptionDecisions,
-} from '../utils/productionRecordViews.mjs'
 import { getBusinessModule } from '../config/businessModules.mjs'
 import { BusinessHelpLabel } from '../components/help/BusinessContextHelp.jsx'
 import useLatestRequestCoordinator from '../hooks/useLatestRequestCoordinator.js'
@@ -94,6 +92,7 @@ import {
   requireWorkflowProcessDecisionSubmission,
   workflowProcessDecisionAllowsApprovedQuantity,
 } from '../utils/workflowProcessDecision.mjs'
+import { buildTaskReasonMutation } from '../utils/desktopWorkflowTaskAction.mjs'
 
 function businessActionModalTitle(title, description) {
   return (
@@ -137,14 +136,6 @@ const MODULE_WORKFLOW_CONFIG = Object.freeze({
     ],
     payloadScope: 'production_scheduling_workflow_only',
   },
-  'production-exceptions': {
-    taskGroup: 'production_exception_decision_approval',
-    completionMessage:
-      '异常审批已完成；生产岗位仍需在异常来源记录中执行或冲正，任务完成本身不写生产或库存事实。',
-    emptyText: '暂无待审批的生产异常处置申请。',
-    ownerRoleOptions: [workflowRoleOption('boss')],
-    payloadScope: 'production_exception_decision_process_approval',
-  },
 
 })
 
@@ -184,8 +175,6 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
   const moduleItem = getBusinessModule(moduleKey)
   const config = MODULE_WORKFLOW_CONFIG[moduleKey]
   const outletContext = useOutletContext()
-  const productionRecordsWorkspace =
-    outletContext?.productionRecordsWorkspace || null
   const adminProfile = useMemo(
     () => outletContext?.adminProfile || {},
     [outletContext?.adminProfile]
@@ -244,32 +233,11 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
     adminProfile,
     PermissionCode.WORKFLOW_TASK_REJECT
   )
-  const isProductionExceptionPage = moduleKey === 'production-exceptions'
-  const canReadProductionExceptionRecords =
-    isProductionExceptionPage &&
-    canReadProductionExceptionDecisions(adminProfile)
-  const productionExceptionRefreshRef = useRef(null)
-  const isWorkflowTaskWorkspaceActive = !isProductionExceptionPage
 
-  useEffect(() => {
-    if (isWorkflowTaskWorkspaceActive) return
-    setDetailTask(null)
-    setTaskReasonModal(null)
-    setTaskReasonProcessContext(null)
-    setTaskReasonProcessContextState('idle')
-  }, [isWorkflowTaskWorkspaceActive])
-
-  const loadWorkflowTasks = useCallback(async () => {
+  const loadWorkflowTasks = useCallback(async (external = false) => {
     const request = beginLatestRequest('workflow-business-tasks')
     setTaskLoadFailed(false)
     setStatusCounts(null)
-    if (!isWorkflowTaskWorkspaceActive) {
-      if (request.isCurrent()) {
-        setLoading(false)
-        request.finish()
-      }
-      return false
-    }
     if (!config || !canReadWorkflowTasks) {
       if (request.isCurrent()) {
         setTasks([])
@@ -295,7 +263,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
         pagination,
       })
       const data = await listWorkflowTasks({ ...query, include_status_counts: true }, { signal: request.signal })
-      if (!request.isCurrent()) return false
+      if (!request.isCurrent()) return null
       const page = requireWorkflowBusinessTaskPage(data, {
         taskGroup: config.taskGroup,
         limit: query.limit,
@@ -331,13 +299,14 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
       }
       return true
     } catch (error) {
-      if (isRpcAbortError(error) || !request.isCurrent()) return false
+      if (isRpcAbortError(error) || !request.isCurrent()) return null
       setTasks([])
       setTotal(0)
       setSelectedTaskKeys([])
       setDetailTask(null)
-      showPageLoadError(error, `加载${moduleItem?.title || '当前页面'}任务失败`)
       setTaskLoadFailed(true)
+      if (external) throw error
+      showPageLoadError(error, `加载${moduleItem?.title || '当前页面'}任务失败`)
       return false
     } finally {
       if (request.isCurrent()) {
@@ -353,7 +322,6 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
     dueTo,
     keyword,
     hasRouteSourceContext,
-    isWorkflowTaskWorkspaceActive,
     moduleItem?.title,
     ownerRoleKey,
     pagination,
@@ -374,30 +342,20 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
     resetBusinessPaginationCurrent(setPagination)
   }, [linkedKeyword, setKeyword, setPagination])
 
-  useEffect(() => {
-    if (!moduleItem) return undefined
-    return outletContext?.registerPageRefresh?.(async () => {
-      if (
-        isProductionExceptionPage
-      ) {
-        const refreshed = await productionExceptionRefreshRef.current?.()
-        if (refreshed) {
-          message.success('异常处理申请已刷新')
-        }
-        return false
-      }
-      const refreshed = await loadWorkflowTasks()
-      if (refreshed) {
-        message.success(`${moduleItem.title}任务已刷新`)
-      }
-      return false
-    })
-  }, [
-    isProductionExceptionPage,
-    loadWorkflowTasks,
-    moduleItem,
-    outletContext,
-  ])
+  useEffect(
+    () => canReadWorkflowTasks && config
+      ? outletContext?.registerPageRefresh?.(() => loadWorkflowTasks(true))
+      : undefined,
+    [canReadWorkflowTasks, config, loadWorkflowTasks, outletContext]
+  )
+
+  const refreshAfterWrite = useCallback(async () => {
+    try {
+      await loadWorkflowTasks(true)
+    } catch {
+      message.warning('操作已成功但列表刷新失败，请手动刷新')
+    }
+  }, [loadWorkflowTasks])
 
   const selectedTasks = useMemo(
     () => tasks.filter((task) => selectedTaskKeys.includes(task.id)),
@@ -480,7 +438,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
     adminProfile,
     task: selectedTask,
     enabled: Boolean(
-      selectedTask && canReadWorkflowTasks && isWorkflowTaskWorkspaceActive
+      selectedTask && canReadWorkflowTasks
     ),
   })
   const selectedTaskReadonlyReason = selectedTaskActionAccess.loading
@@ -599,11 +557,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
             params,
           })
           message.success(config.completionMessage)
-          try {
-            await loadWorkflowTasks()
-          } catch {
-            message.warning('操作已成功但列表刷新失败，请手动刷新')
-          }
+          await refreshAfterWrite()
           return true
         } catch (error) {
           if (isWorkflowTaskMutationResultUnknown(error)) {
@@ -621,26 +575,19 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
     [
       config,
       loadWorkflowTasks,
+      refreshAfterWrite,
       moduleItem?.path,
       runMutationInFlight,
       verifyMutationAccess,
     ]
   )
 
-  const blockWorkflowTask = useCallback(
-    async (task, { reason = '' } = {}) => {
-      const scope = `${task.id}:block`
-      const operation = 'block'
-      const params = {
-        task_id: task.id,
-        expected_version: task.version,
-        action_key: operation,
-        reason,
-        payload: {
-          entry_path: moduleItem?.path || '',
-          surface_key: 'workflow_business_module',
-        },
-      }
+  const runTaskReasonAction = useCallback(
+    async (task, operation, mutate, reason) => {
+      const { scope, params, success, failure } = buildTaskReasonMutation(task, operation, reason, {
+        entry_path: moduleItem?.path || '',
+        surface_key: 'workflow_business_module',
+      })
       return runMutationInFlight(`task:${task.id}`, async () => {
         const accessVerified = await verifyMutationAccess({
           task,
@@ -656,21 +603,17 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
           await mutationAttemptsRef.current.run({
             scope,
             operation,
-            mutate: blockWorkflowTaskAction,
+            mutate,
             params,
           })
-          message.success('阻塞原因已记录')
-          try {
-            await loadWorkflowTasks()
-          } catch {
-            message.warning('操作已成功但列表刷新失败，请手动刷新')
-          }
+          message.success(success)
+          await refreshAfterWrite()
           return true
         } catch (error) {
           if (isWorkflowTaskMutationResultUnknown(error)) {
             message.warning('提交结果暂未确认，已保留本次操作，可直接重试')
           } else {
-            message.error(getActionErrorMessage(error, '标记阻塞失败'))
+            message.error(getActionErrorMessage(error, failure))
             await loadWorkflowTasks().catch(() => {})
           }
           return false
@@ -681,126 +624,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
     },
     [
       loadWorkflowTasks,
-      moduleItem?.path,
-      runMutationInFlight,
-      verifyMutationAccess,
-    ]
-  )
-
-  const rejectWorkflowTask = useCallback(
-    async (task, { reason = '' } = {}) => {
-      const scope = `${task.id}:reject`
-      const operation = 'reject'
-      const params = {
-        task_id: task.id,
-        expected_version: task.version,
-        action_key: operation,
-        reason,
-        payload: {
-          entry_path: moduleItem?.path || '',
-          surface_key: 'workflow_business_module',
-        },
-      }
-      return runMutationInFlight(`task:${task.id}`, async () => {
-        const accessVerified = await verifyMutationAccess({
-          task,
-          actionKey: operation,
-          reason,
-          scope,
-          operation,
-          params,
-        })
-        if (!accessVerified) return false
-        setTaskActionLoadingID(getTaskID(task))
-        try {
-          await mutationAttemptsRef.current.run({
-            scope,
-            operation,
-            mutate: rejectWorkflowTaskAction,
-            params,
-          })
-          message.success('退回原因已记录')
-          try {
-            await loadWorkflowTasks()
-          } catch {
-            message.warning('操作已成功但列表刷新失败，请手动刷新')
-          }
-          return true
-        } catch (error) {
-          if (isWorkflowTaskMutationResultUnknown(error)) {
-            message.warning('提交结果暂未确认，已保留本次操作，可直接重试')
-          } else {
-            message.error(getActionErrorMessage(error, '退回任务失败'))
-            await loadWorkflowTasks().catch(() => {})
-          }
-          return false
-        } finally {
-          setTaskActionLoadingID(0)
-        }
-      })
-    },
-    [
-      loadWorkflowTasks,
-      moduleItem?.path,
-      runMutationInFlight,
-      verifyMutationAccess,
-    ]
-  )
-
-  const resumeWorkflowTask = useCallback(
-    async (task, { reason = '' } = {}) => {
-      const scope = `${task.id}:resume`
-      const operation = 'resume'
-      const params = {
-        task_id: task.id,
-        expected_version: task.version,
-        action_key: operation,
-        reason,
-        payload: {
-          entry_path: moduleItem?.path || '',
-          surface_key: 'workflow_business_module',
-        },
-      }
-      return runMutationInFlight(`task:${task.id}`, async () => {
-        const accessVerified = await verifyMutationAccess({
-          task,
-          actionKey: operation,
-          reason,
-          scope,
-          operation,
-          params,
-        })
-        if (!accessVerified) return false
-        setTaskActionLoadingID(getTaskID(task))
-        try {
-          await mutationAttemptsRef.current.run({
-            scope,
-            operation,
-            mutate: resumeWorkflowTaskAction,
-            params,
-          })
-          message.success('任务已解除阻塞')
-          try {
-            await loadWorkflowTasks()
-          } catch {
-            message.warning('操作已成功但列表刷新失败，请手动刷新')
-          }
-          return true
-        } catch (error) {
-          if (isWorkflowTaskMutationResultUnknown(error)) {
-            message.warning('提交结果暂未确认，已保留本次操作，可直接重试')
-          } else {
-            message.error(getActionErrorMessage(error, '解除任务阻塞失败'))
-            await loadWorkflowTasks().catch(() => {})
-          }
-          return false
-        } finally {
-          setTaskActionLoadingID(0)
-        }
-      })
-    },
-    [
-      loadWorkflowTasks,
+      refreshAfterWrite,
       moduleItem?.path,
       runMutationInFlight,
       verifyMutationAccess,
@@ -840,11 +664,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
             params,
           })
           message.success('催办已记录')
-          try {
-            await loadWorkflowTasks()
-          } catch {
-            message.warning('操作已成功但列表刷新失败，请手动刷新')
-          }
+          await refreshAfterWrite()
           return true
         } catch (error) {
           if (isWorkflowTaskMutationResultUnknown(error)) {
@@ -861,6 +681,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
     },
     [
       loadWorkflowTasks,
+      refreshAfterWrite,
       moduleItem?.path,
       runMutationInFlight,
       verifyMutationAccess,
@@ -915,21 +736,19 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
         reason,
       })
     } else if (taskReasonModal.mode === 'block') {
-      succeeded = await blockWorkflowTask(selectedTask, { reason })
+      succeeded = await runTaskReasonAction(selectedTask, 'block', blockWorkflowTaskAction, reason)
     } else if (taskReasonModal.mode === 'reject') {
-      succeeded = await rejectWorkflowTask(selectedTask, { reason })
+      succeeded = await runTaskReasonAction(selectedTask, 'reject', rejectWorkflowTaskAction, reason)
     } else if (taskReasonModal.mode === 'resume') {
-      succeeded = await resumeWorkflowTask(selectedTask, { reason })
+      succeeded = await runTaskReasonAction(selectedTask, 'resume', resumeWorkflowTaskAction, reason)
     } else if (taskReasonModal.mode === 'urge') {
       succeeded = await urgeWorkflowTaskFromPage(selectedTask, { reason })
     }
     if (succeeded) closeTaskReasonModal()
   }, [
-    blockWorkflowTask,
     closeTaskReasonModal,
     completeWorkflowTask,
-    rejectWorkflowTask,
-    resumeWorkflowTask,
+    runTaskReasonAction,
     selectedTask,
     taskReasonModal,
     taskReasonProcessContext,
@@ -1006,8 +825,8 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
         },
         {
           align: 'left',
-          title: '原因 / 备注',
-          exportTitle: '原因 / 备注',
+          title: '原因与备注',
+          exportTitle: '原因与备注',
           dataIndex: 'blocked_reason',
           key: 'reason',
           width: 340,
@@ -1030,27 +849,29 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
     dueFrom || dueTo,
     hasRouteSourceContext,
   ].filter(Boolean).length
-  const clearFilters = useCallback(() => {
+  const clearFilters = useCallback((includeSearch = false) => {
     setOwnerRoleKey('')
     setDueFrom('')
     setDueTo('')
-    const nextParams = new URLSearchParams(searchParams)
+    const nextParams = includeSearch === true ? clearLinkedDocumentParams(searchParams) : new URLSearchParams(searchParams)
     nextParams.delete('source_type')
     nextParams.delete('source_id')
+    if (includeSearch === true) {
+      setKeyword('')
+      setStatus('')
+    }
     setSearchParams(nextParams, { replace: true })
     resetBusinessPaginationCurrent(setPagination)
   }, [
     searchParams,
     setSearchParams,
+    setKeyword,
+    setStatus,
     setOwnerRoleKey,
     setDueFrom,
     setDueTo,
     setPagination,
   ])
-  const handleProductionExceptionRefreshReady = useCallback((refresh) => {
-    productionExceptionRefreshRef.current = refresh
-  }, [])
-
   if (!moduleItem || !config) {
     return (
       <BusinessPageLayout>
@@ -1058,8 +879,8 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
           type="warning"
           showIcon
           message="页面暂不可用"
-          description="请返回工作概览或联系管理员。"
-          action={<Button onClick={() => navigate('/erp/dashboard')}>返回工作概览</Button>}
+          description="请返回首页或联系管理员。"
+          action={<Button onClick={() => navigate('/erp/dashboard')}>返回首页</Button>}
         />
       </BusinessPageLayout>
     )
@@ -1068,6 +889,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
   const workflowTaskWorkspace = (
     <>
       <BusinessOperationPanel
+        lineage={{ pageKey: moduleKey }}
         compact
         onClearFilters={clearFilters}
         activeFilterCount={activeFilterCount}
@@ -1357,7 +1179,14 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
         dataSource={tasks}
         scroll={{ x: 1000 }}
         emptyDescription={
-          !canReadWorkflowTasks ? '当前账号不能查看此类任务。' : taskLoadFailed ? <span role="alert">任务读取失败，<Button type="link" onClick={loadWorkflowTasks}>重新读取</Button></span> : config.emptyText
+          !canReadWorkflowTasks ? '当前账号不能查看此类任务。' : taskLoadFailed ? <span role="alert">任务读取失败，<Button type="link" onClick={() => loadWorkflowTasks()}>重新读取</Button></span> : (
+            <BusinessLineageEmptyState
+              pageKey={moduleKey}
+              filtered={Boolean(activeFilterCount || keyword || status)}
+              onClear={() => clearFilters(true)}
+            >{config.emptyText}
+            </BusinessLineageEmptyState>
+          )
         }
         rowSelection={{
           type: 'radio',
@@ -1504,39 +1333,10 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
     </>
   )
 
-  const LayoutRoot = productionRecordsWorkspace
-    ? React.Fragment
-    : BusinessPageLayout
-  const layoutProps = productionRecordsWorkspace
-    ? {}
-    : { className: 'erp-workflow-business-page' }
-
   return (
-    <LayoutRoot {...layoutProps}>
-      {productionRecordsWorkspace ? null : (
-        <PageHeaderCard
-          title={moduleItem.title}
-          helpKey={moduleKey}
-          compact
-        />
-      )}
-
-      {isProductionExceptionPage ? (
-        canReadProductionExceptionRecords ? (
-          <ProductionExceptionDecisionPanel
-            adminProfile={adminProfile}
-            onRefreshReady={handleProductionExceptionRefreshReady}
-          />
-        ) : (
-          <Alert
-            type="info"
-            showIcon
-            message="当前账号可在任务管理处理获准的审批事项。"
-            action={<Button onClick={() => navigate('/erp/task-board?mode=approval')}>前往任务管理</Button>}
-          />
-        )
-      ) : workflowTaskWorkspace}
-
-    </LayoutRoot>
+    <BusinessPageLayout className="erp-workflow-business-page">
+      <PageHeaderCard title={moduleItem.title} helpKey={moduleKey} compact />
+      {workflowTaskWorkspace}
+    </BusinessPageLayout>
   )
 }

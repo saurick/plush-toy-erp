@@ -177,14 +177,36 @@
 
 /* 组间预留两侧各 12px，竖线绝对定位，换行时显隐不会改变可用宽度。 */
 [data-workbench-area="operations"],
+[data-demo-workbench-area="operations"],
 [data-workbench-list] {
   --erp-control-height: max(36px, var(--erp-touch-target, 0px));
   --erp-form-control-height: var(--erp-control-height);
   --workbench-group-gap: 25px;
 }
 
+[data-workbench-area='operations'] .erp-choice-popover__trigger[data-picker='fixed'] > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-workbench-area='operations'] .erp-business-toolbar-button.ant-btn,
+[data-workbench-list] .erp-business-toolbar-button.ant-btn,
+[data-demo-workbench-area='operations'] .erp-business-toolbar-button.ant-btn {
+  padding-inline: 12px;
+}
+
+[data-workbench-area='operations'] .erp-sliding-tab-list.erp-navigation-tabs--boxed > [role='tab'],
+[data-workbench-area='operations'] .erp-formula-ref {
+  min-height: var(--erp-control-height);
+  padding: 0 12px;
+  font-size: var(--erp-font-body);
+}
+
 [data-workbench-area="operations"] [data-workbench-groups],
-[data-workbench-area="operations"][data-workbench-groups] {
+[data-workbench-area="operations"][data-workbench-groups],
+[data-demo-workbench-area="operations"][data-workbench-groups] {
   column-gap: var(--workbench-group-gap);
 }
 

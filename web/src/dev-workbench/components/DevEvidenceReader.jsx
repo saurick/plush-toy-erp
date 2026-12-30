@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { FilePdfOutlined, FileTextOutlined, PictureOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons'
 import { Button, Space } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import Table from '@/common/components/table/AppTable'
 import SearchInput from '@/common/components/SearchInput'
@@ -172,6 +173,7 @@ function HandoffReceipt({ receipt }) {
 }
 
 function Handoff({ receipt }) {
+  const [section, select] = useState('database')
   const { entries, browserRPC } = receipt
   const [all, setAll] = useState(false)
   const actions = browserRPC.filter(({ method }) => Object.hasOwn(operations, method))
@@ -179,10 +181,20 @@ function Handoff({ receipt }) {
   const pagination = useWorkbenchPagination(requests.length, all)
   return (
     <div className="erp-evidence-records">
-      <section>
+      <Segmented
+        aria-label="交接对照内容"
+        value={section}
+        onChange={select}
+        options={[
+          { value: 'database', label: '数据库读回' },
+          { value: 'tasks', label: '任务入口' },
+          { value: 'requests', label: '页面请求' },
+        ]}
+      />
+      <section hidden={section !== 'database'}>
         <h3>数据库读回 · {receipt.stages.length} 次</h3>
         <div className="erp-dev-tool-table-wrap">
-          <table className="erp-dev-tool-table" data-table-lines="appearance" data-layout="compact" aria-label="数据库读回">
+          <AppReadTable className="erp-dev-tool-table" data-layout="compact" aria-label="数据库读回">
             <colgroup><col width="25%" /><col width="43%" /><col width="32%" /></colgroup>
             <thead><tr><th>执行后</th><th>行号 · 质检 · 余额</th><th>整单流水与退厂</th></tr></thead>
             <tbody>
@@ -206,10 +218,10 @@ function Handoff({ receipt }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AppReadTable>
         </div>
       </section>
-      <section>
+      <section hidden={section !== 'tasks'}>
         <h3>任务入口 · {entries.length} 项</h3>
         <Table
           size="small"
@@ -223,7 +235,7 @@ function Handoff({ receipt }) {
           ]}
         />
       </section>
-      <section>
+      <section hidden={section !== 'requests'}>
         <Space wrap>
           <h3>页面请求 · {requests.length} 次</h3>
           {actions.length > 0 && actions.length < browserRPC.length ? (

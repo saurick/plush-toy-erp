@@ -262,13 +262,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskDoneRetryReconcilesMissi
 	nextNodeID := 21
 	downstreamErr := errors.New("workflow task storage temporarily unavailable")
 	processRepo := &memProcessRuntimeRepo{
-		process: &ProcessInstance{
-			ID:              processID,
-			Status:          ProcessStatusActive,
-			BusinessRefType: "sales_order",
-			BusinessRefID:   1001,
-			ConfigRevision:  "yoyoosun-rev-1",
-		},
+		process: activeSalesOrderProcess(processID),
 		nodes: []*ProcessNodeInstance{
 			{
 				ID:                nodeID,
@@ -421,14 +415,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskRejectsBlockedNode(t *te
 			Version:           2,
 		},
 	}
-	workflowRepo := &stubWorkflowRepo{
-		currentTask: &WorkflowTask{
-			ID:                    99,
-			TaskStatusKey:         "done",
-			ProcessInstanceID:     &processID,
-			ProcessNodeInstanceID: &nodeID,
-		},
-	}
+	workflowRepo := completedWorkflowTaskRepo(&processID, &nodeID)
 	uc := NewProcessRuntimeUsecase(processRepo, workflowRepo)
 
 	_, err := uc.CompleteLinkedWorkflowTask(context.Background(), &ProcessLinkedWorkflowTaskCompletion{

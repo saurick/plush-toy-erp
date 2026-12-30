@@ -246,7 +246,7 @@ export function createHighFidelityScenarios({
     },
     ...[
       '/__dev',
-      '/__dev/product-engineering',
+      '/__dev/flow-explorer',
       '/__dev/quality',
       '/__dev/delivery',
       '/__dev/ui-design',

@@ -12,7 +12,6 @@ import {
   ApartmentOutlined,
   AppstoreOutlined,
   BarChartOutlined,
-  BranchesOutlined,
   DatabaseOutlined,
   FileSearchOutlined,
   HistoryOutlined,
@@ -36,8 +35,7 @@ import {
 } from '@ant-design/icons'
 import { Alert, Button, Dropdown, Grid, Layout, Menu, Space, Tag, Tooltip, Typography } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { resolveTrackingRoute } from '../utils/workflowTrackingFilters.mjs'
-import { getWorkbenchSummaryOptions } from '../utils/workbenchSummary.mjs'
+import { desktopSummaryOptions } from '../utils/workbenchSummary.mjs'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import WorkflowTaskBusinessWorkspace from './workflow/WorkflowTaskBusinessWorkspace.jsx'
 import { RpcDomain } from '../../common/consts/rpcMethods.generated.mjs'
@@ -109,7 +107,6 @@ import { buildRoleGuidedNavigation } from '../config/roleGuidedNavigation.mjs'
 import {
   getUtilityNavigationSections,
   getNavigationSections,
-  navigationItemRegistry,
   getProductCoreNavigationSections,
 } from '../config/seedData.mjs'
 import { getEffectiveSession } from '../api/customerConfigApi.mjs'
@@ -117,10 +114,11 @@ import {
   DEFAULT_DESKTOP_ENTRY,
   resolveCurrentNavigationEntry,
   resolveDesktopHomeEntry,
+  filterWorkCenterSections,
+  desktopEntryPath,
 } from '../utils/currentNavigationEntry.mjs'
 import { getAdminAccountName } from '../utils/adminIdentity.mjs'
 import { getHistoryCenterSources } from '../utils/historyRecordCatalog.mjs'
-import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { hasActionPermission } from '../utils/masterDataOrderView.mjs'
 import {
   CUSTOMER_RUNTIME_GATE,
@@ -182,18 +180,15 @@ function SplitMenuGrip({ onDragPage }) {
   )
 }
 
-const trackingPath = '/erp/task-board?tracking=visible'
 const workCenterMenuHints = {
-  'global-dashboard': '查看待办数量和业务汇总',
-  'task-board': '办理任务和审批，在任务查询查看经办人和处理记录',
-  'work-tracking': '流程追溯查审批记录，异常跟踪查处理进度',
+  'global-dashboard': '核对获准的业务汇总与经营统计',
+  'task-board': '个人全部待办，含各责任岗位及指派给我的任务。任务查询、流程追溯与异常跟踪',
   'business-dashboard': '进入业务追溯核对交期、生产进度和实际出货量',
 }
 const navIconRegistry = {
   'workspace-home': <HomeOutlined aria-hidden />,
   'global-dashboard': <HomeOutlined aria-hidden />,
   'task-board': <ScheduleOutlined aria-hidden />,
-  'work-tracking': <BranchesOutlined aria-hidden />,
   'business-dashboard': <BarChartOutlined aria-hidden />,
   'module:master': <DatabaseOutlined aria-hidden />,
   'module:sales': <ShoppingOutlined aria-hidden />,
@@ -213,8 +208,8 @@ const navIconRegistry = {
 
 const productCoreReviewFallbackByPageKey = {
   'business-dashboard': {
-    title: '进度看板',
-    description: '进度看板按订单和生产单查看进展、交期与关联任务。',
+    title: '交付进度',
+    description: '交付进度按订单和生产单查看进展、交期与关联任务。',
     currentScope: ['订单交付', '生产执行', '进度追溯', '来源权限'],
   },
 }
@@ -917,17 +912,10 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     customerNavigationPresentation === 'role_guided' &&
     !isSuperAdmin &&
     !shouldUseProductCoreNavigation
-  const useTaskHome = !shouldUseProductCoreNavigation && !isLocalCustomerDesktopPreview &&
-    !getWorkbenchSummaryOptions(adminProfile).length &&
-    visibleSections.some(({ items }) => items.some(({ key }) => key === 'task-board'))
-  const desktopEntrySections = useMemo(
-    () => useTaskHome
-      ? visibleSections.map((section) => ({
-          ...section, items: section.items.filter(({ key }) => key !== 'global-dashboard'),
-        })).filter(({ items }) => items.length)
-      : visibleSections,
-    [visibleSections, useTaskHome]
-  )
+  const desktopEntrySections = useMemo(() => {
+    if (shouldUseProductCoreNavigation || isLocalCustomerDesktopPreview) return visibleSections
+    return filterWorkCenterSections(visibleSections, adminProfile, allowedMenuPaths)
+  }, [visibleSections, adminProfile, allowedMenuPaths, shouldUseProductCoreNavigation, isLocalCustomerDesktopPreview])
   const sidebarVisibleSections = useMemo(() => getSidebarNavigationSections(desktopEntrySections), [desktopEntrySections])
   const moduleSidebarSections = useMemo(
     () => projectBusinessModuleSections(sidebarVisibleSections),
@@ -957,12 +945,8 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     [visibleSections]
   )
   const desktopHomeEntry = useMemo(
-    () =>
-      resolveDesktopHomeEntry({
-        navigationSections: sidebarVisibleSections,
-        ...(useTaskHome ? { fallbackEntry: navigationItemRegistry['task-board'] } : {}),
-      }),
-    [sidebarVisibleSections, useTaskHome]
+    () => resolveDesktopHomeEntry({ navigationSections: sidebarVisibleSections }),
+    [sidebarVisibleSections]
   )
   const visibleMenuPaths = useMemo(
     () =>
@@ -1004,8 +988,14 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     [location.pathname]
   )
 
+  const legacyStatistics = location.pathname === '/erp/business-dashboard' &&
+    new URLSearchParams(location.search).get('view') === 'statistics' &&
+    desktopEntrySections.some(({ items }) => items.some(({ key }) => key === 'global-dashboard')) &&
+    desktopSummaryOptions(adminProfile, allowedMenuPaths).some(({ value }) => value === 'statistics')
   const currentPageShouldRedirect = useMemo(() => {
-    if (useTaskHome && location.pathname === '/erp/dashboard') return true
+    if (legacyStatistics) return true
+    if (!profileLoading && ['/erp/dashboard', '/erp/business-dashboard'].includes(location.pathname) &&
+      !desktopEntrySections.some((section) => section.items.some((item) => item.path === location.pathname))) return true
     if (currentEntry?.access === 'history') {
       return !profileLoading && !visibleSections.some((section) =>
         section.items.some((item) => item.path === currentEntry.path)
@@ -1024,7 +1014,8 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
       currentNavigationMatched: currentNavigationEntry.matched,
     })
   }, [
-    useTaskHome,
+    legacyStatistics,
+    desktopEntrySections,
     location.pathname,
     profileLoading,
     adminProfile,
@@ -1046,19 +1037,26 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     ) {
       return
     }
-    const fallbackPath = useTaskHome && location.pathname === '/erp/dashboard'
-      ? '/erp/task-board?mode=todo'
-      : visibleSections[0]?.items[0]?.path || ''
+    if (legacyStatistics) {
+      const next = new URLSearchParams(location.search)
+      next.delete('view')
+      next.set('summary', 'statistics')
+      navigate(`/erp/dashboard?${next}`, { replace: true })
+      return
+    }
+    const fallbackPath = sidebarVisibleSections.length ? desktopHomeEntry.path : ''
     if (fallbackPath && fallbackPath !== location.pathname) {
       navigate(fallbackPath, { replace: true })
     }
   }, [
     currentPageShouldRedirect,
+    legacyStatistics,
+    location.search,
     customerRuntimeGate,
     location.pathname,
     navigate,
-    useTaskHome,
-    visibleSections,
+    desktopHomeEntry,
+    sidebarVisibleSections,
   ])
 
   const taskCount = useDesktopTaskCount({
@@ -1072,16 +1070,13 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     pathname: location.pathname,
   })
 
-  // 工作跟踪是已授权任务入口的另一种视图，沿用任务页和任务读取权限。
-  const trackingVisible = !shouldUseProductCoreNavigation &&
-    hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ) &&
-    sidebarVisibleSections.some(({ items }) => items.some(({ key }) => key === 'task-board'))
   const showSplitMenuGrip = splitOpen && wideDesktop === true
   const menuItems = useMemo(() => {
     const buildMenuLeaf = (item) => {
       const taskEntry = item.path === '/erp/task-board' && taskCount.enabled
       const hint = workCenterMenuHints[item.key]
-      const countDescription = taskEntry ? navigationCountDescription(taskCount) : null
+      const badge = { ...taskCount, label: '个人全部待办' }
+      const countDescription = taskEntry ? navigationCountDescription(badge) : null
       const icon = navIconRegistry[item.sidebarKey || item.key] || (
         <AppstoreOutlined aria-hidden />
       )
@@ -1090,7 +1085,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
         icon: taskEntry ? (
           <span className="erp-menu-task-icon">
             <span className="erp-menu-task-glyph">{icon}</span>
-            <NavigationCountBadge {...taskCount} />
+            <NavigationCountBadge {...badge} />
           </span>
         ) : (
           icon
@@ -1101,7 +1096,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
               {taskEntry ? (
                 <span className="erp-menu-task-label">
                   <span>{item.label}</span>
-                  <NavigationCountBadge {...taskCount} />
+                  <NavigationCountBadge {...badge} />
                 </span>
               ) : item.label}
             </span>
@@ -1120,9 +1115,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
         ].filter(Boolean).join('；') || undefined,
       }
     }
-    const menuLeaves = (items) => items.flatMap((item) => trackingVisible && item.key === 'task-board'
-      ? [buildMenuLeaf(item), buildMenuLeaf({ key: 'work-tracking', label: '工作跟踪', path: trackingPath })]
-      : [buildMenuLeaf(item)])
+    const menuLeaves = (items) => items.map(buildMenuLeaf)
     const buildMenuGroup = (section) => ({
       type: 'group',
       key: `group-${section.key || section.title}`,
@@ -1168,7 +1161,6 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     taskCount,
     splitOpen,
     showSplitMenuGrip,
-    trackingVisible,
   ])
 
   const sidebarNavigationEntry = splitOpen && activeSplitSide === 'right' && splitRightLocation
@@ -1178,12 +1170,9 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     sidebarNavigationEntry.entry?.sidebarParentPath || sidebarNavigationEntry.menuPath
   )
 
-  const sidebarParams = new URLSearchParams((splitOpen && activeSplitSide === 'right' && splitRightLocation || location).search)
-  const isTrackingMenu = trackingVisible && currentSidebarPath === '/erp/task-board' &&
-    resolveTrackingRoute(sidebarParams).workTracking
   const selectedKeys =
     sidebarNavigationEntry.matched && currentSidebarPath
-      ? [isTrackingMenu ? trackingPath : currentSidebarPath]
+      ? [currentSidebarPath]
       : []
   const hideCurrentEntryPageHead = hasSelfContainedBusinessPageHead(
     currentEntry?.path
@@ -1247,12 +1236,9 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     }
   }, [currentPageShouldRedirect, location, pageUIState])
 
-  // 待处理入口与侧栏按同一责任范围计数。读取失败时保留跳转，避免把未知数量当作零。
-  const desktopTodoCount = taskCount.error ? null : taskCount.count ?? undefined
   const outletContext = useMemo(
     () => ({
       adminProfile,
-      desktopTodoCount,
       workflowTaskNavigation: taskNavigation,
       allowedMenuPaths,
       visibleMenuPaths,
@@ -1267,7 +1253,6 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     }),
     [
       adminProfile,
-      desktopTodoCount,
       taskNavigation,
       allowedMenuPaths,
       visibleMenuPaths,
@@ -1314,10 +1299,10 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     setRefreshingCurrentPage(true)
     try {
       const refreshed = await pageRefreshHandler()
-      if (refreshed !== false) {
+      if (refreshed !== false && refreshed !== null) {
         notifyProductImagesChanged()
         taskCount.refresh()
-        message.success('当前页面数据已刷新')
+        if (refreshed === true) message.success('当前页面数据已刷新')
       }
     } catch (error) {
       message.error(getActionErrorMessage(error, '刷新当前页面数据'))
@@ -1367,7 +1352,6 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
   }
 
   const handleModuleMenuNavigate = (key) => {
-    if (trackingVisible && key === trackingPath) return handleNavigate(trackingPath)
     const items = useRoleGuidedNavigation
       ? [
           ...roleGuidedNavigation.dashboardItems,
@@ -1377,9 +1361,9 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
       : moduleSidebarSections.flatMap((section) => section.items)
     const item = items.find((entry) => (entry.sidebarKey || entry.path) === key)
     if (item) {
-      if (item.path === '/erp/task-board' && taskCount.enabled) {
+      if (item.path === '/erp/task-board') {
         if (taskCount.error) taskCount.refresh()
-        handleNavigate('/erp/task-board?mode=todo')
+        handleNavigate(desktopEntryPath(item))
         return
       }
       if (splitOpen && activeSplitSide === 'right') {
@@ -1439,7 +1423,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
           aria-label={`返回首页：${desktopHomeEntry.label || DEFAULT_DESKTOP_ENTRY.label}`}
           title={`返回${desktopHomeEntry.label || DEFAULT_DESKTOP_ENTRY.label}`}
           data-testid="desktop-home-entry"
-          onClick={() => handleNavigate(useTaskHome ? '/erp/task-board?mode=todo' : desktopHomeEntry.path)}
+          onClick={() => handleNavigate(desktopHomeEntry.path)}
         >
           <div className="erp-admin-brand__logo">
             <span className="erp-admin-brand__logo-mark">
@@ -1536,8 +1520,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
       disabled: loggingOut,
     },
   ].filter(Boolean)
-  const noVisibleMenus =
-    getSidebarNavigationSections(permissionGovernedVisibleSections).length === 0
+  const noVisibleMenus = sidebarVisibleSections.length === 0
   const shouldBlockOutlet = currentPageShouldRedirect
   const shouldGuardProductCoreBusinessData =
     shouldGuardCustomerBusinessPageRuntime({
@@ -1580,7 +1563,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     return (
       <div data-customer-runtime-bootstrap="true">
         <Loading
-          title="正在进入工作概览"
+          title="正在进入业务汇总"
           description="正在准备您的工作内容，请稍候..."
           fullscreen
           className="loading-page--erp"
@@ -1672,7 +1655,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
                   showIcon
                   data-local-customer-desktop-preview="true"
                   message="本地功能预览"
-                  description="当前尚未启用客户业务设置，只能查看页面和功能；工作概览、任务管理和业务数据暂时不能使用。"
+                  description="当前尚未启用客户业务设置，只能查看页面和功能；业务汇总、任务管理和业务数据暂时不能使用。"
                 />
               ) : null}
 
@@ -1718,6 +1701,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
                     {!shouldBlockOutlet && !shouldGuardProductCoreBusinessData && !taskNavigation ? (
                       <BusinessModuleTabs
                         workspace={pendingModuleWorkspace}
+                        pageContext={outletContext}
                         cache={pageUIState.values}
                         onNavigate={(path) => handleNavigate(path, undefined, true)}
                         helpKey={currentEntry?.pageKey || currentEntry?.key}

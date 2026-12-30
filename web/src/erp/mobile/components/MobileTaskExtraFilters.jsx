@@ -1,6 +1,6 @@
 import React from 'react'
 import MobileFilterChoices from './MobileFilterChoices.jsx'
-import { WORKFLOW_TASK_DUE_OPTIONS } from '../../utils/workflowTaskListFilters.mjs'
+import { WORKFLOW_TASK_DUE_OPTIONS, WORKFLOW_TASK_ROUTE_OPTIONS } from '../../utils/workflowTaskListFilters.mjs'
 import { businessDocumentTypeOptions, getBusinessDocumentTypeKey } from '../../config/businessModules.mjs'
 
 export default function MobileTaskExtraFilters({
@@ -15,6 +15,12 @@ export default function MobileTaskExtraFilters({
   const selectedSource = getBusinessDocumentTypeKey(options.sourceType)
   return (
     <>
+      <MobileFilterChoices
+        label="任务路线"
+        value={options.routeRole || 'all'}
+        options={WORKFLOW_TASK_ROUTE_OPTIONS}
+        onChange={(routeRole) => onChange({ routeRole: routeRole === 'all' ? '' : routeRole })}
+      />
       {showDue && (
       <MobileFilterChoices
         label="截止时间"

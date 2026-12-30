@@ -80,14 +80,15 @@ export function useVersionCenterState() {
       ? originalTrigger
       : workspaceRef.current?.querySelector('.erp-dev-page-header [role="tab"][aria-selected="true"]')
     const { activeElement } = document
-    // 从交付核对打开时，回执关闭后外层阅读面板会先接收焦点。
-    // 仅在面板自身聚焦时归还给入口，保留用户已经移到其他控件的焦点。
+    // 关闭回执时，焦点可能先回到外层阅读面板或来源页签的正文。
+    // 仅从入口自身的容器归还焦点，保留用户已经移到其他控件的焦点。
     if (
       !trigger?.isConnected ||
       (activeElement &&
         activeElement !== document.body &&
         activeElement !== trigger &&
         activeElement !== trigger.closest('[role="dialog"]') &&
+        activeElement !== trigger.closest('[role="tabpanel"]') &&
         activeElement.isConnected)
     ) {
       return false

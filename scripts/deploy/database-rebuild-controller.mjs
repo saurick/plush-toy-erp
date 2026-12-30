@@ -6,7 +6,6 @@ import {
 } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 
 import {
   buildDatabaseRebuildManifest,
@@ -27,6 +26,8 @@ import { capacityBlockerMessage } from "./target-readonly-execution.mjs";
 import { runTargetPreflight } from "./target-preflight.mjs";
 import { classifyGitAncestryRelation } from "./git-ancestry-relation.mjs";
 import { getDeploymentTarget, assertDatabaseRebuildAllowed } from "./deployment-targets.mjs";
+import { isMainModule } from "../lib/cli.mjs";
+import { parseDeploymentArgs } from "./deployment-args.mjs";
 
 const MAX_MANIFEST_BYTES = 512 * 1024;
 
@@ -195,68 +196,12 @@ export function prepareDatabaseRebuild(
 }
 
 export function parseDatabaseRebuildControllerArgs(argv) {
-  const options = {
-    releaseManifest: "",
-    target: "",
-    idempotencyKey: "",
-    retryOfOperationId: null,
-    json: false,
-    help: false,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === "--json") {
-      options.json = true;
-      continue;
-    }
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (
-      [
-        "--release-manifest",
-        "--target",
-        "--idempotency-key",
-        "--retry-of-operation-id",
-      ].includes(token)
-    ) {
-      const value = argv[index + 1];
-      if (!value || value.startsWith("--")) {
-        throw new Error(`${token} requires a value`);
-      }
-      const key = token
-        .slice(2)
-        .replace(/-([a-z])/gu, (_match, letter) => letter.toUpperCase());
-      options[key] = value;
-      index += 1;
-      continue;
-    }
-    throw new Error(`unsupported argument: ${token}`);
-  }
-  if (
-    !options.help &&
-    (!options.releaseManifest || !options.target || !options.idempotencyKey)
-  ) {
-    throw new Error(
-      "--release-manifest, --target and --idempotency-key are required",
-    );
-  }
-  return options;
+  return parseDeploymentArgs(argv, [
+    "--release-manifest", "--target", "--idempotency-key",
+  ], ["--retry-of-operation-id"]);
 }
 
-function isMainModule() {
-  try {
-    return (
-      realpathSync(fileURLToPath(import.meta.url)) ===
-      realpathSync(process.argv[1])
-    );
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   try {
     const options = parseDatabaseRebuildControllerArgs(process.argv.slice(2));
     if (options.help) {

@@ -28,10 +28,11 @@ import {
   manualAcceptanceTargetConfirmation,
   resolveManualAcceptanceTarget,
 } from "./manual-acceptance-target-policy.mjs";
+import { runtimeIdentityResponse } from "./test-fixtures/runtime-identity.mjs";
 
 const CONFIG_HASH = "a".repeat(64);
 const CONFIRMATION =
-  "APPLY_SIMULATED_MANUAL_ACCEPTANCE_DATA:customer-trial-133:2026.11.07-v9:20261107-V9";
+  "APPLY_SIMULATED_MANUAL_ACCEPTANCE_DATA:customer-trial-133:2026.12.29-v10:20261229-V10";
 const ATTESTATION = Object.freeze({
   target: CUSTOMER_TRIAL_133_TARGET,
   origin: CUSTOMER_TRIAL_133_ORIGIN,
@@ -109,18 +110,7 @@ function buildFetch({
         method: "runtime_identity_precondition",
         params: {},
       });
-      return {
-        ok: true,
-        status: 200,
-        redirected: false,
-        headers: {
-          get: (name) =>
-            name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-        },
-        async text() {
-          return "runtime identity matched";
-        },
-      };
+      return runtimeIdentityResponse();
     }
     const body = JSON.parse(init.body);
     calls.push({ url, init, ...body });
@@ -291,11 +281,11 @@ test("builds a stable, explicit trial manifest without mutating preview input", 
   );
   assert.equal(manifest.compiled_snapshot.target, CUSTOMER_TRIAL_133_TARGET);
   assert.equal(manifest.compiled_snapshot.package.status, "draft");
-  assert.equal(CUSTOMER_CONFIG_DATA_VERSION, "2026.11.07-v9");
-  assert.equal(CUSTOMER_CONFIG_RUN_ID, "20261107-V9");
+  assert.equal(CUSTOMER_CONFIG_DATA_VERSION, "2026.12.29-v10");
+  assert.equal(CUSTOMER_CONFIG_RUN_ID, "20261229-V10");
   assert.equal(
     CUSTOMER_CONFIG_PRODUCT_VERSION,
-    "customer-trial-133-test-2026.11.07-v9",
+    "customer-trial-133-test-2026.12.29-v10",
   );
   assert.match(
     CUSTOMER_CONFIG_REVISION,
@@ -434,7 +424,7 @@ test("v1 customer-trial identity is rejected instead of retained as an alias", a
         dataVersion: "2026.07.15-v1",
         runId: CUSTOMER_CONFIG_RUN_ID,
       }),
-    /dataVersion must be 2026\.11\.07-v9/u,
+    /dataVersion must be 2026\.12\.29-v10/u,
   );
   assert.throws(
     () =>
@@ -442,7 +432,7 @@ test("v1 customer-trial identity is rejected instead of retained as an alias", a
         dataVersion: CUSTOMER_CONFIG_DATA_VERSION,
         runId: "20260715-V1",
       }),
-    /runId must be 20261107-V9/u,
+    /runId must be 20261229-V10/u,
   );
 
   const currentManifest = buildCustomerTrial133Manifest(previewManifest());
@@ -454,7 +444,7 @@ test("v1 customer-trial identity is rejected instead of retained as an alias", a
         dataVersion: "2026.07.15-v1",
         runId: "20260715-V1",
       }),
-    /requires dataVersion=2026\.11\.07-v9 and runId=20261107-V9/u,
+    /requires dataVersion=2026\.12\.29-v10 and runId=20261229-V10/u,
   );
   let calls = 0;
 

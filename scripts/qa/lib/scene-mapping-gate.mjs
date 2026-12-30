@@ -10,9 +10,11 @@ const namedTests = new Set(BUSINESS_RULES.flatMap(({ tests }) => tests.map(({ fi
 
 export function isSceneMappingInput(file) {
   return namedTests.has(file) || SCENE_MAPPING_TESTS.includes(file) ||
+    file === 'server/internal/biz/workflow_task_catalog.json' ||
+    file === 'web/src/common/utils/workflowRouteRole.mjs' ||
     /^web\/src\/dev-workbench\/config\/(?:devBusiness(?:Chain\w+|Scenes|Composition|CommandBindings|Rules)|devSceneActionMapping|devProductionCycleEvidence|devFlow(?:StateCatalog|ActionRules|Proposal)|devFulfillment(?:Relations|Subflow)|devFactLedgerCatalog|devDecision\w+|(?:rpcInspection|runtimeProcessTopology)\.generated)\.mjs$/u.test(file) ||
     file === 'web/dev-server/devFlowTrials.mjs' || file === 'web/src/dev-workbench/pages/DevFlowExplorerPage.jsx' ||
-    /^web\/src\/dev-workbench\/components\/flow-state\/(?:SceneActionMapping|BusinessScenarioMap|BusinessFlowReceipt)\.jsx$/u.test(file) ||
+    /^web\/src\/dev-workbench\/components\/flow-state\/(?:SceneActionMapping|BusinessScenarioMap|BusinessSceneLanes|BusinessFlowReceipt)\.jsx$/u.test(file) ||
     /^web\/src\/common\/consts\/(?:(?:rpcMethods|permissions|sourceActionPermissions|workflowTaskDiscovery|statuses)\.generated|purchaseSourceActions|purchaseReceiptSteps)\.mjs$/u.test(file) ||
     /^scripts\/qa\/(?:business-map|transaction-production-cycle-browser|lib\/(?:scene-mapping-gate|production-cycle-map|business-rule-catalog))\.mjs$/u.test(file) ||
     /^server\/internal\/(?:service\/jsonrpc_[\w]+|biz\/(?:customer_process_contracts|production_wip|operational_fact[\w]*|inventory_operation|purchase_\w+|sales_order\w*))(?<!_test)\.go$/u.test(file)

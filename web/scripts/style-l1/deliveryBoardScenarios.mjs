@@ -1,3 +1,4 @@
+import { returnFromMobileTaskAction } from './mobileTaskNavigation.mjs'
 import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { progressFixtureData } from './businessProgressFixtures.mjs'
 import { assertControlCursor } from './controlAffordanceAssertions.mjs'
@@ -156,7 +157,7 @@ workPools: roles,
           await submitMobileListSearch(page, search, 'SO-0001')
           const pending = searchPage.getByRole('button', { name: '查看跟进出货预约详情', exact: true })
           await pending.click()
-          await page.getByTestId('mobile-task-detail-screen').waitFor()
+          await returnFromMobileTaskAction(page)
           await page.getByRole('button', { name: '返回搜索结果', exact: true }).click()
           await pending.waitFor()
           assert.equal(await search.inputValue(), 'SO-0001')
@@ -379,7 +380,7 @@ workPools: roles,
         await page.getByRole('dialog', { name: '筛选进度', exact: true }).waitFor({ state: 'hidden' })
         await details(page).locator('tbody tr').first().waitFor()
         assert.equal(await details(page).locator('tbody tr').count(), 1, '切回明细恢复本视图的快捷条件')
-        assert.deepEqual(await details(page).locator('th').allTextContents(), ['订单 / 客户', '产品', '交付日期', '订购数量', '实际出货', '剩余待交', '交付状态'])
+        assert.deepEqual(await details(page).locator('th').allTextContents(), ['订单与客户', '产品', '交付日期', '订购数量', '实际出货', '剩余待交', '交付状态'])
         const cells = details(page).locator('tbody tr').first().getByRole('cell')
         assert.equal(await cells.count(), 7)
         const drill = cells.nth(1).getByRole('button', { name: '查看进度：SO-0001 · 云朵小熊 · 第 1 行', exact: true })
@@ -430,9 +431,9 @@ workPools: roles,
         assert.equal(await details(page).locator('tbody tr').count(), 24)
         await selectPageSize(20)
         await pager.getByText('第 1-20 条 / 共 24 条', { exact: true }).waitFor()
-        await details(page).getByRole('columnheader', { name: '订单 / 客户', exact: true }).press('Enter')
+        await details(page).getByRole('columnheader', { name: '订单与客户', exact: true }).press('Enter')
         await details(page).locator('tbody tr:first-child[data-progress-line-id="101"]').waitFor()
-        await details(page).getByRole('columnheader', { name: '订单 / 客户', exact: true }).press('Enter')
+        await details(page).getByRole('columnheader', { name: '订单与客户', exact: true }).press('Enter')
         await details(page).locator('tbody tr:first-child[data-progress-line-id="123"]').waitFor()
         await details(page).getByRole('columnheader', { name: '产品', exact: true }).click()
         await details(page).locator('th[aria-sort="ascending"]').getByText('产品', { exact: true }).waitFor()

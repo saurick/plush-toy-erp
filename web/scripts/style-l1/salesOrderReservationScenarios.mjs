@@ -18,6 +18,9 @@ export function createSalesOrderReservationScenarios(deps) {
       let operationalFactMethods = []
       let reservationCreateParams = []
       let salesOrderMethods = []
+      let inventoryReads = []
+      let delayBalance
+      let balanceGate
       return {
         name: 'sales-order-source-reservation-create-desktop',
         path: '/erp/sales/project-orders/sales-orders',
@@ -33,7 +36,20 @@ export function createSalesOrderReservationScenarios(deps) {
           operationalFactMethods = []
           reservationCreateParams = []
           salesOrderMethods = []
+          inventoryReads = []
+          delayBalance = false
+          await page.route('**/rpc/inventory', async (route) => {
+            if (delayBalance && route.request().postDataJSON()?.method === 'list_inventory_balances') {
+              delayBalance = false
+              await balanceGate.promise
+            }
+            await route.fallback()
+          })
           page.on('request', (request) => {
+            if (request.url().includes('/rpc/inventory')) {
+              const method = request.postDataJSON()?.method
+              if (['list_inventory_balances', 'list_inventory_lots'].includes(method)) inventoryReads.push(method)
+            }
             if (request.url().includes('/rpc/sales_order')) {
               try {
                 const method = request.postDataJSON()?.method
@@ -123,19 +139,25 @@ export function createSalesOrderReservationScenarios(deps) {
               updated_at: 1_784_000_000,
             }
             let data
+            const secondOrder = { ...salesOrder, id: 2, order_no: 'SO-OTHER-L1' }
             if (method === 'list_sales_orders') {
               data = {
-                sales_orders: [salesOrder],
-                total: 1,
+                sales_orders: [salesOrder, secondOrder],
+                total: 2,
                 limit: Number(params.limit || 100),
                 offset: Number(params.offset || 0),
               }
             } else if (method === 'get_sales_order') {
-              data = { sales_order: salesOrder }
+              data = { sales_order: Number(params.id) === 2 ? secondOrder : salesOrder }
             } else if (method === 'list_sales_order_items') {
               data = {
-                sales_order_items: [salesOrderItem],
-                total: 1,
+                sales_order_items: Number(params.sales_order_id) === 2
+                  ? [{ ...salesOrderItem, sales_order_id: 2, id: 3, ordered_quantity: '4', amount: '50.00' }]
+                  : [
+                  salesOrderItem,
+                  { ...salesOrderItem, id: 2, line_no: 2, ordered_quantity: '3', amount: '37.50' },
+                ],
+                total: Number(params.sales_order_id) === 2 ? 1 : 2,
                 limit: Number(params.limit || 100),
                 offset: Number(params.offset || 0),
               }
@@ -164,6 +186,7 @@ export function createSalesOrderReservationScenarios(deps) {
             page,
             '预留库存'
           )
+          inventoryReads = []
           await reserveButton.click()
 
           const modal = page
@@ -221,7 +244,52 @@ export function createSalesOrderReservationScenarios(deps) {
               `库存预留弹窗不应显示技术字段 ${technicalCopy}`
             )
           }
-          await modal.getByLabel('本次预留数量').fill('2')
+          const checkReads = () => assert.deepEqual(inventoryReads.splice(0).sort(), ['list_inventory_balances', 'list_inventory_lots'])
+          const quantity = modal.getByLabel('本次预留数量')
+          await quantity.fill('2')
+          checkReads()
+          const ready = () => page.waitForFunction(() => {
+            const field = document.querySelector('.ant-modal input[id$="quantity"]')
+            return field && !field.disabled && field.value
+          }, null, { timeout: 5000 })
+          balanceGate = Promise.withResolvers()
+          delayBalance = true
+          const combo = modal.getByLabel('销售订单明细', { exact: true })
+          await combo.press('ArrowDown')
+          await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: /订单\s*3\s*只/u }).click({ timeout: 5000 })
+          try {
+            await page.waitForFunction(() => document.querySelector('.ant-modal input[id$="quantity"]')?.disabled, null, { timeout: 5000 })
+            assert.equal(await quantity.isDisabled(), true)
+          } finally {
+            balanceGate.resolve()
+          }
+          await ready()
+          checkReads()
+          await quantity.fill('1')
+          await modal.locator('textarea').fill('首单第二行')
+          assert.equal(await quantity.inputValue(), '1')
+          const cancel = async () => {
+            await modal.getByRole('button', { name: /取\s*消/u }).click({ timeout: 5000 })
+            await modal.waitFor({ state: 'hidden', timeout: 5000 })
+          }
+          const reopen = async (number) => {
+            await page.locator('tr[data-row-key]').filter({ hasText: number }).click({ timeout: 5000 })
+            await (await findSelectionActionButton(page, '预留库存')).click()
+            await modal.getByText(number, { exact: true }).waitFor({ timeout: 5000 })
+            await ready()
+            assert.notEqual(await quantity.inputValue(), '1')
+            await quantity.fill('2')
+            checkReads()
+            assert.equal(await modal.locator('textarea').inputValue(), '')
+          }
+          await cancel()
+          await reopen('SO-OTHER-L1')
+          await modal.locator('textarea').fill('另一张订单')
+          await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+          assert.equal(await quantity.inputValue(), '2')
+          assert.equal(await modal.locator('textarea').inputValue(), '另一张订单')
+          await cancel()
+          await reopen('SO-RESERVE-L1')
           await modal.locator('textarea').fill('订单备货')
           await modal.screenshot({
             path: path.resolve(
@@ -229,6 +297,8 @@ export function createSalesOrderReservationScenarios(deps) {
               'sales-order-source-reservation-create-desktop.png'
             ),
           })
+          assert.deepEqual(inventoryReads, [])
+          assert.equal(await quantity.inputValue(), '2')
           await modal.getByRole('button', { name: '确认预留' }).click()
           await expectText(page, '库存预留已创建')
 

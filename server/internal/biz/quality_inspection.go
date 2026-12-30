@@ -293,8 +293,8 @@ func (uc *QualityInspectionUsecase) CreateFinishedGoodsQualityInspectionDraft(ct
 }
 
 func (uc *QualityInspectionUsecase) SubmitQualityInspection(ctx context.Context, inspectionID int) (_ *QualityInspection, err error) {
-	ctx, finish := startBusinessTrace(ctx, "quality.submit_inspection")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "quality.submit_inspection")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || inspectionID <= 0 {
 		return nil, ErrBadParam
 	}
@@ -302,8 +302,8 @@ func (uc *QualityInspectionUsecase) SubmitQualityInspection(ctx context.Context,
 }
 
 func (uc *QualityInspectionUsecase) PassQualityInspection(ctx context.Context, in *QualityInspectionDecision) (_ *QualityInspection, err error) {
-	ctx, finish := startBusinessTrace(ctx, "quality.pass_inspection")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "quality.pass_inspection")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || in == nil {
 		return nil, ErrBadParam
 	}
@@ -318,8 +318,8 @@ func (uc *QualityInspectionUsecase) PassQualityInspection(ctx context.Context, i
 }
 
 func (uc *QualityInspectionUsecase) RejectQualityInspection(ctx context.Context, in *QualityInspectionDecision) (_ *QualityInspection, err error) {
-	ctx, finish := startBusinessTrace(ctx, "quality.reject_inspection")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "quality.reject_inspection")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || in == nil {
 		return nil, ErrBadParam
 	}

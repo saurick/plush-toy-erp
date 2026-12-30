@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { ProfileOutlined } from '@ant-design/icons'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
@@ -15,6 +16,7 @@ import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import MaterialCheck from '../sales-orders/MaterialCheck.jsx'
 import useWorkflowProgressScope from './useWorkflowProgressScope.js'
 import { WorkflowTaskSource } from './WorkflowTaskCopy.jsx'
+import WorkflowTaskRouteTag from './WorkflowTaskRouteTag.jsx'
 import { effectiveSessionAllowsPage } from '../../utils/adminProfileSync.mjs'
 import { SalesDeliveryContent } from '../sales-orders/SalesDeliveryWorkspace.jsx'
 import { useSalesDeliveryWorkspace } from '../sales-orders/useSalesDeliveryWorkspace.js'
@@ -148,9 +150,11 @@ function RelatedRows({ summary, direct }) {
     rows.set(`task:${item.id}`, {
       label: item.name,
       relation: '直接关联',
-      owner: [item.roleLabel, item.personLabel].filter(Boolean).join(' · '),
+      owner: item.completed_at ? '' : [item.roleLabel, item.personLabel].filter(Boolean).join(' · '),
+      completedAt: item.completed_at,
       status: item.statusLabel,
       task: item,
+      routeTasks: [item],
     })
   }
   for (const entry of page?.items || []) {
@@ -161,7 +165,9 @@ function RelatedRows({ summary, direct }) {
       entry,
       label: trackingTitle(entry),
       relation: rows.get(key)?.task ? '直接关联 · 同单' : '同单',
-      owner: owner || (entry.completed_at && formatWorkflowTaskEventTime(entry.completed_at)),
+      routeTasks: rows.get(key)?.routeTasks ?? entry.current_tasks,
+      owner,
+      completedAt: entry.completed_at,
       status: <BusinessStatusTag color={trackingStatusColor(entry)}>{trackingStatus(entry)}</BusinessStatusTag>,
     })
   }
@@ -173,20 +179,25 @@ function RelatedRows({ summary, direct }) {
         <span className="erp-workflow-tracking-meta">{rows.size ? `已显示 ${rows.size} 项` : ''}</span>
       </div>
       {rows.size > 0 && (
-        <table className="tracking-reading__table" data-table-lines="appearance">
-          <thead><tr><th>事项与关系</th><th>当前负责 / 结束时间</th><th>状态</th></tr></thead>
+        <AppReadTable className="tracking-reading__table">
+          <thead><tr><th>事项与关系</th><th>当前负责</th><th>结束时间</th><th>状态</th></tr></thead>
           <tbody>
             {Array.from(rows, ([key, row]) => (
               <tr key={key} aria-selected={key === selected} data-row-action onClick={(event) => openWorkflowTaskRow(event, () => setSelected(key))}>
                 <td>
                   <button type="button" className="erp-task-title-entry erp-task-title-entry--compact" aria-pressed={key === selected} onClick={() => setSelected(key)}>{row.label}</button>
                   <small>{row.relation}</small>
+                  {row.routeTasks.map((item) => (
+                    <WorkflowTaskRouteTag key={item.task_id ?? item.id} task={item} showCritical={false} />
+                  ))}
                 </td>
-                <td>{row.owner || '—'}</td><td>{row.status}</td>
+                <td>{row.owner || '—'}</td>
+                <td>{row.completedAt ? formatWorkflowTaskEventTime(row.completedAt) : '—'}</td>
+                <td>{row.status}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </AppReadTable>
       )}
       {busy || direct?.busy ? <p role="status">正在读取关联事项…</p> : null}
       {!rows.size && !busy && !direct?.busy && !page?.failed && !direct?.error && <Empty variant="inline" description="暂无其他可见事项" />}

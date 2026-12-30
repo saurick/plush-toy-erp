@@ -1,17 +1,23 @@
 import React, { useCallback } from 'react'
 import {
+  CalendarOutlined,
   DownloadOutlined,
   LeftOutlined,
   RightOutlined,
 } from '@ant-design/icons'
 import { Button } from 'antd'
 import dayjs from 'dayjs'
+import { createVisualizationTablePagination } from '@/common/utils/pagination.mjs'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
 import { moveBusinessDate } from '../../utils/businessVisualizationModels.mjs'
 import {
   PURCHASE_FOLLOWUP_LABELS,
   PURCHASE_FOLLOWUP_NEXT_ACTIONS,
   purchaseFollowupPageChange,
+  purchaseFollowupStages,
+  purchaseFollowupFocus,
+  arrivalCalendarOpen,
+  showsArrivalCalendar,
 } from '../../utils/purchaseFollowup.mjs'
 import {
   BusinessDataTable,
@@ -23,26 +29,77 @@ import {
 import { DateInput } from '../business-list/BusinessDateInputs.jsx'
 import useBusinessListExport from '../../hooks/useBusinessListExport.js'
 import { listAllPurchaseFollowups } from '../../api/masterDataOrderApi.mjs'
-import {
-  BusinessVisualizationFrame,
-  VisualizationState,
-} from './BusinessVisualizationFrame.jsx'
+import { VisualizationState } from './BusinessVisualizationFrame.jsx'
 import FilterChip from '@/common/components/navigation/FilterChip.jsx'
+import { useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
+import FilterField from '@/common/components/navigation/FilterField.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
+import { RpcDomain, RpcMethod } from '@/common/consts/rpcMethods.generated.mjs'
+import { SourceActionReadPermissions } from '@/common/consts/sourceActionPermissions.generated.mjs'
+import { PermissionCode } from '@/common/consts/permissions.generated.mjs'
+import { BUSINESS_ROUTE_PATHS } from '../../utils/masterDataOrderView.mjs'
+import { businessSourceRouteFor } from '../../utils/businessSourceNavigation.mjs'
+import { relatedDocumentRoute } from '../../utils/relatedDocumentNavigation.mjs'
+import useDesktopDocumentAccess from '../../hooks/useDesktopDocumentAccess.js'
+import BusinessLink from '../business-list/BusinessLink.jsx'
+import { BusinessLineageBar, BusinessLineageEmptyState, BusinessSourceDocument } from '../help/BusinessContextHelp.jsx'
 
+const incomingReads = SourceActionReadPermissions[`${RpcDomain.QUALITY}.${RpcMethod.quality.LIST_QUALITY_INSPECTIONS}`]
 const dateSourceLabel = {
   line: '明细交期',
   confirmed: '供应商已确认',
   expected: '整单预计',
 }
-const columns = [
-  { title: '来源单号', dataIndex: 'source_no', width: 190, copyable: true },
-  { title: '供应商', dataIndex: 'supplier_name', width: 170, copyable: true },
+function sourceLabel(row) {
+  return row.source_type === 'purchase_order' ? '采购单' : row.line_id ? '收货单' : '收货单·整单'
+}
+
+function FollowupLink({ row, next = false, onShowOrders }) {
+  const canOpen = useDesktopDocumentAccess()
+  const purchase = row.source_type === 'purchase_order'
+  const context = { keyword: row.source_no, source: 'purchase-followup' }
+  let path = businessSourceRouteFor(row.source_type, row.source_id, context)
+  let label = purchase ? '查看采购单' : '去入库办理'
+  let permission = purchase ? PermissionCode.PURCHASE_ORDER_READ : PermissionCode.PURCHASE_RECEIPT_READ
+  if (next && path && row.kind === 'pending_inspection') {
+    path = relatedDocumentRoute(BUSINESS_ROUTE_PATHS.qualityInspections, { purchase_receipt_id: row.source_id }, context)
+    label = '去质量检验'
+    if (!incomingReads?.every(({ permission }) => canOpen(path, permission))) return null
+    permission = PermissionCode.QUALITY_INSPECTION_READ
+  } else if (next && path && row.kind === 'unsettled') {
+    path = relatedDocumentRoute(BUSINESS_ROUTE_PATHS.payables, { source_type: 'PURCHASE_RECEIPT', source_id: row.source_id }, context)
+    label = '去应付管理'
+    permission = PermissionCode.FINANCE_PAYABLE_READ
+  }
+  const target = row.source_no && path && canOpen(path, permission) ? path : ''
+  const openOrder = (event) => {
+    event.stopPropagation()
+    if (purchase && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onShowOrders()
+  }
+  if (!next) {
+    return <BusinessSourceDocument label={sourceLabel(row)} number={row.source_no} to={target} onClick={openOrder} />
+  }
+  if (!target) return null
+  return (
+    <BusinessLink className="erp-source-document-link" to={target} onClick={openOrder}>{label}</BusinessLink>
+  )
+}
+
+const followupColumns = (onShowOrders) => [
+  {
+    title: '来源单据',
+dataIndex: 'source_no',
+width: '20%',
+copyable: true,
+    render: (_, row) => <FollowupLink row={row} onShowOrders={onShowOrders} />,
+    exportValue: (row) => `${sourceLabel(row)} ${row.source_no}`,
+  },
+  { title: '供应商', dataIndex: 'supplier_name', width: '13%', copyable: true },
   {
     title: '材料',
     key: 'material',
-    width: 210,
+    width: '16%',
     render: (_, row) =>
       [row.material_code, row.material_name].filter(Boolean).join(' · ') ||
       '整张收货单',
@@ -52,7 +109,7 @@ const columns = [
   {
     title: '待办数量',
     key: 'quantity',
-    width: 120,
+    width: '9%',
     render: (_, row) =>
       row.quantity ? `${row.quantity} ${row.unit_name}` : '—',
     exportValue: (row) =>
@@ -61,7 +118,7 @@ const columns = [
   {
     title: '交期',
     dataIndex: 'due_date',
-    width: 140,
+    width: '12%',
     render: (date, row) => (
       <span className="erp-arrival-calendar__date">
         <span>{date || '—'}</span>
@@ -72,7 +129,7 @@ const columns = [
   {
     title: '需跟进事项',
     dataIndex: 'kind',
-    width: 130,
+    width: '11%',
     render: (kind) => PURCHASE_FOLLOWUP_LABELS[kind],
     exportValue: (row) => PURCHASE_FOLLOWUP_LABELS[row.kind],
   },
@@ -80,8 +137,13 @@ const columns = [
     title: '岗位与下一步',
     dataIndex: 'kind',
     key: 'next',
-    width: 260,
-    render: (kind) => PURCHASE_FOLLOWUP_NEXT_ACTIONS[kind],
+    width: '19%',
+    render: (kind, row) => (
+      <span className="erp-arrival-calendar__next">
+        <span>{PURCHASE_FOLLOWUP_NEXT_ACTIONS[kind]}</span>
+        <FollowupLink row={row} next onShowOrders={onShowOrders} />
+      </span>
+    ),
     exportValue: (row) => PURCHASE_FOLLOWUP_NEXT_ACTIONS[row.kind],
   },
 ]
@@ -99,15 +161,21 @@ export default function PurchaseFollowupPanel({
   supplierOptions = [],
   onSupplierChange,
   queryParams,
+  onShowOrders,
+  onClear,
 }) {
+  const visible = useOverlayScope()?.visible !== false
+  const columns = followupColumns(onShowOrders)
   const today = board?.as_of_date || currentBusinessDate()
   const startDate = viewState.startDate || today
   const endDate = moveBusinessDate(startDate, 13)
   const filter = viewState.filter || 'all'
-  const confirmation = viewState.confirmation || 'all'
-  const resultScope =
-    filter === 'date' ? viewState.selectedDate : filter === 'period' ? '当前 14 天' : ''
-  const unavailable = loading || Boolean(error)
+  const { confirmation } = queryParams
+  const canSchedule = showsArrivalCalendar(filter)
+  const calendarOpen = arrivalCalendarOpen(viewState)
+  const resultScope = filter === 'date' ? viewState.selectedDate
+    : filter === 'period' ? `${startDate} — ${endDate}` : ''
+  const unavailable = loading || Boolean(error) || !board
   const change = (patch) =>
     onViewStateChange?.(purchaseFollowupPageChange(viewState, patch))
   const counts = board?.counts || {}
@@ -126,22 +194,47 @@ export default function PurchaseFollowupPanel({
     columns,
     recordLabel: '采购跟进事项',
   })
-  const kinds = [
-    'all',
-    'overdue',
-    'due_soon',
-    'unscheduled',
-    ...(board?.access?.quality ? ['rejected'] : []),
-    ...(board?.access?.commercial ? ['missing_price'] : []),
-    'scheduled',
-    ...(board?.access?.quality ? ['pending_inspection', 'ready_inbound'] : []),
-    ...(board?.access?.finance ? ['unsettled'] : []),
+  const stages = purchaseFollowupStages(board?.access)
+  const focus = purchaseFollowupFocus(filter, stages)
+  const stageCount = ({ kinds }) => kinds.reduce((sum, key) => sum + (counts[key] || 0), 0)
+  const total = stages.reduce((sum, stage) => sum + stageCount(stage), 0)
+  const sourceOptions = [
+    { value: 'all', label: '全部交期来源' },
+    { value: 'confirmed', label: '供应商确认交期' },
+    { value: 'unconfirmed', label: '明细或整单预计' },
   ]
-  const total = Object.values(counts).reduce((sum, count) => sum + count, 0)
+  const confirmationLabel = confirmation !== 'all' && sourceOptions.find(({ value }) => value === confirmation)?.label
+  const resetSchedule = () => change({
+    filter: resultScope ? 'all' : filter,
+    startDate: '',
+    confirmation: 'all',
+    selectedDate: '',
+  })
+  const selectDate = (date) => change({
+    filter: date ? 'date' : 'all', selectedDate: date || '', startDate: date || '',
+  })
+  const shift = (offset) => change({ filter: 'period', startDate: moveBusinessDate(startDate, offset) })
+  const chip = (key, label, count, selected = filter === key) => (
+    <FilterChip
+      key={key}
+      selected={selected}
+      count={unavailable || (confirmationLabel && !showsArrivalCalendar(key)) ? '—' : `${count} 项`}
+      disabled={unavailable}
+      onClick={() => change({ filter: key })}
+    >
+      {label}
+    </FilterChip>
+  )
   return (
     <>
       <BusinessOperationPanel
         inWorkspace
+        hidden={!visible}
+        activeFilterCount={[supplierFilter, confirmationLabel, resultScope].filter(Boolean).length}
+        onClearFilters={() => {
+          resetSchedule()
+          onSupplierChange?.('')
+        }}
         filters={
           <>
             <BusinessSearchInput
@@ -167,182 +260,137 @@ export default function PurchaseFollowupPanel({
                 onSupplierChange?.(value || '')
               }}
             />
-          </>
-        }
-      />
-      <BusinessVisualizationFrame
-        title="采购跟进"
-        className="erp-arrival-calendar"
-        loading={loading}
-      >
-        <div className="erp-arrival-calendar__followup-toolbar">
-          <div className="erp-filter-chip-group" role="group" aria-label="跟进类别">
-            {kinds.map((key) => {
-              const count = key === 'all' ? total : counts[key] || 0
-              return (
-                <FilterChip
-                  key={key}
-                  selected={filter === key}
-                  count={unavailable ? '—' : `${count} 项`}
-                  disabled={unavailable}
-                  onClick={() => change({ filter: key, selectedDate: '' })}
-                >
-                  {key === 'all' ? '全部' : PURCHASE_FOLLOWUP_LABELS[key]}
-                </FilterChip>
-              )
-            })}
-          </div>
-          <div className="erp-arrival-calendar__followup-actions">
-            <ToolbarButton
-              icon={<DownloadOutlined aria-hidden="true" />}
-              disabled={unavailable || !board?.total || exporting}
-              loading={exporting}
-              onClick={exportRows}
-            >
-              导出当前结果
-            </ToolbarButton>
-          </div>
-        </div>
-        <div role="region" aria-label="到货日历">
-          <div className="erp-arrival-calendar__toolbar">
-            <div className="erp-arrival-calendar__period">
-              <Button
-                aria-label="前 14 天"
-                icon={<LeftOutlined />}
-                onClick={() =>
-                  change({
-                    startDate: moveBusinessDate(startDate, -14),
-                    filter: 'period',
-                    selectedDate: '',
-                  })
-                }
+            {canSchedule && (
+              <FilterChipGroup
+                label="交期来源"
+                value={confirmation}
+                options={sourceOptions}
+                onChange={(value) => change({ confirmation: value })}
               />
-              <strong>
-                {startDate} — {endDate}
-              </strong>
-              <Button
-                aria-label="后 14 天"
-                icon={<RightOutlined />}
-                onClick={() =>
-                  change({
-                    startDate: moveBusinessDate(startDate, 14),
-                    filter: 'period',
-                    selectedDate: '',
-                  })
-                }
-              />
-              <Button
-                onClick={() =>
-                  change({
-                    startDate: today,
-                    selectedDate: today,
-                    filter: 'date',
-                  })
-                }
-              >
-                今天
-              </Button>
-            </div>
-            <div className="erp-arrival-calendar__filters">
-              <div className="erp-arrival-calendar__date-jump">
+            )}
+            {canSchedule && (
+              <FilterField label="指定到货日期">
                 <DateInput
                   aria-label="跳转到货日期"
                   placeholder="跳转日期"
                   value={viewState.selectedDate || ''}
-                  onChange={(date) =>
-                    change({
-                      startDate: date || today,
-                      selectedDate: date || '',
-                      filter: date ? 'date' : 'all',
-                    })
-                  }
+                  onChange={selectDate}
                 />
-              </div>
-              <FilterChipGroup
-                aria-label="交期来源"
-                value={confirmation}
-                onChange={(value) => change({ confirmation: value })}
-                options={[
-                  { value: 'all', label: '全部交期来源' },
-                  { value: 'confirmed', label: '供应商确认交期' },
-                  { value: 'unconfirmed', label: '明细或整单预计' },
-                ]}
-              />
-              <Button
-                onClick={() =>
-                  change({
-                    filter: 'all',
-                    confirmation: 'all',
-                    selectedDate: '',
-                    startDate: today,
-                  })
-                }
-              >
-                重置到货筛选
-              </Button>
+              </FilterField>
+            )}
+          </>
+        }
+        actions={(
+          <ToolbarButton
+            icon={<DownloadOutlined aria-hidden="true" />}
+            disabled={unavailable || !board?.total || exporting}
+            loading={exporting}
+            onClick={exportRows}
+          >
+            导出当前结果
+          </ToolbarButton>
+        )}
+      >
+        <div className="erp-arrival-calendar">
+          <div className="erp-arrival-calendar__followup-toolbar">
+            <div className="erp-filter-chip-group" role="group" aria-label="跟进类别">
+              {chip('all', '全部待办', total)}
+              {stages.map((stage) => chip(stage.key, stage.label, stageCount(stage), focus === stage))}
             </div>
-          </div>
-          {!unavailable && (
-            <div className="erp-arrival-calendar__calendar">
-              <div
-                className="erp-arrival-calendar__days"
-                aria-label="14 天到货安排"
+            <BusinessLineageBar pageKey="accessories-purchase" viewKey="followup" onParent={onShowOrders} />
+            {canSchedule && (
+              <ToolbarButton
+                icon={<CalendarOutlined aria-hidden="true" />}
+                aria-expanded={calendarOpen}
+                onClick={() => onViewStateChange({ ...viewState, calendarOpen: !calendarOpen })}
               >
-                {Array.from({ length: 14 }, (_, index) =>
-                  moveBusinessDate(startDate, index)
-                ).map((date) => (
-                  <button
-                    key={date}
-                    type="button"
-                    aria-label={`${date}，${board?.days?.[date] || 0} 条待到货明细`}
-                    aria-current={date === today ? 'date' : undefined}
-                    aria-pressed={
-                      filter === 'date' && viewState.selectedDate === date
-                    }
-                    className={`erp-arrival-calendar__day ${date === today ? 'erp-arrival-calendar__day--today' : ''} ${viewState.selectedDate === date ? 'erp-arrival-calendar__day--selected' : ''}`}
-                    onClick={() =>
-                      change({ selectedDate: date, filter: 'date' })
-                    }
-                  >
-                    <span className="erp-arrival-calendar__day-label">
-                      <span className="erp-arrival-calendar__day-number">
-                        {dayjs(date).format('MM-DD')}
+                {calendarOpen ? '收起日历' : '14天到货日历'}
+              </ToolbarButton>
+            )}
+          </div>
+          {focus && (
+            <div className="erp-filter-chip-group" role="group" aria-label={focus.label}>
+              {chip(focus.key, focus.allLabel, stageCount(focus))}
+              {focus.kinds.map((key) => chip(key, PURCHASE_FOLLOWUP_LABELS[key], counts[key] || 0))}
+            </div>
+          )}
+          {(resultScope || confirmationLabel) && (
+            <div className="erp-arrival-calendar__result-scope">
+              {confirmationLabel && <span>{confirmationLabel}</span>}
+              {resultScope && <span role="status">{resultScope} · {unavailable ? '—' : board.total} 项</span>}
+              <Button type="link" size="small" onClick={resetSchedule}>重置到货筛选</Button>
+            </div>
+          )}
+          {calendarOpen && (
+            <div className="erp-arrival-calendar__toolbar" role="region" aria-label="到货日历">
+              <div className="erp-arrival-calendar__period">
+                <Button aria-label="前 14 天" icon={<LeftOutlined />} onClick={() => shift(-14)} />
+                <strong>{startDate} — {endDate}</strong>
+                <Button aria-label="后 14 天" icon={<RightOutlined />} onClick={() => shift(14)} />
+                <Button onClick={() => selectDate(today)}>今天</Button>
+              </div>
+              <div className="erp-arrival-calendar__calendar">
+                <div
+                  className="erp-arrival-calendar__days"
+                  aria-label="14 天到货安排"
+                >
+                  {Array.from({ length: 14 }, (_, index) =>
+                    moveBusinessDate(startDate, index)
+                  ).map((date) => (
+                    <button
+                      disabled={unavailable}
+                      key={date}
+                      type="button"
+                      aria-label={`${date}，${unavailable ? '—' : board?.days?.[date] || 0} 条待到货明细`}
+                      aria-current={date === today ? 'date' : undefined}
+                      aria-pressed={
+                        filter === 'date' && viewState.selectedDate === date
+                      }
+                      className={`erp-arrival-calendar__day ${date === today ? 'erp-arrival-calendar__day--today' : ''} ${viewState.selectedDate === date ? 'erp-arrival-calendar__day--selected' : ''}`}
+                      onClick={() =>
+                        change({ selectedDate: date, filter: 'date' })
+                      }
+                    >
+                      <span className="erp-arrival-calendar__day-label">
+                        <span className="erp-arrival-calendar__day-number">
+                          {dayjs(date).format('MM-DD')}
+                        </span>
+                        <small>周{'日一二三四五六'[dayjs(date).day()]}</small>
                       </span>
-                      <small>周{'日一二三四五六'[dayjs(date).day()]}</small>
-                    </span>
-                    <strong>
-                      {board?.days?.[date] || 0} <small>条</small>
-                    </strong>
-                  </button>
-                ))}
+                      <strong className={board?.days?.[date] ? undefined : 'erp-arrival-calendar__zero'}>
+                        {unavailable ? '—' : board?.days?.[date] || 0} <small>条</small>
+                      </strong>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
         </div>
-        <VisualizationState loading={loading} error={error} onRetry={onRetry} />
-        {!unavailable && (
-          <div className="erp-arrival-calendar__detail">
-            {resultScope && (
-              <p className="erp-arrival-calendar__result-scope" role="status">
-                {resultScope} · {board?.total || 0} 项
-              </p>
-            )}
-            <BusinessDataTable
-              rowKey="key"
-              columns={columns}
-              dataSource={rows}
-              pagination={{
-                current: Math.max(1, Number(viewState.page) || 1),
-                pageSize: 25,
-                total: board?.total || 0,
-                showSizeChanger: false,
-                onChange: (page) => change({ page }),
-              }}
-              emptyDescription="当前范围没有需要跟进的事项"
+      </BusinessOperationPanel>
+      <VisualizationState loading={loading} error={error} onRetry={onRetry} />
+      {!unavailable && (
+        <BusinessDataTable
+          rowKey="key"
+          columns={columns}
+          scroll={{ x: 'max(752px, 100%)' }}
+          dataSource={rows}
+          pagination={createVisualizationTablePagination({
+            pagination: { current: viewState.page, pageSize: queryParams.limit },
+            total: board?.total || 0,
+            onChange: (page, pageSize) => change({ page, pageSize }),
+          })}
+          emptyDescription={(
+            <BusinessLineageEmptyState
+              pageKey="accessories-purchase"
+              viewKey="followup"
+              filtered={Boolean(keyword || supplierFilter || queryParams.order_id || filter !== 'all' || confirmation !== 'all')}
+              onClear={onClear}
+              onParent={onShowOrders}
             />
-          </div>
-        )}
-      </BusinessVisualizationFrame>
+          )}
+        />
+      )}
     </>
   )
 }

@@ -30,7 +30,7 @@
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 4px var(--dev-workbench-panel-padding-inline);
+  padding: 0 var(--dev-workbench-panel-padding-inline);
   border: 1px solid var(--erp-border);
   border-radius: var(--erp-business-card-radius);
   background: var(--erp-surface-bg);
@@ -43,19 +43,6 @@
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: 0;
-}
-
-.erp-dev-page-header [class$='header__icon'] {
-  display: inline-flex;
-  flex: 0 0 24px;
-  width: 24px;
-  height: 24px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  background: var(--erp-primary-soft);
-  color: var(--erp-primary-strong);
-  font-size: 18px;
 }
 
 .erp-dev-page-header [class$='header__copy'] {
@@ -92,16 +79,6 @@
   }
 }
 
-.erp-dev-page-header__context {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  min-width: 0;
-  max-width: 100%;
-  gap: 6px 16px;
-}
-
 .erp-dev-page-header__navigation {
   display: flex;
   flex: 0 1 auto;
@@ -125,7 +102,7 @@
   display: none;
 }
 
-.erp-dev-workbench-header-context > .erp-dev-customer-scope {
+.erp-dev-workbench-scope > .erp-dev-customer-scope {
   flex: 0 1 auto;
   max-width: 100%;
 }
@@ -298,7 +275,7 @@
   gap: 4px 8px;
 }
 
-.erp-dev-workbench-header-context {
+.erp-dev-workbench-scope {
   display: flex;
   flex: 0 1 auto;
   flex-wrap: wrap;
@@ -306,10 +283,6 @@
   min-width: 0;
   max-width: 100%;
   gap: 6px 16px;
-}
-
-.erp-dev-workbench-header-context > details {
-  flex-basis: 100%;
 }
 
 .erp-dev-testing-validation__action-intro > .erp-dev-customer-scope {
@@ -353,7 +326,7 @@
   .erp-dev-workspace-nav__actions .ant-btn {
     width: auto;
   }
-  .erp-dev-workspace-page > header {
+  .erp-dev-workspace-page > .erp-dev-page-header {
     width: 100%;
     margin: 0;
     flex-wrap: wrap;

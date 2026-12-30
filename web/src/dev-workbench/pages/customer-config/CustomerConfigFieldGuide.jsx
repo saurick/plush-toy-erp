@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker'
 import { customerPackageFieldGuide } from '../../../../../config/schemas/customerPackageFieldGuide.mjs'
 import { WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
@@ -25,7 +26,7 @@ export function CustomerConfigFieldGuide() {
       </WorkbenchToolbar>
       <Text type="secondary">{group.description}</Text>
       <div className="erp-dev-tool-table-wrap">
-        <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label={group.label}>
+        <AppReadTable className="erp-dev-tool-table" aria-label={group.label}>
           <thead>
             <tr>
               <th scope="col">字段</th>
@@ -48,7 +49,7 @@ export function CustomerConfigFieldGuide() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </AppReadTable>
       </div>
       {example ? (
         <div>

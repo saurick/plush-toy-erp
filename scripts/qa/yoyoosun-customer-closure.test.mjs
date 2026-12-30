@@ -1,3 +1,4 @@
+import { numeric20Scale6Units } from "../../web/src/common/utils/numeric20Scale6.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -71,6 +72,7 @@ const expectedRoleMenuSurfaces = Object.freeze({
     "production-orders",
     "production-scheduling",
     "production-progress",
+    "production-monthly-cost",
     "production-exceptions",
     "shipments",
     "reconciliation",
@@ -1557,6 +1559,24 @@ test("yoyoosun trial print fixtures have no empty critical print fields", () => 
           `bom version ${bomVersion.bomNo} line ${index + 1} ${key} must not be blank`,
         );
       }
+    }
+  }
+});
+
+test("试用 BOM 的损耗率使用小数比例，逐行精确核对总用量", () => {
+  const units = (text) => BigInt(numeric20Scale6Units(text));
+  const one = units("1");
+  for (const { bomNo, quantityText, lines } of yoyoosunTrialDataFixture.bomVersions) {
+    for (const line of lines) {
+      const label = `${bomNo} ${line.materialCode}`;
+      assert.equal(typeof line.lossRate, "string", label);
+      const loss = units(line.lossRate);
+      assert.ok(loss >= 0n && loss < one, label);
+      assert.equal(
+        units(line.usageQty) * units(quantityText) * (one + loss),
+        units(line.totalUsage) * one * one,
+        label,
+      );
     }
   }
 });

@@ -14,7 +14,7 @@
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | 正式入口与菜单 | `seedData.mjs`、`menuPermissions.mjs`、`businessModules.mjs`、`appRegistry.mjs`、`entryConfig.mjs`                                  | 桌面菜单、岗位入口、权限码映射和登录入口展示            |
 | 客户配置投影   | `customerMenuConfig.mjs` | 消费静态品牌和菜单候选。生效范围继续读当前会话。 |
-| 控制台工具入口 | `web/src/dev-workbench/config/` 的 `devHub.mjs`、`devRoutes.mjs`、`devDocs.mjs`、`devCustomerConfigRoute.mjs` | 独立维护 `/__dev/*` 的导航、文档与配置预检，测试和原型同在控制台。 |
+| 控制台工具入口 | `web/src/dev-workbench/config/` 的 `devWorkspaceTools.mjs`、`devRoutes.mjs`、`devDocs.mjs`、`devCustomerConfigRoute.mjs` | 独立维护 `/__dev/*` 的导航、文档与配置预检，测试和原型同在控制台。 |
 | 展示配置       | `commandCenter.mjs`、`dashboardModules.mjs`、`workflowStatus.mjs`、`printTemplates.mjs`                                             | 工作概览、看板、Workflow 状态、打印模板说明与字段预检展示       |
 | 岗位与页内帮助 | `roleHelpContent.mjs`、`businessUsabilityCatalog.mjs`、`businessHandbook.mjs` | 岗位导航说明、页内办理规则和离线产品手册来源 |
 
@@ -36,15 +36,13 @@
 
 ## 修改后验证
 
-按影响面选择最小命令：
+按改动范围选取测试文件，从仓库根目录运行。控制台导航和旧名称搜索使用同一份工具目录。
 
 ```bash
-node --test web/src/erp/config/seedData.test.mjs
-node --test web/src/erp/config/menuPermissions.test.mjs
-node --test web/src/erp/config/entryConfig.test.mjs
-node --test web/src/dev-workbench/config/devHub.test.mjs
-node --test web/src/dev-workbench/config/devTesting.test.mjs
-git diff --check
+node scripts/qa/run-test-gate.mjs --kind node --label focused -- node --test --test-reporter=tap \
+  web/src/erp/config/{seedData,menuPermissions,entryConfig}.test.mjs \
+  web/src/dev-workbench/config/{devWorkspaceTools,devTesting}.test.mjs
+GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --check
 ```
 
 若改动正式菜单、岗位入口、客户配置投影或 dev-only 文档 / 测试入口，还应补对应 `scripts/qa/*` 守卫和 `web/README.md` / 正式文档口径检查。

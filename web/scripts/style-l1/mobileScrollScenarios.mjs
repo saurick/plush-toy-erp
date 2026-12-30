@@ -1,4 +1,5 @@
 import { openMobileTaskView } from './mobileTaskNavigation.mjs'
+import { assertInViewport } from './pageLayoutViewport.mjs'
 import { cancelMobileListSearch, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { mobileTaskRefreshScenario } from './mobileTaskRefreshScenario.mjs'
 import { createMobileProgressScenarios } from './mobileProgressScenarios.mjs'
@@ -69,6 +70,7 @@ async function assertPinnedControls(page, assert, scroll, controls, label) {
       () => new Promise((resolve) => requestAnimationFrame(resolve))
     )
     for (const [index, control] of controls.entries()) {
+      await assertInViewport(control, `${label} 固定操作区 ${index}`)
       const box = await control.boundingBox()
       assert(
         box && boxes[index] && Math.abs(box.y - boxes[index].y) <= 1,
@@ -106,6 +108,8 @@ export function createMobileScrollScenarios(deps) {
       const toolbar = page.getByTestId('mobile-task-list-toolbar')
       const tabs = page.locator('.mobile-workspace-task-views')
       await page.locator('.mobile-task-list-row').first().waitFor()
+      await assertInViewport(toolbar, '手机任务工具栏', { initial: true })
+      await assertInViewport(tabs, '手机任务视图', { initial: true })
       await scroll.evaluate((node) => node.scrollTo({ top: 420, behavior: 'instant' }))
       const beforeSearch = await scroll.evaluate((node) => node.scrollTop)
       await openMobileListSearch(page)

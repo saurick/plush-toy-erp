@@ -14,7 +14,7 @@ export default function LinkedDocumentTasks({
   return (
     <section className="erp-document-tasks" aria-label="本单关联任务">
       <div className="erp-document-tasks-toolbar">
-        <Button onClick={onBack}>返回进度看板</Button>
+        <Button onClick={onBack}>返回交付进度</Button>
         <strong>
           {source.orderNo || (source.view === 'production' ? '生产单' : '销售订单')} · 关联任务
         </strong>

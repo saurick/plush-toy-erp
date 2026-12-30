@@ -71,9 +71,9 @@ func (uc *AdminManageUsecase) activeSessionClaims(ctx context.Context) (*AuthCla
 	return claims, nil
 }
 
-func (uc *AdminManageUsecase) ListMySessions(ctx context.Context) ([]AdminLoginSession, error) {
+func (uc *AdminManageUsecase) ListMySessions(ctx context.Context) (_ []AdminLoginSession, err error) {
 	ctx, span := uc.Tracer().Start(ctx, "admin_manage.list_my_sessions")
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 	claims, err := uc.activeSessionClaims(ctx)
 	if err != nil {
 		return nil, err
@@ -81,9 +81,9 @@ func (uc *AdminManageUsecase) ListMySessions(ctx context.Context) ([]AdminLoginS
 	return uc.repo.ListActiveAdminSessions(ctx, claims)
 }
 
-func (uc *AdminManageUsecase) RevokeOtherSessions(ctx context.Context) (int, error) {
+func (uc *AdminManageUsecase) RevokeOtherSessions(ctx context.Context) (_ int, err error) {
 	ctx, span := uc.Tracer().Start(ctx, "admin_manage.revoke_other_sessions")
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 	claims, err := uc.activeSessionClaims(ctx)
 	if err != nil {
 		return 0, err

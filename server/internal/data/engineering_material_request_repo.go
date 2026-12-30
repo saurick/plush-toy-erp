@@ -400,11 +400,7 @@ func (r *salesOrderRepo) ReviewEngineeringMaterialRequest(ctx context.Context, i
 	}
 	now := time.Now()
 	update := tx.EngineeringMaterialRequest.UpdateOneID(row.ID).AddVersion(1)
-	if in.Note == nil {
-		update.ClearReviewNote()
-	} else {
-		update.SetReviewNote(*in.Note)
-	}
+	replaceOptional(in.Note, update.SetReviewNote, update.ClearReviewNote)
 	if in.Action == "REJECT" {
 		if (in.ReviewStage == "BOSS" && row.Status != biz.MaterialRequestSubmitted) || (in.ReviewStage == "FINANCE" && row.Status != biz.MaterialRequestBossApproved) || (in.ReviewStage != "BOSS" && in.ReviewStage != "FINANCE") {
 			return nil, biz.ErrMaterialRequestReviewInvalid

@@ -19,7 +19,7 @@
 ## 控制台页面组合 / Workbench Patterns
 
 1. 写出本页的使用任务、判断和下一步，按[控制台页面组合](../../../../docs/design/ui-design/交互设计说明.md#workbench-patterns)选择目录与检索、执行与诊断、结果与核验或阅读与关系。打开对应的真实示例，核对受影响页面和既有有效能力。
-2. 查看 `web/src/dev-workbench/components/WorkbenchPattern.jsx` 和该类型已有消费者，复用组合并连接当前页面数据及动作。通用能力不足时扩展共享组合，领域逻辑留在原页。不创建平行主题、第二套状态判定或以继续叠 CSS 代替父子布局修复。
+2. 查看 `web/src/dev-workbench/components/WorkbenchPattern.jsx` 和该类型已有消费者，复用组合并连接当前页面数据及动作。独立任务在所属栏使用 `WorkbenchReadingViews` 或在操作区使用 `ReadingSwitch`，实测切换后只出现所选正文。通用能力不足时扩展共享组合，领域逻辑留在原页。不创建平行主题、第二套状态判定或以继续叠 CSS 代替父子布局修复。
 3. 核对默认范围、结果 / 阻断、下一步是否容易找到，删除重复说明和空壳，再处理间距。详细尺度与状态规则只在正式设计维护，不复制到 Skill。
 4. 按改动运行实际使用页面的浏览器场景，新消费者同步 `scripts/qa/affected.mjs` 的定向映射。完成实际任务路径，并按正式设计核对延迟、刷新失败保留、范围切换、历史恢复、长文本与桌面收缩。涉及独立模式时按[制品浏览器验收](../../../../server/deploy/workbench/README.md#artifact-browser-acceptance)验证实际构建产物。静态检查和布局测量作为辅助证据，交付说明实际验证范围。
 

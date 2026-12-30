@@ -7,7 +7,7 @@ import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { nodeTestProcessArgs, runNodeTestProcess } from '../../../scripts/qa/lib/node-test-process.mjs'
+import { nodeTestProcessArgs, pruneWorkerDeadlines, runNodeTestProcess } from '../../../scripts/qa/lib/node-test-process.mjs'
 
 if (process.platform === 'darwin') { test('native macOS entry, shared budget and kernel memory limits are enforced', async () => {
   const script = fileURLToPath(new URL('../../../scripts/qa/native/test_node_test_guard.py', import.meta.url))
@@ -98,6 +98,19 @@ test('external deadline stops a blocked event loop and leaves unrelated processe
   assert.notEqual(result.status, 0)
   assert(result.durationMs < 4000, 'external supervision must remain responsive')
   assert(alive(unrelated.pid), 'the watchdog owns only its private test process group')
+})
+
+test('exited worker PIDs cannot carry old deadlines into later files', () => {
+  const workers = new Map([[11, 10], [12, 20], [13, 30]])
+  pruneWorkerDeadlines(workers, [
+    { pid: 11, ppid: 1 },
+    { pid: 12, ppid: 1, zombie: true },
+    { pid: 14, ppid: 11 },
+  ], 1)
+  assert.deepEqual([...workers], [[11, 10]])
+  pruneWorkerDeadlines(workers, [{ pid: 11, ppid: 1 }, { pid: 13, ppid: 1 }], 1)
+  assert.equal(workers.has(13), false)
+  assert.equal(workers.get(11), 10)
 })
 
 test('file worker deadline remains effective while the suite deadline is longer', async (t) => {

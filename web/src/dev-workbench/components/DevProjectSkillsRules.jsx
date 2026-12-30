@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Spin } from 'antd'
+import { Alert, Button } from 'antd'
 import {
   ArrowRightOutlined,
   ApartmentOutlined,
@@ -13,6 +13,8 @@ import {
   StopOutlined,
 } from '@ant-design/icons'
 import documents from 'virtual:plush-workbench-documents'
+import DevProjectSkillsState from './DevProjectSkillsState.jsx'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
@@ -240,7 +242,7 @@ function RuleDetails({ row }) {
   )
 }
 
-export default function DevProjectRules({ params, updateQuery, skills, loading, reload, onReload }) {
+export default function DevProjectRules({ params, updateQuery, skills, loading, reload, onReload, health }) {
   const [ruleSource, setDocument] = useState(null)
   const { remember, close, afterOpenChange } = useWorkbenchPanelFocus()
   const rememberRow = useCallback(
@@ -266,21 +268,10 @@ export default function DevProjectRules({ params, updateQuery, skills, loading, 
   const source = ruleSource?.reload === reload ? ruleSource.source : null
   const rows = useMemo(() => (source ? buildProjectRules(source, skills || []) : []), [source, skills])
   if (source === null || loading) {
-    return (
-      <Spin tip="正在核对项目规则">
-        <div />
-      </Spin>
-    )
+    return <DevProjectSkillsState title="正在核对项目规则" />
   }
   if (!source) {
-    return (
-      <Alert
-        type="error"
-        showIcon
-        message="项目规则原文暂时无法读取"
-        action={<Button onClick={onReload}>重新读取</Button>}
-      />
-    )
+    return <DevProjectSkillsState title="项目规则原文暂时无法读取" onReload={onReload} />
   }
   const issues = rows.filter((row) => row.issue).length
   const filter = params.get('kind') || ''
@@ -292,6 +283,8 @@ export default function DevProjectRules({ params, updateQuery, skills, loading, 
     <>
       <DevPageRefresh label="重新读取项目规则" onClick={onReload} />
       <WorkbenchSection
+        separate
+        actions={health}
         title="操作边界"
         description={
           <span role="status">
@@ -331,11 +324,12 @@ export default function DevProjectRules({ params, updateQuery, skills, loading, 
           </div>
         }
       >
+        {!skills && <Alert type="warning" showIcon message="项目 Skill 暂时无法读取，关联流程需重新核对" />}
         {params.has('rule') && !selected && (
           <Alert type="warning" message="未找到所选场景" action={<Button onClick={reset}>返回全部</Button>} />
         )}
         {visible.length ? (
-          <table aria-label="项目规则对照" className="erp-project-rules__table" data-table-lines="appearance">
+          <AppReadTable aria-label="项目规则对照" className="erp-project-rules__table">
             <colgroup>
               <col className="erp-project-rules__scene" />
               <col span={3} />
@@ -393,7 +387,7 @@ export default function DevProjectRules({ params, updateQuery, skills, loading, 
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AppReadTable>
         ) : (
           <Empty description="没有匹配的项目规则">
             <Button onClick={reset}>清除筛选</Button>

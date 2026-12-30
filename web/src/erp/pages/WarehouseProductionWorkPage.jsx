@@ -6,14 +6,18 @@ import React, {
   useState,
 } from 'react'
 import { Alert, Button, Checkbox, Descriptions, Form, Input, Tag } from 'antd'
+import { BusinessLineageEmptyState } from '@/erp/components/help/BusinessLineage.jsx'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import {
+  OperationalFactStatus,
   WarehouseProductionKind as Kind,
   WarehouseProductionStage as Stage,
 } from '../../common/consts/statuses.generated.mjs'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
+import { isReadAccessDenied } from '@/common/consts/errorCodes'
+import { isMutationResultUnknown } from '../utils/mutationAttempt.mjs'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
 import { listWarehouseProductionWork } from '../api/warehouseProductionApi.mjs'
 import { postProductionFact } from '../api/operationalFactApi.mjs'
@@ -55,7 +59,7 @@ import { useProductionFactActions } from '../components/production-orders/usePro
 
 import { applyBusinessServerColumnSorters, readBusinessServerTableSort } from '../utils/moduleTableColumns.mjs'
 
-const EMPTY_PAGE = { items: [], total: 0, counts: {} }
+const EMPTY_PAGE = { items: [], total: 0, counts: null }
 const RECEIPT_ACTION = operationalFactActionPresentation('production', { fact_type: 'FINISHED_GOODS_RECEIPT' })
 const WAREHOUSE_WORK_SORT_FIELDS = { quantity: 'quantity' }
 
@@ -74,13 +78,13 @@ function warehouseWorkProduct(row = {}) {
   ) : identity
 }
 
-function ReceiptReviewInitialization({ receipt }) {
+function ReceiptReviewInitialization({ receipt, recheck }) {
   const form = Form.useFormInstance()
   useLayoutEffect(() => {
     // Initialize the connected form before input; opening animations must not reset a count.
     form.resetFields()
-    form.setFieldsValue({ quantity: receipt.quantity, checked: false })
-  }, [form, receipt])
+    form.setFieldsValue({ quantity: recheck ? undefined : receipt.quantity, checked: false })
+  }, [form, receipt, recheck])
   return null
 }
 
@@ -112,6 +116,29 @@ export default function WarehouseProductionWorkPage({ kind }) {
   const [routeRecord, setRouteRecord] = useState(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [receiptReview, setReceiptReview] = useState(null)
+  // 取消只关闭弹窗。失败的单据在本页重开时仍需重新实点，不能用最新版代填。
+  const [rechecks, setRechecks] = useState(() => new Map())
+  const recheck = rechecks.get(receiptReview?.fact_id)
+  useLayoutEffect(() => {
+    setReceiptReview(null)
+    setRechecks((pending) => pending.size ? new Map() : pending)
+  }, [profile.id, kind])
+  const clearReceiptAccess = useCallback(() => {
+    setPage(EMPTY_PAGE)
+    setSelectionID(null)
+    setReceiptReview(null)
+    // 同一账号暂时失权时清掉数量、单位和上次结果，不能解除其他单据的手填约束。
+    setRechecks((pending) => new Map(Array.from(pending.keys(), (id) => [id, { previous: null }])))
+  }, [setSelectionID])
+  const finishReceipt = (id) => {
+    setReceiptReview(null)
+    setRechecks((pending) => {
+      if (!pending.has(id)) return pending
+      const next = new Map(pending)
+      next.delete(id)
+      return next
+    })
+  }
   const [saving, setSaving] = useState(false)
   const [reviewForm] = Form.useForm()
   const beginLatestRequest = useLatestRequestCoordinator()
@@ -134,10 +161,10 @@ export default function WarehouseProductionWorkPage({ kind }) {
   const loadRows = useCallback(async () => {
     const request = beginLatestRequest('warehouse-production-list')
     if (!canRead) {
-      setPage(EMPTY_PAGE)
+      clearReceiptAccess()
       setLoading(false)
       request.finish()
-      return
+      return null
     }
     setLoading(true)
     try {
@@ -152,24 +179,33 @@ export default function WarehouseProductionWorkPage({ kind }) {
         },
         { signal: request.signal }
       )
-      if (!request.isCurrent()) return
+      if (!request.isCurrent()) return null
       setPage(result)
       setDisplayedSort(query.sort ?? null)
       setLoadError('')
+      return result.items
     } catch (error) {
-      if (isRpcAbortError(error) || !request.isCurrent()) return
-      setPage(EMPTY_PAGE)
+      if (isRpcAbortError(error) || !request.isCurrent()) return null
+      if (isReadAccessDenied(error)) clearReceiptAccess()
+      else {
+        setPage(EMPTY_PAGE)
+        setSelectionID(null)
+      }
       setLoadError(getActionErrorMessage(error, `读取${title}`))
+      return false
     } finally {
       if (request.isCurrent()) setLoading(false)
       request.finish()
     }
-  }, [beginLatestRequest, canRead, kind, query, title])
+  }, [beginLatestRequest, canRead, clearReceiptAccess, kind, query, setSelectionID, title])
   useEffect(() => {
     loadRows()
   }, [loadRows])
   useEffect(
-    () => registerPageRefresh?.(loadRows),
+    () => registerPageRefresh?.(async () => {
+      const rows = await loadRows()
+      return Array.isArray(rows) ? true : rows
+    }),
     [registerPageRefresh, loadRows]
   )
   const changeQuery = (values) =>
@@ -238,6 +274,45 @@ export default function WarehouseProductionWorkPage({ kind }) {
     }
     setDetailsOpen(true)
   }
+  const refreshReceipt = async (previous) => {
+    const rows = await loadRows()
+    if (!rows) return
+    const matches = (row) => row.kind === previous.kind && row.fact_id === previous.fact_id
+    let latest = rows.find(matches)
+    // A posted receipt may have disappeared from the current status filter.
+    if (!latest && previous.fact_no) {
+      try {
+        const result = await listWarehouseProductionWork({
+          kind, keyword: previous.fact_no, stage: '', limit: DEFAULT_BUSINESS_PAGE_SIZE, offset: 0,
+        })
+        latest = result.items.find(matches)
+      } catch (error) {
+        if (isReadAccessDenied(error)) {
+          clearReceiptAccess()
+          setLoadError('当前账号权限已变化，请重新读取。')
+        }
+        message.error(getActionErrorMessage(error, '核对最新收仓单'))
+        return
+      }
+    }
+    if (!latest || latest.stage !== Stage.INBOUND || latest.fact_status !== OperationalFactStatus.DRAFT) {
+      if (latest) {
+        finishReceipt(previous.fact_id)
+        message.info(`收仓单当前状态为「${warehouseProductionStageLabels[latest.stage]}」，无需再次确认入库。`)
+      } else {
+        setReceiptReview(null)
+        message.warning('未能核实本单最新状态，请按收仓单号查询后再办理。')
+      }
+      return
+    }
+    setReceiptReview(latest)
+  }
+  const currentReceipt = receiptReview && page.items.find((row) => row.fact_id === receiptReview.fact_id)
+  const receiptBlocked = !canRead || !canPostReceipt || loading || saving || !receiptReview?.fact_version ||
+    !currentReceipt || currentReceipt.stage !== Stage.INBOUND ||
+    currentReceipt.warehouse_id !== receiptReview.warehouse_id || currentReceipt.lot_no !== receiptReview.lot_no ||
+    currentReceipt.quantity !== receiptReview.quantity ||
+    currentReceipt.fact_version !== receiptReview.fact_version || currentReceipt.fact_status !== OperationalFactStatus.DRAFT
   const confirmReceipt = async () => {
     try {
       await reviewForm.validateFields()
@@ -247,7 +322,7 @@ export default function WarehouseProductionWorkPage({ kind }) {
       }
       return
     }
-    if (!receiptReview || !canPostReceipt || saving) return
+    if (receiptBlocked) return
     setSaving(true)
     try {
       await postProductionFact({
@@ -255,11 +330,22 @@ export default function WarehouseProductionWorkPage({ kind }) {
         expected_version: receiptReview.fact_version,
       })
       message.success(RECEIPT_ACTION.success)
-      setReceiptReview(null)
+      finishReceipt(receiptReview.fact_id)
       await loadRows()
     } catch (error) {
       message.error(getActionErrorMessage(error, RECEIPT_ACTION.label))
-      await loadRows()
+      if (isReadAccessDenied(error)) {
+        clearReceiptAccess()
+        setLoadError('当前账号权限已变化，请重新读取。')
+        return
+      }
+      const { fact_id: factID, quantity: previousQuantity, unit_name: unitName } = receiptReview
+      const reminder = {
+        previous: { quantity: previousQuantity, unit_name: unitName },
+        unknown: isMutationResultUnknown(error),
+      }
+      setRechecks((pending) => new Map(pending).set(factID, reminder))
+      await refreshReceipt(receiptReview)
     } finally {
       setSaving(false)
     }
@@ -267,7 +353,7 @@ export default function WarehouseProductionWorkPage({ kind }) {
   const columns = useMemo(
     () => [
       {
-        title: '业务单据 / 来源',
+        title: '业务单据与来源',
         key: 'source',
         width: 230,
         render: (_, row) => (
@@ -283,14 +369,14 @@ export default function WarehouseProductionWorkPage({ kind }) {
         ),
       },
       {
-        title: '存货 / 规格',
+        title: '存货与规格',
         key: 'product',
         width: 260,
         className: 'erp-product-identity-cell',
         render: (_, row) => warehouseWorkProduct(row),
       },
       {
-        title: '仓库 / 批次',
+        title: '仓库与批次',
         key: 'warehouse',
         width: 180,
         render: (_, row) => (
@@ -342,6 +428,7 @@ export default function WarehouseProductionWorkPage({ kind }) {
     if (action === 'sort') changeQuery({ sort: readBusinessServerTableSort(sorter, WAREHOUSE_WORK_SORT_FIELDS) })
   }
   const quantity = Form.useWatch('quantity', reviewForm)
+  const checked = Form.useWatch('checked', reviewForm)
   let quantityMismatch = false
   try {
     quantityMismatch = Boolean(
@@ -363,10 +450,12 @@ export default function WarehouseProductionWorkPage({ kind }) {
           type="error"
           showIcon
           message={loadError}
+          description="数量暂不可用，请重新读取。"
           action={<Button onClick={loadRows}>重新读取</Button>}
         />
       ) : null}
       <BusinessOperationPanel
+        lineage={{ pageKey: 'inbound', viewKey: kind === Kind.RECEIPT ? 'completion' : 'process-return' }}
         inWorkspace
         moduleKey="inbound"
         compact
@@ -381,8 +470,8 @@ export default function WarehouseProductionWorkPage({ kind }) {
             <BusinessStatusFilter
               inline
               value={query.stage}
-              counts={{ ...page.counts, total: page.counts[''] || 0 }}
-              allCount={page.counts[''] || 0}
+              counts={page.counts}
+              allCount={page.counts?.[''] ?? (page.counts && page.total === 0 ? 0 : null)}
               loading={loading}
               options={warehouseProductionStageOptions(kind)}
               aria-label={`${title}办理状态`}
@@ -471,7 +560,14 @@ export default function WarehouseProductionWorkPage({ kind }) {
           onChange: (current, pageSize) =>
             setQuery((value) => ({ ...value, current, pageSize })),
         })}
-        emptyDescription={`暂无符合条件的${title}记录`}
+        emptyDescription={loadError ? '暂时无法显示记录，请重新读取' : (
+          <BusinessLineageEmptyState
+            pageKey="inbound"
+            viewKey={kind === Kind.RECEIPT ? 'completion' : 'process-return'}
+            filtered={Boolean(query.keyword || query.stage)}
+            onClear={() => changeQuery({ keyword: '', stage: '' })}
+          />
+        )}
       />
       <BusinessDetailsModal
         title={`${title}处理进度`}
@@ -484,7 +580,7 @@ export default function WarehouseProductionWorkPage({ kind }) {
             title: '来源',
             detailValue: (row) => [row.fact_no, row.order_no, row.batch_no].filter(Boolean).join(' · '),
           },
-          { title: '产品 / 规格', detailValue: warehouseWorkProduct },
+          { title: '存货与规格', detailValue: warehouseWorkProduct },
           { title: '当前状态', detailValue: (row) => warehouseProductionStageLabels[row.stage] },
           { title: '本次数量', detailValue: (row) => `${row.quantity} ${row.unit_name}` },
           ...(kind === Kind.RECEIPT
@@ -502,8 +598,10 @@ export default function WarehouseProductionWorkPage({ kind }) {
       <BusinessFormModal
         title={RECEIPT_ACTION.label}
         open={Boolean(receiptReview)}
+        destroyOnHidden
         confirmLoading={saving}
         okText={RECEIPT_ACTION.label}
+        okButtonProps={{ disabled: receiptBlocked || Boolean(recheck && (!checked || !quantity || quantityMismatch)) }}
         onOk={confirmReceipt}
         onCancel={() => {
           if (!saving) setReceiptReview(null)
@@ -520,12 +618,12 @@ export default function WarehouseProductionWorkPage({ kind }) {
             },
             {
               key: 'product',
-              label: '产品 / 规格',
+              label: '存货与规格',
               children: receiptReview ? warehouseWorkProduct(receiptReview) : null,
             },
             {
               key: 'warehouse',
-              label: '入库仓库 / 批次',
+              label: '入库仓库与批次',
               children: [receiptReview?.warehouse_name, receiptReview?.lot_no]
                 .filter(Boolean)
                 .join(' · '),
@@ -537,9 +635,20 @@ export default function WarehouseProductionWorkPage({ kind }) {
             },
           ]}
         />
+        {(recheck || (receiptBlocked && !saving && !loading)) && receiptReview && (
+          <Alert
+            type="warning"
+            showIcon
+            message={receiptBlocked ? '尚未核实最新状态，请关闭后重新读取' : recheck?.unknown ? '上次提交结果待核对，请重新核实' : '请按最新收仓单重新核对'}
+            description={receiptBlocked ? null : recheck.previous
+              ? `上次核对 ${recheck.previous.quantity} ${recheck.previous.unit_name} → 最新 ${receiptReview.quantity} ${receiptReview.unit_name}。请核实仓库、批次并重新填写实收数量。`
+              : '请核实最新仓库和批次，重新实点并手填实收数量。'}
+          />
+        )}
         <BusinessForm
           name="warehouse-finished-goods-confirmation"
           form={reviewForm}
+          clearOnDestroy
           layout="vertical"
         >
           <Form.Item
@@ -589,7 +698,7 @@ export default function WarehouseProductionWorkPage({ kind }) {
             <Checkbox>实物、仓库、批次与本次来源一致</Checkbox>
           </Form.Item>
           {receiptReview ? (
-            <ReceiptReviewInitialization receipt={receiptReview} />
+            <ReceiptReviewInitialization receipt={receiptReview} recheck={recheck} />
           ) : null}
         </BusinessForm>
         <p className="erp-business-inline-note">

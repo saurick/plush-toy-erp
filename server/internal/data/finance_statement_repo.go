@@ -4,20 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"entgo.io/ent/dialect"
+	"time"
 
 	"server/internal/biz"
 	"server/internal/data/model/ent"
 	"server/internal/data/model/ent/financepayment"
 )
 
-// A statement is a projection of posted facts and their dated reversals. Payment
-// allocations are deliberately absent: allocation moves no cash and would count
-// the same settlement twice. Advances therefore appear as a credit balance.
-func (r *operationalFactRepo) GetFinanceStatement(ctx context.Context, q biz.FinanceStatementQuery) (*biz.FinanceStatement, error) {
-	from, to, err := biz.FinanceDateRange(q.DateFrom, q.DateTo)
-	if err != nil {
-		return nil, err
-	}
+// 月末按同一事务重查往来方余额，避免在另一个连接上读到不同截止时点。
+func statementSummary(ctx context.Context, tx *sql.Tx, db string, q biz.FinanceStatementQuery, from, to time.Time) (*biz.FinanceStatement, string, []any, error) {
 	factType := biz.FinanceFactPayable
 	direction := biz.FinancePaymentDirectionDisbursement
 	if q.CounterpartyType == biz.FinanceCounterpartyCustomer {
@@ -41,15 +36,9 @@ func (r *operationalFactRepo) GetFinanceStatement(ctx context.Context, q biz.Fin
 ), visible AS (SELECT * FROM events WHERE event_at<=$6 AND event_at<$8), running AS (
  SELECT *,SUM(amount) OVER(ORDER BY event_at,event_key ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balance FROM visible
 ) `
-	// Keep opening, totals, rows and pagination on a single database snapshot.
-	tx, err := r.data.sqldb.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
 	out := &biz.FinanceStatement{CounterpartyType: q.CounterpartyType, CounterpartyID: q.CounterpartyID, Currency: q.Currency, DateFrom: q.DateFrom, DateTo: q.DateTo, SnapshotAt: q.SnapshotAt, Entries: []*biz.FinanceStatementEntry{}}
 	bind := func(query string) string {
-		if r.data.sqlDialect == dialect.SQLite {
+		if db == dialect.SQLite {
 			return statisticsBindParameter.ReplaceAllString(query, `?${1}`)
 		}
 		return query
@@ -59,7 +48,34 @@ func (r *operationalFactRepo) GetFinanceStatement(ctx context.Context, q biz.Fin
  COALESCE(SUM(CASE WHEN event_at>=$7 AND amount<0 THEN -amount ELSE 0 END),0),
  COALESCE(SUM(amount),0),COALESCE(SUM(CASE WHEN event_at>=$7 THEN 1 ELSE 0 END),0) FROM visible`
 	if err := tx.QueryRowContext(ctx, bind(query), args...).Scan(&out.Opening, &out.Increase, &out.Decrease, &out.Closing, &out.Total); err != nil {
+		return nil, "", nil, err
+	}
+	return out, cte, args, nil
+}
+
+// A statement is a projection of posted facts and their dated reversals. Payment
+// allocations are deliberately absent: allocation moves no cash and would count
+// the same settlement twice. Advances therefore appear as a credit balance.
+func (r *operationalFactRepo) GetFinanceStatement(ctx context.Context, q biz.FinanceStatementQuery) (*biz.FinanceStatement, error) {
+	from, to, err := biz.FinanceDateRange(q.DateFrom, q.DateTo)
+	if err != nil {
 		return nil, err
+	}
+	// Keep opening, totals, rows and pagination on a single database snapshot.
+	tx, err := r.data.sqldb.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	out, cte, args, err := statementSummary(ctx, tx, r.data.sqlDialect, q, from, to)
+	if err != nil {
+		return nil, err
+	}
+	bind := func(query string) string {
+		if r.data.sqlDialect == dialect.SQLite {
+			return statisticsBindParameter.ReplaceAllString(query, `?${1}`)
+		}
+		return query
 	}
 	rows, err := tx.QueryContext(ctx, bind(cte+"SELECT event_key,CAST("+progressDateSQL("event_at", r.data.sqlDialect)+" AS TEXT),kind,source_id,number,amount,balance FROM running WHERE event_at>=$7 ORDER BY event_at,event_key LIMIT $9 OFFSET $10"), append(args, q.Limit, q.Offset)...)
 	if err != nil {

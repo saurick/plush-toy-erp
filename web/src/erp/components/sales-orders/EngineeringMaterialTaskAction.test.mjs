@@ -300,7 +300,8 @@ for (const mobile of [false, true]) {
           ).length,
           0
         )
-        for (const label of ['查看材料汇总', '查看待重提用料', '填写核价']) {
+        assert.equal(document.querySelectorAll('button[aria-label="查看材料汇总"]').length, !mobile && stage !== 'revision' ? 1 : 0)
+        for (const label of ['查看待重提用料', '填写核价']) {
           assert.equal(ui.button(label), undefined)
         }
         assert.match(document.querySelector('.erp-material-sheet').textContent, /测试布料/u)
@@ -330,13 +331,11 @@ for (const mobile of [false, true]) {
 test('desktop material processing stays inside the task tab and confirms the versioned source action once', async (t) => {
   const ui = await setup(t)
   await ui.render()
-  assert.equal(
-    ui.calls.some(
-      ({ method }) => method === 'get_engineering_material_request'
-    ),
-    false
-  )
+  const reads = () => ui.calls.filter(({ method }) => method === 'get_engineering_material_request').length
+  assert.equal(ui.processingTab().getAttribute('aria-selected'), 'true')
+  assert.equal(reads(), 1)
   await ui.click(ui.processingTab())
+  assert.equal(reads(), 1)
   assert.equal(document.querySelectorAll('[role="dialog"]').length, 1)
   assert.equal(document.querySelector('.erp-material-summary-modal'), null)
   assert.match(
@@ -413,7 +412,7 @@ test('mobile processing uses the active process tab, requires a rejection reason
   await ui.render()
   assert.equal(document.querySelector('[role="dialog"]'), null)
   assert.match(
-    document.querySelector('[aria-current="step"]').textContent,
+    document.querySelector('[role="tab"][aria-selected="true"]').textContent,
     /任务办理/
   )
   assert.ok(document.querySelector('.erp-material-sheet'))
@@ -500,7 +499,7 @@ for (const purchaseRead of [false, true]) {
     }
     await ui.render()
     await ui.click(ui.button('查看材料汇总'))
-    const sheet = document.querySelector('.erp-material-sheet')
+    const sheet = document.querySelector('.erp-material-summary-modal .erp-material-sheet')
     assert.ok(sheet)
     assert.match(
       sheet.querySelector('.erp-material-sheet__purchase-basis').textContent,

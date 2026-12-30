@@ -721,27 +721,7 @@ func createPurchaseReceiptQuantityAdjustmentForTest(
 	quantity decimal.Decimal,
 ) *biz.PurchaseReceiptAdjustment {
 	t.Helper()
-	adjustment, err := uc.CreatePurchaseReceiptAdjustmentDraft(ctx, &biz.PurchaseReceiptAdjustmentCreate{
-		AdjustmentNo:      adjustmentNo,
-		PurchaseReceiptID: receiptItem.ReceiptID,
-		AdjustedAt:        time.Date(2026, 7, 10, 15, 0, 0, 0, time.UTC),
-	})
-	if err != nil {
-		t.Fatalf("create purchase receipt quantity adjustment failed: %v", err)
-	}
-	if _, err := uc.AddPurchaseReceiptAdjustmentItem(ctx, &biz.PurchaseReceiptAdjustmentItemCreate{
-		AdjustmentID:          adjustment.ID,
-		PurchaseReceiptItemID: receiptItem.ID,
-		AdjustType:            adjustType,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 receiptItem.LotID,
-		Quantity:              quantity,
-	}); err != nil {
-		t.Fatalf("add purchase receipt quantity adjustment item failed: %v", err)
-	}
-	return adjustment
+	return receiptAdjustment(t, uc, adjustmentNo, receiptItem.ReceiptID, biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: receiptItem.ID, AdjustType: adjustType, Quantity: quantity})
 }
 
 func createApprovedPurchaseOrderItemForReceiptTest(

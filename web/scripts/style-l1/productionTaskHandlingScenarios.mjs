@@ -478,12 +478,13 @@ actions: permissions,
       await assertTaskFactsSourceNumber(page, sourceFacts, deps.assert, task.source_no)
       await sourceFacts.locator('.erp-product-identity').waitFor()
       await assertInlineTaskFactsLayout(sourceFacts, deps.assert)
-      const stockLabel = await sourceFacts.getByText('仓库 / 批次 / 单位', { exact: true }).evaluate((label) => {
+      await sourceFacts.getByText('单位', { exact: true }).waitFor()
+      const stockLabel = await sourceFacts.getByText('仓库与批次', { exact: true }).evaluate((label) => {
         const textRange = document.createRange()
         textRange.selectNodeContents(label)
         return textRange.getClientRects().length
       })
-      deps.assert.equal(stockLabel, 1, '仓库、批次和单位的组合标签保持完整')
+      deps.assert.equal(stockLabel, 1, '仓库与批次的组合标签保持完整')
       await returnFromTaskData(page)
       deps.assert.equal(await tabs.nth(0).getAttribute('aria-selected'), 'true')
       deps.assert.equal(await page.getByRole('dialog').filter({ visible: true }).count(), mobile ? 0 : 1, '任务信息预加载不能打开第二层抽屉')

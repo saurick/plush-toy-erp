@@ -16,7 +16,7 @@ test('表格留白和密度使用独立尺寸基准，主题及 CSS 数值一致
     'command-inline': 7,
     'table-header-block': 10,
     'small-cell-inline': 11,
-    'matrix-cell-inline': 6,
+    'editor-cell-inline': 6,
     'pager-block': 8,
     'pager-inline': 10,
     control: 34,
@@ -30,7 +30,7 @@ test('表格留白和密度使用独立尺寸基准，主题及 CSS 数值一致
   }
   for (const density of ['compact', 'standard']) {
     const { Table } = createERPAntdTheme({ isDark: false, accent: ERP_ACCENTS.blue, density }).components
-    assert.equal(Table.cellPaddingInlineSM, 11)
+    assert.deepEqual([Table.cellPaddingInline, Table.cellPaddingInlineMD, Table.cellPaddingInlineSM], [11, 11, 11])
     assert.equal(Table.cellPaddingBlockSM, expected[`${density}-cell-block`])
   }
 })

@@ -15,9 +15,9 @@ test('quality inspection columns distinguish business source and subject grain',
   assert.match(source, /productOptions/u)
   assert.match(source, /title: '检验来源'/u)
   assert.match(source, /sourceNo \|\|/u)
-  assert.equal(source.match(/title: inspectionSubjectTitle/gu)?.length, 2)
-  assert.equal(source.match(/exportTitle: inspectionSubjectTitle/gu)?.length, 2)
-  assert.match(source, /const inspectionSubjectTitle = `产品 \/ 材料 \/ \$\{businessSubjectLabel\('WIP'\)\}`/u)
+  assert.match(source, /title: subjectTitle,\s*exportTitle: subjectTitle,\s*dataIndex: 'subject_type'/u)
+  assert.match(source, /\.\.\.fields\.subject_type/u)
+  assert.match(source, /inspectionSubjectTitle\(activeGroup\)/u)
   assert.doesNotMatch(source, /title: '采购来源'/u)
   assert.doesNotMatch(source, /title: '物料批次'/u)
 })
@@ -39,7 +39,7 @@ test('quality inspection columns expose production-stage gates as separate Chine
 test('production-stage columns use backend WIP business snapshots without requiring inventory lot or warehouse', () => {
   const wipProjection = source.slice(
     source.indexOf('function productionWipProductLabel'),
-    source.indexOf('function qualityDefectRateText')
+    source.indexOf('export function inspectionBatchNumber')
   )
   for (const businessField of [
     'production_order_no',
@@ -71,8 +71,9 @@ test('quality inspection columns keep technical source identifiers out of visibl
 
 test('quality inspection columns expose the estimated defect rate in list, details, and export', () => {
   assert.match(source, /formatQualityDefectRate/u)
-  assert.equal(source.match(/title: '估算不良比例'/gu)?.length, 2)
-  assert.equal(source.match(/exportTitle: '估算不良比例'/gu)?.length, 2)
-  assert.equal(source.match(/sortable: false/gu)?.length, 2)
+  assert.match(source, /title: '估算不良比例'/u)
+  assert.match(source, /exportTitle: '估算不良比例'/u)
+  assert.match(source, /dataIndex: 'defect_rate_percent',[\s\S]*?sortable: false/u)
+  assert.match(source, /\.\.\.fields\.defect_rate_percent/u)
   assert.match(source, /dataIndex: 'defect_rate_percent'/u)
 })

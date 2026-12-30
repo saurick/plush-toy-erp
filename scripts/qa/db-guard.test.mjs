@@ -264,6 +264,66 @@ test("db guard separates PostgreSQL string validation from physical schema chang
   });
 });
 
+test("db guard separates mutation reads in Hooks from physical columns and foreign keys", async () => {
+  await withRepository(async (root) => {
+    const schema = "server/internal/data/model/schema/item.go";
+    const dir = "server/internal/data/model/migrate";
+    const migration = `${dir}/20260102000000_migrate.sql`;
+    const check = () => evaluateDbGuard({ root, range: "HEAD...HEAD" });
+    const hooks = [
+      "func (Item) Hooks() []ent.Hook {",
+      "  return []ent.Hook{func(next ent.Mutator) ent.Mutator {",
+      "    return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {",
+      '      value, present := m.Field("status")',
+      '      for _, field := range []string{"reviewed_at", "reviewed_by"} {',
+      "        if _, ok := m.Field(field); !ok { return nil, errIncomplete }",
+      "      }",
+      "      return next.Mutate(ctx, m)",
+      "    })",
+      "  }}",
+      "}",
+    ].join("\n");
+    const source = (field) =>
+      `package schema\n\n${hooks}\nfunc (Item) Fields() []ent.Field { return ${field} }\n`;
+    await write(root, schema, source("nil"));
+    assert.equal(check().ok, true);
+
+    const relation = [
+      source('[]ent.Field{field.Int("owner_id")}'),
+      "func (Item) Edges() []ent.Edge {",
+      '  return []ent.Edge{edge.From("owner", Owner.Type).Ref("items").Field("owner_id").Unique()}',
+      "}",
+    ].join("\n");
+    await write(root, schema, relation);
+    assert.equal(check().reason, "missing-new-migration");
+    const column = "ALTER TABLE items ADD COLUMN owner_id bigint;";
+    await write(root, migration, column);
+    await write(root, `${dir}/atlas.sum`, "h1:next\n");
+    const missing = check();
+    assert.equal(missing.reason, "schema-migration-proof-missing");
+    assert.deepEqual(missing.proofs[0].missingRequirements.map(({ kind, tokens }) =>
+      [kind, tokens]), [["edge", ["items", "owner_id"]]]);
+    await write(root, migration, column + "\nALTER TABLE items ADD CONSTRAINT items_owner FOREIGN KEY (owner_id) REFERENCES owners(id);");
+    assert.equal(check().ok, true);
+  });
+});
+
+test("db guard keeps ambiguous and single-result Field calls fail-closed", async () => {
+  await withRepository(async (root) => {
+    for (const code of [
+      "builder.Field(column)",
+      "a, b := builder.Field(column), other",
+      "a, b := builder.Field(column).Build()",
+      'if _, ok := m.Field(field); !ok { builder.Field("owner_id") }',
+    ]) {
+      await write(root, "server/internal/data/model/schema/item.go",
+        `package schema\n\nfunc (Item) Fields() []ent.Field { return nil }\nfunc bind() {\n  ${code}\n}\n`);
+      assert.equal(evaluateDbGuard({ root, range: "HEAD...HEAD" }).reason,
+        "missing-new-migration", code);
+    }
+  });
+});
+
 test("db guard accepts Ent runtime generator metadata without a migration", async () => {
   await withRepository(async (root) => {
     const runtimePath = "server/internal/data/model/ent/runtime/runtime.go";

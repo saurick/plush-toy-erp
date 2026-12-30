@@ -20,7 +20,6 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 
 import { assertReleaseArtifactManifest } from "./release-artifact-bundle.mjs";
 import { verifyReleaseArtifact } from "./release-artifact-verify.mjs";
@@ -30,6 +29,7 @@ import {
 } from "../qa/dev-workbench-receipt.mjs";
 import { buildLocalTestApplyRuntimeManifest } from "../qa/customer-config-runtime-manifest.mjs";
 import { yoyoosunCustomerPackage } from "../../config/customers/yoyoosun/customerPackage.mjs";
+import { isMainModule } from "../lib/cli.mjs";
 
 const RECEIPT_SCHEMA = "plush-local-release-rehearsal/v1";
 const REHEARSAL_POSTGRES_IMAGE = "postgres:18.6";
@@ -2131,18 +2131,7 @@ backup+restore drill, restarts with the password-free steady environment, then
 destroys the Compose/database. The receipt is redacted. This does not contact or
 prove 133/UAT.`;
 
-function isMainModule() {
-  try {
-    return (
-      realpathSync(fileURLToPath(import.meta.url)) ===
-      realpathSync(process.argv[1])
-    );
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   try {
     const options = parseLocalRehearsalArgs(process.argv.slice(2));
     if (options.help) {

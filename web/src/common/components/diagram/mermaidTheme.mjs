@@ -9,7 +9,7 @@ export function usesDetailedMermaidStyle({ direction, detailed, interactive, pri
 
 // Ordinary rules/relations are neutral. Selection uses the interface accent;
 // actual results use the shared semantic palette, independently of that accent.
-export function getMermaidTheme({ mode, detailed = false, workbenchFlow = false }) {
+export function getMermaidTheme({ mode, detailed = false, workbenchFlow = false, fanOut = false }) {
   const palette = mode === 'dark' ? ERP_DARK_PALETTE : ERP_LIGHT_PALETTE
   return {
     theme: 'base',
@@ -40,7 +40,7 @@ export function getMermaidTheme({ mode, detailed = false, workbenchFlow = false 
         .nodeLabel p, .nodes .node .label .text-inner-tspan { font-weight: 600; }
         .nodeLabel .erp-mermaid-node-caption {
           color: ${palette.textMuted};
-          font-size: .8125em;
+          font-size: ${fanOut ? '1em' : '.8125em'};
           font-weight: 400;
         }
         .edgeLabel p {

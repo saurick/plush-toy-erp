@@ -4,7 +4,6 @@ import {
   BarChartOutlined,
   CalendarOutlined,
   UnorderedListOutlined,
-  BellOutlined,
   HomeOutlined,
   InboxOutlined,
   UserOutlined,
@@ -15,6 +14,8 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { taskNeedsDesktop } from '../../utils/taskHandlingPolicy.mjs'
 import { statusTagColor } from '../../utils/businessStatusTone.mjs'
 import { WorkflowTaskStatus } from '../../../common/consts/statuses.generated.mjs'
+import { routeRoleLabel } from '../../../common/utils/workflowRouteRole.mjs'
+import WorkflowTaskRouteTag from '../../components/workflow/WorkflowTaskRouteTag.jsx'
 import { WORKFLOW_TASK_DUE_OPTIONS, taskListFilterRequest } from '../../utils/workflowTaskListFilters.mjs'
 import { getWorkflowTaskSourceTypeLabel } from '../../utils/dashboardTaskDisplay.mjs'
 import { getWorkflowTaskAssigneeLabel } from '../../utils/workflowTaskEventPresentation.mjs'
@@ -73,12 +74,6 @@ import {
 
 import WorkflowTaskCalendar from '../../components/workflow/WorkflowTaskCalendar.jsx'
 
-const MOBILE_MAIN_TAB_ITEMS = [
-  { key: MOBILE_MAIN_TAB_KEYS.WORKBENCH, label: '工作概览', Icon: HomeOutlined },
-  { key: 'tasks', label: '任务管理', Icon: InboxOutlined },
-  { key: MOBILE_MAIN_TAB_KEYS.MINE, label: '我的', Icon: UserOutlined },
-]
-
 const renderHistoryPeriods = (period, onChange) =>
   WORKFLOW_HISTORY_PERIOD_OPTIONS.map(({ value, label }) => (
     <FilterChip
@@ -107,6 +102,7 @@ export default function MobileTaskListScreen({
   calendarState,
   activeFilterKey,
   progressAccess,
+  canReadTasks,
   trackingSource,
   accessScopeKey,
   activeRoleKey,
@@ -121,7 +117,7 @@ export default function MobileTaskListScreen({
   taskStatusCounts,
   canEnterDesktop,
   doneTasks,
-  filterItems,
+  filterItems: scopedFilters,
   filteredTasks,
   handleLogout,
   handleOpenLegalNotice,
@@ -132,6 +128,8 @@ export default function MobileTaskListScreen({
   initialLoading,
   loadError,
   appendError,
+  restoreCount,
+  restartPage,
   loadTasks,
   loadMoreActiveView,
   loading,
@@ -163,23 +161,20 @@ export default function MobileTaskListScreen({
 }) {
   const navigationId = useId()
   const navigationCounts = useMobileNavigationCounts({
+    canReadTasks,
     adminProfile,
     roleKey: activeRoleKey,
     refreshRevision: authoritativeTaskCounts,
   })
   const isWorkbench = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.WORKBENCH
-  const [workbenchView, setWorkbenchView] = useState('todo')
+  const [workbenchView, setWorkbenchView] = useState('')
   const workbenchScroll = useRef({})
-  const workbenchOptions = [
-    { value: 'todo', label: '待办' },
-    ...getWorkbenchSummaryOptions(adminProfile),
-  ].map((option) => ({
+  const summaryOptions = getWorkbenchSummaryOptions(adminProfile).map((option) => ({
     ...option,
     tabId: `${navigationId}-summary-${option.value}-tab`,
     panelId: `${navigationId}-summary-${option.value}-panel`,
   }))
-  const [todoOption, ...summaryOptions] = workbenchOptions
-  const workbenchPanel = workbenchOptions.find(({ value }) => value === workbenchView)?.value ?? 'todo'
+  const workbenchPanel = summaryOptions.find(({ value }) => value === workbenchView)?.value ?? summaryOptions[0]?.value
   const rememberWorkbenchScroll = () => {
     if (isWorkbench && scrollContainerRef.current) {
       workbenchScroll.current[workbenchPanel] = scrollContainerRef.current.scrollTop
@@ -198,7 +193,7 @@ export default function MobileTaskListScreen({
   const listFeedback = usePageLoadFeedback({
     error: loadError,
     retry: loadTasks,
-    enabled: [MOBILE_MAIN_TAB_KEYS.WORKBENCH, MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE, MOBILE_MAIN_TAB_KEYS.MESSAGES].includes(activeMainTabKey) && !initialLoading && !(activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && calendarState.layout === 'calendar'),
+    enabled: canReadTasks && [MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE, MOBILE_MAIN_TAB_KEYS.MESSAGES].includes(activeMainTabKey) && !initialLoading && !(activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && calendarState.layout === 'calendar'),
   })
   const countFeedback = usePageLoadFeedback({
     error: navigationCounts.error,
@@ -220,7 +215,7 @@ export default function MobileTaskListScreen({
   const calendarQuery = (options, keyword) => ({
     view_key: 'todo',
     role_key: activeRoleKey,
-    ...taskListFilterRequest({ sourceType: options.sourceType }),
+    ...taskListFilterRequest({ sourceType: options.sourceType, routeRole: options.routeRole }),
     ...(keyword ? { keyword } : {}),
     ...(options.statusKey ? { status_key: options.statusKey } : {}),
   })
@@ -233,6 +228,7 @@ export default function MobileTaskListScreen({
   const filterTriggerRef = useRef(null)
   const taskFilterLabels = (options, selectionMode, hasOverdueShortcut = overdueShortcut) => [
     !history && !activeCalendar && !hasOverdueShortcut && options.due && `截止时间：${WORKFLOW_TASK_DUE_OPTIONS.find(({ value }) => value === options.due)?.label}`,
+    options.routeRole && `任务路线：${routeRoleLabel(options.routeRole)}`,
     options.sourceType && `单据类型：${getWorkflowTaskSourceTypeLabel(options.sourceType)}`,
     options.statusKey && `${history ? '处理结果' : '任务状态'}：${(history ? WORKFLOW_HISTORY_STATUS_OPTIONS : MOBILE_TASK_STATUS_OPTIONS).find(({ value }) => value === options.statusKey)?.label}`,
     !history && !activeCalendar && options.sortKey !== 'newest' && `排序：${MOBILE_TASK_SORT_OPTIONS.find(({ value }) => value === options.sortKey)?.label}`,
@@ -255,32 +251,35 @@ export default function MobileTaskListScreen({
   const resetTaskFilters = () => {
     onTaskListOptionsChange({
       statusKey: '',
+      routeRole: '',
       sourceType: '',
       ...(!history ? { sortKey: activeCalendar ? taskSortKey : 'newest' } : {}),
       ...(taskHistoryOptions.due && !overdueShortcut ? { due: '' } : {}),
     })
     if (activeCalendar) activeCalendar.change({ selection: defaultTaskCalendarDate(activeCalendar.month) })
   }
-  const lastTaskTab = useRef(MOBILE_MAIN_TAB_KEYS.TODO)
-  if (isTasks) lastTaskTab.current = activeMainTabKey
-  const navigationItems = progressAccess?.enabled
-    ? [
-        {
-          key: MOBILE_MAIN_TAB_KEYS.PROGRESS,
-          label: '进度',
-          Icon: BarChartOutlined,
-        },
-        ...MOBILE_MAIN_TAB_ITEMS,
-      ]
-    : MOBILE_MAIN_TAB_ITEMS
+  const navigationItems = [
+    ...(canReadTasks ? [{ key: 'tasks', label: '待办', Icon: InboxOutlined }] : []),
+    ...(progressAccess?.enabled ? [{ key: MOBILE_MAIN_TAB_KEYS.PROGRESS, label: '进度', Icon: BarChartOutlined }] : []),
+    ...(summaryOptions.length ? [{ key: MOBILE_MAIN_TAB_KEYS.WORKBENCH, label: '汇总', Icon: HomeOutlined }] : []),
+    { key: MOBILE_MAIN_TAB_KEYS.MINE, label: '我的', Icon: UserOutlined },
+  ]
   const activeNavigationKey = isTasks || isSourceTracking ? 'tasks' : activeMainTabKey
   const isMine = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MINE
   const mine = useMobileMineNavigation(isMine, accessScopeKey)
   const logins = useMobileLoginSessions(isMine ? adminProfile?.id : null, mine.page === 'devices')
 
   // 风险视图与待办共用任务导航，但各自读取和保存查询条件。
+  // Removing the overdue shortcut changes the count scope. Sorting never does.
+  const unfilteredCounts = !taskHistoryOptions.keyword && !taskHistoryOptions.routeRole && !taskHistoryOptions.sourceType &&
+    !taskHistoryOptions.statusKey && navigationCounts.riskScope === riskScope
+    ? navigationCounts.counts : null
+  const filterItems = overdueShortcut && !isRisk ? scopedFilters.map((item) =>
+    item.key === overdueKey ? item : {
+      ...item,
+      count: unfilteredCounts?.[item.key === MOBILE_TASK_FILTER_KEYS.APPROVAL ? 'approval' : 'todo'] ?? null,
+    }) : scopedFilters
   const riskCount = navigationCounts.counts?.risk
-  const overdueCount = navigationCounts.counts?.overdue
   const riskLabel = (isWorkbench ? navigationCounts.riskScope : riskScope) === 'supervised' ? '跨岗风险' : '风险'
   const activeTodoListKey =
     activeFilterKey === MOBILE_TASK_FILTER_KEYS.APPROVAL
@@ -326,6 +325,8 @@ export default function MobileTaskListScreen({
     items.slice(0, getVisibleListLimit(items, listKey))
 
   const renderTaskContinuation = (items, listKey, total, showCount = true) => {
+    // 恢复原任务时只由恢复入口续读，普通增量会覆盖原来的可见行数。
+    if (restoreCount > 0) return null
     const visibleLimit = getVisibleListLimit(items, listKey)
     return (
       <MobileListContinuation
@@ -411,6 +412,7 @@ export default function MobileTaskListScreen({
           showTaskName
           status={(
             <>
+              <WorkflowTaskRouteTag task={task} />
               {showBusiness ? <span className="mobile-task-list-business-value"><SearchMatch>{businessLabel}</SearchMatch></span> : null}
               {blocked ? <WorkflowTaskBlockedTag className="mobile-task-list-status" /> : (
                 <WorkflowTaskStatusTag className="mobile-task-list-status" color={tagColor} tone={history ? undefined : severity.tone}>
@@ -495,6 +497,15 @@ export default function MobileTaskListScreen({
         onRefresh={loadTasks}
         lastUpdated={serverDataTime}
       />
+      {restoreCount > 0 && !loadError && (
+        <section className="mobile-role-load-error mx-4 mt-4 rounded-2xl border px-4 py-4" role="alert">
+          <strong>上次查看的任务还没读到，已保留前 {restoreCount} 项。</strong>
+          <p>{restartPage ? '原清单已过期，将保留筛选重新读取。' : appendError}</p>
+          <Button onClick={loadMoreActiveView} disabled={loading || loadingMore}>
+            {appendError ? '重试并返回原任务' : '继续查找原任务'}
+          </Button>
+        </section>
+      )}
       {listFeedback.visible ? (
         <section
           className="mobile-role-load-error mx-4 mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-4 text-red-800"
@@ -592,8 +603,8 @@ export default function MobileTaskListScreen({
       label: riskScope === 'supervised' ? riskLabel : '全部',
       ariaLabel: riskLabel,
       // 只选超时时，全部按钮指向不带该条件的清单，不能把超时数显示成风险总数。
-      count: isRisk && overdueShortcut && !filterCount
-        ? riskCount ?? '—'
+      count: isRisk && overdueShortcut
+        ? unfilteredCounts?.risk ?? '—'
         : authoritativeTaskCounts?.risk ?? '—',
     },
     {
@@ -665,55 +676,7 @@ export default function MobileTaskListScreen({
   }
 
   const renderActiveTabPanel = () => {
-    if (isWorkbench) {
-      if (workbenchPanel !== 'todo') return null
-      return (
-        <section
-          className="mobile-task-workbench"
-          id={todoOption.panelId}
-          role={summaryOptions.length ? 'tabpanel' : 'region'}
-          aria-labelledby={summaryOptions.length ? todoOption.tabId : undefined}
-          aria-label={summaryOptions.length ? undefined : '工作概览'}
-        >
-          <div className="mobile-task-workbench__actions">
-            <HorizontalScroll className="mobile-task-workbench__counts" role="group" aria-label="工作概览任务">
-              {filterItems.filter(({ key }) => key !== MOBILE_TASK_FILTER_KEYS.OVERDUE).map(({ key, count, label }) => (
-                <div key={key} className="mobile-workbench-count">
-                  <span>
-                    {key === MOBILE_TASK_FILTER_KEYS.ALL ? <UnorderedListOutlined /> : <CalendarOutlined />}
-                    {' '}{key === MOBILE_TASK_FILTER_KEYS.ALL ? '待办' : label}
-                  </span>
-                  <strong>{count ?? '—'}</strong>
-                </div>
-              ))}
-              <div className="mobile-workbench-risk" data-attention={riskCount > 0 || undefined}>
-                <div className="mobile-workbench-count">
-                  <span><BellOutlined aria-hidden="true" /> {riskLabel}</span>
-                  <strong>{riskCount ?? '—'}</strong>
-                </div>
-                {overdueCount > 0 && (
-                  <div className="mobile-workbench-count mobile-workbench-overdue">
-                    <span>含超时</span>
-                    <strong>{overdueCount}</strong>
-                  </div>
-                )}
-              </div>
-            </HorizontalScroll>
-            {renderListFeedback()}
-            <div className="mobile-task-workbench__head mobile-task-workbench__section">
-              <h3><UnorderedListOutlined aria-hidden="true" /> {filterCount ? '筛选中的待办' : '岗位待办'}</h3>
-            </div>
-          </div>
-          <MobileTaskListContent {...listLoadingProps} label="正在加载工作概览任务">
-            {filteredTasks.length ? (
-              <div className="mobile-task-card-list">
-                {filteredTasks.slice(0, 3).map((task) => renderTaskCard(task))}
-              </div>
-            ) : renderEmptyState(filterCount ? '当前筛选下暂无任务' : '暂无待办任务')}
-          </MobileTaskListContent>
-        </section>
-      )
-    }
+    if (isWorkbench || isProgress || !canReadTasks && !isMine) return null
     if (isSourceTracking) {
       return <MobileWorkflowTrackingPanel accessScope={accessScopeKey} source={trackingSource} scrollContainerRef={scrollContainerRef} onOpenTask={onOpenLinkedTask} searchTarget={taskSearchTarget} coveredByDetail={coveredByDetail} />
     }
@@ -784,10 +747,11 @@ export default function MobileTaskListScreen({
             aria-current={active ? 'page' : undefined}
             className={`mobile-role-bottom-nav__item ${active ? 'mobile-role-bottom-nav__item--active' : ''}`}
             onClick={() => {
-              if (active) return
+              if (active && key !== 'tasks') return
+              if (key === 'tasks' && calendarState.layout === 'calendar') calendarState.change({ layout: 'list' })
               openTaskBucket({
-                mainTabKey: key === 'tasks' ? lastTaskTab.current : key,
-                filterKey: activeFilterKey,
+                mainTabKey: key === 'tasks' ? MOBILE_MAIN_TAB_KEYS.TODO : key,
+                filterKey: MOBILE_TASK_FILTER_KEYS.ALL,
               })
             }}
           >
@@ -863,6 +827,7 @@ export default function MobileTaskListScreen({
         const summary = taskFilterLabels(options, null, hasOverdueShortcut)
         const onReset = () => onChange({
           statusKey: '',
+          routeRole: '',
           sourceType: '',
           ...(history ? {} : {
             sortKey: 'newest',
@@ -946,14 +911,14 @@ export default function MobileTaskListScreen({
     >
       {isWorkbench && (
         <header className="mobile-task-workbench__navigation erp-mobile-action-row">
-          <div className="mobile-task-workbench__head"><h2>工作概览</h2><span>{roleLabel}</span></div>
+          <div className="mobile-task-workbench__head"><h2>业务汇总</h2><span>{roleLabel}</span></div>
           {summaryOptions.length > 0 && (
             <SlidingTabList
               block
               fitLabels
-              aria-label="工作概览视图"
+              aria-label="业务汇总视图"
               value={workbenchPanel}
-              options={workbenchOptions}
+              options={summaryOptions}
               onChange={(next) => {
                 rememberWorkbenchScroll()
                 setWorkbenchView(next)
@@ -963,6 +928,7 @@ export default function MobileTaskListScreen({
         </header>
       )}
       <div className="mobile-workspace-navigation" hidden={!isTasks && !isSourceTracking}>
+        {isTasks && <span className="mobile-task-count-scope">{activeRoleKey === 'all' ? '全部开放岗位待办' : `当前岗位待办 · ${roleLabel}`}</span>}
         <div className="mobile-workspace-task-views">
           {isSourceTracking ? (
             <Button className="mobile-workspace-source-back" type="link" size="small" onClick={() => openTaskBucket({ mainTabKey: MOBILE_MAIN_TAB_KEYS.TODO })}>

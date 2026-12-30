@@ -102,7 +102,10 @@ test('completed, rejected and withdrawn mobile tasks keep recorded handling read
     await render({ reason: '不可再次提交的旧草稿' })
     assert.equal(calls.length, reads, 'revisiting a recorded step reuses the same task history')
     await act(async () => host.querySelector('form').dispatchEvent(new dom.runtimeWindow.Event('submit', { bubbles: true, cancelable: true })))
-    await act(async () => host.querySelector('[data-step-key="result"]').click())
+    assert.equal(host.querySelector('[data-step-key="result"]'), null)
+    assert.equal(host.querySelector('[data-step-key="process"]'), null)
+    assert.equal(host.querySelectorAll('[data-testid="workflow-task-action-receipt"]').length, 1)
+    await act(async () => [...host.querySelectorAll('button')].find((button) => button.textContent === '查看结果回执').click())
     assert.equal(submits, 0)
   }
   assert.equal(receipts, 3)

@@ -1,18 +1,3 @@
-.erp-dev-customer-header {
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-.erp-dev-customer-header__copy {
-  align-items: flex-start;
-  min-width: 0;
-}
-
-.erp-dev-customer-header__icon {
-  color: var(--erp-primary);
-  font-size: 19px;
-}
-
 .erp-dev-customer-summary {
   max-width: 760px;
   margin: 4px 0 0;
@@ -438,32 +423,12 @@
   color: var(--erp-primary-strong);
 }
 
-.erp-dev-hub-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 0 auto 10px;
-  border: 1px solid var(--erp-border);
-  border-radius: 10px;
-  background: var(--erp-surface-bg);
-  padding: 12px 14px;
-  box-shadow:
-    0 1px 2px rgb(15 23 42 / 0.04),
-    0 8px 20px rgb(15 23 42 / 0.05);
-}
-
 .erp-dev-hub-header__copy {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 10px;
   min-width: 0;
-}
-
-.erp-dev-hub-header__icon {
-  color: var(--erp-primary);
-  font-size: 19px;
 }
 
 .erp-dev-hub-summary {
@@ -513,9 +478,7 @@
 }
 
 @media screen and (min-width: 1720px) {
-  .erp-dev-hub-page--index .erp-dev-hub-header,
   .erp-dev-hub-page--index .erp-dev-hub-shell,
-  .erp-dev-hub-page--area .erp-dev-hub-header,
   .erp-dev-hub-page--area .erp-dev-hub-shell {
     max-width: 1440px;
   }

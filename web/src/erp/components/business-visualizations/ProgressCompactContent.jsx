@@ -108,14 +108,14 @@ export function ProgressIdentity({ row, showStatus = true, loadGalleryProducts, 
   return <ProgressProductIdentity row={row} compact loadGalleryProducts={loadGalleryProducts}>{content}</ProgressProductIdentity>
 }
 
-export function ProgressDue({ row, snapshotAt, showLabel = false }) {
+export function ProgressDue({ row, snapshotAt, showLabel = false, compact = false }) {
   const due = progressDue(row, snapshotAt)
   return (
     <span
       className={`erp-progress-due${due.tone ? ` erp-progress-${due.tone}` : ''}`}
     >
       {showLabel && <span>{row.view === 'orders' ? '交期' : '计划结束'}</span>}
-      <strong>{due.label}</strong>
+      {(!compact || due.tone) && <strong>{due.label}</strong>}
       <span>{due.date || '尚未确定'}</span>
     </span>
   )
@@ -219,7 +219,7 @@ export function ProgressDelivery({
 export function ProgressMetrics({ row, snapshotAt, onOpenDetails }) {
   return (
     <span className="mobile-progress-metrics">
-      <ProgressDue row={row} snapshotAt={snapshotAt} showLabel />
+      <ProgressDue row={row} snapshotAt={snapshotAt} showLabel compact />
       <ProgressDelivery row={row} showProgress onOpenDetails={onOpenDetails} />
     </span>
   )
@@ -321,7 +321,7 @@ export function ProgressMaterials({ data, inline, onOpen, savedPending, onFilter
       <table className="erp-progress-grid erp-progress-materials" aria-label="逐项领料核对" data-table-lines="appearance">
         <thead>
           <tr>
-            <th>物料<span className="erp-material-code-inline"> / 编码</span></th>
+            <th>物料<span className="erp-material-code-inline">与编码</span></th>
             <th className="erp-material-code">物料编码</th>
             <th className="erp-progress-amount">{adjusted ? '现计划' : '原计划'}</th>
             <th className="erp-progress-amount">已领</th>

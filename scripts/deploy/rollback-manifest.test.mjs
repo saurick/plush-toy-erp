@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
+import fs, { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 
 import {
   buildRollbackManifest,
   validateRollbackManifest,
+  writeRollbackManifest,
 } from "./rollback-manifest.mjs";
 import { releaseManifestFixture } from "./release-catalog-test-fixtures.mjs";
 
@@ -52,8 +57,8 @@ function preflight(runtimeSha = FROM_SHA, blockers = []) {
   };
 }
 
-test("rollback qualification permits only equal migration and config identity", () => {
-  const manifest = buildRollbackManifest({
+function eligibleManifest() {
+  return buildRollbackManifest({
     operationId: OPERATION_ID,
     currentReleaseManifest: release(FROM_SHA),
     currentReleaseManifestSha256: "5".repeat(64),
@@ -62,6 +67,46 @@ test("rollback qualification permits only equal migration and config identity", 
     targetPreflight: preflight(),
     ancestry: ancestry(),
   });
+}
+
+test("复用回滚清单仍然要求文件不超过 512 KiB", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "plush-rollback-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, "rollback.json");
+  const manifest = eligibleManifest();
+  assert.equal(writeRollbackManifest(file, manifest).reused, false);
+  assert.equal(writeRollbackManifest(file, manifest).reused, true);
+  const tooLarge = JSON.stringify(manifest).padEnd(512 * 1024 + 1);
+  writeFileSync(file, tooLarge);
+  assert.throws(() => writeRollbackManifest(file, manifest), /bounded plain file/u);
+  assert.equal(readFileSync(file, "utf8"), tooLarge);
+});
+
+test("复用回滚清单时，发布进程恰好移除临时链接仍能完整校验", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "plush-rollback-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, "rollback.json");
+  const manifest = eligibleManifest();
+  const temporary = file + ".tmp";
+  writeFileSync(temporary, JSON.stringify(manifest));
+  fs.linkSync(temporary, file);
+  const open = fs.openSync;
+  const barrier = t.mock.method(fs, "openSync", (...args) => {
+    if (args[0] === file && fs.existsSync(temporary)) fs.unlinkSync(temporary);
+    return open(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.equal(writeRollbackManifest(file, manifest).reused, true);
+    assert.equal(fs.existsSync(temporary), false);
+  } finally {
+    barrier.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("rollback qualification permits only equal migration and config identity", () => {
+  const manifest = eligibleManifest();
   assert.equal(validateRollbackManifest(manifest).status, "eligible");
   assert.equal(manifest.rollback.mode, "code_and_images_only");
   assert.equal(manifest.rollback.automaticDatabaseDownMigration, false);

@@ -4,6 +4,8 @@ import { ArrowsAltOutlined } from '@ant-design/icons'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppModal from '@/common/components/modal/AppModal'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
+import { bpmnSymbolTypes } from './flow-state/BpmnLegend.jsx'
+import { ConnectionSample } from '@/common/components/diagram/DiagramConnections.jsx'
 import { FLOW_LABELS } from '@/common/components/diagram/diagramConnections.mjs'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { downloadDiagramSvg } from '@/common/components/diagram/mermaidSvg.mjs'
@@ -56,7 +58,11 @@ function describeSelection(paths, node, path) {
   ].filter(Boolean).join(' → ')
 }
 
-function RuleExample({ rule, onOpen }) {
+function RuleExample({ rule, onOpen, current }) {
+  const related = rule.key === current ||
+    (current === 'parallel' && rule.key === 'join') ||
+    (current === 'exclusive' && ['branch', 'loop', 'exception-return'].includes(rule.key)) ||
+    (current === 'end' && rule.key === 'exception-return')
   const choices = pathOptions(rule)
   const [selection, setSelected] = useState()
   const recovery = rule.key === 'exception-return'
@@ -75,7 +81,7 @@ function RuleExample({ rule, onOpen }) {
     }
   }
   return (
-    <div className="erp-interaction-example" role="region" aria-label={rule.label}>
+    <div className="erp-interaction-example" role="region" aria-label={rule.label} data-related={related || undefined}>
       <dt data-connection-rule={rule.key}>
         <RuleSource anchor={rule.anchor}>{rule.label}</RuleSource>
         <Button
@@ -142,7 +148,19 @@ function exportExample(svg, title) {
   downloadDiagramSvg(copy, title)
 }
 
-function ExampleViewer({ rule, interaction }) {
+function exampleLegend(rule) {
+  if (isLineageLink(rule)) {
+    return [{ label: rule.label, sample: <ConnectionSample kind={rule.key} notation="lineage" /> }]
+  }
+  const items = [{ label: '顺序流 · 办理方向', sample: <ConnectionSample kind="main" notation="bpmn" /> }]
+  if (rule.paths.length > 1) {
+    const gateway = ['parallel', 'join'].includes(rule.key) ? bpmnSymbolTypes.parallel : bpmnSymbolTypes.exclusive
+    items.push({ label: gateway.name, sample: gateway.sample })
+  }
+  return items
+}
+
+export function ConnectionExampleViewer({ rule, interaction }) {
   const [open, setOpen] = useState(false)
   const [failed, setFailed] = useState(false)
   const preview = useRef(null)
@@ -166,6 +184,7 @@ function ExampleViewer({ rule, interaction }) {
       <DiagramViewer
         renderer={WorkbenchDiagramCanvas}
         diagramKind="gallery"
+        legendItems={exampleLegend(rule)}
         notation={isLineageLink(rule) ? 'lineage' : 'bpmn'}
         layout="example"
         exportTriggerRef={exportTrigger}
@@ -199,7 +218,7 @@ function ExampleViewer({ rule, interaction }) {
   )
 }
 
-export default function DevInteractionExamples({ topic }) {
+export default function DevInteractionExamples({ topic, current, buttonProps, onReset }) {
   const process = topic.value === 'bpmn'
   const flowLabel = FLOW_LABELS[topic.value]
   const [version, reset] = useState(0)
@@ -208,7 +227,12 @@ export default function DevInteractionExamples({ topic }) {
   return (
     <>
       {!process && <DevConnectionDirections />}
-      <section className="erp-connection-rule-list" data-gallery aria-label="连线规则">
+      <section
+        className="erp-connection-rule-list"
+        data-gallery
+        aria-label="连线规则"
+        data-outcome-focus={current?.startsWith('outcome:') ? current.slice('outcome:'.length) : undefined}
+      >
         <header>
           <ExampleHeading>
             {flowLabel} · {process ? `BPMN 流程片段 · ${processes.length} 类` : `数据血缘 · ${relations.length} 类`}
@@ -217,18 +241,18 @@ export default function DevInteractionExamples({ topic }) {
             {process && (
               <>
                 <ProjectConvention>{topic.convention}</ProjectConvention>
-                <span className="erp-rule-guide__pass">通过或恢复</span>
-                <span className="erp-rule-guide__wait">条件不足</span>
-                <span className="erp-rule-guide__stop">拒收或终止</span>
+                <button type="button" className="erp-rule-guide__key erp-rule-guide__pass" {...buttonProps('outcome:success')}>通过或恢复</button>
+                <button type="button" className="erp-rule-guide__key erp-rule-guide__wait" {...buttonProps('outcome:warning')}>条件不足</button>
+                <button type="button" className="erp-rule-guide__key erp-rule-guide__stop" {...buttonProps('outcome:danger')}>拒收或终止</button>
               </>
             )}
             点选节点或连线看去向
           </span>
           <RuleSource anchor={BUSINESS_CONNECTION_RULES_ANCHOR}>业务节点驱动规范</RuleSource>
-          <ToolbarButton size="small" onClick={() => reset(version + 1)}>重置示例</ToolbarButton>
+          <ToolbarButton size="small" onClick={() => { onReset(); reset(version + 1) }}>重置示例</ToolbarButton>
         </header>
         <dl aria-label={process ? 'BPMN 流程片段' : '数据血缘'} key={version}>
-          {(process ? processes : relations).map((item) => <RuleExample key={item.key} rule={item} onOpen={setExample} />)}
+          {(process ? processes : relations).map((item) => <RuleExample key={item.key} rule={item} current={current} onOpen={setExample} />)}
         </dl>
       </section>
       <AppModal
@@ -239,7 +263,7 @@ export default function DevInteractionExamples({ topic }) {
         footer={null}
         destroyOnHidden
       >
-        {example && <ExampleViewer {...example} />}
+        {example && <ConnectionExampleViewer {...example} />}
       </AppModal>
     </>
   )

@@ -232,6 +232,12 @@ func TestPurchaseOrderRepoSaveWithItemsKeepsLineIdentityWhileReordering(t *testi
 	if reordered.Items[0].LineNo != third.LineNo || reordered.Items[1].LineNo != first.LineNo || reordered.Items[2].LineNo != second.LineNo {
 		t.Fatalf("line identity changed during reorder: %#v", reordered.Items)
 	}
+	edit := line(third.ID, third.LineNo).PurchaseOrderItemMutation
+	edit.PurchaseOrderID = created.Order.ID
+	edit.Note = new("edited")
+	if updated, err := uc.UpdatePurchaseOrderItem(ctx, third.ID, &edit); err != nil || updated.Note == nil || *updated.Note != *edit.Note {
+		t.Fatalf("edit reordered purchase line: %#v, %v", updated, err)
+	}
 	for itemID, expectedOrder := range map[int]int{third.ID: 1, first.ID: 2, second.ID: 3} {
 		row := client.PurchaseOrderItem.GetX(ctx, itemID)
 		if row.DisplayOrder == nil || *row.DisplayOrder != expectedOrder {

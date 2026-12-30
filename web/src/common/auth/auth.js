@@ -288,7 +288,3 @@ export function getStoredAdminProfile() {
         : { column_orders: {} },
   }
 }
-
-export function isLoggedIn(scope = AUTH_SCOPE.ADMIN) {
-  return !!getCurrentUser(scope)
-}

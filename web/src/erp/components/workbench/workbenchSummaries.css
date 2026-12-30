@@ -1,51 +1,8 @@
-.erp-workbench-task-counts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  min-width: 0;
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.erp-workbench-task-counts > div {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.erp-workbench-task-counts dt {
-  color: var(--erp-text-muted);
-  font-weight: 400;
-}
-
-.erp-workbench-task-counts dd {
-  margin: 0;
-  font-weight: 600;
-}
-
 .erp-workbench-summary-note {
   margin: 0;
   padding-inline: var(--erp-panel-padding-inline, 12px);
   font-size: var(--erp-font-small);
   color: var(--erp-text-muted);
-}
-
-.erp-workbench-summaries__heading {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  min-width: 0;
-}
-
-.erp-workbench-summaries__heading > .erp-choice-popover {
-  width: 200px;
-}
-
-.erp-workbench-summaries__heading h4 {
-  margin: 0;
-  white-space: nowrap;
 }
 
 .erp-workbench-summaries__product {

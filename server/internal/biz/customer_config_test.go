@@ -272,7 +272,7 @@ func (r *memCustomerConfigRepo) ListWorkPoolMemberships(_ context.Context, custo
 
 func (r *memCustomerConfigRepo) ListWorkPoolMembershipsByPools(_ context.Context, customerKey, revision string, poolKeys []string) ([]WorkPoolMembershipInput, error) {
 	allowed := map[string]struct{}{}
-	for _, key := range normalizeStringList(poolKeys) {
+	for _, key := range NormalizeConfigKeys(poolKeys) {
 		allowed[key] = struct{}{}
 	}
 	out := []WorkPoolMembershipInput{}
@@ -305,7 +305,7 @@ func (r *memCustomerConfigRepo) ListWorkflowTaskAuthorizationRevisions(_ context
 
 func (r *memCustomerConfigRepo) CountInFlightProcessInstances(_ context.Context, customerKey, revision string, processKeys []string) (int, error) {
 	count := 0
-	for _, processKey := range normalizeStringList(processKeys) {
+	for _, processKey := range NormalizeConfigKeys(processKeys) {
 		count += r.processCount[customerRevisionKey(customerKey, revision)+"/"+processKey]
 	}
 	return count, nil
@@ -317,7 +317,7 @@ func (r *memCustomerConfigRepo) CountOpenWorkflowTasksByResponsibilities(
 	poolKeys, fallbackOwnerRoleKeys []string,
 ) (int, error) {
 	count := 0
-	for _, poolKey := range normalizeStringList(poolKeys) {
+	for _, poolKey := range NormalizeConfigKeys(poolKeys) {
 		count += r.taskCount[customerRevisionKey(customerKey, revision)+"/"+poolKey]
 	}
 	for _, roleKey := range NormalizeAdminRoleKeys(fallbackOwnerRoleKeys) {
@@ -328,7 +328,7 @@ func (r *memCustomerConfigRepo) CountOpenWorkflowTasksByResponsibilities(
 
 func (r *memCustomerConfigRepo) CountOpenBusinessDocumentsByModules(_ context.Context, customerKey string, moduleKeys []string) (int, error) {
 	count := 0
-	for _, moduleKey := range normalizeStringList(moduleKeys) {
+	for _, moduleKey := range NormalizeConfigKeys(moduleKeys) {
 		count += r.businessCount[customerKey+"/"+moduleKey]
 	}
 	return count, nil

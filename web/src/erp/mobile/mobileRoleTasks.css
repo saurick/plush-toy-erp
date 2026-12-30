@@ -51,64 +51,12 @@
   font-weight: 600;
 }
 
-.mobile-task-workbench__counts {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-inline: var(--task-list-inset);
-}
-
-.mobile-workbench-count {
-  display: inline-flex;
-  flex: 1 0 auto;
-  gap: 6px;
-  align-items: baseline;
-  justify-content: center;
-  color: var(--erp-text-muted);
-  white-space: nowrap;
-  line-height: 22px;
-  padding: 8px 4px;
-}
-
-.mobile-workbench-count strong {
-  color: var(--workbench-count-color, var(--erp-text));
-  font-variant-numeric: tabular-nums;
-}
-
-.mobile-workbench-risk {
-  display: contents;
-}
-
-.mobile-workbench-risk[data-attention] {
-  --workbench-count-color: var(--erp-warning-text);
-}
-
-.mobile-workbench-overdue {
-  --workbench-count-color: var(--erp-visual-danger-text);
-}
-
-.mobile-task-workbench__section {
-  border-top: 1px solid var(--erp-border);
-  padding-inline: 10px;
-}
-
-.mobile-task-workbench__section :where(h3 .anticon) {
-  margin-inline-end: 4px;
-  color: var(--erp-primary-strong);
-}
-
 @media (max-width: 359px) {
   .mobile-task-workbench__navigation > .mobile-task-workbench__head {
     flex-direction: column;
     align-items: flex-start;
     padding-inline: 0;
     gap: 0;
-  }
-}
-
-@media (max-width: 389px) {
-  .mobile-task-workbench__counts .anticon {
-    display: none;
   }
 }
 
@@ -173,7 +121,6 @@
 .mobile-task-workbench__navigation,
 .mobile-task-list-toolbar,
 .mobile-progress-controls,
-.mobile-task-workbench__actions,
 .mobile-task-workbench__query,
 .mobile-workflow-tracking-controls {
   background: var(--erp-surface-bg);
@@ -181,7 +128,6 @@
 
 .mobile-task-list-toolbar,
 .mobile-progress-controls,
-.mobile-task-workbench__actions,
 .mobile-task-workbench__query,
 .mobile-workflow-tracking-controls {
   border-bottom: 1px solid var(--erp-border);
@@ -652,6 +598,13 @@
 .mobile-role-action-bar > button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.mobile-task-count-scope {
+  display: block;
+  padding: 4px 12px 0;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
 }
 
 .mobile-role-bottom-nav {
@@ -1313,7 +1266,8 @@
 .mobile-task-flow-steps:not([hidden]) {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 2px;
   --erp-slider-radius: 8px;
 }
@@ -1351,43 +1305,6 @@
   background: var(--erp-primary-soft);
   color: var(--erp-primary-strong);
   cursor: default;
-}
-
-.mobile-task-flow-step[data-state='locked'] {
-  color: var(--erp-text-muted);
-  cursor: not-allowed;
-  opacity: 1;
-}
-
-/* 单步行高跟随系统文字缩放，先留足四字标题，再容纳 19px 编号和 4px 间距。 */
-@container (width < calc(4lh + 23px)) {
-  .mobile-task-flow-step > .mobile-task-flow-step__number {
-    display: none;
-  }
-}
-
-.mobile-task-flow-step__number {
-  display: inline-flex;
-  width: 19px;
-  height: 19px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: var(--erp-border);
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-small);
-  font-weight: 800;
-}
-
-.mobile-task-flow-step[data-state='current'] .mobile-task-flow-step__number {
-  background: var(--erp-primary);
-  color: var(--erp-on-accent);
-}
-
-.mobile-task-flow-step[data-state='available'] .mobile-task-flow-step__number {
-  background: var(--erp-primary-soft);
-  color: var(--erp-primary-strong);
 }
 
 .mobile-task-flow-step__copy {
@@ -1580,6 +1497,18 @@
 
 [data-erp-theme='dark'] .mobile-task-exception-contact__role {
   color: #fee2e2;
+}
+
+.mobile-role-historical-evidence {
+  background: var(--erp-surface-bg-soft);
+  border-color: var(--erp-border);
+  color: var(--erp-text);
+}
+
+.mobile-role-evidence-ref {
+  background: var(--erp-surface-bg);
+  border-color: var(--erp-border);
+  color: var(--erp-text);
 }
 
 [data-erp-theme='dark'] .mobile-role-detail-exception {

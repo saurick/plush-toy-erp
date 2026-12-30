@@ -5,7 +5,6 @@ import {
 } from '@ant-design/icons'
 import {
   useLocation,
-  useNavigate,
   useOutletContext,
   useSearchParams,
 } from 'react-router-dom'
@@ -20,8 +19,7 @@ import AppTable from '@/common/components/table/AppTable.jsx'
 import { applyBusinessServerColumnSorters, readBusinessServerTableSort } from '../utils/moduleTableColumns.mjs'
 import WorkflowTaskPagination from '../components/workflow/WorkflowTaskPagination.jsx'
 import useLatestRequestCoordinator from '../hooks/useLatestRequestCoordinator.js'
-import { canOpenRelatedDocumentPath } from '../utils/relatedDocumentNavigation.mjs'
-import { effectiveSessionAllowsPage } from '../utils/adminProfileSync.mjs'
+import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
 import { openWorkflowTaskRow } from '../utils/workflowTaskEntry.mjs'
 import {
   progressQueryFromURL,
@@ -30,7 +28,7 @@ import {
   progressFilterReset,
   withProgressFilters,
 } from '../utils/businessProgress.mjs'
-import useBusinessStatistics from '../components/business-visualizations/useBusinessStatistics.jsx'
+
 import BusinessProgressFilterFields, {
   ProgressDueFilters,
   ProgressBlockedFilter,
@@ -40,7 +38,7 @@ import { progressDeliveryColumns } from '../components/business-visualizations/P
 import { BusinessProgressSort } from '@/common/consts/statuses.generated.mjs'
 import BusinessProgressDrawer from '../components/business-visualizations/BusinessProgressDrawer.jsx'
 import { getWorkflowWorkbenchRoleKeys } from '../utils/workflowDashboardStats.mjs'
-import { defaultProgressView, progressBoardAccess, progressBoardViews, scopeProgressBoardQuery } from '../utils/progressBoardAccess.mjs'
+import { defaultProgressView, progressBoardAccess, progressBoardViews, progressTaskNavigation, scopeProgressBoardQuery } from '../utils/progressBoardAccess.mjs'
 import SalesDeliveryWorkspace from '../components/sales-orders/SalesDeliveryWorkspace.jsx'
 import { useSalesDeliveryWorkspace } from '../components/sales-orders/useSalesDeliveryWorkspace.js'
 import {
@@ -67,7 +65,7 @@ const progressSortFields = {
 export default function BusinessDashboardPage() {
   const outlet = useOutletContext()
   const adminProfile = outlet?.adminProfile || null
-  const navigate = useNavigate()
+  const navigate = useBusinessNavigate()
   const location = useLocation()
   const pendingProgressReturn = useRef(location.state?.progressReturn)
   const [params, setSearchParams] = useSearchParams()
@@ -82,7 +80,6 @@ export default function BusinessDashboardPage() {
   const selectedView = params.get('view')
   const roleKeys = getWorkflowWorkbenchRoleKeys(adminProfile || {})
   const view = views.find(({ value }) => value === selectedView)?.value || defaultProgressView(boardAccess, roleKeys.length === 1 ? roleKeys[0] : undefined)
-  const statisticsActive = view === 'statistics'
   const listActive = view === 'orders' || view === 'production'
   const queryKey = JSON.stringify(scopeProgressBoardQuery(progressQueryFromURL(params), view, boardAccess))
   const query = useMemo(() => JSON.parse(queryKey), [queryKey])
@@ -91,19 +88,7 @@ export default function BusinessDashboardPage() {
   const [error, setError] = useState('')
   const [selection, setSelection] = useState(null)
   const listRef = useRef(null)
-  const openProgressTask = (taskID, { rowID, orderNo, detail }) => {
-    const historyState = window.history.state
-    const progressReturn = {
-      adminID: adminProfile.id,
-      scrollTop: listRef.current?.scrollTop || 0,
-      rowID,
-      detail,
-    }
-    window.history.replaceState({ ...historyState, usr: { ...historyState?.usr, progressReturn } }, '')
-    navigate(`/erp/task-board?task_id=${taskID}`, {
-      state: { progressOrigin: { adminID: adminProfile.id, orderNo, fromDetail: Boolean(detail), index: historyState?.idx } },
-    })
-  }
+  const openProgressTask = progressTaskNavigation(outlet || {}, navigate, listRef)
   const viewQueries = useRef({})
   const deliveryQueries = useRef({})
   const begin = useLatestRequestCoordinator()
@@ -142,7 +127,7 @@ export default function BusinessDashboardPage() {
           selected: '',
           view:
             progressQueryFromURL(previous).view ||
-            (view === 'statistics' ? '' : view),
+            view,
           ...changes,
         })
       )
@@ -155,13 +140,11 @@ export default function BusinessDashboardPage() {
     const keys = ['q', 'scope', 'due_status', 'blocked_only', 'unlinked_only', 'owner', 'owner_name', 'from', 'to', 'page', 'page_size', 'selected', 'display', 'delivery_status', 'sales_order_id', 'customer_id', 'sort_by', 'sort_direction']
     if (view === 'orders' || view === 'production') {
       viewQueries.current[view] = Object.fromEntries(keys.filter((key) => previous.has(key)).map((key) => [key, previous.get(key)]))
-    } else if (view === 'statistics') {
-      viewQueries.current.statistics = previous.get('display') === 'chart' ? { display: 'chart' } : {}
     }
     keys.forEach((key) => previous.delete(key))
     for (const [key, value] of Object.entries(viewQueries.current[nextView] || {})) previous.set(key, value)
     previous.set('view', nextView)
-    setParams(nextView === 'statistics' ? previous : withProgressFilters(previous, {}))
+    setParams(withProgressFilters(previous, {}))
     setSelection(null)
   }
   const openOrderLines = (row) => {
@@ -288,37 +271,6 @@ export default function BusinessDashboardPage() {
     },
     [adminProfile, boardAccess.scopedDelivery, openDeliveryProgress, setParams]
   )
-  const canOpen = useCallback(
-    (path) => {
-      if (path.startsWith('/erp/task-board')) {
-        return (
-          (adminProfile?.is_super_admin ||
-            outlet?.allowedMenuPaths?.includes('/erp/task-board')) &&
-          effectiveSessionAllowsPage(adminProfile, 'task-board', {
-            isLocalDev: false,
-            isSuperAdmin: adminProfile?.is_super_admin === true,
-          })
-        )
-      }
-      return canOpenRelatedDocumentPath({
-        path,
-        adminProfile,
-        allowedMenuPaths: outlet?.allowedMenuPaths,
-      })
-    },
-    [adminProfile, outlet?.allowedMenuPaths]
-  )
-  const canOpenTasks = canOpen('/erp/task-board')
-  const statistics = useBusinessStatistics({
-    active: statisticsActive,
-    adminProfile,
-    outlet,
-    params,
-    setParams,
-    onOpenOrder: openDetail,
-    canOpen,
-    navigate,
-  })
   const filterCount = progressFilterCount(query)
   const statusLabel = view === 'orders' ? '订单状态' : '生产单状态'
   const filterCounts = loading ? undefined : data?.counts
@@ -378,7 +330,7 @@ export default function BusinessDashboardPage() {
   }
   const columns = lines ? progressDeliveryColumns(data?.snapshot_at, openDetail) : [
     {
-      title: view === 'orders' ? '订单 / 产品' : '生产单 / 产品',
+      title: view === 'orders' ? '订单与产品' : '生产单与产品',
       dataIndex: 'order_no',
       width: '23%',
       className: 'erp-progress-identity-cell',
@@ -416,7 +368,7 @@ export default function BusinessDashboardPage() {
       },
     ]),
     {
-      title: '当前关注 / 处理人',
+      title: '当前事项与办理人',
       dataIndex: 'attention_task',
       width: '20%',
       className: 'erp-progress-attention-cell',
@@ -425,7 +377,7 @@ export default function BusinessDashboardPage() {
           row={row}
           access={access}
           showOwnerWithoutTasks={false}
-          onOpenTask={canOpenTasks ? (taskID) => {
+          onOpenTask={openProgressTask ? (taskID) => {
             if (taskID) openProgressTask(taskID, { rowID: row.id, orderNo: row.order_no })
             else openDetail(row, 'tasks')
           } : undefined}
@@ -439,12 +391,12 @@ export default function BusinessDashboardPage() {
   }
   return (
     <section
-      className={`erp-progress-board${statisticsActive ? ' erp-progress-board--statistics' : ''}`}
-      aria-label="进度看板"
+      className="erp-progress-board"
+      aria-label="交付进度"
     >
       <PageHeaderCard
         compact
-        title="进度看板"
+        title="交付进度"
         viewSwitch={views.length > 1 && (
           <SlidingTabList
             aria-label="进度查看方式"
@@ -453,8 +405,7 @@ export default function BusinessDashboardPage() {
             options={views.map((tab) => ({
               ...tab,
               disabled: tab.value === 'orders' && access?.sales === false ||
-                tab.value === 'production' && access?.production === false ||
-                tab.value === 'statistics' && !statistics.canUse,
+                tab.value === 'production' && access?.production === false,
             }))}
           />
         )}
@@ -590,9 +541,7 @@ export default function BusinessDashboardPage() {
           ) : null}
         </div>
       )}
-      {statisticsActive ? (
-        statistics.content
-      ) : !listActive ? (
+      {!listActive ? (
         <Empty description="当前账号没有可查看的进度视图" />
       ) : error ? (
         <Alert
@@ -611,7 +560,7 @@ export default function BusinessDashboardPage() {
         <section
           className="erp-progress-list-panel"
           aria-busy={loading}
-          aria-label={view === 'orders' ? '订单交付进度' : '生产执行进度'}
+          aria-label={view === 'orders' ? '订单交付进度' : '生产进度'}
         >
           <div className="erp-progress-list" ref={listRef}>
             <AppTable
@@ -655,7 +604,7 @@ export default function BusinessDashboardPage() {
         selection={selection?.profile === adminProfile ? selection : null}
         onClose={closeDetail}
         adminProfile={adminProfile}
-        onOpenTask={canOpenTasks ? openTaskFromDetail : undefined}
+        onOpenTask={openProgressTask ? openTaskFromDetail : undefined}
         canReadProduction={boardAccess.production}
       />
       <SalesDeliveryWorkspace workspace={deliveryWorkspace} />

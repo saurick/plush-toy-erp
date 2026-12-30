@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -107,4 +109,25 @@ export function envWithLinuxCommandShims(binDir, env = process.env) {
 
 export function envWithLinuxStat(binDir, env = process.env) {
   return envWithLinuxCommandShims(binDir, env);
+}
+
+export function runEpochMillis(source, dateOutput) {
+  const functionSource = source.match(/epoch_millis\(\) \{[\s\S]*?\n\}/u)?.[0];
+  assert.ok(functionSource, "epoch_millis function is missing");
+  const result = spawnSync(
+    "bash",
+    [
+      "-c",
+      `fail() { return 1; }
+date() { printf '%s\\n' "$CLOCK_SAMPLE"; }
+${functionSource}
+epoch_millis`,
+    ],
+    {
+      encoding: "utf8",
+      env: { ...process.env, CLOCK_SAMPLE: dateOutput },
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
 }

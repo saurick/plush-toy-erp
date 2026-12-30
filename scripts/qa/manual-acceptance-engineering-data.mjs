@@ -5,7 +5,7 @@ function requireValue(condition, message) {
 }
 
 // Prepare every open product through the same completion action as the task.
-export async function prepareManualAcceptanceEngineering({ plan, sourceReport, rpc, apply = true, materialMode = "approved" }) {
+export async function prepareManualAcceptanceEngineering({ plan, sourceReport, rpc, apply = true, materialMode = "approved", reviewSamples = false }) {
   requireValue(["approved", "preview"].includes(materialMode), "unsupported material preparation mode");
   const refs = sourceReport.referenceRecords;
   const products = new Map(refs.products.map((item) => [Number(item.id), item]));
@@ -22,6 +22,8 @@ export async function prepareManualAcceptanceEngineering({ plan, sourceReport, r
   const getBOM = async (id) => (await call("engineering", "bom", "get_bom_version", { id })).bom_version;
   const supplementalBOMs = [];
   const requests = [];
+  const rejected = [];
+  const generated = [];
 
   async function prepareProduct(productID) {
     const product = products.get(productID);
@@ -84,10 +86,65 @@ export async function prepareManualAcceptanceEngineering({ plan, sourceReport, r
         sourceOrderVersion: request.source_order_version, sourceHash: request.source_hash });
       continue;
     }
+    if (reviewSamples && requests.length < 2) {
+      const history = await call("engineering", "sales_order", "list_engineering_material_requests", {
+        keyword: source.orderNo, status: "REJECTED", page: 1, limit: 50,
+      });
+      let prior = history.items.find((row) => row.sales_order_id === orderID);
+      if (!prior && request.status === "SUBMITTED" && apply) {
+        prior = await call("boss", "sales_order", "boss_review_engineering_material_request", {
+          id: request.id, expected_version: request.version, action: "REJECT", note: "请复核面料用量和损耗后重新提交。",
+        });
+        detail = await getOrder(orderID);
+        await call("engineering", "sales_order", "save_sales_order_engineering", {
+          id: orderID, expected_version: detail.sales_order.version, complete: true, items,
+        });
+        request = await call("engineering", "sales_order", "get_engineering_material_request", { sales_order_id: orderID });
+      }
+      requireValue(prior?.id && prior.id !== request.id, "missing rejected material request");
+      const old = await call("engineering", "sales_order", "get_engineering_material_request", { sales_order_id: orderID, request_id: prior.id });
+      requireValue(old.status === "REJECTED" && old.rejected_by && old.sales_order_id === orderID, "material rejection not persisted");
+      rejected.push(old.id);
+    }
     if (request.status === "SUBMITTED" && apply) request = await call("boss", "sales_order", "boss_review_engineering_material_request", { id: request.id, expected_version: request.version, action: "BOSS_APPROVE", note: ENGINEERING_NOTE });
     if (request.status === "BOSS_APPROVED" && apply) request = await call("finance", "sales_order", "finance_review_engineering_material_request", { id: request.id, expected_version: request.version, action: "FINANCE_APPROVE", note: ENGINEERING_NOTE });
     requireValue(request.status === "APPROVED" && Number(request.sales_order_id) === orderID, `${source.orderNo} material request is not approved`);
+    if (reviewSamples) generated.push(...request.purchase_orders);
     requests.push({ id: request.id, salesOrderId: orderID, orderNo: source.orderNo, status: request.status, completedLineCount: lines.length });
   }
-  return { simulatedOnly: true, supplementalBOMs: supplementalBOMs, materialRequests: requests };
+  const samples = reviewSamples ? { rejected, terms: await completeTerms(generated, call, plan, apply) } : {};
+  return { simulatedOnly: true, supplementalBOMs, materialRequests: requests, ...samples };
+}
+
+async function completeTerms(orders, call, plan, apply) {
+  requireValue(orders.length >= 5, "insufficient approved procurement sources");
+  const terms = [];
+  for (const [index, order] of orders.slice(0, 5).entries()) {
+    const { id, purchase_order_no } = order;
+    const read = async () => {
+      const data = await call("purchase", "purchase_order", "list_purchase_order_items", { purchase_order_id: id, limit: 200, offset: 0 });
+      requireValue(data.total > 0 && data.total === data.purchase_order_items.length &&
+        data.purchase_order_items.every((line) => line.purchase_order_id === id), "incomplete approved purchase lines");
+      return data.purchase_order_items;
+    };
+    const header = (await call("purchase", "purchase_order", "get_purchase_order", { id })).purchase_order;
+    requireValue(header.purchase_order_no === purchase_order_no && purchase_order_no.startsWith("PO-MR-") &&
+      header.lifecycle_status === "approved", "unexpected approved purchase order");
+    let lines = await read();
+    const priced = index < 4;
+    const price = String(6 + index);
+    if (priced && apply && lines.every((line) => line.unit_price == null)) {
+      const arrival = new Date((header.purchase_date + 7 * 86400) * 1000).toISOString().slice(0, 10);
+      await call("purchase", "purchase_order", "complete_purchase_order_terms", {
+        id, expected_version: header.version, expected_arrival_date: arrival, supplier_confirmed_arrival_date: arrival,
+        idempotency_key: `${plan.runId}:terms:${id}`,
+        items: lines.map((line) => ({ id: line.id, expected_arrival_date: arrival, unit_price: price })),
+      });
+      lines = await read();
+    }
+    requireValue(lines.every((line) => priced ? line.unit_price === price && line.amount != null && line.expected_arrival_date :
+      line.unit_price == null && line.amount == null), "unexpected procurement terms");
+    terms.push({ id, purchase_order_no, priced });
+  }
+  return terms;
 }

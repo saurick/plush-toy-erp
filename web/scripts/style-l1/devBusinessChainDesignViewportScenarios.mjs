@@ -1,10 +1,10 @@
 import { expect } from 'playwright/test'
 import { createFlowExplorerApprovalScenario } from './devFlowExplorerApprovalScenario.mjs'
 import { grainControl, chooseChainScope, chooseGranularity, chooseLayout } from './devFlowExplorerControls.mjs'
-import { expectDiagramControlTooltip } from './diagramViewControlsAssertions.mjs'
+import { chooseDiagramOverview, expectDiagramControlTooltip } from './diagramViewControlsAssertions.mjs'
 
 export async function expectCanvasFits(editor) {
-  await expect(editor.getByRole('button', { name: '适应画布全图', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await chooseDiagramOverview(editor.getByRole('button', { name: '适应画布全图', exact: true }))
   await expect(editor.getByRole('button', { name: '重置画布为 100%', exact: true })).toHaveAttribute('aria-pressed', 'false')
   const canvas = editor.getByRole('region', { name: '流程探索画布', exact: true })
   await expect.poll(() => canvas.evaluate((area) => {
@@ -79,7 +79,7 @@ export function createDevBusinessChainDesignViewportScenarios({
         assert.deepEqual(
           writes.get(page),
           [],
-          '缩放、平移和适应画布不调用业务写接口'
+          '缩放、滚动和适应画布不调用业务写接口'
         )
       },
     },
@@ -117,6 +117,7 @@ async function assertChainFitWidth(page, assert) {
   }
   await expectCanvasFits(editor)
   await page.setViewportSize({ width: 1024, height: 900 })
+  await expect(fitAll).toHaveAttribute('aria-pressed', 'true')
   await expectCanvasFits(editor)
   await page.setViewportSize({ width: 1920, height: 1080 })
   await chooseChainScope(page, '采购下单到入库应付')
@@ -272,10 +273,14 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
           terminal: node.hasAttribute('data-terminal'),
           title: node.querySelector('strong').textContent.trim(),
           background: faceStyle?.fill || getComputedStyle(node.querySelector('.erp-chain-design__node-body')).backgroundColor,
+          domain: node.dataset.domain,
+          iconFill: getComputedStyle(node.querySelector('[data-node-type-icon]')).backgroundColor,
           fold: / Z M .* V .* H /u.test(face?.getAttribute('d')),
           exception: node.hasAttribute('data-exception-node'),
           border: getComputedStyle(node.querySelector('.erp-chain-design__node-body')).borderTopStyle,
-          stroke: getComputedStyle(node.querySelector('.erp-chain-design__node-body')).borderTopColor,
+          stroke: faceStyle?.stroke || (node.dataset.nodeOutline === 'end'
+            ? getComputedStyle(node.querySelector('[data-notation-mark="end"]')).stroke
+            : getComputedStyle(node.querySelector('.erp-chain-design__node-body')).borderTopColor),
         }
       }),
       libraryMatches: [...root.querySelectorAll('.erp-chain-design__library-item')].every(matchesLegend),
@@ -291,7 +296,8 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
           svg.querySelector('path'), svg.querySelector('g path'), svg.querySelectorAll(':scope > path').length > 1,
         ))
         const expected = paths.map((line) => sample(line,
-          document.getElementById(line.getAttribute('marker-end').slice(5, -1)).querySelector('path'), line.hasAttribute('marker-start')))
+          document.getElementById(line.getAttribute('marker-end').slice(5, -1)).querySelector('path'),
+          line.hasAttribute('marker-start')))
         return { actual: actual.sort(), expected: [...new Set(expected)].sort(), count: Number(item.dataset.count), lines: paths.length }
       }),
     }
@@ -299,7 +305,13 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
   assert(visual.types.every((type) => type.icon && type.icon === type.expected && type.label), '每种类型保留图标和中文说明')
   assert(visual.nodes.every((node) => node.matches && node.typeMatches && node.title), '画布节点与图例共用类型图标并保留步骤名称')
   assert(visual.libraryMatches, '节点库和分支入口使用同一套类型图标')
-  assert(new Set(visual.nodes.map((node) => node.background)).size > 1, '节点仍以业务领域区分底色')
+  const cards = visual.nodes.filter(({ outline }) => !['end', 'annotation'].includes(outline))
+  const domains = Map.groupBy(cards, (node) => node.domain)
+  assert(domains.size > 1)
+  assert.equal(new Set(cards.map((node) => node.background)).size, 1, '不同领域的卡片主体共用中性底色')
+  assert.equal(new Set(cards.filter((node) => !node.exception).map((node) => node.stroke)).size, 1, '普通卡片不按领域染框')
+  assert.equal(new Set(cards.map((node) => node.iconFill)).size, domains.size, '图标底色区分领域')
+  for (const group of domains.values()) assert.equal(new Set(group.map((node) => node.iconFill)).size, 1)
   assert(visual.exceptions.length > 0, '采购链路包含可核对的异常分支')
   for (const { actual, expected, count, lines } of visual.pathSamples) {
     assert(lines > 0)
@@ -307,6 +319,9 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
     assert.deepEqual(actual, expected, '路径图例按实际颜色、线型、箭头和条件标记去重')
   }
   const exceptionColor = visual.legendException
+  for (const node of visual.nodes.filter((item) => item.exception && item.outline !== 'annotation')) {
+    assert.equal(node.stroke, exceptionColor, `${node.title} 的异常轮廓与连线同色`)
+  }
   const shown = visual.outlines
   const expected = visual.nodes.map(({ type, outline }) => [type, outline])
   assert.deepEqual(shown.map((pair) => pair.join()).sort(), [...new Set(expected.map((pair) => pair.join()))].sort(), '逐一匹配画布类型与轮廓且无重复')
@@ -424,7 +439,7 @@ async function assertChainDesignNavigation(page, editor, assert) {
     await controls
       .locator('button')
       .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
-    ['查看图形规范', '切换画布为纵向布局', '适应画布全图', '适配画布宽度', '缩小画布', '放大画布', '重置画布为 100%', '隐藏图例', '导出当前范围', '全屏探索'],
+    ['查看图形规范', '放大阅读画布', '切换画布为纵向布局', '适应画布全图', '适配画布宽度', '缩小画布', '放大画布', '重置画布为 100%', '隐藏图例', '导出当前范围', '全屏探索'],
     '画布沿用 Mermaid 的工具顺序，比例为独立显示'
   )
   const controlSize = await fit.boundingBox()
@@ -445,54 +460,33 @@ async function assertChainDesignNavigation(page, editor, assert) {
   const reducedZoom = await zoom.textContent()
   assert(Math.abs(parseFloat(reducedZoom) - fittedZoom / 1.44) <= 1, '缩小两次按当前适应比例连续缩放')
   const area = await canvas.boundingBox()
-  const beforePan = await first.boundingBox()
+  const beforeDrag = await first.boundingBox()
   await page.mouse.move(area.x + area.width - 32, area.y + area.height - 24)
   await page.mouse.down()
   await page.mouse.move(area.x + area.width - 97, area.y + area.height - 59, {
     steps: 6,
   })
   await page.mouse.up()
-  const afterPan = await first.boundingBox()
-  assert(
-    Math.abs(afterPan.x - beforePan.x + 65) < 1 &&
-      Math.abs(afterPan.y - beforePan.y + 35) < 1,
-    '拖动空白处只平移视图'
-  )
-  await editor
-    .getByRole('button', { name: '平移画布，使用方向键移动视图', exact: true })
-    .press('ArrowRight')
-  assert(
-    Math.abs((await first.boundingBox()).x - afterPan.x + 40) < 1,
-    '方向键可平移画布'
-  )
-  await editor
-    .getByRole('button', { name: '平移画布，使用方向键移动视图', exact: true })
-    .press('ArrowLeft')
-  await page.mouse.move(
-    afterPan.x + afterPan.width / 2,
-    afterPan.y + afterPan.height / 2
-  )
-  await page.keyboard.down('Control')
-  await page.mouse.wheel(0, -120)
-  await page.keyboard.up('Control')
-  await expect(zoom).not.toHaveText(reducedZoom)
-  const zoomed = await first.boundingBox()
-  assert(
-    Math.abs(zoomed.x + zoomed.width / 2 - afterPan.x - afterPan.width / 2) < 1,
-    '缩放围绕鼠标指向位置'
-  )
-  await assertWheelPanBatch(canvas, assert)
+  assert.deepEqual(await first.boundingBox(), beforeDrag, '拖动空白处不会移动图形')
+  assert.deepEqual(await canvas.evaluate((el) => [
+    getComputedStyle(el).backgroundImage, getComputedStyle(el).cursor,
+    el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight,
+  ]), ['none', 'auto', 0, 0], '图形放得下时使用纯色背景，无额外滚动区')
+  await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2)
+  await page.mouse.wheel(36, 72)
+  await expect(zoom).toHaveText(reducedZoom)
+  assert.deepEqual(await first.boundingBox(), beforeDrag, '全图可见时滚轮不移走内容')
   assert.deepEqual(
     await positions(),
     original,
-    '缩放、平移、适应画布不改变节点坐标'
+    '缩放、滚动、适应画布不改变节点坐标'
   )
   assert.deepEqual(
     await page.evaluate(() =>
       sessionStorage.getItem('plush-workbench:business-chain-design:reading')
     ),
     stored,
-    '缩放和平移不改业务范围'
+    '缩放和滚动不改业务范围'
   )
 
   await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2)
@@ -538,6 +532,43 @@ async function assertChainDesignNavigation(page, editor, assert) {
     assert(allVisible, `宽度 ${width} 下适应画布能看全全部节点和连线`)
     await expect(fit).toBeInViewport()
   }
+  await reset.click()
+  await assertNativeScroll(page, canvas, zoom, assert)
+  await fit.click()
+  await expectCanvasFits(editor)
+  await page.setViewportSize({ width: 1920, height: 874 })
+  await chooseLayout(editor, '业务泳道')
+  await fit.click()
+  await expectCanvasFits(editor)
+  const direction = await canvas.getAttribute('data-direction')
+  const toggle = controls.locator('[data-diagram-layout-action="toggle"]')
+  if (direction !== 'TB') await toggle.click()
+  await expect(canvas).toHaveAttribute('data-direction', 'TB')
+  await expectCanvasFits(editor)
+  const approval = canvas.getByRole('button', { name: '查看节点：老板批准用料', exact: true })
+  await approval.click()
+  await expect(approval).toHaveAttribute('aria-pressed', 'true')
+  await expect(canvas.locator('[data-design-node]')).toHaveCount(23)
+  if (process.env.STYLE_L1_OUTPUT_DIR) {
+    await page.mouse.move(0, 0)
+    await page.screenshot({ path: `${process.env.STYLE_L1_OUTPUT_DIR}/sales-topology.png`, animations: 'disabled' })
+  }
+  await editor.getByRole('button', { name: '放大阅读画布', exact: true }).click()
+  await expect(canvas).toBeFocused()
+  await expect(approval).toBeInViewport({ ratio: 1 })
+  await expect(approval).toHaveAttribute('aria-pressed', 'true')
+  await canvas.press('Escape')
+  await expect(approval).toHaveAttribute('aria-pressed', 'false')
+  await canvas.evaluate((el) => el.scrollTo(0, 0))
+  const last = canvas.getByRole('button', { name: '查看节点：财务批准采购', exact: true })
+  await expect(last).not.toBeInViewport()
+  await last.press('Enter')
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(last).toHaveAttribute('aria-pressed', 'true')
+  await canvas.press('Escape')
+  if (direction !== 'TB') await toggle.click()
+  await fit.click()
+  await expectCanvasFits(editor)
   await page.setViewportSize({ width: 1920, height: 720 })
   await editor.getByRole('button', { name: '全屏探索', exact: true }).click()
   await chooseLayout(editor, '业务泳道')
@@ -567,7 +598,7 @@ async function assertChainDesignNavigation(page, editor, assert) {
     ),
     '适配宽度完整保留横向内容，纵向从图的顶部开始'
   )
-  // 720px 高时销售链路可能正好容纳全部节点。只收窄可用高度，确认适配宽度仍保留原比例并能继续平移。
+  // 720px 高时销售链路可能正好容纳全部节点。只收窄可用高度，确认适配宽度仍保留原比例并能继续滚动。
   const widthScale = await zoom.textContent()
   await page.setViewportSize({ width: 1920, height: 600 })
   await expect(fitWidth).toHaveAttribute('aria-pressed', 'true')
@@ -585,15 +616,13 @@ async function assertChainDesignNavigation(page, editor, assert) {
     ),
     '长图按宽度适配时允许纵向超出视口'
   )
-  const beforeVerticalPan = await first.boundingBox()
-  await editor
-    .getByRole('button', { name: '平移画布，使用方向键移动视图', exact: true })
-    .press('ArrowDown')
-  assert.equal(
-    Math.round((await first.boundingBox()).y - beforeVerticalPan.y),
-    -40,
-    '适配宽度后可继续向下浏览长图'
-  )
+  const beforeScroll = await first.boundingBox()
+  await canvas.press('ArrowDown')
+  await expect.poll(() => canvas.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await expect.poll(async () => (await first.boundingBox()).y).toBeLessThan(beforeScroll.y)
+  await canvas.press('End')
+  await expect.poll(() => canvas.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(1)
+  await expect(fitWidth).toHaveAttribute('aria-pressed', 'true')
   assert.deepEqual(
     await positions(),
     beforeFitWidth,
@@ -614,49 +643,36 @@ async function assertChainDesignNavigation(page, editor, assert) {
   assert.equal(
     await editor.locator('.erp-chain-design__surface').getAttribute('style'),
     scene,
-    '进入和退出全屏保留缩放与平移位置'
+    '进入和退出全屏保留缩放与滚动位置'
   )
 }
 
-async function assertWheelPanBatch(canvas, assert) {
-  const sample = await canvas.evaluate(async (area) => {
-    const surface = area.querySelector('.erp-chain-design__surface')
-    const readView = () => new DOMMatrixReadOnly(surface.style.transform)
-    const afterFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    const scroll = (sign) => {
-      for (const input of [
-        { deltaX: 8 * sign, deltaY: 12 * sign },
-        { deltaY: 2 * sign, deltaMode: WheelEvent.DOM_DELTA_LINE },
-        { deltaY: 4 * sign, shiftKey: true },
-      ]) {
-        area.dispatchEvent(new WheelEvent('wheel', { ...input, cancelable: true }))
-      }
-    }
-    const before = readView()
-    const previousTransform = surface.style.transform
-    let writes = 0
-    const observer = new MutationObserver((records) => { writes += records.length })
-    observer.observe(surface, { attributes: true, attributeFilter: ['style'] })
-    scroll(1)
-    const queued = surface.style.transform === previousTransform
-    await afterFrame()
-    observer.disconnect()
-    const moved = readView()
-    const grid = getComputedStyle(area)
-    const gridMoved = Math.abs(parseFloat(grid.backgroundPositionX) - moved.e) < 0.05 &&
-      Math.abs(parseFloat(grid.backgroundPositionY) - moved.f) < 0.05
-    scroll(-1)
-    await afterFrame()
-    return {
-      queued,
-      writes,
-      gridMoved,
-      delta: [Math.round(moved.e - before.e), Math.round(moved.f - before.f)],
-      sameScale: moved.a === before.a,
-      restored: surface.style.transform === previousTransform,
-    }
+async function assertNativeScroll(page, canvas, zoom, assert) {
+  const bounds = await canvas.boundingBox()
+  const position = () => canvas.evaluate((el) => [el.scrollLeft, el.scrollTop])
+  const surface = canvas.locator('.erp-chain-design__surface')
+  const transform = () => surface.evaluate((el) => el.style.transform)
+  const original = await transform()
+  await canvas.evaluate((el) => el.scrollTo(0, 0))
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+  await page.mouse.wheel(120, 80)
+  await expect.poll(position).toEqual([120, 80])
+  await page.mouse.wheel(-120, -80)
+  await expect.poll(position).toEqual([0, 0])
+  assert.equal(await transform(), original, '原生滚动不改图纸的缩放和坐标')
+  await expect(zoom).toHaveText('100%')
+  const anchor = () => surface.evaluate((el) => {
+    const frame = el.closest('[role="region"]').getBoundingClientRect()
+    const box = el.getBoundingClientRect()
+    const scale = new DOMMatrix(getComputedStyle(el).transform).a
+    return [(frame.x + 160 - box.x) / scale, (frame.y + 120 - box.y) / scale]
   })
-  assert.deepEqual(sample, {
-    queued: true, writes: 1, gridMoved: true, delta: [-12, -44], sameScale: true, restored: true,
-  }, '同帧滚轮位移累加，画布和网格同步更新，反向平移恢复位置')
+  const before = await anchor()
+  await page.mouse.move(bounds.x + 160, bounds.y + 120)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -120)
+  await page.keyboard.up('Control')
+  await expect(zoom).not.toHaveText('100%')
+  const after = await anchor()
+  assert(after.every((coordinate, index) => Math.abs(coordinate - before[index]) < 1), '放大围绕鼠标指向位置')
 }

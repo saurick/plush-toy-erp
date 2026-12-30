@@ -43,6 +43,10 @@ func (d *jsonrpcDispatcher) handleProductionOrder(ctx context.Context, method, i
 		return id, d.applyProductionOrderAction(ctx, pm, biz.ProductionOrderCommandClose), nil
 	case "cancel_production_order":
 		return id, d.applyProductionOrderAction(ctx, pm, biz.ProductionOrderCommandCancel), nil
+	case "get_production_bom_impact":
+		return id, d.productionBOMImpact(ctx, pm), nil
+	case "get_production_cost_basis", "list_production_cost_reviews", "save_production_cost_review":
+		return id, d.productionCosts(ctx, method, pm), nil
 	case "get_production_order":
 		return id, d.getProductionOrder(ctx, pm), nil
 	case "get_production_order_preparation":

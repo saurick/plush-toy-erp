@@ -13,6 +13,10 @@ import (
 // the comparison at that time. This evidence never changes a payable or payment.
 type PurchaseInvoiceCheck struct{ ent.Schema }
 
+func (PurchaseInvoiceCheck) Hooks() []ent.Hook {
+	return []ent.Hook{rejectMutationOps(ent.OpUpdate|ent.OpUpdateOne|ent.OpDelete|ent.OpDeleteOne, "purchase invoice checks are immutable; append a revision instead")}
+}
+
 func (PurchaseInvoiceCheck) Fields() []ent.Field {
 	return []ent.Field{
 		field.Int("receipt_id").Positive().Immutable(),

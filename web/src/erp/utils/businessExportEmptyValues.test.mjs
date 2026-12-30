@@ -6,6 +6,8 @@ import { registerJSXTestLoader } from '../../../scripts/test/reactRuntime.mjs'
 import { businessWorkbookBlob } from './businessWorkbook.mjs'
 import { readXlsxWorkbook } from './xlsxWorkbook.mjs'
 import { formatUnixDate, formatUnixDateTime } from './masterDataOrderView.mjs'
+import { resolveBusinessDetailCopyText } from './businessTableCopy.mjs'
+import { buildModuleColumnOrder, getModuleColumnKey } from './moduleTableColumns.mjs'
 import { referenceLabel } from './referenceSelectOptions.mjs'
 
 registerJSXTestLoader()
@@ -35,8 +37,9 @@ const columnValue = (columns, key, row = {}) => {
   assert.ok(column, `missing export column: ${key}`)
   return column.exportValue ? column.exportValue(row) : row[column.dataIndex]
 }
-const inventoryColumns = (activeView) => modules.inventory.createInventoryLedgerColumns({
+const inventoryColumns = (activeView, subjectType) => modules.inventory.createInventoryLedgerColumns({
   activeView,
+  subjectType,
   renderSubjectReference: (value) => referenceLabel([], value, '存货'),
   renderSubjectIdentity: () => null,
   renderProductSKUReference: (value, row) => row?.subject_type === 'PRODUCT' ? value ? '规格已关联' : '未分规格' : '-',
@@ -44,10 +47,10 @@ const inventoryColumns = (activeView) => modules.inventory.createInventoryLedger
   renderUnitReference: (value) => referenceLabel([], value, '单位'),
   renderWarehouseReference: (value) => referenceLabel([], value, '仓库'),
 })
-const financeColumns = () => {
+const financeColumns = (direction) => {
   let result
   function Probe() {
-    result = modules.finance.default({ customers: [], suppliers: [] })
+    result = modules.finance.default({ customers: [], suppliers: [], direction })
     return null
   }
   renderToStaticMarkup(React.createElement(Probe))
@@ -173,14 +176,21 @@ test('receivables and payables use the returned outstanding amount and distingui
 })
 
 test('the quality list keeps stock batches and production batches on their own references', () => {
-  const columns = modules.quality.buildQualityInspectionDataColumns({
-    inventoryLotOptions: [{ value: 31, label: 'LOT-31 冻结' }],
-  })
+  const options = { lotNumbers: new Map([[31, 'LOT 31'], [11, 'LOT 42']]) }
+  const columns = modules.quality.buildQualityInspectionDataColumns(options)
+  const exported = modules.quality.buildQualityInspectionExportColumns(options)
   const batch = columns.find((column) => column.dataIndex === 'inventory_lot_id')
   const inspector = columns.find((column) => column.dataIndex === 'inspector_id')
   const incoming = { inspection_type: 'INCOMING', inventory_lot_id: 31, inspector_name: '质检甲' }
   const production = { inspection_type: 'PRODUCTION_STAGE', inventory_lot_id: 31, wip_batch_no: 'WIP-12' }
-  assert.equal(batch.render(31, incoming), 'LOT-31 冻结')
+  assert.equal(batch.render(31, incoming), 'LOT 31')
+  assert.equal(batch.sortValue(incoming), 'LOT 31')
+  assert.ok(batch.sorter(incoming, { inventory_lot_id: 11 }) < 0)
+  assert.equal(resolveBusinessDetailCopyText(batch, incoming), 'LOT 31')
+  assert.equal(columnValue(exported, 'inventory_lot_id', incoming), 'LOT 31')
+  assert.equal(columnValue(exported, 'inventory_lot_id', production), 'WIP-12')
+  assert.equal(columnValue(exported, 'inventory_lot_id', { inventory_lot_id: 15, lot_no: '外页 15' }), '外页 15')
+  assert.equal(columnValue(exported, 'inventory_lot_id', { inventory_lot_id: 404 }), '')
   assert.equal(batch.render(31, production), 'WIP-12')
   assert.equal(batch.render(31, { ...production, wip_batch_no: '' }), '—')
   assert.equal(inspector.render(undefined, incoming), '质检甲')
@@ -196,4 +206,41 @@ test('Excel output keeps the header and column positions when all optional purch
   const { sheets: [sheet] } = await readXlsxWorkbook(await blob.arrayBuffer(), { literalOnly: true })
   assert.deepEqual(sheet.rows[0].values, keys)
   assert.deepEqual(keys.map((_, index) => sheet.rows[1].values[index] ?? ''), ['PO-EMPTY', '', '', '', '不需要发票', ''])
+})
+
+test('库存与收付款切换范围只改列名，不改变服务端排序使用的字段', () => {
+  for (const view of ['lots', 'txns', 'balances']) {
+    for (const [type, title] of [['', '存货'], ['MATERIAL', '材料'], ['PRODUCT', '产品']]) {
+      const column = inventoryColumns(view, type).find((item) => item.dataIndex === 'subject_id')
+      assert.equal(column.title, title)
+      assert.equal(column.exportTitle || column.title, title)
+    }
+  }
+  for (const [direction, title] of [['', '可用余额'], ['RECEIPT', '待抵扣余额'], ['DISBURSEMENT', '可退余额']]) {
+    const column = financeColumns(direction).find((item) => item.dataIndex === 'available_amount')
+    assert.equal(column.title, title)
+    assert.equal(column.exportTitle || column.title, title)
+  }
+})
+
+test('生产与委外拆出单位，保持原位置键和数量精度', () => {
+  for (const [view, index] of [['production', 3], ['outsourcing', 4]]) {
+    const columns = modules.facts.buildOperationalFactColumns(view)
+    const keys = columns.map(getModuleColumnKey)
+    const row = { warehouse_name: '成品仓', lot_no: 'L 88', unit_name: '件', quantity: '0.000001' }
+    assert.equal(columns[index].title, view === 'production' ? '作业对象' : '加工对象')
+    assert.equal(keys[index], `__column__${index}`)
+    assert.equal(columns[index + 1].title, '仓库与批次')
+    assert.equal(columns[index + 1].exportValue(row), '成品仓 L 88')
+    assert.equal(columns[index + 1].sortValue(row), '成品仓 L 88')
+    assert.equal(columnValue(columns, 'quantity', row), '0.000001')
+    assert.equal(columnValue(columns, 'unit', row), '件')
+    assert.equal(keys[columns.findIndex((c) => c.title === '来源')], `__column__${index + 3}`)
+    assert.equal(keys[columns.findIndex((c) => c.title === '日期')], `__column__${index + 4}`)
+    const order = buildModuleColumnOrder(columns)
+    assert.equal(order[order.indexOf('quantity') + 1], 'unit')
+  }
+  for (const [type, title] of [['MATERIAL_ISSUE', '材料'], ['MATERIAL_RETURN', '材料'], ['FINISHED_GOODS_RECEIPT', '产品'], ['REWORK', '产品']]) {
+    assert.equal(modules.facts.buildOperationalFactColumns('production', type)[3].exportTitle, title)
+  }
 })

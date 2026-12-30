@@ -20,11 +20,12 @@ import {
   transitionDatabaseMigrationOperation,
 } from '../../scripts/qa/dev-database-migration-operation-store.mjs'
 import {
-  isSameOriginRequest,
+  isSameOriginJsonAction,
   readJsonBody,
   isDevWorkbenchRequest,
   isLoopbackHostHeader,
   isLoopbackRemoteAddress,
+  sendJson,
 } from './devServerSecurity.mjs'
 import {
   createDevDatabaseMigrationRuntime,
@@ -1047,18 +1048,6 @@ export function createDevDatabaseMigrationService({
   }
 }
 
-function sendJson(response, statusCode, payload, extraHeaders = {}) {
-  response.statusCode = statusCode
-  response.setHeader('cache-control', 'no-store')
-  response.setHeader('content-type', 'application/json; charset=utf-8')
-  response.setHeader('x-content-type-options', 'nosniff')
-  response.setHeader('referrer-policy', 'no-referrer')
-  for (const [name, value] of Object.entries(extraHeaders)) {
-    response.setHeader(name, value)
-  }
-  response.end(JSON.stringify(payload))
-}
-
 export function createDevDatabaseMigrationMiddleware({
   projectRoot,
   apiOrigin,
@@ -1141,13 +1130,7 @@ export function createDevDatabaseMigrationMiddleware({
         request.method === 'POST' &&
         requestPath === DEV_DATABASE_MIGRATION_ACTION_API_PATH
       ) {
-        if (
-          !isSameOriginRequest(request) ||
-          request.headers?.['x-csrf-token'] !== csrfToken ||
-          !/^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(
-            String(request.headers?.['content-type'] || '')
-          )
-        ) {
+        if (!isSameOriginJsonAction(request, csrfToken)) {
           sendJson(response, 403, {
             status: 'failed',
             message: '请求来源或会话校验失败',

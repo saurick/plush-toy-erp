@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Tag } from 'antd'
 import { AuditOutlined, BugOutlined, CodeOutlined, FileSearchOutlined, BranchesOutlined } from '@ant-design/icons'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { DevReadingReturn, DevReferenceLink } from './DevReadingNavigation.jsx'
 import { DevPageRefresh } from './DevPageHeader.jsx'
 import DevEvidenceTaskDraft from './DevEvidenceTaskDraft.jsx'
@@ -59,8 +60,8 @@ export function useMostRecentChainAudit(active, chainKey, revision = 0) {
   return { audit: report.data }
 }
 
-export function LatestScenarioMatrix() {
-  const chain = useMostRecentChainAudit(true)
+export function LatestScenarioMatrix({ revision }) {
+  const chain = useMostRecentChainAudit(true, undefined, revision)
   return (
     <DevChainScenarioMatrix
       title="逐链验收矩阵"
@@ -192,14 +193,24 @@ export default function DevTestingOverview({ coverage }) {
   }
   return (
     <DevCheckOverview
-      footer={!standalone && (
-        <LocalDiagnosticsSummary
-          summary={diagnostics}
-          summaryError={diagnosticsError}
-          initialLoading={!diagnostics && !diagnosticsError}
-          operation={selectDisplayedQualityGateOperation(diagnostics)}
-          revision={revision}
-        />
+      footer={(
+        <>
+          <p>
+            <DevReferenceLink to="/__dev/integration?view=changes">接口与数据 · 接口变更</DevReferenceLink>
+            {' 核对接口字段与调用方影响。'}
+            <DevReferenceLink to={latestResultLinks.guide.to}>用例与覆盖 · 测试指引</DevReferenceLink>
+            {' 按改动选择验证范围和复验命令。'}
+          </p>
+          {!standalone && (
+            <LocalDiagnosticsSummary
+              summary={diagnostics}
+              summaryError={diagnosticsError}
+              initialLoading={!diagnostics && !diagnosticsError}
+              operation={selectDisplayedQualityGateOperation(diagnostics)}
+              revision={revision}
+            />
+          )}
+        </>
       )}
       label="最近验证结果"
       className="erp-dev-testing-overview"
@@ -231,7 +242,7 @@ export default function DevTestingOverview({ coverage }) {
     >
       <EvidenceBreakdown label="按报告状态筛选" unit="份报告" rows={rows} groups={reportGroups}>
         {(visible) => (
-          <table className="erp-dev-tool-table erp-dev-testing-overview__results" aria-label="最近验证结果" data-table-lines="appearance">
+          <AppReadTable className="erp-dev-tool-table erp-dev-testing-overview__results" aria-label="最近验证结果">
             <thead><tr><th scope="col">报告</th><th scope="col">结果</th><th scope="col">来源</th><th scope="col">时间</th></tr></thead>
             <tbody>
               {visible.map(({ label, to, result, group, source, identity, time, timeHint }) => (
@@ -252,7 +263,7 @@ export default function DevTestingOverview({ coverage }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AppReadTable>
         )}
       </EvidenceBreakdown>
       <DevQualityCoverageMap

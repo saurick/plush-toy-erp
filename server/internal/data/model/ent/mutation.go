@@ -24,6 +24,7 @@ import (
 	"server/internal/data/model/ent/financeallocation"
 	"server/internal/data/model/ent/financecreditnote"
 	"server/internal/data/model/ent/financefact"
+	"server/internal/data/model/ent/financemonthreview"
 	"server/internal/data/model/ent/financepayment"
 	"server/internal/data/model/ent/helpfeedback"
 	"server/internal/data/model/ent/helpsupplement"
@@ -46,6 +47,7 @@ import (
 	"server/internal/data/model/ent/processinstance"
 	"server/internal/data/model/ent/processnodeinstance"
 	"server/internal/data/model/ent/product"
+	"server/internal/data/model/ent/productioncostreview"
 	"server/internal/data/model/ent/productionexceptiondecision"
 	"server/internal/data/model/ent/productionfact"
 	"server/internal/data/model/ent/productionorder"
@@ -124,6 +126,7 @@ const (
 	TypeFinanceAllocation                  = "FinanceAllocation"
 	TypeFinanceCreditNote                  = "FinanceCreditNote"
 	TypeFinanceFact                        = "FinanceFact"
+	TypeFinanceMonthReview                 = "FinanceMonthReview"
 	TypeFinancePayment                     = "FinancePayment"
 	TypeHelpFeedback                       = "HelpFeedback"
 	TypeHelpSupplement                     = "HelpSupplement"
@@ -146,6 +149,7 @@ const (
 	TypeProcessNodeInstance                = "ProcessNodeInstance"
 	TypeProduct                            = "Product"
 	TypeProductSKU                         = "ProductSKU"
+	TypeProductionCostReview               = "ProductionCostReview"
 	TypeProductionExceptionDecision        = "ProductionExceptionDecision"
 	TypeProductionFact                     = "ProductionFact"
 	TypeProductionOrder                    = "ProductionOrder"
@@ -20729,6 +20733,997 @@ func (m *FinanceFactMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown FinanceFact edge %s", name)
+}
+
+// FinanceMonthReviewMutation represents an operation that mutates the FinanceMonthReview nodes in the graph.
+type FinanceMonthReviewMutation struct {
+	config
+	op              Op
+	typ             string
+	id              *int
+	period          *string
+	item            *string
+	revision        *int
+	addrevision     *int
+	confirmed       *bool
+	note            *string
+	basis           *string
+	counts          *map[string]int
+	evidence        *map[string]interface{}
+	created_at      *time.Time
+	idempotency_key *string
+	clearedFields   map[string]struct{}
+	operator        *int
+	clearedoperator bool
+	done            bool
+	oldValue        func(context.Context) (*FinanceMonthReview, error)
+	predicates      []predicate.FinanceMonthReview
+}
+
+var _ ent.Mutation = (*FinanceMonthReviewMutation)(nil)
+
+// financemonthreviewOption allows management of the mutation configuration using functional options.
+type financemonthreviewOption func(*FinanceMonthReviewMutation)
+
+// newFinanceMonthReviewMutation creates new mutation for the FinanceMonthReview entity.
+func newFinanceMonthReviewMutation(c config, op Op, opts ...financemonthreviewOption) *FinanceMonthReviewMutation {
+	m := &FinanceMonthReviewMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeFinanceMonthReview,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withFinanceMonthReviewID sets the ID field of the mutation.
+func withFinanceMonthReviewID(id int) financemonthreviewOption {
+	return func(m *FinanceMonthReviewMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *FinanceMonthReview
+		)
+		m.oldValue = func(ctx context.Context) (*FinanceMonthReview, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().FinanceMonthReview.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withFinanceMonthReview sets the old FinanceMonthReview of the mutation.
+func withFinanceMonthReview(node *FinanceMonthReview) financemonthreviewOption {
+	return func(m *FinanceMonthReviewMutation) {
+		m.oldValue = func(context.Context) (*FinanceMonthReview, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m FinanceMonthReviewMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m FinanceMonthReviewMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *FinanceMonthReviewMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *FinanceMonthReviewMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().FinanceMonthReview.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetPeriod sets the "period" field.
+func (m *FinanceMonthReviewMutation) SetPeriod(s string) {
+	m.period = &s
+}
+
+// Period returns the value of the "period" field in the mutation.
+func (m *FinanceMonthReviewMutation) Period() (r string, exists bool) {
+	v := m.period
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPeriod returns the old "period" field's value of the FinanceMonthReview entity.
+// If the FinanceMonthReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FinanceMonthReviewMutation) OldPeriod(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPeriod is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPeriod requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPeriod: %w", err)
+	}
+	return oldValue.Period, nil
+}
+
+// ResetPeriod resets all changes to the "period" field.
+func (m *FinanceMonthReviewMutation) ResetPeriod() {
+	m.period = nil
+}
+
+// SetItem sets the "item" field.
+func (m *FinanceMonthReviewMutation) SetItem(s string) {
+	m.item = &s
+}
+
+// Item returns the value of the "item" field in the mutation.
+func (m *FinanceMonthReviewMutation) Item() (r string, exists bool) {
+	v := m.item
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldItem returns the old "item" field's value of the FinanceMonthReview entity.
+// If the FinanceMonthReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FinanceMonthReviewMutation) OldItem(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldItem is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldItem requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldItem: %w", err)
+	}
+	return oldValue.Item, nil
+}
+
+// ResetItem resets all changes to the "item" field.
+func (m *FinanceMonthReviewMutation) ResetItem() {
+	m.item = nil
+}
+
+// SetRevision sets the "revision" field.
+func (m *FinanceMonthReviewMutation) SetRevision(i int) {
+	m.revision = &i
+	m.addrevision = nil
+}
+
+// Revision returns the value of the "revision" field in the mutation.
+func (m *FinanceMonthReviewMutation) Revision() (r int, exists bool) {
+	v := m.revision
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevision returns the old "revision" field's value of the FinanceMonthReview entity.
+// If the FinanceMonthReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FinanceMonthReviewMutation) OldRevision(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevision is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevision requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevision: %w", err)
+	}
+	return oldValue.Revision, nil
+}
+
+// AddRevision adds i to the "revision" field.
+func (m *FinanceMonthReviewMutation) AddRevision(i int) {
+	if m.addrevision != nil {
+		*m.addrevision += i
+	} else {
+		m.addrevision = &i
+	}
+}
+
+// AddedRevision returns the value that was added to the "revision" field in this mutation.
+func (m *FinanceMonthReviewMutation) AddedRevision() (r int, exists bool) {
+	v := m.addrevision
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRevision resets all changes to the "revision" field.
+func (m *FinanceMonthReviewMutation) ResetRevision() {
+	m.revision = nil
+	m.addrevision = nil
+}
+
+// SetConfirmed sets the "confirmed" field.
+func (m *FinanceMonthReviewMutation) SetConfirmed(b bool) {
+	m.confirmed = &b
+}
+
+// Confirmed returns the value of the "confirmed" field in the mutation.
+func (m *FinanceMonthReviewMutation) Confirmed() (r bool, exists bool) {
+	v := m.confirmed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldConfirmed returns the old "confirmed" field's value of the FinanceMonthReview entity.
+// If the FinanceMonthReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FinanceMonthReviewMutation) OldConfirmed(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldConfirmed is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldConfirmed requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldConfirmed: %w", err)
+	}
+	return oldValue.Confirmed, nil
+}
+
+// ResetConfirmed resets all changes to the "confirmed" field.
+func (m *FinanceMonthReviewMutation) ResetConfirmed() {
+	m.confirmed = nil
+}
+
+// SetNote sets the "note" field.
+func (m *FinanceMonthReviewMutation) SetNote(s string) {
+	m.note = &s
+}
+
+// Note returns the value of the "note" field in the mutation.
+func (m *FinanceMonthReviewMutation) Note() (r string, exists bool) {
+	v := m.note
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldNote returns the old "note" field's value of the FinanceMonthReview entity.
+// If the FinanceMonthReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FinanceMonthReviewMutation) OldNote(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldNote is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldNote requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNote: %w", err)
+	}
+	return oldValue.Note, nil
+}
+
+// ResetNote resets all changes to the "note" field.
+func (m *FinanceMonthReviewMutation) ResetNote() {
+	m.note = nil
+}
+
+// SetBasis sets the "basis" field.
+func (m *FinanceMonthReviewMutation) SetBasis(s string) {
+	m.basis = &s
+}
+
+// Basis returns the value of the "basis" field in the mutation.
+func (m *FinanceMonthReviewMutation) Basis() (r string, exists bool) {
+	v := m.basis
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBasis returns the old "basis" field's value of the FinanceMonthReview entity.
+// If the FinanceMonthReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FinanceMonthReviewMutation) OldBasis(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBasis is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBasis requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBasis: %w", err)
+	}
+	return oldValue.Basis, nil
+}
+
+// ResetBasis resets all changes to the "basis" field.
+func (m *FinanceMonthReviewMutation) ResetBasis() {
+	m.basis = nil
+}
+
+// SetCounts sets the "counts" field.
+func (m *FinanceMonthReviewMutation) SetCounts(value map[string]int) {
+	m.counts = &value
+}
+
+// Counts returns the value of the "counts" field in the mutation.
+func (m *FinanceMonthReviewMutation) Counts() (r map[string]int, exists bool) {
+	v := m.counts
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCounts returns the old "counts" field's value of the FinanceMonthReview entity.
+// If the FinanceMonthReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FinanceMonthReviewMutation) OldCounts(ctx context.Context) (v map[string]int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCounts is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCounts requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCounts: %w", err)
+	}
+	return oldValue.Counts, nil
+}
+
+// ResetCounts resets all changes to the "counts" field.
+func (m *FinanceMonthReviewMutation) ResetCounts() {
+	m.counts = nil
+}
+
+// SetEvidence sets the "evidence" field.
+func (m *FinanceMonthReviewMutation) SetEvidence(value map[string]interface{}) {
+	m.evidence = &value
+}
+
+// Evidence returns the value of the "evidence" field in the mutation.
+func (m *FinanceMonthReviewMutation) Evidence() (r map[string]interface{}, exists bool) {
+	v := m.evidence
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEvidence returns the old "evidence" field's value of the FinanceMonthReview entity.
+// If the FinanceMonthReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FinanceMonthReviewMutation) OldEvidence(ctx context.Context) (v map[string]interface{}, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEvidence is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEvidence requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEvidence: %w", err)
+	}
+	return oldValue.Evidence, nil
+}
+
+// ClearEvidence clears the value of the "evidence" field.
+func (m *FinanceMonthReviewMutation) ClearEvidence() {
+	m.evidence = nil
+	m.clearedFields[financemonthreview.FieldEvidence] = struct{}{}
+}
+
+// EvidenceCleared returns if the "evidence" field was cleared in this mutation.
+func (m *FinanceMonthReviewMutation) EvidenceCleared() bool {
+	_, ok := m.clearedFields[financemonthreview.FieldEvidence]
+	return ok
+}
+
+// ResetEvidence resets all changes to the "evidence" field.
+func (m *FinanceMonthReviewMutation) ResetEvidence() {
+	m.evidence = nil
+	delete(m.clearedFields, financemonthreview.FieldEvidence)
+}
+
+// SetCreatedBy sets the "created_by" field.
+func (m *FinanceMonthReviewMutation) SetCreatedBy(i int) {
+	m.operator = &i
+}
+
+// CreatedBy returns the value of the "created_by" field in the mutation.
+func (m *FinanceMonthReviewMutation) CreatedBy() (r int, exists bool) {
+	v := m.operator
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedBy returns the old "created_by" field's value of the FinanceMonthReview entity.
+// If the FinanceMonthReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FinanceMonthReviewMutation) OldCreatedBy(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedBy: %w", err)
+	}
+	return oldValue.CreatedBy, nil
+}
+
+// ResetCreatedBy resets all changes to the "created_by" field.
+func (m *FinanceMonthReviewMutation) ResetCreatedBy() {
+	m.operator = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *FinanceMonthReviewMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *FinanceMonthReviewMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the FinanceMonthReview entity.
+// If the FinanceMonthReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FinanceMonthReviewMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *FinanceMonthReviewMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetIdempotencyKey sets the "idempotency_key" field.
+func (m *FinanceMonthReviewMutation) SetIdempotencyKey(s string) {
+	m.idempotency_key = &s
+}
+
+// IdempotencyKey returns the value of the "idempotency_key" field in the mutation.
+func (m *FinanceMonthReviewMutation) IdempotencyKey() (r string, exists bool) {
+	v := m.idempotency_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIdempotencyKey returns the old "idempotency_key" field's value of the FinanceMonthReview entity.
+// If the FinanceMonthReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FinanceMonthReviewMutation) OldIdempotencyKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIdempotencyKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIdempotencyKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIdempotencyKey: %w", err)
+	}
+	return oldValue.IdempotencyKey, nil
+}
+
+// ResetIdempotencyKey resets all changes to the "idempotency_key" field.
+func (m *FinanceMonthReviewMutation) ResetIdempotencyKey() {
+	m.idempotency_key = nil
+}
+
+// SetOperatorID sets the "operator" edge to the AdminUser entity by id.
+func (m *FinanceMonthReviewMutation) SetOperatorID(id int) {
+	m.operator = &id
+}
+
+// ClearOperator clears the "operator" edge to the AdminUser entity.
+func (m *FinanceMonthReviewMutation) ClearOperator() {
+	m.clearedoperator = true
+	m.clearedFields[financemonthreview.FieldCreatedBy] = struct{}{}
+}
+
+// OperatorCleared reports if the "operator" edge to the AdminUser entity was cleared.
+func (m *FinanceMonthReviewMutation) OperatorCleared() bool {
+	return m.clearedoperator
+}
+
+// OperatorID returns the "operator" edge ID in the mutation.
+func (m *FinanceMonthReviewMutation) OperatorID() (id int, exists bool) {
+	if m.operator != nil {
+		return *m.operator, true
+	}
+	return
+}
+
+// OperatorIDs returns the "operator" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// OperatorID instead. It exists only for internal usage by the builders.
+func (m *FinanceMonthReviewMutation) OperatorIDs() (ids []int) {
+	if id := m.operator; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetOperator resets all changes to the "operator" edge.
+func (m *FinanceMonthReviewMutation) ResetOperator() {
+	m.operator = nil
+	m.clearedoperator = false
+}
+
+// Where appends a list predicates to the FinanceMonthReviewMutation builder.
+func (m *FinanceMonthReviewMutation) Where(ps ...predicate.FinanceMonthReview) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the FinanceMonthReviewMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *FinanceMonthReviewMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.FinanceMonthReview, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *FinanceMonthReviewMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *FinanceMonthReviewMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (FinanceMonthReview).
+func (m *FinanceMonthReviewMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *FinanceMonthReviewMutation) Fields() []string {
+	fields := make([]string, 0, 11)
+	if m.period != nil {
+		fields = append(fields, financemonthreview.FieldPeriod)
+	}
+	if m.item != nil {
+		fields = append(fields, financemonthreview.FieldItem)
+	}
+	if m.revision != nil {
+		fields = append(fields, financemonthreview.FieldRevision)
+	}
+	if m.confirmed != nil {
+		fields = append(fields, financemonthreview.FieldConfirmed)
+	}
+	if m.note != nil {
+		fields = append(fields, financemonthreview.FieldNote)
+	}
+	if m.basis != nil {
+		fields = append(fields, financemonthreview.FieldBasis)
+	}
+	if m.counts != nil {
+		fields = append(fields, financemonthreview.FieldCounts)
+	}
+	if m.evidence != nil {
+		fields = append(fields, financemonthreview.FieldEvidence)
+	}
+	if m.operator != nil {
+		fields = append(fields, financemonthreview.FieldCreatedBy)
+	}
+	if m.created_at != nil {
+		fields = append(fields, financemonthreview.FieldCreatedAt)
+	}
+	if m.idempotency_key != nil {
+		fields = append(fields, financemonthreview.FieldIdempotencyKey)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *FinanceMonthReviewMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case financemonthreview.FieldPeriod:
+		return m.Period()
+	case financemonthreview.FieldItem:
+		return m.Item()
+	case financemonthreview.FieldRevision:
+		return m.Revision()
+	case financemonthreview.FieldConfirmed:
+		return m.Confirmed()
+	case financemonthreview.FieldNote:
+		return m.Note()
+	case financemonthreview.FieldBasis:
+		return m.Basis()
+	case financemonthreview.FieldCounts:
+		return m.Counts()
+	case financemonthreview.FieldEvidence:
+		return m.Evidence()
+	case financemonthreview.FieldCreatedBy:
+		return m.CreatedBy()
+	case financemonthreview.FieldCreatedAt:
+		return m.CreatedAt()
+	case financemonthreview.FieldIdempotencyKey:
+		return m.IdempotencyKey()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *FinanceMonthReviewMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case financemonthreview.FieldPeriod:
+		return m.OldPeriod(ctx)
+	case financemonthreview.FieldItem:
+		return m.OldItem(ctx)
+	case financemonthreview.FieldRevision:
+		return m.OldRevision(ctx)
+	case financemonthreview.FieldConfirmed:
+		return m.OldConfirmed(ctx)
+	case financemonthreview.FieldNote:
+		return m.OldNote(ctx)
+	case financemonthreview.FieldBasis:
+		return m.OldBasis(ctx)
+	case financemonthreview.FieldCounts:
+		return m.OldCounts(ctx)
+	case financemonthreview.FieldEvidence:
+		return m.OldEvidence(ctx)
+	case financemonthreview.FieldCreatedBy:
+		return m.OldCreatedBy(ctx)
+	case financemonthreview.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case financemonthreview.FieldIdempotencyKey:
+		return m.OldIdempotencyKey(ctx)
+	}
+	return nil, fmt.Errorf("unknown FinanceMonthReview field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *FinanceMonthReviewMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case financemonthreview.FieldPeriod:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPeriod(v)
+		return nil
+	case financemonthreview.FieldItem:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetItem(v)
+		return nil
+	case financemonthreview.FieldRevision:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevision(v)
+		return nil
+	case financemonthreview.FieldConfirmed:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetConfirmed(v)
+		return nil
+	case financemonthreview.FieldNote:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNote(v)
+		return nil
+	case financemonthreview.FieldBasis:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBasis(v)
+		return nil
+	case financemonthreview.FieldCounts:
+		v, ok := value.(map[string]int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCounts(v)
+		return nil
+	case financemonthreview.FieldEvidence:
+		v, ok := value.(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEvidence(v)
+		return nil
+	case financemonthreview.FieldCreatedBy:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedBy(v)
+		return nil
+	case financemonthreview.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case financemonthreview.FieldIdempotencyKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIdempotencyKey(v)
+		return nil
+	}
+	return fmt.Errorf("unknown FinanceMonthReview field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *FinanceMonthReviewMutation) AddedFields() []string {
+	var fields []string
+	if m.addrevision != nil {
+		fields = append(fields, financemonthreview.FieldRevision)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *FinanceMonthReviewMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case financemonthreview.FieldRevision:
+		return m.AddedRevision()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *FinanceMonthReviewMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case financemonthreview.FieldRevision:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRevision(v)
+		return nil
+	}
+	return fmt.Errorf("unknown FinanceMonthReview numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *FinanceMonthReviewMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(financemonthreview.FieldEvidence) {
+		fields = append(fields, financemonthreview.FieldEvidence)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *FinanceMonthReviewMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *FinanceMonthReviewMutation) ClearField(name string) error {
+	switch name {
+	case financemonthreview.FieldEvidence:
+		m.ClearEvidence()
+		return nil
+	}
+	return fmt.Errorf("unknown FinanceMonthReview nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *FinanceMonthReviewMutation) ResetField(name string) error {
+	switch name {
+	case financemonthreview.FieldPeriod:
+		m.ResetPeriod()
+		return nil
+	case financemonthreview.FieldItem:
+		m.ResetItem()
+		return nil
+	case financemonthreview.FieldRevision:
+		m.ResetRevision()
+		return nil
+	case financemonthreview.FieldConfirmed:
+		m.ResetConfirmed()
+		return nil
+	case financemonthreview.FieldNote:
+		m.ResetNote()
+		return nil
+	case financemonthreview.FieldBasis:
+		m.ResetBasis()
+		return nil
+	case financemonthreview.FieldCounts:
+		m.ResetCounts()
+		return nil
+	case financemonthreview.FieldEvidence:
+		m.ResetEvidence()
+		return nil
+	case financemonthreview.FieldCreatedBy:
+		m.ResetCreatedBy()
+		return nil
+	case financemonthreview.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case financemonthreview.FieldIdempotencyKey:
+		m.ResetIdempotencyKey()
+		return nil
+	}
+	return fmt.Errorf("unknown FinanceMonthReview field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *FinanceMonthReviewMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.operator != nil {
+		edges = append(edges, financemonthreview.EdgeOperator)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *FinanceMonthReviewMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case financemonthreview.EdgeOperator:
+		if id := m.operator; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *FinanceMonthReviewMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *FinanceMonthReviewMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *FinanceMonthReviewMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.clearedoperator {
+		edges = append(edges, financemonthreview.EdgeOperator)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *FinanceMonthReviewMutation) EdgeCleared(name string) bool {
+	switch name {
+	case financemonthreview.EdgeOperator:
+		return m.clearedoperator
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *FinanceMonthReviewMutation) ClearEdge(name string) error {
+	switch name {
+	case financemonthreview.EdgeOperator:
+		m.ClearOperator()
+		return nil
+	}
+	return fmt.Errorf("unknown FinanceMonthReview unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *FinanceMonthReviewMutation) ResetEdge(name string) error {
+	switch name {
+	case financemonthreview.EdgeOperator:
+		m.ResetOperator()
+		return nil
+	}
+	return fmt.Errorf("unknown FinanceMonthReview edge %s", name)
 }
 
 // FinancePaymentMutation represents an operation that mutates the FinancePayment nodes in the graph.
@@ -59622,6 +60617,859 @@ func (m *ProductSKUMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown ProductSKU edge %s", name)
+}
+
+// ProductionCostReviewMutation represents an operation that mutates the ProductionCostReview nodes in the graph.
+type ProductionCostReviewMutation struct {
+	config
+	op                      Op
+	typ                     string
+	id                      *int
+	period                  *string
+	revision                *int
+	addrevision             *int
+	created_at              *time.Time
+	idempotency_key         *string
+	payload_hash            *string
+	snapshot                *map[string]interface{}
+	clearedFields           map[string]struct{}
+	production_order        *int
+	clearedproduction_order bool
+	operator                *int
+	clearedoperator         bool
+	done                    bool
+	oldValue                func(context.Context) (*ProductionCostReview, error)
+	predicates              []predicate.ProductionCostReview
+}
+
+var _ ent.Mutation = (*ProductionCostReviewMutation)(nil)
+
+// productioncostreviewOption allows management of the mutation configuration using functional options.
+type productioncostreviewOption func(*ProductionCostReviewMutation)
+
+// newProductionCostReviewMutation creates new mutation for the ProductionCostReview entity.
+func newProductionCostReviewMutation(c config, op Op, opts ...productioncostreviewOption) *ProductionCostReviewMutation {
+	m := &ProductionCostReviewMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeProductionCostReview,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withProductionCostReviewID sets the ID field of the mutation.
+func withProductionCostReviewID(id int) productioncostreviewOption {
+	return func(m *ProductionCostReviewMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *ProductionCostReview
+		)
+		m.oldValue = func(ctx context.Context) (*ProductionCostReview, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().ProductionCostReview.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withProductionCostReview sets the old ProductionCostReview of the mutation.
+func withProductionCostReview(node *ProductionCostReview) productioncostreviewOption {
+	return func(m *ProductionCostReviewMutation) {
+		m.oldValue = func(context.Context) (*ProductionCostReview, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ProductionCostReviewMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ProductionCostReviewMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ProductionCostReviewMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ProductionCostReviewMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().ProductionCostReview.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetProductionOrderID sets the "production_order_id" field.
+func (m *ProductionCostReviewMutation) SetProductionOrderID(i int) {
+	m.production_order = &i
+}
+
+// ProductionOrderID returns the value of the "production_order_id" field in the mutation.
+func (m *ProductionCostReviewMutation) ProductionOrderID() (r int, exists bool) {
+	v := m.production_order
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProductionOrderID returns the old "production_order_id" field's value of the ProductionCostReview entity.
+// If the ProductionCostReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionCostReviewMutation) OldProductionOrderID(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProductionOrderID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProductionOrderID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProductionOrderID: %w", err)
+	}
+	return oldValue.ProductionOrderID, nil
+}
+
+// ResetProductionOrderID resets all changes to the "production_order_id" field.
+func (m *ProductionCostReviewMutation) ResetProductionOrderID() {
+	m.production_order = nil
+}
+
+// SetPeriod sets the "period" field.
+func (m *ProductionCostReviewMutation) SetPeriod(s string) {
+	m.period = &s
+}
+
+// Period returns the value of the "period" field in the mutation.
+func (m *ProductionCostReviewMutation) Period() (r string, exists bool) {
+	v := m.period
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPeriod returns the old "period" field's value of the ProductionCostReview entity.
+// If the ProductionCostReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionCostReviewMutation) OldPeriod(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPeriod is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPeriod requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPeriod: %w", err)
+	}
+	return oldValue.Period, nil
+}
+
+// ResetPeriod resets all changes to the "period" field.
+func (m *ProductionCostReviewMutation) ResetPeriod() {
+	m.period = nil
+}
+
+// SetRevision sets the "revision" field.
+func (m *ProductionCostReviewMutation) SetRevision(i int) {
+	m.revision = &i
+	m.addrevision = nil
+}
+
+// Revision returns the value of the "revision" field in the mutation.
+func (m *ProductionCostReviewMutation) Revision() (r int, exists bool) {
+	v := m.revision
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevision returns the old "revision" field's value of the ProductionCostReview entity.
+// If the ProductionCostReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionCostReviewMutation) OldRevision(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevision is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevision requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevision: %w", err)
+	}
+	return oldValue.Revision, nil
+}
+
+// AddRevision adds i to the "revision" field.
+func (m *ProductionCostReviewMutation) AddRevision(i int) {
+	if m.addrevision != nil {
+		*m.addrevision += i
+	} else {
+		m.addrevision = &i
+	}
+}
+
+// AddedRevision returns the value that was added to the "revision" field in this mutation.
+func (m *ProductionCostReviewMutation) AddedRevision() (r int, exists bool) {
+	v := m.addrevision
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRevision resets all changes to the "revision" field.
+func (m *ProductionCostReviewMutation) ResetRevision() {
+	m.revision = nil
+	m.addrevision = nil
+}
+
+// SetCreatedBy sets the "created_by" field.
+func (m *ProductionCostReviewMutation) SetCreatedBy(i int) {
+	m.operator = &i
+}
+
+// CreatedBy returns the value of the "created_by" field in the mutation.
+func (m *ProductionCostReviewMutation) CreatedBy() (r int, exists bool) {
+	v := m.operator
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedBy returns the old "created_by" field's value of the ProductionCostReview entity.
+// If the ProductionCostReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionCostReviewMutation) OldCreatedBy(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedBy: %w", err)
+	}
+	return oldValue.CreatedBy, nil
+}
+
+// ResetCreatedBy resets all changes to the "created_by" field.
+func (m *ProductionCostReviewMutation) ResetCreatedBy() {
+	m.operator = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *ProductionCostReviewMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *ProductionCostReviewMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the ProductionCostReview entity.
+// If the ProductionCostReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionCostReviewMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *ProductionCostReviewMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetIdempotencyKey sets the "idempotency_key" field.
+func (m *ProductionCostReviewMutation) SetIdempotencyKey(s string) {
+	m.idempotency_key = &s
+}
+
+// IdempotencyKey returns the value of the "idempotency_key" field in the mutation.
+func (m *ProductionCostReviewMutation) IdempotencyKey() (r string, exists bool) {
+	v := m.idempotency_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIdempotencyKey returns the old "idempotency_key" field's value of the ProductionCostReview entity.
+// If the ProductionCostReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionCostReviewMutation) OldIdempotencyKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIdempotencyKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIdempotencyKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIdempotencyKey: %w", err)
+	}
+	return oldValue.IdempotencyKey, nil
+}
+
+// ResetIdempotencyKey resets all changes to the "idempotency_key" field.
+func (m *ProductionCostReviewMutation) ResetIdempotencyKey() {
+	m.idempotency_key = nil
+}
+
+// SetPayloadHash sets the "payload_hash" field.
+func (m *ProductionCostReviewMutation) SetPayloadHash(s string) {
+	m.payload_hash = &s
+}
+
+// PayloadHash returns the value of the "payload_hash" field in the mutation.
+func (m *ProductionCostReviewMutation) PayloadHash() (r string, exists bool) {
+	v := m.payload_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPayloadHash returns the old "payload_hash" field's value of the ProductionCostReview entity.
+// If the ProductionCostReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionCostReviewMutation) OldPayloadHash(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPayloadHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPayloadHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPayloadHash: %w", err)
+	}
+	return oldValue.PayloadHash, nil
+}
+
+// ResetPayloadHash resets all changes to the "payload_hash" field.
+func (m *ProductionCostReviewMutation) ResetPayloadHash() {
+	m.payload_hash = nil
+}
+
+// SetSnapshot sets the "snapshot" field.
+func (m *ProductionCostReviewMutation) SetSnapshot(value map[string]interface{}) {
+	m.snapshot = &value
+}
+
+// Snapshot returns the value of the "snapshot" field in the mutation.
+func (m *ProductionCostReviewMutation) Snapshot() (r map[string]interface{}, exists bool) {
+	v := m.snapshot
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSnapshot returns the old "snapshot" field's value of the ProductionCostReview entity.
+// If the ProductionCostReview object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionCostReviewMutation) OldSnapshot(ctx context.Context) (v map[string]interface{}, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSnapshot is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSnapshot requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSnapshot: %w", err)
+	}
+	return oldValue.Snapshot, nil
+}
+
+// ResetSnapshot resets all changes to the "snapshot" field.
+func (m *ProductionCostReviewMutation) ResetSnapshot() {
+	m.snapshot = nil
+}
+
+// ClearProductionOrder clears the "production_order" edge to the ProductionOrder entity.
+func (m *ProductionCostReviewMutation) ClearProductionOrder() {
+	m.clearedproduction_order = true
+	m.clearedFields[productioncostreview.FieldProductionOrderID] = struct{}{}
+}
+
+// ProductionOrderCleared reports if the "production_order" edge to the ProductionOrder entity was cleared.
+func (m *ProductionCostReviewMutation) ProductionOrderCleared() bool {
+	return m.clearedproduction_order
+}
+
+// ProductionOrderIDs returns the "production_order" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ProductionOrderID instead. It exists only for internal usage by the builders.
+func (m *ProductionCostReviewMutation) ProductionOrderIDs() (ids []int) {
+	if id := m.production_order; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetProductionOrder resets all changes to the "production_order" edge.
+func (m *ProductionCostReviewMutation) ResetProductionOrder() {
+	m.production_order = nil
+	m.clearedproduction_order = false
+}
+
+// SetOperatorID sets the "operator" edge to the AdminUser entity by id.
+func (m *ProductionCostReviewMutation) SetOperatorID(id int) {
+	m.operator = &id
+}
+
+// ClearOperator clears the "operator" edge to the AdminUser entity.
+func (m *ProductionCostReviewMutation) ClearOperator() {
+	m.clearedoperator = true
+	m.clearedFields[productioncostreview.FieldCreatedBy] = struct{}{}
+}
+
+// OperatorCleared reports if the "operator" edge to the AdminUser entity was cleared.
+func (m *ProductionCostReviewMutation) OperatorCleared() bool {
+	return m.clearedoperator
+}
+
+// OperatorID returns the "operator" edge ID in the mutation.
+func (m *ProductionCostReviewMutation) OperatorID() (id int, exists bool) {
+	if m.operator != nil {
+		return *m.operator, true
+	}
+	return
+}
+
+// OperatorIDs returns the "operator" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// OperatorID instead. It exists only for internal usage by the builders.
+func (m *ProductionCostReviewMutation) OperatorIDs() (ids []int) {
+	if id := m.operator; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetOperator resets all changes to the "operator" edge.
+func (m *ProductionCostReviewMutation) ResetOperator() {
+	m.operator = nil
+	m.clearedoperator = false
+}
+
+// Where appends a list predicates to the ProductionCostReviewMutation builder.
+func (m *ProductionCostReviewMutation) Where(ps ...predicate.ProductionCostReview) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ProductionCostReviewMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ProductionCostReviewMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.ProductionCostReview, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ProductionCostReviewMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ProductionCostReviewMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (ProductionCostReview).
+func (m *ProductionCostReviewMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ProductionCostReviewMutation) Fields() []string {
+	fields := make([]string, 0, 8)
+	if m.production_order != nil {
+		fields = append(fields, productioncostreview.FieldProductionOrderID)
+	}
+	if m.period != nil {
+		fields = append(fields, productioncostreview.FieldPeriod)
+	}
+	if m.revision != nil {
+		fields = append(fields, productioncostreview.FieldRevision)
+	}
+	if m.operator != nil {
+		fields = append(fields, productioncostreview.FieldCreatedBy)
+	}
+	if m.created_at != nil {
+		fields = append(fields, productioncostreview.FieldCreatedAt)
+	}
+	if m.idempotency_key != nil {
+		fields = append(fields, productioncostreview.FieldIdempotencyKey)
+	}
+	if m.payload_hash != nil {
+		fields = append(fields, productioncostreview.FieldPayloadHash)
+	}
+	if m.snapshot != nil {
+		fields = append(fields, productioncostreview.FieldSnapshot)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ProductionCostReviewMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case productioncostreview.FieldProductionOrderID:
+		return m.ProductionOrderID()
+	case productioncostreview.FieldPeriod:
+		return m.Period()
+	case productioncostreview.FieldRevision:
+		return m.Revision()
+	case productioncostreview.FieldCreatedBy:
+		return m.CreatedBy()
+	case productioncostreview.FieldCreatedAt:
+		return m.CreatedAt()
+	case productioncostreview.FieldIdempotencyKey:
+		return m.IdempotencyKey()
+	case productioncostreview.FieldPayloadHash:
+		return m.PayloadHash()
+	case productioncostreview.FieldSnapshot:
+		return m.Snapshot()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ProductionCostReviewMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case productioncostreview.FieldProductionOrderID:
+		return m.OldProductionOrderID(ctx)
+	case productioncostreview.FieldPeriod:
+		return m.OldPeriod(ctx)
+	case productioncostreview.FieldRevision:
+		return m.OldRevision(ctx)
+	case productioncostreview.FieldCreatedBy:
+		return m.OldCreatedBy(ctx)
+	case productioncostreview.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case productioncostreview.FieldIdempotencyKey:
+		return m.OldIdempotencyKey(ctx)
+	case productioncostreview.FieldPayloadHash:
+		return m.OldPayloadHash(ctx)
+	case productioncostreview.FieldSnapshot:
+		return m.OldSnapshot(ctx)
+	}
+	return nil, fmt.Errorf("unknown ProductionCostReview field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ProductionCostReviewMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case productioncostreview.FieldProductionOrderID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProductionOrderID(v)
+		return nil
+	case productioncostreview.FieldPeriod:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPeriod(v)
+		return nil
+	case productioncostreview.FieldRevision:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevision(v)
+		return nil
+	case productioncostreview.FieldCreatedBy:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedBy(v)
+		return nil
+	case productioncostreview.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case productioncostreview.FieldIdempotencyKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIdempotencyKey(v)
+		return nil
+	case productioncostreview.FieldPayloadHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPayloadHash(v)
+		return nil
+	case productioncostreview.FieldSnapshot:
+		v, ok := value.(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSnapshot(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ProductionCostReview field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ProductionCostReviewMutation) AddedFields() []string {
+	var fields []string
+	if m.addrevision != nil {
+		fields = append(fields, productioncostreview.FieldRevision)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ProductionCostReviewMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case productioncostreview.FieldRevision:
+		return m.AddedRevision()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ProductionCostReviewMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case productioncostreview.FieldRevision:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRevision(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ProductionCostReview numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ProductionCostReviewMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ProductionCostReviewMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ProductionCostReviewMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown ProductionCostReview nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ProductionCostReviewMutation) ResetField(name string) error {
+	switch name {
+	case productioncostreview.FieldProductionOrderID:
+		m.ResetProductionOrderID()
+		return nil
+	case productioncostreview.FieldPeriod:
+		m.ResetPeriod()
+		return nil
+	case productioncostreview.FieldRevision:
+		m.ResetRevision()
+		return nil
+	case productioncostreview.FieldCreatedBy:
+		m.ResetCreatedBy()
+		return nil
+	case productioncostreview.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case productioncostreview.FieldIdempotencyKey:
+		m.ResetIdempotencyKey()
+		return nil
+	case productioncostreview.FieldPayloadHash:
+		m.ResetPayloadHash()
+		return nil
+	case productioncostreview.FieldSnapshot:
+		m.ResetSnapshot()
+		return nil
+	}
+	return fmt.Errorf("unknown ProductionCostReview field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ProductionCostReviewMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.production_order != nil {
+		edges = append(edges, productioncostreview.EdgeProductionOrder)
+	}
+	if m.operator != nil {
+		edges = append(edges, productioncostreview.EdgeOperator)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ProductionCostReviewMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case productioncostreview.EdgeProductionOrder:
+		if id := m.production_order; id != nil {
+			return []ent.Value{*id}
+		}
+	case productioncostreview.EdgeOperator:
+		if id := m.operator; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ProductionCostReviewMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ProductionCostReviewMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ProductionCostReviewMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedproduction_order {
+		edges = append(edges, productioncostreview.EdgeProductionOrder)
+	}
+	if m.clearedoperator {
+		edges = append(edges, productioncostreview.EdgeOperator)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ProductionCostReviewMutation) EdgeCleared(name string) bool {
+	switch name {
+	case productioncostreview.EdgeProductionOrder:
+		return m.clearedproduction_order
+	case productioncostreview.EdgeOperator:
+		return m.clearedoperator
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ProductionCostReviewMutation) ClearEdge(name string) error {
+	switch name {
+	case productioncostreview.EdgeProductionOrder:
+		m.ClearProductionOrder()
+		return nil
+	case productioncostreview.EdgeOperator:
+		m.ClearOperator()
+		return nil
+	}
+	return fmt.Errorf("unknown ProductionCostReview unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ProductionCostReviewMutation) ResetEdge(name string) error {
+	switch name {
+	case productioncostreview.EdgeProductionOrder:
+		m.ResetProductionOrder()
+		return nil
+	case productioncostreview.EdgeOperator:
+		m.ResetOperator()
+		return nil
+	}
+	return fmt.Errorf("unknown ProductionCostReview edge %s", name)
 }
 
 // ProductionExceptionDecisionMutation represents an operation that mutates the ProductionExceptionDecision nodes in the graph.

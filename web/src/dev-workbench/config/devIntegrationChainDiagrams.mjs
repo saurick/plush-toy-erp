@@ -54,7 +54,7 @@ export function resolveIntegrationArchitecture(params) {
   const operation = requested.length ? operations.find((item) => requested.length === 1 && item.rpc === requested[0]) : operations[0]
   const sequence = graph === 'sequence' && operation && (!requestedChain || chains.has(requestedChain)) && params.getAll('chain').length <= 1 && params.getAll('architecture').length === 1
   return {
-    tab: params.get('architectureTab') === 'system' ? 'system' : 'chains',
+    tab: ['system', 'relationships'].includes(params.get('architectureTab')) ? params.get('architectureTab') : 'chains',
     chain,
     graph: graph === 'lineage' || sequence ? graph : 'entities',
     ...(sequence ? { operation } : {}),

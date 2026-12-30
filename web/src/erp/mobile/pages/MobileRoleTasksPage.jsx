@@ -7,6 +7,8 @@ import React, {
   useState,
 } from 'react'
 import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
+import { taskNeedsDesktop } from '../../utils/taskHandlingPolicy.mjs'
+import { getWorkbenchSummaryOptions } from '../../utils/workbenchSummary.mjs'
 import { canOpenMobileTaskBusiness, canReadTaskBusinessSource, resolveMobileTaskBusinessEntry } from '../utils/mobileTaskBusiness.mjs'
 import { workflowTaskBusinessContract } from '../../utils/workflowTaskBusinessContract.mjs'
 import { normalizeTaskListFilters } from '../../utils/workflowTaskListFilters.mjs'
@@ -20,7 +22,7 @@ import { readWorkflowTaskReturn } from '../../utils/workflowTaskNavigation.mjs'
 import { readMobileTrackingSource } from '../utils/mobileWorkflowTracking.mjs'
 import { notifyWorkflowTasksChanged, WORKFLOW_TASKS_CHANGED } from '../../utils/workflowTaskChanges.mjs'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
-import { isReadAccessDenied } from '@/common/consts/errorCodes'
+import { isReadAccessDenied, RpcErrorCode } from '@/common/consts/errorCodes'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import useRuntimeBuildIdentity from '@/common/runtime/useRuntimeBuildIdentity'
@@ -156,18 +158,19 @@ export default function MobileRoleTasksPage() {
     [activeRoleKey, adminProfile]
   )
   const runtimeBuildIdentity = useRuntimeBuildIdentity()
-  const canMountCustomerTasks = canMountCustomerRuntime(adminProfile)
   const canViewApprovalInbox = canViewWorkflowApprovalInbox(adminProfile)
   const canReadTasks = hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ)
+  const canMountCustomerTasks = canMountCustomerRuntime(adminProfile) && canReadTasks
   const trackingSource = useMemo(() => canReadTasks ? readMobileTrackingSource(location.search) : null, [canReadTasks, location.search])
   const taskAccessIdentity =
     adminAccessRequestIdentity(adminProfile)
   const taskAccessScopeKey = `${activeRoleKey}|access:${taskAccessIdentity}|${canMountCustomerTasks ? 'ready' : 'blocked'}`
   const initialHistoryStateRef = useRef(readMobileTaskHistoryState())
   const initialHistoryCandidate = initialHistoryStateRef.current
-  const defaultMainTabKey = progressAccess.enabled && progressAccess.global
-    ? MOBILE_MAIN_TAB_KEYS.PROGRESS
-    : MOBILE_MAIN_TAB_KEYS.TODO
+  const hasSummary = getWorkbenchSummaryOptions(adminProfile).length > 0
+  const defaultMainTabKey = canReadTasks ? MOBILE_MAIN_TAB_KEYS.TODO
+    : progressAccess.enabled ? MOBILE_MAIN_TAB_KEYS.PROGRESS
+      : hasSummary ? MOBILE_MAIN_TAB_KEYS.WORKBENCH : MOBILE_MAIN_TAB_KEYS.MINE
   const initialTaskQueryOptions = readMobileTaskQueryHistory(
     initialHistoryCandidate,
     taskAccessScopeKey
@@ -185,13 +188,13 @@ export default function MobileRoleTasksPage() {
         Object.values(MOBILE_MAIN_TAB_KEYS),
         defaultMainTabKey
       )
-    : calendarState.layout === 'calendar' ? MOBILE_MAIN_TAB_KEYS.TODO : defaultMainTabKey
+    : defaultMainTabKey
   const [requestedMainTabKey, setActiveMainTabKey] = useState(initialMainTabKey)
-  const activeMainTabKey =
-    (requestedMainTabKey === MOBILE_MAIN_TAB_KEYS.PROGRESS && !progressAccess.enabled)
-    || (requestedMainTabKey === MOBILE_MAIN_TAB_KEYS.SOURCE_TRACKING && !trackingSource)
-      ? MOBILE_MAIN_TAB_KEYS.TODO
-      : requestedMainTabKey
+  const allowedTab = requestedMainTabKey === MOBILE_MAIN_TAB_KEYS.MINE ||
+    (requestedMainTabKey === MOBILE_MAIN_TAB_KEYS.PROGRESS ? progressAccess.enabled :
+      requestedMainTabKey === MOBILE_MAIN_TAB_KEYS.WORKBENCH ? hasSummary :
+        requestedMainTabKey === MOBILE_MAIN_TAB_KEYS.SOURCE_TRACKING ? Boolean(trackingSource) : canReadTasks)
+  const activeMainTabKey = allowedTab ? requestedMainTabKey : defaultMainTabKey
   const activeTaskQueryPageKey = mobileTaskQueryPageKey(activeMainTabKey)
   const [taskQueryOptionsByPage, setTaskQueryOptionsByPage] = useState(() =>
     readMobileTaskQueryPages(
@@ -587,6 +590,7 @@ export default function MobileRoleTasksPage() {
             requestSeq,
             errorMessage,
             accessLost: isReadAccessDenied(error),
+            invalidContinuation: error?.isInvalidResponse || Number(error?.code) === RpcErrorCode.INVALID_PARAM,
             append,
           }
         )
@@ -691,7 +695,7 @@ export default function MobileRoleTasksPage() {
   useEffect(() => {
     if (
       canMountCustomerTasks &&
-      !isLinkedTaskTab(activeMainTabKey) &&
+      !isLinkedTaskTab(activeMainTabKey) && activeMainTabKey !== MOBILE_MAIN_TAB_KEYS.MINE &&
       !activeTaskSlot.loaded &&
       !activeTaskSlot.loading &&
       !activeTaskSlot.error
@@ -720,8 +724,8 @@ export default function MobileRoleTasksPage() {
   )
 
   const loadMoreActiveTaskView = useCallback(
-    () => loadTaskView(activeTaskViewKey, { append: true }),
-    [activeTaskViewKey, loadTaskView]
+    () => loadTaskView(activeTaskViewKey, { append: !activeTaskSlot.restartPage }),
+    [activeTaskViewKey, activeTaskSlot.restartPage, loadTaskView]
   )
 
   const refreshTasksAfterMutation = useCallback(
@@ -1044,6 +1048,12 @@ export default function MobileRoleTasksPage() {
       taskID: selectedTask?.id || null,
     })
 
+  const restoreLimitReached = activeTaskSlot.items.length >= historyRestoreItemLimit ||
+    taskViewRestoreAppendCountRef.current[activeTaskViewKey] >= Math.ceil(historyRestoreItemLimit / MOBILE_ROLE_TASK_PAGE_LIMIT) + 1
+  const waitingToRestore = Boolean(
+    selectedTaskID && !selectedTask && !isLinkedSelection && activeTaskSlot.has_more &&
+    (activeTaskSlot.appendError || restoreLimitReached)
+  )
   useEffect(() => {
     if (
       isLinkedSelection ||
@@ -1069,15 +1079,8 @@ export default function MobileRoleTasksPage() {
     }
     const shouldContinueRestore =
       restoringHistoryTaskRef.current || actionReceiptRetryable
-    const maxHistoryRestoreAppendRequests =
-      Math.ceil(historyRestoreItemLimit / MOBILE_ROLE_TASK_PAGE_LIMIT) + 1
-    if (
-      shouldContinueRestore &&
-      activeTaskSlot.has_more &&
-      activeTaskSlot.items.length < historyRestoreItemLimit &&
-      taskViewRestoreAppendCountRef.current[activeTaskViewKey] <
-        maxHistoryRestoreAppendRequests
-    ) {
+    if (shouldContinueRestore && (activeTaskSlot.loading || activeTaskSlot.error || activeTaskSlot.appendError)) return
+    if (shouldContinueRestore && activeTaskSlot.has_more && !restoreLimitReached) {
       taskViewRestoreTargetRef.current[activeTaskViewKey] = Math.max(
         taskViewRestoreTargetRef.current[activeTaskViewKey] || 0,
         historyRestoreItemLimit
@@ -1089,6 +1092,8 @@ export default function MobileRoleTasksPage() {
       return
     }
 
+    // Reaching the automatic read budget does not prove that a task has left this view.
+    if (shouldContinueRestore && activeTaskSlot.has_more) return
     restoringHistoryTaskRef.current = false
     taskViewRestoreTargetRef.current[activeTaskViewKey] = 0
     taskViewRestoreAppendCountRef.current[activeTaskViewKey] = 0
@@ -1097,7 +1102,7 @@ export default function MobileRoleTasksPage() {
     if (actionReceipt || typeof window === 'undefined') return
     const currentState = window.history.state || {}
     const currentScreen = currentState[MOBILE_TASK_HISTORY_SCREEN_KEY]
-    if (!['detail', 'action'].includes(currentScreen)) return
+    if (!MOBILE_TASK_HISTORY_SCREENS.has(currentScreen)) return
     const currentDepth = Number(
       currentState[MOBILE_TASK_HISTORY_DEPTH_KEY] || 0
     )
@@ -1123,6 +1128,7 @@ export default function MobileRoleTasksPage() {
     activeMainTabKey,
     actionReceipt,
     actionReceiptRetryable,
+    activeTaskSlot.appendError,
     activeTaskSlot.error,
     activeTaskSlot.has_more,
     activeTaskSlot.items.length,
@@ -1131,6 +1137,7 @@ export default function MobileRoleTasksPage() {
     activeTaskViewKey,
     filteredTasks,
     historyRestoreItemLimit,
+    restoreLimitReached,
     loadTaskView,
     receiptDetailTask,
     isLinkedSelection,
@@ -1215,6 +1222,7 @@ export default function MobileRoleTasksPage() {
       setTaskFormMode(false)
       setTaskFormReceipt(null)
       setSelectedLinkedTaskID(linked ? taskID : null)
+      const replacing = restoringHistoryTaskRef.current
       restoringHistoryTaskRef.current = false
       receiptDetailSnapshotRef.current = null
       setReceiptDetailSnapshot(null)
@@ -1231,7 +1239,7 @@ export default function MobileRoleTasksPage() {
       setDetailAction(null)
       setSelectedTaskID(taskID)
       if (taskID !== null && taskID !== undefined) {
-        pushMobileTaskScreen({ screen: 'detail', taskID, linked })
+        pushMobileTaskScreen({ screen: 'detail', taskID, linked, replace: replacing })
       }
     },
     [activeTaskViewKey, clearActionReceipt, pushMobileTaskScreen, selectedTaskID]
@@ -1454,9 +1462,10 @@ export default function MobileRoleTasksPage() {
   useEffect(() => {
     if (!sharedHandlingID || selectedTask?.id !== sharedHandlingID || selectedTaskActionAccess.loading) return
     setSharedHandlingID(null)
+    if (taskNeedsDesktop(selectedTask) || isTerminalWorkflowTask(selectedTask)) return
     if (selectedTaskActionAccess.source === 'backend' && selectedTaskActionAccess.canHandle) handleOpenSelectedTaskAction()
     else handleDetailBack()
-  }, [sharedHandlingID, selectedTask?.id, selectedTaskActionAccess, handleOpenSelectedTaskAction, handleDetailBack])
+  }, [sharedHandlingID, selectedTask, selectedTaskActionAccess, handleOpenSelectedTaskAction, handleDetailBack])
   const handleActionBack = useCallback(async () => {
     if (actionBusy || materialBusyRef.current) return
     if (fromTracking && selectedTask && detailAction && !usesMaterialReviewForm && !taskFormMode && !selectedTaskReceipt) {
@@ -1791,7 +1800,7 @@ approvedQuantity: detailApprovedQuantityValue,
 
   const handleMainScroll = useCallback((event) => {
     const scrollTop = Math.max(0, Number(event.currentTarget.scrollTop || 0))
-    listScrollTopRef.current = scrollTop
+    if (!restoringHistoryTaskRef.current) listScrollTopRef.current = scrollTop
   }, [])
 
   useEffect(() => {
@@ -1893,7 +1902,7 @@ approvedQuantity: detailApprovedQuantityValue,
     window.history.state?.mobileProgress?.selection?.section === 'tasks'
   const taskDetailBackLabel = fromProgressTasks ? '返回关联任务' :
     listSearchVisible ? '返回搜索结果' :
-    activeMainTabKey === MOBILE_MAIN_TAB_KEYS.WORKBENCH ? '返回工作概览' :
+    activeMainTabKey === MOBILE_MAIN_TAB_KEYS.WORKBENCH ? '返回汇总' :
     fromTracking ? '返回流程跟踪' :
     activeMainTabKey === MOBILE_MAIN_TAB_KEYS.PROGRESS ? '返回进度' : '返回任务列表'
   const taskReceiptBackLabel = listSearchVisible || isLinkedTaskTab(activeMainTabKey) ? taskDetailBackLabel : null
@@ -1994,11 +2003,29 @@ render,
     />
   )
   const sourceEntry = resolveMobileTaskBusinessEntry(selectedTask)
-  const preloadTaskBusiness = Boolean(sourceEntry && selectedTask && !usesMaterialReviewForm && workflowTaskBusinessContract(selectedTask).containedBusiness)
+  const preloadTaskBusiness = Boolean(sourceEntry && selectedTask && !taskNeedsDesktop(selectedTask) && !isTerminalWorkflowTask(selectedTask) && !usesMaterialReviewForm && workflowTaskBusinessContract(selectedTask).containedBusiness)
+  // 每次选中只自动打开一次，返回资料或切换查阅页签时不重新打开编辑器。
+  const openedAction = useRef(null)
+  useEffect(() => {
+    if (!selectedTaskID) openedAction.current = null
+    if (sharedHandlingID) { openedAction.current = selectedTaskID; return }
+    if (!canMountCustomerTasks || selectedTask?.id !== selectedTaskID || !selectedTaskID || openedAction.current === selectedTaskID) return
+    if (detailAction || actionReceipt || taskFlow || selectedTaskReceipt || selectedTaskBusinessReceipt) {
+      openedAction.current = selectedTaskID
+      return
+    }
+    if (taskNeedsDesktop(selectedTask) || isTerminalWorkflowTask(selectedTask) ||
+      selectedTaskActionAccess.loading || !selectedCanOperate || !selectedTaskActionAccess.canHandle) return
+    openedAction.current = selectedTaskID
+    handleOpenSelectedTaskAction()
+  }, [canMountCustomerTasks, selectedTask, selectedTaskID, detailAction, actionReceipt, taskFlow, selectedTaskReceipt, selectedTaskBusinessReceipt,
+    sharedHandlingID, selectedTaskActionAccess, selectedCanOperate, handleOpenSelectedTaskAction])
+
   const renderTaskDetail = () => {
     const receiptSnapshotOnly = Boolean(receiptDetailTask && !selectedTask)
     return (
       <MobileTaskDetailScreen
+        collaborationActions={receiptSnapshotOnly ? [] : sourceCollaborationActions}
         canReviewMaterial={selectedTaskActionAccess.source === 'backend' && selectedTaskActionAccess.canHandle}
         flowOpen={taskFlow?.taskID === detailTask?.id && taskFlow?.scopeKey === taskScopeKey && taskFlow.screen}
         onOpenFlow={openTaskFlow}
@@ -2062,7 +2089,7 @@ render,
   }
 
   const stepTask = detailTask || actionReceipt?.task || selectedTaskBusinessReceipt?.task
-  const renderTaskStep = (step, content) => <MobileTaskStepPanels scopeKey={`${taskAccessScopeKey}:${stepTask?.id}`} version={stepTask?.version} activeStep={step} panels={preloadTaskBusiness ? { detail: renderTaskDetail(), action: renderTaskAction(true) } : undefined} overlay={collaborationOpen && selectedTask ? <BusinessTaskActions collaborationTask={selectedTask} collaborationAction={collaborationOpen} adminProfile={adminProfile} allowCreate={false} onCollaborationClose={() => { setCollaborationOpen(''); if (collaborationTriggerRef.current?.isConnected) collaborationTriggerRef.current.focus({ preventScroll: true }) }} onCreated={(updated) => { retainLinkedTask(updated); setSelectedLinkedTaskID(updated.id); refreshTasksAfterMutation({ canonicalTask: updated }).catch(() => {}) }} /> : null}>{content}</MobileTaskStepPanels>
+  const renderTaskStep = (step, content) => <MobileTaskStepPanels task={stepTask} scopeKey={`${taskAccessScopeKey}:${stepTask?.id}`} version={stepTask?.version} activeStep={step} panels={preloadTaskBusiness ? { detail: renderTaskDetail(), action: renderTaskAction(true) } : undefined} overlay={collaborationOpen && selectedTask ? <BusinessTaskActions collaborationTask={selectedTask} collaborationAction={collaborationOpen} adminProfile={adminProfile} allowCreate={false} onCollaborationClose={() => { setCollaborationOpen(''); if (collaborationTriggerRef.current?.isConnected) collaborationTriggerRef.current.focus({ preventScroll: true }) }} onCreated={(updated) => { retainLinkedTask(updated); setSelectedLinkedTaskID(updated.id); refreshTasksAfterMutation({ canonicalTask: updated }).catch(() => {}) }} /> : null}>{content}</MobileTaskStepPanels>
 
   const renderCurrentTaskScreen = () => {
     if (
@@ -2148,9 +2175,11 @@ render,
               : submitDetailAction
           }
           onRetryTaskLoad={
-            receiptTaskRecoveryPending && activeTaskSlot.error
-              ? () => refreshTasksAfterMutation().catch(() => {})
-              : null
+            receiptTaskRecoveryPending && waitingToRestore && !activeTaskSlot.error
+              ? loadMoreActiveTaskView
+              : receiptTaskRecoveryPending && activeTaskSlot.error
+                ? () => refreshTasksAfterMutation().catch(() => {})
+                : null
           }
           onViewTask={actionReceipt.task ? handleViewTaskFromReceipt : null}
           outcome={actionReceipt.status}
@@ -2158,14 +2187,18 @@ render,
           task={actionReceipt.task}
           taskRecoveryBusy={receiptTaskRecoveryPending && activeTaskSlot.loading}
           taskRecoveryError={
-            receiptTaskRecoveryPending ? activeTaskSlot.error : ''
+            receiptTaskRecoveryPending
+              ? activeTaskSlot.error || activeTaskSlot.appendError ||
+                (waitingToRestore ? '已读到本次读取上限，请继续查找原任务。' : '')
+              : ''
           }
           taskRecoveryPending={receiptTaskRecoveryPending}
         />
       ))
     }
 
-    if (selectedTask && detailAction) {
+    if (selectedTask && detailAction && !taskNeedsDesktop(selectedTask) && !isTerminalWorkflowTask(selectedTask) &&
+      (selectedTaskActionAccess.canHandle || selectedCanUrge || canProcessMaterial)) {
       return renderTaskStep('action', renderTaskAction())
     }
 
@@ -2184,7 +2217,7 @@ render,
 
   return (
     <>
-      {!screen && <WorkflowTaskLinkDrawer
+      {!screen && canReadTasks && <WorkflowTaskLinkDrawer
         mobile
         profile={adminProfile}
         autoOpenRef={sharedLinkAutoRef}
@@ -2197,6 +2230,7 @@ render,
       {(!screen || listSearchOpen || preserveList) && <MobileTaskListScreen
         calendarState={calendarState}
         key={taskAccessScopeKey}
+        canReadTasks={canReadTasks}
         progressAccess={progressAccess}
         trackingSource={trackingSource}
         accessScopeKey={taskAccessScopeKey}
@@ -2233,6 +2267,8 @@ render,
         initialLoading={initialLoading}
         loadError={activeTaskSlot.error}
         appendError={activeTaskSlot.appendError}
+        restoreCount={waitingToRestore ? activeTaskSlot.items.length : 0}
+        restartPage={activeTaskSlot.restartPage}
         loadTasks={loadTasks}
         loadMoreActiveView={loadMoreActiveTaskView}
         loading={loading}

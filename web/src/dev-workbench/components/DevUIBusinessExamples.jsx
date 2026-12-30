@@ -51,6 +51,7 @@ export default function DevUIBusinessExamples({ active, discardOnLeave = false, 
   const [savedDraft, setSavedDraft] = useState(adaptiveDetails ? SUPPLEMENT_DRAFT : INITIAL_DRAFT)
   const [result, setResult] = useState('')
   const saveModeLabel = useId()
+  const formName = useId()
   const { field, countUnit } = DETAIL_LAYOUTS[layout]
 
   useLayoutEffect(() => {
@@ -125,6 +126,7 @@ export default function DevUIBusinessExamples({ active, discardOnLeave = false, 
           )}
         >
           <Form
+            name={formName}
             form={form}
             layout="vertical"
             className="erp-business-action-form"

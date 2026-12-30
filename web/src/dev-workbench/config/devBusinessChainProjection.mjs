@@ -1,5 +1,4 @@
 import { getPermissionCenterRoleName } from '../../erp/utils/permissionCenterAccess.mjs'
-import { WorkflowTaskDiscoveryCatalog as taskCatalog } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
 
 function asArray(value) {
   return Array.isArray(value) ? value : []
@@ -182,14 +181,6 @@ export function describeDevBusinessChainStep(catalog, step) {
   }
 }
 
-export function describeDevBusinessChainNode(catalog, chain, node) {
-  const outgoing = chain.steps.filter((step) => step.fromNodeKey === node.key)
-  const steps = outgoing.length
-    ? outgoing
-    : chain.steps.filter((step) => step.toNodeKey === node.key)
-  return steps.map((step) => describeDevBusinessChainStep(catalog, step))
-}
-
 // Split commands can change one document in place, so compare registered state
 // keys even when the aggregate step has different input and output objects.
 export function compareBusinessActionStates(from, to) {
@@ -243,51 +234,4 @@ export function describeDevBusinessChainResponsibility(responsibility) {
   if (modes.has('system')) result.push('系统自动处理')
   if (modes.has('derived')) result.push('系统按已生效结果计算')
   return uniqueStrings(result).join('、')
-}
-
-// Reuse the business handoffs where they are registered. Financial follow-through
-// comes from the same topic contracts, rather than a second role/action catalogue.
-export function buildDevBusinessChainRoleGuide(catalog, chainKey) {
-  const chain = exactChain(catalog, chainKey)
-  const fulfillment = taskCatalog.fulfillment_flow.filter(
-    (item) => item.business_chain === chainKey
-  )
-  const happySteps = new Set(
-    chain.acceptanceScenarios
-      .filter((scenario) => scenario.kind === 'happy_path')
-      .flatMap((scenario) => scenario.stepKeys)
-  )
-  const actions = chain.steps.filter((item) => {
-    if (!fulfillment.length) return true
-    const target = chain.nodes.find((node) => node.key === item.toNodeKey)
-    return target.machineKeys.includes('fact.finance')
-  })
-  return Object.freeze([
-    ...fulfillment,
-    ...actions.map((item) => {
-      const description = describeDevBusinessChainStep(catalog, item)
-      const source = chain.nodes.find((node) => node.key === item.fromNodeKey)
-      const target = chain.nodes.find((node) => node.key === item.toNodeKey)
-      return Object.freeze({
-        stage: item.key,
-        stages: [],
-        business_chain: chainKey,
-        nodeKey: source.key,
-        label: item.label,
-        role: describeDevBusinessChainResponsibility(item.responsibility),
-        role_keys: item.responsibility.mode === 'human'
-          ? item.responsibility.ownerPoolKeys
-          : [],
-        result: description.results.join('；') || `核对${target.label}的正式结果；协同完成不代表业务已经入账。`,
-        handoffs: [
-          description.condition,
-          description.preconditions.length
-            ? `开始条件：${description.preconditions.join('；')}`
-            : '',
-          `来源：${source.label}；交接结果：${target.label}。`,
-        ].filter(Boolean),
-        branch: Boolean(item.condition) || !happySteps.has(item.key),
-      })
-    }),
-  ])
 }

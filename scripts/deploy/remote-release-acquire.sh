@@ -118,13 +118,13 @@ acquire_target_release() {
     expected_size="$(jq -er --arg name "$name" '.formal.files[] | select(.name == $name) | .size' "$descriptor")"
     expected_sha="$(jq -er --arg name "$name" '.formal.files[] | select(.name == $name) | .sha256' "$descriptor")"
     [[ "$(stat -c '%s' "$fetch_materializing/$name")" == "$expected_size" &&
-    "$(sha256sum "$fetch_materializing/$name" | awk '{print $1}')" == "$expected_sha" ]] ||
+      "$(sha256sum "$fetch_materializing/$name" | awk '{print $1}')" == "$expected_sha" ]] ||
       fail "formal release asset identity does not match package metadata"
   done
   expected_source_size="$(jq -er '.source.file.size' "$descriptor")"
   expected_source_sha="$(jq -er '.source.file.sha256' "$descriptor")"
   [[ "$(stat -c '%s' "$fetch_materializing/source.tar")" == "$expected_source_size" &&
-  "$(sha256sum "$fetch_materializing/source.tar" | awk '{print $1}')" == "$expected_source_sha" ]] ||
+    "$(sha256sum "$fetch_materializing/source.tar" | awk '{print $1}')" == "$expected_source_sha" ]] ||
     fail "release source identity does not match source package metadata"
   (cd "$fetch_materializing" && sha256sum --check --strict checksums.sha256) >>"$log_file" 2>&1
   [[ "$(jq -er '.sourceArchive.sha256' "$fetch_materializing/release-artifact.json")" == "$expected_source_sha" ]] ||

@@ -1,6 +1,16 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from 'antd'
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
+import {
+  designSourceSearch,
+  getUIDesignDirectory,
+  getUIDesignRuleKey,
+  findUIDesignRule,
+  searchUIDesign,
+  resolveUIDesignReading,
+  TASK_FILTER_QUESTIONS,
+  TASK_FULFILLMENT_CHAPTER,
+} from '../config/devUIDesignReading.mjs'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { DevReferenceLink, DevRouteAction } from './DevReadingNavigation.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
@@ -10,7 +20,7 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import { lazyWithDynamicImportRetry } from '@/common/utils/lazyImportRetry.mjs'
 import { Loading } from '@/common/components/loading'
-import { WorkbenchGroups, WorkbenchSurface } from './WorkbenchPattern.jsx'
+import { WorkbenchToolbar } from './WorkbenchPattern.jsx'
 import WorkbenchMarkdown from './WorkbenchMarkdown.jsx'
 import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import {
@@ -18,15 +28,6 @@ import {
   findDevDocsMarkdownAnchor,
   resolveDevDocsMarkdownHref,
 } from '../pages/devDocsNavigation.mjs'
-import {
-  designScopeOptions,
-  getUIDesignRuleKey,
-  findUIDesignRule,
-  searchUIDesign,
-  resolveUIDesignReading,
-  TASK_FILTER_QUESTIONS,
-  TASK_FULFILLMENT_CHAPTER,
-} from '../config/devUIDesignReading.mjs'
 import DevUIDesignChapter from './DevUIDesignChapter.jsx'
 import DevUIDesignIllustrations from './DevUIDesignIllustrations.jsx'
 import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
@@ -38,6 +39,7 @@ const DevUIDesignSample = lazyWithDynamicImportRetry(
 
 const SOURCE_DIRECTORY = 'docs/design/ui-design/'
 const EMPTY_READING_STATE = {}
+const scopeTags = { 通用原则: '通用', 'ERP 业务': 'ERP', 控制台专用: '控制台' }
 
 function readingLocation(pathname, view, anchor, changes = {}) {
   const params = new URLSearchParams({ view, read: 'reference', ...changes })
@@ -113,29 +115,32 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
   const hash = decodeHash(location.hash)
   const read = params.get('read')
   const query = params.get('q') || ''
-  const showSearchResults = Boolean(query && read === 'results')
-  const fromSearch = Boolean(query && (read === 'search-rule' || (read === 'rule' && params.has('topic'))))
-  const filterDirectory = showSearchResults || fromSearch
+  const showSearchResults = Boolean(query && (!read || read === 'results'))
+  const filterDirectory = Boolean(query)
+  const fromSearch = filterDirectory && !showSearchResults
   const results = useMemo(() => filterDirectory ? searchUIDesign(documents, requestedView, query) : null,
     [documents, filterDirectory, query, requestedView])
-  const first = showSearchResults ? results.first : undefined
+  const { scope, options, groups, topics: filteredTopics, rules: matchingRules, first: firstEntry } =
+    getUIDesignDirectory(documents[requestedView].topics, results, params.get('scope'))
+  const first = showSearchResults ? firstEntry : undefined
   const view = first?.view ?? requestedView
   const { label, file, chapters, topics } = documents[view]
-  const matchingRules = results?.rules ?? []
-  const filteredTopics = results?.topics ?? topics
+  const scopedTopics = topics.filter((entry) => !scope || entry.use.scope === scope)
   if (first?.resultId) {
     params.set('chapter', first.key)
     params.set('read', 'search-rule')
   } else if (first) params.set('topic', first.key)
-  const reading = resolveUIDesignReading(chapters, topics, params, hash, view)
+  const reading = resolveUIDesignReading(chapters, scopedTopics, params, hash, view)
   const { rule, chapter, mode } = reading
   const ruleId = rule && getUIDesignRuleKey(rule)
   const sourceHit = Boolean(first?.resultId || (fromSearch && read === 'search-rule' && params.has('chapter')))
-  const linkedGuide = documents[view].guides.get(rule)
   const emptyView = fromSearch && read === 'search-rule' && !params.has('chapter') && !params.has('topic') && !hash
-  const noTopic = emptyView || (showSearchResults && (!first || sourceHit))
-  const topic = noTopic ? undefined
-    : sourceHit ? topics.find((item) => item.key === linkedGuide) : reading.topic
+  const noMatch = emptyView || (showSearchResults && !first)
+  const guideKey = noMatch ? undefined : documents[view].guides.get(rule)
+  const linkedTopic = scopedTopics.find((entry) => entry.key === guideKey)
+  const linkedGuide = linkedTopic?.key
+  const noTopic = noMatch || (showSearchResults && sourceHit)
+  const topic = noTopic ? undefined : sourceHit ? linkedTopic : reading.topic
   const topicKey = topic?.key
   const topicSelected = Boolean(topic)
   const sourceDirectory = directoryMode[location.key] ?? readingState.restore?.chapters ??
@@ -155,12 +160,9 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
   ) : []
   const footerGuide = topicKey === 'work-tracking' && (rule?.id === '返回与底栏' ||
     (!sourceHit && related.some((entry) => entry.rule.id === '返回与底栏')))
-  const workTopics = topics.filter((entry) => entry.workCenter)
-  const directoryTopics = topics.filter((entry) => !entry.workCenter || entry === workTopics[0])
+  const workTopics = scopedTopics.filter((entry) => entry.workCenter)
   const selectedKey = workCenter && !filterDirectory ? workTopics[0].key : topicKey
-  const groups = results?.groups ?? Array.from(Map.groupBy(directoryTopics, ({ group }) => group),
-    ([group, entries]) => ({ label: group, entries }))
-  const selection = JSON.stringify([view, showSearchResults, fromSearch, mode, topicKey, ruleId, hash, showSearchResults ? query : ''])
+  const selection = JSON.stringify([view, scope, showSearchResults, fromSearch, mode, topicKey, ruleId, hash, showSearchResults ? query : ''])
 
   const sourceLocation = (entry, anchor) => buildDevDocsLocation({
     path: `${SOURCE_DIRECTORY}${file}`,
@@ -194,7 +196,7 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
   }
   const updateLocation = (changes, { fragment = '', ...options } = {}) => {
     // Merge into the live URL when controls are used in quick succession.
-    const next = new URLSearchParams(window.location.search)
+    const next = new URLSearchParams(designSourceSearch(location))
     for (const [key, value] of Object.entries(changes)) {
       if (value) next.set(key, value)
       else next.delete(key)
@@ -207,9 +209,24 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
     position: readingPosition(focus),
   })
   const { searchOrigin } = readingState
+  const changeScope = (value) => {
+    if (scope === value && !showChapters) return
+    if (query) {
+      if (fromSearch && !emptyView && (!value || topic?.use.scope === value)) {
+        updateLocation({ scope: value }, { fragment: location.hash })
+      } else {
+        updateLocation({ scope: value, read: 'results', topic: '', chapter: '', point: '' })
+      }
+      return
+    }
+    const next = topic && (!value || topic.use.scope === value) ? topic
+      : topics.find((entry) => !value || entry.use.scope === value)
+    updateLocation({ scope: value, topic: next.key, chapter: '', read: '', point: next === topic ? params.get('point') : '' })
+  }
   const clearSearch = () => {
-    if (searchOrigin) {
-      const previous = new URLSearchParams(searchOrigin.to.search)
+    const previous = searchOrigin && new URLSearchParams(searchOrigin.to.search)
+    // 改过范围后，旧阅读位置可能已经不在目录内。
+    if (previous && (previous.get('scope') || '') === scope) {
       previous.delete('q')
       navigateTo({ ...searchOrigin.to, search: `?${previous}` }, {
         state: searchOrigin.state,
@@ -217,7 +234,7 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
       })
       return
     }
-    updateLocation({ q: '', read: showSearchResults ? '' : fromSearch && rule ? 'rule' : read }, {
+    updateLocation({ q: '', read: !query ? read : fromSearch && rule ? 'rule' : '' }, {
       replace: true,
       fragment: location.hash,
       state: {},
@@ -228,7 +245,7 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
     if (!value || (filterDirectory && value === query)) return
     // 结果使用独立地址，刷新来源页时也能找回上次提交的关键词。
     if (!filterDirectory) remember({ keyword: value })
-    const origin = searchOrigin ?? (showSearchResults ? undefined : currentEntry('search'))
+    const origin = searchOrigin ?? (filterDirectory ? undefined : currentEntry('search'))
     updateLocation({ q: value, topic: '', chapter: '', read: 'results', point: '' }, { state: { searchOrigin: origin } })
   }
   const selectTopic = (entry) => {
@@ -245,7 +262,7 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
   }
 
   const switchSearchView = (key) => {
-    const next = results.groups.flatMap(({ entries }) => entries).find((entry) => entry.view === key)
+    const next = groups.flatMap(({ entries }) => entries).find((entry) => entry.view === key)
     if (next) selectSearchRule(next)
     else updateLocation({ view: key, topic: linkedGuide ?? filteredTopics[0]?.key, chapter: '', read: 'search-rule', point: '' })
   }
@@ -365,10 +382,33 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
     if (url.origin !== window.location.origin || url.pathname !== location.pathname || !url.searchParams.has('view')) return
     event.preventDefault()
     if (query) url.searchParams.set('q', query)
+    if (scope) url.searchParams.set('scope', scope)
     if (filterDirectory && url.searchParams.get('read') === 'reference') url.searchParams.set('read', 'search-rule')
     navigateTo({ pathname: url.pathname, search: url.search, hash: url.hash })
   }
 
+  const directoryTopic = (entry) => {
+    const entryTitle = entry.workCenter ? (filterDirectory ? entry.workCenter : '工作中心') : entry.title
+    const scopeLabel = entry.use?.scope
+    return (
+      <DirectoryItem
+        key={entry.key}
+        data-reading-focus={`topic:${entry.key}`}
+        aria-label={entryTitle}
+        aria-description={scopeLabel}
+        aria-current={!sourceHit && topicSelected && entry.key === selectedKey ? 'page' : undefined}
+        onClick={() => selectTopic(entry)}
+      >
+        <span className="erp-design-topic-title" title={entryTitle}>{entryTitle}</span>
+        {filterDirectory && <small aria-hidden="true" className="erp-design-guide-kind">图解</small>}
+        {scopeLabel && (
+          <small aria-hidden="true" className="erp-design-scope-tag" data-scope={scopeLabel}>
+            {scopeTags[scopeLabel]}
+          </small>
+        )}
+      </DirectoryItem>
+    )
+  }
   const directoryRule = (entry) => {
     const key = getUIDesignRuleKey(entry)
     const itemProps = {
@@ -393,49 +433,45 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
 
   return (
     <section ref={rootRef} className="erp-dev-ui-design-document" hidden={!active} aria-label={label}>
-      <WorkbenchSurface kind="operations">
-        <WorkbenchGroups className="erp-design-reader-tools">
-          <div className="erp-design-reader-query">
-            <div className="erp-design-reader-search" role="search" aria-label="查找图解主题">
-              <SearchInput
-                data-reading-focus="search"
-                aria-label="搜索图解、章节或正文"
-                aria-controls={`design-reading-directory-${view}`}
-                placeholder="搜索主题、使用页面与原文"
-                value={query || positions.current.get(location.key)?.keyword || savedEntry?.keyword || ''}
-                allowClear
-                onSearch={(value) => { if (!value) clearSearch() }}
-                onSubmitted={submitSearch}
-              />
-            </div>
-            <FilterChipGroup
-              aria-label="按适用范围查找主题"
-              options={designScopeOptions(topics)}
-              value={filterDirectory ? query : ''}
-              onChange={submitSearch}
-            />
-          </div>
-          <div className="erp-design-reader-context">
-            <span>
-              {emptyView || (showSearchResults && !first) ? '搜索说明与依据全文' : (
-                <>
-                  {!sourceHit && topicSelected ? topic.group : rule === chapter ? label : chapter?.title} / <strong>{!sourceHit && topicSelected ? (workCenter || topic.title) : rule?.title}</strong>
-                </>
-              )}
-            </span>
+      <WorkbenchToolbar
+        surface
+        className="erp-design-reader-tools"
+        actions={(
+          <>
             {!topic && linkedGuide && (
               <DevRouteAction
-                to={{ search: `?${new URLSearchParams({ view, topic: linkedGuide, ...(filterDirectory ? { q: query, read: 'search-rule' } : {}) })}` }}
+                to={{ search: `?${new URLSearchParams({
+                  view, topic: linkedGuide, ...(scope ? { scope } : {}), ...(filterDirectory ? { q: query, read: 'search-rule' } : {}),
+                })}` }}
                 state={location.state}
               >
                 查看图解
               </DevRouteAction>
             )}
             {topic?.sample && <DevRouteAction to={{ search: `?page=controls&control=${topic.sample}` }}>{topic.direct ? '组件用法' : '查看样例'}</DevRouteAction>}
-            {children(topicKey ?? linkedGuide, view, (sourceHit || emptyView) && !topicKey ? switchSearchView : null)}
-          </div>
-        </WorkbenchGroups>
-      </WorkbenchSurface>
+          </>
+        )}
+        tools={children(topicKey ?? linkedGuide, view, (sourceHit || emptyView) && !topicKey ? switchSearchView : null)}
+      >
+        <div className="erp-design-reader-search" role="search" aria-label="查找图解主题">
+          <SearchInput
+            data-reading-focus="search"
+            aria-label="搜索图解、章节或正文"
+            aria-controls={`design-reading-directory-${view}`}
+            placeholder="搜索主题、使用页面与原文"
+            value={query || positions.current.get(location.key)?.keyword || savedEntry?.keyword || ''}
+            allowClear
+            onSearch={(value) => { if (!value) clearSearch() }}
+            onSubmitted={submitSearch}
+          />
+        </div>
+        <FilterChipGroup
+          aria-label="按适用范围查找主题"
+          options={options}
+          value={scope}
+          onSelect={changeScope}
+        />
+      </WorkbenchToolbar>
       <SplitLayout
         className="erp-design-document-shell"
         resizable
@@ -453,7 +489,7 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
             className="erp-design-directory"
             aria-label="设计阅读目录"
             collapsible={!filterDirectory}
-            scopeKey={filterDirectory ? 'search' : sourceDirectory}
+            scopeKey={filterDirectory ? 'search' : showChapters ? 'chapters' : scope}
             title={<strong>{filterDirectory ? '搜索结果' : showChapters ? '原文章节' : '规范主题'}</strong>}
             actions={filterDirectory ? (
               <span className="erp-design-reading-match" role="status">图解 {filteredTopics.length} · 原文 {matchingRules.length}</span>
@@ -486,17 +522,7 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
                         {entry.label}{entry.chapter ? ` · ${entry.chapter}` : ''} · {entry.match}
                       </small>
                     </DirectoryItem>
-                  ) : (
-                    <DirectoryItem
-                      key={entry.key}
-                      data-reading-focus={`topic:${entry.key}`}
-                      aria-current={!sourceHit && topicSelected && entry.key === selectedKey ? 'page' : undefined}
-                      onClick={() => selectTopic(entry)}
-                    >
-                      <span>{entry.workCenter ? (filterDirectory ? entry.workCenter : '工作中心') : entry.title}</span>
-                      {filterDirectory && <small aria-hidden="true" className="erp-design-guide-kind">图解</small>}
-                    </DirectoryItem>
-                  ))}
+                  ) : directoryTopic(entry))}
                 </DirectoryGroup>
               ))}
               {filterDirectory && !filteredTopics.length && !matchingRules.length && (
@@ -516,6 +542,7 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
           <div
             ref={contentRef}
             tabIndex={-1}
+            role="document"
             className="erp-design-document-content"
             aria-label="当前设计内容"
             data-reading-focus="content"

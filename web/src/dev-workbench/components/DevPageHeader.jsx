@@ -7,7 +7,7 @@ import { GITLAB_DELIVERY_BASE_URL, GITLAB_DELIVERY_PROJECT } from '../../../../s
 import { DevPageHeaderNavigation, useDevWorkspaceNavigation } from './DevPageNav.jsx'
 import DevWorkspaceSearch from './DevWorkspaceSearch.jsx'
 import { DevReadingReturn } from './DevReadingNavigation.jsx'
-import { DEV_DEVELOPMENT_RESOURCES_ROUTE, DEV_TESTING_ROUTE, DEV_WORKBENCH_AREA_KEYS } from '../config/devRoutes.mjs'
+import { DEV_WORKBENCH_AREA_KEYS } from '../config/devRoutes.mjs'
 import { useDevTestingMobileNavigation } from './DevTestingMobileNavigation.jsx'
 
 const gitlabProject = `${GITLAB_DELIVERY_BASE_URL}/${GITLAB_DELIVERY_PROJECT}/-/`
@@ -95,7 +95,6 @@ export default function DevPageHeader({
   workspaceViewLocation,
   workspaceNavigationDisabled = false,
   showSharedReadingReturn = true,
-  context,
   children,
   className = '',
   ...props
@@ -104,27 +103,23 @@ export default function DevPageHeader({
   if (workspace?.reading) return null
   const showSearch = Boolean(workspace && title)
   const areaKey = workspace?.currentTool?.tool.areaKey
-  const businessTool = Boolean(title && areaKey === DEV_WORKBENCH_AREA_KEYS.productEngineering)
-  const qualityTool = Boolean(title && areaKey === DEV_WORKBENCH_AREA_KEYS.quality)
-  // 报告页和资源目录已有各自的窄屏导航。
+  // 报告页已有独立的窄屏导航。
   const toolMenu = title && (
     workspace?.currentTool?.view.review ||
-    businessTool ||
-    (areaKey === DEV_WORKBENCH_AREA_KEYS.delivery && workspace.routedPathname !== DEV_TESTING_ROUTE) ||
-    (areaKey === DEV_WORKBENCH_AREA_KEYS.developmentResources && workspace.routedPathname !== DEV_DEVELOPMENT_RESOURCES_ROUTE)
+    areaKey === DEV_WORKBENCH_AREA_KEYS.productEngineering ||
+    areaKey === DEV_WORKBENCH_AREA_KEYS.delivery ||
+    areaKey === DEV_WORKBENCH_AREA_KEYS.developmentResources
   )
   return (
-    <header
+    <div
       data-workbench-area="title"
       {...props}
       className={`erp-dev-page-header ${className}`.trim()}
-      data-business-tool-header={businessTool || undefined}
-      data-quality-tool-header={qualityTool || undefined}
     >
-      <div className="erp-dev-page-header__title" data-tool-menu={toolMenu || undefined}>
+      <header className="erp-dev-page-header__title" data-workbench-heading="" data-tool-menu={toolMenu || undefined}>
         {toolMenu ? <ToolMenu /> : null}
         {title}
-      </div>
+      </header>
       <DevPageHeaderNavigation
         primaryNavigation={primaryNavigation}
         onViewChange={onWorkspaceViewChange}
@@ -141,9 +136,6 @@ export default function DevPageHeader({
           <DevWorkspaceSearch />
         </div>
       ) : null}
-      {context ? (
-        <div className="erp-dev-page-header__context">{context}</div>
-      ) : null}
-    </header>
+    </div>
   )
 }

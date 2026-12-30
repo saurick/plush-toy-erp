@@ -69,7 +69,7 @@ export default function EmployeePasswordReset({
       setConfirmed(values.password)
     } catch (error) {
       setFailure(error?.isNetworkError || error?.isInvalidResponse
-        ? '暂时无法确认密码是否已重置，请先核对系统操作记录。'
+        ? '暂时无法确认密码是否已重置，请先核对操作审计日志。'
         : getActionErrorMessage(error, '重置员工账号密码'))
     } finally {
       pending.current = false

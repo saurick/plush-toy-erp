@@ -104,7 +104,9 @@ export function createFlowExplorerApprovalScenario({ assert }) {
       const folder = process.env.STYLE_L1_OUTPUT_DIR
       if (folder) await page.screenshot({ path: `${folder}/sales-approval-fit.png` })
       const legend = page.getByRole('complementary', { name: '画布图例', exact: true })
-      await expect(legend.locator('[data-legend-outline="end"]')).toHaveText('业务结果 · 本次流程结束')
+      const endKey = legend.locator('[data-legend-outline="end"]')
+      await expect(endKey.locator(':scope > span:last-of-type')).toHaveText('业务结果 · 本次流程结束')
+      await expect(endKey.locator('b')).toHaveText(String(await viewport.locator('[data-design-node][data-node-outline="end"]').count()))
       await expect(legend.locator('[data-node-outline="end"]')).toHaveCount(1)
       await expect(legend).not.toContainText(/连线条件|点选可查看完整说明|同号圆标/u)
       await expect(legend.locator('[data-path-meaning="condition"]')).toContainText('条件分支')

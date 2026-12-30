@@ -89,8 +89,8 @@ test('validation drops obsolete actions while release keeps its deep link', () =
 
 test('SDK 接入链指向受控 API 和领域账本，禁止直写与五个节点的职责可就地查阅', async (t) => {
   const { container, render, runtimeWindow } = await createReactTestHarness(t)
-  const { default: CustomerExtensionBoundary } = await import('./customer-config/CustomerExtensionBoundary.jsx')
-  await render(h(MemoryRouter, null, h(CustomerExtensionBoundary)))
+  const { CustomerExtensionRegistry } = await import('./customer-config/CustomerExtensionRegistry.jsx')
+  await render(h(MemoryRouter, null, h(CustomerExtensionRegistry, { summary: {} })))
   const chart = container.querySelector('[data-chart="sdk"]')
   assert(chart.querySelector('[data-diagram-notation="c4Container"]'))
   const nodes = [...chart.querySelectorAll('[data-graph-node]')]
@@ -106,8 +106,20 @@ test('SDK 接入链指向受控 API 和领域账本，禁止直写与五个节�
   assert.equal(blocked.getAttribute('aria-label'), '禁止越过 L4 直写核心表')
   await act(() => blocked.dispatchEvent(new runtimeWindow.MouseEvent('click', { bubbles: true })))
   assert.match(note.textContent, /禁止越过 L4 直写核心表/u)
+  assert.equal(container.querySelector('table'), null)
+  await readView(container, '接入合同')
+  assert.equal(container.querySelector('[data-chart]'), null)
   assert.match(container.querySelector('table[aria-label="扩展与 SDK 边界"]').textContent, /未联调/u)
+  await readView(container, '外部接入图')
+  assert.match(container.querySelector('.erp-archive-note').textContent, /禁止越过 L4/u)
 })
+
+async function readView(container, label) {
+  const option = [...container.querySelectorAll('.erp-filter-chip__label')].find((el) => el.textContent === label)
+  assert.ok(option, label)
+  await act(() => option.closest('button').click())
+  assert.equal(option.closest('button').getAttribute('aria-pressed'), 'true')
+}
 
 test('preflight keeps strategy and extension states visible with different package contents', async (t) => {
   const { container, render } = await createReactTestHarness(t)
@@ -126,14 +138,17 @@ test('preflight keeps strategy and extension states visible with different packa
   })
 
   await render(h(MemoryRouter, null, h(CustomerStrategyReview, { summary: customerPackageSummary })))
-  assert.match(container.textContent, /暂无流程策略草案/u)
+  assert.doesNotMatch(container.textContent, /暂无流程策略草案/u)
   assert.match(container.textContent, /发布候选流程1 项 · 未核验目标/u)
   assert.match(container.textContent, /此流程选择未匹配登记定义/u)
+  await readView(container, '策略草案')
+  assert.match(container.textContent, /暂无流程策略草案/u)
 
   await render(h(MemoryRouter, null, h(CustomerStrategyReview, {
     summary: { ...customerPackageSummary, runtimeProcessSelections: [] },
   })))
   assert.match(container.textContent, /暂无流程策略草案/u)
+  await readView(container, '发布候选流程')
   assert.match(container.textContent, /暂无发布候选流程/u)
   assert.equal(Boolean(container.querySelector('[role="combobox"], [aria-label="当前流程或策略"]')), false)
 
@@ -147,7 +162,9 @@ test('preflight keeps strategy and extension states visible with different packa
     assert.doesNotMatch(table.textContent, /对外/u)
     assert.equal(container.querySelectorAll('[data-workbench-area="content"], a, [role="link"], [href]').length, 0)
   }
+  await readView(container, '配置收窄边界')
   checkBoundaries()
+  await readView(container, '本包扩展登记')
   assert.match(container.textContent, /样本扩展/u)
   assert.match(container.textContent, /仅记录待评审扩展候选，当前没有运行时实现/u)
   assert.doesNotMatch(container.textContent, /暂无扩展登记/u)
@@ -170,7 +187,9 @@ test('preflight keeps strategy and extension states visible with different packa
   assert.match(container.textContent, /暂无扩展登记.*当前没有运行时扩展能力/u)
   assert.doesNotMatch(container.textContent, /extensionPoints: \[\]/u)
   assert.equal(container.querySelectorAll('table[aria-label="客户包扩展登记"]').length, 0)
+  await readView(container, '配置收窄边界')
   checkBoundaries()
+  await readView(container, '本包扩展登记')
   await render(h(CustomerExtensionRegistry, { summary: { ...empty.customerPackageSummary, extensionRegistryChecks: [] } }))
   assert.match(container.textContent, /无法核对扩展登记/u)
   assert.doesNotMatch(container.textContent, /暂无扩展登记/u)

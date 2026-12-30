@@ -289,7 +289,7 @@ export const customerPackageCatalog = Object.freeze({
     },
     {
       key: "system-audit-logs",
-      label: "系统操作记录",
+      label: "操作审计日志",
       requiredCapabilityKeys: ["system.audit.read"],
     },
   ]),

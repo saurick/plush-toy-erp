@@ -1,4 +1,5 @@
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
+import { effectiveSessionAllowsPage } from './adminProfileSync.mjs'
 import { hasActionPermission } from './masterDataOrderView.mjs'
 import { getWorkflowWorkbenchRoleKeys } from './workflowDashboardStats.mjs'
 import { TASK_BOARD_ROLE_OPTIONS } from './workflowTaskBoard.mjs'
@@ -34,19 +35,16 @@ export function progressBoardAccess(profile, mobileRole) {
   }
 }
 
-export function progressBoardViews(access, statistics = true) {
+export function progressBoardViews(access) {
   return [
     ...(access.sales ? [{ value: 'orders', label: '订单交付' }] : []),
-    ...(access.production ? [{ value: 'production', label: '生产执行' }] : []),
-    ...(statistics && access.global && (access.sales || access.finance)
-      ? [{ value: 'statistics', label: '经营统计' }]
-      : []),
+    ...(access.production ? [{ value: 'production', label: '生产进度' }] : []),
   ]
 }
 
-export function defaultProgressView(access, role, statistics = true) {
+export function defaultProgressView(access, role) {
   if (role === 'pmc' && access.production) return 'production'
-  return progressBoardViews(access, statistics)[0]?.value || ''
+  return progressBoardViews(access)[0]?.value || ''
 }
 
 export function scopeProgressBoardQuery(query, view, access) {
@@ -64,4 +62,24 @@ delivery_status: query.delivery_status || 'all',
     }
   }
   return query.view === view ? query : { ...query, view }
+}
+
+// 交付列表与统计下钻共用同一返回协议。历史只保存定位信息，不写入用户资料。
+export function progressTaskNavigation({ adminProfile, allowedMenuPaths }, navigate, listRef) {
+  if (!adminProfile?.id || !(adminProfile.is_super_admin || allowedMenuPaths?.includes('/erp/task-board')) ||
+    !effectiveSessionAllowsPage(adminProfile, 'task-board', { isLocalDev: false, isSuperAdmin: adminProfile.is_super_admin === true }) ||
+    !hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ)) return undefined
+  return (taskID, { rowID, orderNo, detail }) => {
+    const { state } = window.history
+    const progressReturn = {
+      adminID: adminProfile.id,
+      scrollTop: listRef?.current?.scrollTop || 0,
+      rowID,
+      detail,
+    }
+    window.history.replaceState({ ...state, usr: { ...state?.usr, progressReturn } }, '')
+    navigate(`/erp/task-board?task_id=${taskID}`, {
+      state: { progressOrigin: { adminID: adminProfile.id, orderNo, fromDetail: Boolean(detail), index: state?.idx } },
+    })
+  }
 }

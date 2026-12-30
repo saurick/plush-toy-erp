@@ -178,3 +178,33 @@ export const shiftMergesAfterDelete = (merges, deleteStart, deleteEnd) =>
       }
       return merge
     })
+
+export function isDetailCellHiddenByMerge(merges, rowIndex, colIndex) {
+  if (!Number.isInteger(colIndex) || !Array.isArray(merges)) {
+    return false
+  }
+
+  return merges.some((merge = {}) => {
+    const rowStart = Number(merge.rowStart)
+    const rowEnd = Number(merge.rowEnd)
+    const colStart = Number(merge.colStart)
+    const colEnd = Number(merge.colEnd)
+    if (
+      !Number.isInteger(rowStart) ||
+      !Number.isInteger(rowEnd) ||
+      !Number.isInteger(colStart) ||
+      !Number.isInteger(colEnd)
+    ) {
+      return false
+    }
+    if (
+      rowIndex < rowStart ||
+      rowIndex > rowEnd ||
+      colIndex < colStart ||
+      colIndex > colEnd
+    ) {
+      return false
+    }
+    return rowIndex !== rowStart || colIndex !== colStart
+  })
+}

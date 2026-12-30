@@ -6,8 +6,79 @@
   gap: 6px 10px;
 }
 
-.erp-business-page-help-preview p {
-  margin: 0 0 6px;
+.erp-source-document-link {
+  color: var(--erp-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.erp-source-document-link:hover,
+.erp-source-document-link:focus-visible {
+  color: var(--erp-primary-strong);
+}
+
+.erp-lineage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin-block-end: 16px;
+  padding-block: 12px;
+  background: var(--erp-surface-bg-soft);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.erp-lineage__group {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+
+.erp-lineage__group[aria-current] {
+  color: var(--erp-primary, #176846);
+  padding-block: 8px;
+  background: var(--erp-control-tab-selected-bg, var(--erp-surface-bg));
+}
+
+@media (max-width: 767px) {
+  .erp-lineage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .erp-lineage > [aria-hidden] {
+    transform: rotate(90deg);
+  }
+}
+
+.erp-lineage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
+  min-height: 26px;
+  max-width: 100%;
+  padding-inline: var(--erp-layout-command-inline, 8px);
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+  line-height: 20px;
+}
+
+.erp-lineage-bar strong {
+  color: var(--erp-text);
+}
+
+@media (min-width: 1200px) {
+  .erp-lineage-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .erp-lineage-bar > * {
+    flex: none;
+  }
 }
 
 .erp-business-page-help-modal .ant-modal-content {
@@ -69,26 +140,7 @@
   gap: 8px;
 }
 
-.erp-business-page-help__table table {
-  width: 100%;
-  border-collapse: collapse;
-  line-height: 1.55;
-}
-
-.erp-business-page-help__table :is(th, td) {
-  padding: 5px 10px;
-  text-align: left;
-  border-bottom: 1px solid var(--erp-border);
-  overflow-wrap: anywhere;
-}
-
-.erp-business-page-help__table thead {
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text-muted);
-}
-
 .erp-business-page-help__table th {
-  font-weight: 600;
   text-wrap: balance;
 }
 

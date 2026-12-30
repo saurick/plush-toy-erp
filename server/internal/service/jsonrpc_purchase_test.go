@@ -837,7 +837,7 @@ func TestJsonrpcDispatcher_PurchaseReceiptAPIRequiresEnabledModules(t *testing.T
 		"purchase_receipts",
 		"read_only",
 	)
-	activatePurchaseTestCustomerConfig(t, j, readOnlyReceiptConfig)
+	activateOperationalFactTestCustomerConfig(t, j, readOnlyReceiptConfig)
 
 	_, createRes, err := j.handlePurchase(adminCtx, "create_purchase_receipt_from_purchase_order", "read-only-create", mustJSONRPCStruct(t, map[string]any{
 		"purchase_order_id": float64(gateSourceItem.PurchaseOrderID),
@@ -857,7 +857,7 @@ func TestJsonrpcDispatcher_PurchaseReceiptAPIRequiresEnabledModules(t *testing.T
 	}
 
 	enabledConfig := customerConfigPublishParamsForRevision(t, "2026.06.28.purchase-modules-enabled")
-	activatePurchaseTestCustomerConfig(t, j, enabledConfig)
+	activateOperationalFactTestCustomerConfig(t, j, enabledConfig)
 	_, receiptRes, err := j.handlePurchase(adminCtx, "create_purchase_receipt_from_purchase_order", "enabled-create", mustJSONRPCStruct(t, map[string]any{
 		"purchase_order_id": float64(gateSourceItem.PurchaseOrderID),
 		"all_remaining":     true,
@@ -908,7 +908,7 @@ func TestJsonrpcDispatcher_PurchaseReceiptAPIRequiresEnabledModules(t *testing.T
 		"quality_inspections",
 		"read_only",
 	)
-	activatePurchaseTestCustomerConfig(t, j, readOnlyQualityConfig)
+	activateOperationalFactTestCustomerConfig(t, j, readOnlyQualityConfig)
 	_, cancelRes, err := j.handlePurchase(adminCtx, "cancel_purchase_receipt", "quality-read-only-cancel", mustJSONRPCStruct(t, map[string]any{
 		"id": float64(receiptID),
 	}))
@@ -929,7 +929,7 @@ func TestJsonrpcDispatcher_PurchaseReceiptAPIRequiresEnabledModules(t *testing.T
 		"inventory",
 		"read_only",
 	)
-	activatePurchaseTestCustomerConfig(t, j, readOnlyInventoryConfig)
+	activateOperationalFactTestCustomerConfig(t, j, readOnlyInventoryConfig)
 
 	_, postRes, err := j.handlePurchase(adminCtx, "post_purchase_receipt", "inventory-read-only-post", mustJSONRPCStruct(t, map[string]any{
 		"id": float64(receiptID),
@@ -1008,24 +1008,8 @@ func newPurchaseJSONRPCTestData(t *testing.T, data *datarepo.Data, admin *biz.Ad
 		inventoryUC:      biz.NewInventoryUsecase(datarepo.NewInventoryRepo(data, logger)),
 		customerConfigUC: customerConfigUC,
 	}
-	activatePurchaseTestCustomerConfig(t, dispatcher, customerConfigPublishParams(t))
+	activateOperationalFactTestCustomerConfig(t, dispatcher, customerConfigPublishParams(t))
 	return dispatcher
-}
-
-func activatePurchaseTestCustomerConfig(t *testing.T, dispatcher *jsonrpcDispatcher, params *structpb.Struct) {
-	t.Helper()
-	if dispatcher == nil || dispatcher.customerConfigUC == nil {
-		t.Fatalf("customerConfigUC missing")
-	}
-	in, ok := customerConfigPublishInputFromParams(params.AsMap())
-	if !ok {
-		t.Fatalf("invalid customer config params: %#v", params.AsMap())
-	}
-	published, err := dispatcher.customerConfigUC.PublishCustomerConfig(context.Background(), in, 1)
-	if err != nil {
-		t.Fatalf("publish customer config %s err = %v", in.Revision, err)
-	}
-	activatePublishedCustomerConfigForTest(t, dispatcher.customerConfigUC, in, published, 1)
 }
 
 func jsonRPCNestedMap(t *testing.T, res *v1.JsonrpcResult, key string) map[string]any {

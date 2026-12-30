@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { readListWorkbook } from './businessTableTools.mjs'
+import { readListWorkbook, selectWorkCenterPageSize } from './businessTableTools.mjs'
 import { getBusinessDocumentTitle } from '../../src/erp/config/businessModules.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { assertTableSemanticAlignment } from './businessTableAssertions.mjs'
@@ -182,8 +182,8 @@ export function createOutsourcingSummaryScenarios({
         await assertTableSemanticAlignment(region, {
           scenarioName: name,
           expected: {
-            '产品 / 材料编号': 'left',
-            '产品 / 材料名称': 'left',
+            '加工对象编号': 'left',
+            '加工对象名称': 'left',
             加工项目: 'left',
             厂家名称: 'left',
             单位: 'left',
@@ -194,6 +194,18 @@ export function createOutsourcingSummaryScenarios({
         await region.locator('.ant-pagination-item-2').click()
         await region.getByText('模拟产品 21', { exact: true }).waitFor()
         assert.equal(calls.at(-1).offset, 20)
+        const pager = region.locator('.ant-pagination')
+        const size = readOnly ? 50 : 100
+        await pager.getByText('第 21-40 条 / 共 205 条', { exact: true }).waitFor()
+        await selectWorkCenterPageSize(page, pager, size)
+        await region.getByText('模拟产品 1', { exact: true }).waitFor()
+        assert.equal(calls.at(-1).limit, size)
+        assert.equal(calls.at(-1).offset, 0)
+        assert.equal(await region.locator('tr.ant-table-row').count(), size)
+        await pager.locator('.ant-pagination-item-2').click()
+        await region.getByText(`模拟产品 ${size + 1}`, { exact: true }).waitFor()
+        assert.equal(calls.at(-1).offset, size)
+        assert.equal(new URL(page.url()).searchParams.get('outsourcing.size'), String(size))
         const [fullDownload] = await Promise.all([
           page.waitForEvent('download'),
           toolbar
@@ -213,6 +225,7 @@ export function createOutsourcingSummaryScenarios({
         await search.press('Enter')
         await region.getByText('模拟筛选布料', { exact: true }).waitFor()
         assert.equal(calls.at(-1).offset, 0)
+        assert.equal(calls.at(-1).limit, size)
         await region.locator('.ant-pagination-total-text').filter({ hasText: /共 1 条/u }).waitFor()
         await region.getByText('已取消', { exact: true }).waitFor()
         const [filteredDownload] = await Promise.all([
@@ -261,6 +274,8 @@ export function createOutsourcingSummaryScenarios({
         await page.getByRole('tab', { name: '加工明细', exact: true }).click()
         await region.getByText('模拟筛选布料', { exact: true }).waitFor()
         assert.equal(await search.inputValue(), '耳*2')
+        assert.equal(calls.at(-1).limit, size)
+        assert.equal(await pager.getByRole('combobox', { name: '每页条数' }).isVisible(), true)
         failNext = true
         await page.getByRole('button', { name: '刷新当前页' }).click()
         try {

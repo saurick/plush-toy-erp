@@ -78,15 +78,6 @@ func TestSafeServerLoggingRecordsBusinessOutcomeWithoutPayloads(t *testing.T) {
 	}
 }
 
-func TestSafeRequestSummaryBoundsUntrustedMetadata(t *testing.T) {
-	summary := safeRequestSummary(&v1.PostJsonrpcRequest{
-		Url: "private-customer/path", Method: "password=private-value", Id: strings.Repeat("x", 129),
-	})
-	if summary != "jsonrpc.post url=unknown method=unknown id=" {
-		t.Fatalf("unsafe request metadata: %s", summary)
-	}
-}
-
 type routeContractJSONRPCService struct {
 	postCalls int
 }
@@ -112,35 +103,27 @@ func (s *routeContractJSONRPCService) PostJsonrpc(_ context.Context, req *v1.Pos
 	}, nil
 }
 
-func TestSafeRequestSummaryOmitsJSONRPCParams(t *testing.T) {
-	params, err := structpb.NewStruct(map[string]any{
-		"username":     "demo_user",
-		"password":     "must-not-appear",
-		"access_token": "must-not-appear-either",
-	})
-	if err != nil {
-		t.Fatalf("build params: %v", err)
-	}
-	summary := safeRequestSummary(&v1.PostJsonrpcRequest{
-		Url: "auth", Method: "admin_login", Id: "login-1", Params: params,
-	})
-	for _, secret := range []string{"must-not-appear", "must-not-appear-either", "demo_user"} {
-		if strings.Contains(summary, secret) {
-			t.Fatalf("safe request summary leaked %q: %s", secret, summary)
+func TestSafeCompletionUsesSameNormalizedNameInSummaryAndFields(t *testing.T) {
+	for _, req := range []any{
+		&v1.PostJsonrpcRequest{Url: "private-customer/path", Method: "password=private-value", Id: strings.Repeat("x", 129)},
+		&v1.PostJsonrpcRequest{Url: "system", Method: "private_arbitrary", Id: "bad id"},
+		struct{ Password string }{"private-secret"},
+	} {
+		var output bytes.Buffer
+		handler := safeServerLogging(log.NewStdLogger(&output))(func(context.Context, any) (any, error) {
+			return &v1.PostJsonrpcReply{Result: &v1.JsonrpcResult{Code: errcode.UnknownMethod.Code}}, nil
+		})
+		_, _ = handler(context.Background(), req)
+		text := output.String()
+		if _, rpc := req.(*v1.PostJsonrpcRequest); !rpc {
+			if text != "" {
+				t.Fatal("non-RPC payload logged")
+			}
+			continue
 		}
-	}
-	if summary != "jsonrpc.post url=auth method=admin_login id=login-1" {
-		t.Fatalf("unexpected summary: %s", summary)
-	}
-}
-
-func TestSafeRequestSummaryDoesNotStringifyUnknownRequests(t *testing.T) {
-	summary := safeRequestSummary(struct{ Password string }{Password: "must-not-appear"})
-	if strings.Contains(summary, "must-not-appear") {
-		t.Fatalf("unknown request summary leaked payload: %s", summary)
-	}
-	if summary != "type=struct { Password string }" {
-		t.Fatalf("unexpected summary: %s", summary)
+		if strings.Contains(text, "private") || strings.Contains(text, "bad id") || strings.Contains(text, "xxxx") || !strings.Contains(text, "method=unknown id=") || !strings.Contains(text, "rpc.method=unknown") {
+			t.Fatal(text)
+		}
 	}
 }
 

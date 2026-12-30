@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { DiagramHeading } from '@/common/components/diagram/DiagramNotationHelp.jsx'
 import Select from '@/common/components/select/AppSelect'
 import {
@@ -40,7 +41,7 @@ export default function DevPressureDataset({ report, reports }) {
     >
       <Title level={3}>数据规模 · {pressureScaleLabel(data.dataScale)}</Title>
       <div className="erp-dev-tool-table-wrap">
-        <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="历史背景与当轮订单池">
+        <AppReadTable className="erp-dev-tool-table" aria-label="历史背景与当轮订单池">
           <thead>
             <tr>
               <th>数据范围</th>
@@ -67,7 +68,7 @@ export default function DevPressureDataset({ report, reports }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </AppReadTable>
       </div>
       {pagination ? (
         <>
@@ -77,7 +78,7 @@ export default function DevPressureDataset({ report, reports }) {
             {pagination.fullPages === 0 ? '本次数据不足一整页，不能证明满页容量。' : ''}
           </p>
           <div className="erp-dev-tool-table-wrap">
-            <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="销售订单分页容量">
+            <AppReadTable className="erp-dev-tool-table" aria-label="销售订单分页容量">
               <thead><tr><th>页面范围</th><th>成功 / 失败</th><th>p95</th><th>p99</th></tr></thead>
               <tbody>
                 {[
@@ -92,7 +93,7 @@ export default function DevPressureDataset({ report, reports }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </AppReadTable>
           </div>
         </>
       ) : <p className="erp-dev-pressure-note">该报告未记录分页样本，不能用于证明 500 行满页容量。</p>}
@@ -118,9 +119,8 @@ export default function DevPressureDataset({ report, reports }) {
           {format(data.history.states.APPROVED)}。
         </p>
         <div className="erp-dev-tool-table-wrap">
-          <table
+          <AppReadTable
             className="erp-dev-tool-table"
-            data-table-lines="appearance"
             aria-label="查询背景计划与实际数量"
           >
             <thead>
@@ -144,7 +144,7 @@ export default function DevPressureDataset({ report, reports }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AppReadTable>
         </div>
         <p>
           业务负载前：数据库{' '}
@@ -222,9 +222,8 @@ export default function DevPressureDataset({ report, reports }) {
             ))}
           </div>
           <div className="erp-dev-tool-table-wrap">
-            <table
+            <AppReadTable
               className="erp-dev-tool-table erp-dev-pressure-methods"
-              data-table-lines="appearance"
               aria-label="不同数据规模的 API 延迟变化"
             >
               <thead>
@@ -255,7 +254,7 @@ export default function DevPressureDataset({ report, reports }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </AppReadTable>
           </div>
           <p className="erp-dev-pressure-note">
             吞吐下降、延迟上升值得复查；短档与少量样本存在波动。宿主机上其他任务会影响读数，正式容量判断需在稳定资源条件下复测。

@@ -14,8 +14,8 @@ export const yoyoosunMenuConfig = Object.freeze({
     routeOnlyItemKeys: ["production-scheduling", "production-exceptions"],
     sections: [
       {
-        title: "看板中心",
-        items: ["global-dashboard", "task-board", "business-dashboard"],
+        title: "工作中心",
+        items: ["task-board", "business-dashboard", "global-dashboard"],
       },
       {
         title: "基础资料",

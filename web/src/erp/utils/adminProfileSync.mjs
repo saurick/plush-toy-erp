@@ -670,16 +670,16 @@ export function getProfileSyncFailure(error) {
   ) {
     return {
       kind: 'permission',
-      title: '暂时无法进入工作概览',
+      title: '暂时无法进入业务汇总',
       description:
-        '当前账号无法读取工作概览所需内容。请联系管理员核对岗位和可用页面。',
+        '当前账号无法读取业务汇总所需内容。请联系管理员核对岗位和可用页面。',
     }
   }
   return {
     kind: 'configuration',
-    title: '暂时无法进入工作概览',
+    title: '暂时无法进入业务汇总',
     description:
-      '工作概览所需的业务设置暂时无法加载，请重试；如仍无法进入，请联系管理员。',
+      '业务汇总所需的业务设置暂时无法加载，请重试；如仍无法进入，请联系管理员。',
   }
 }
 

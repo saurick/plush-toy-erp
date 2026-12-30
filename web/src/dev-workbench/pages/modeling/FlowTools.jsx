@@ -9,16 +9,14 @@ import { DEV_FLOW_DEFAULT_SCENE as make } from '../../config/devRoutes.mjs'
 import { PURCHASE_CHAIN_KEY as buy } from '../../config/devPurchaseChainContracts.mjs'
 import { workspaceURL } from '../../config/devModelWorkspace.mjs'
 import { modelSubprocesses } from '../../config/devBusinessModeling.mjs'
-import BusinessMapVersions from '../../components/flow-state/BusinessMapVersions.jsx'
 import PurchaseFlowReceipt from '../../components/flow-state/PurchaseFlowReceipt.jsx'
 import ProductionCycleCase from '../../components/flow-state/ProductionCycleCase.jsx'
 import VersionDiff from './VersionDiff.jsx'
-import { ProcessDefinitionCard } from '../../components/flow-state/RuntimeView.jsx'
 import { ModelTopicDirectory, Split, TextRow, Slice, options } from './ModelParts.jsx'
-import { ProcessReview, Atlas } from './ProcessReview.jsx'
-import ModelDirectory from './ModelDirectory.jsx'
-import { Compose, Wires } from './Composition.jsx'
-import { Drawing, Chains, InboundExample } from './ModelExercises.jsx'
+import TaskFulfillmentGuide from '../../components/flow-state/TaskFulfillmentGuide.jsx'
+import { ProcessReview } from './ProcessReview.jsx'
+import { Wires } from './Composition.jsx'
+import { Chains, InboundExample } from './ModelExercises.jsx'
 import '../../styles/dev-flow-state-observatory.css'
 
 function Checks({ catalog, scenes, chain, selected }) {
@@ -104,7 +102,7 @@ function Checks({ catalog, scenes, chain, selected }) {
 function Versions({ chain, catalog, selected, library }) {
   const navigate = useNavigate()
   const { state } = useLocation()
-  const [step, setStep] = useState(null)
+  const [view, setView] = useState('diff')
   const scoped = chain
     ? modelSubprocesses(library.chainDefinitions.get(chain), catalog)
     : catalog.processDefinitions
@@ -113,7 +111,6 @@ function Versions({ chain, catalog, selected, library }) {
     scoped.find((d) => d.variantKey === 'approval_engineering_pmc') ||
     scoped[0]
   const choose = (key) => {
-    setStep(null)
     navigate(workspaceURL('versions', chain, key), { state, replace: true })
   }
   const peers = definition
@@ -130,46 +127,26 @@ function Versions({ chain, catalog, selected, library }) {
     />
   )
   return (
-    <>
-      <VersionDiff key={definition?.key || 'none'} {...{ definition, scopePicker, peers, scoped, choose }} />
-      <Surface className="erp-model-stack">
-        {definition && (
-          <ProcessDefinitionCard
-            key={definition.key}
-            definition={definition}
-            selectedNodeKey={step}
-            onSelectNode={setStep}
-          />
-        )}
-        <BusinessMapVersions chainKey={chain} />
-      </Surface>
-    </>
+    <VersionDiff
+      key={definition?.key || 'none'}
+      {...{ definition, scopePicker, peers, scoped, choose, chain, view, setView }}
+    />
   )
 }
 
 export default function FlowTools(props) {
-  const { workspace, scenes } = props
+  const { workspace, scenes, catalog } = props
   const [group, setGroup] = useState(buy)
-  if (workspace === 'directory') return <ModelDirectory />
   if (workspace === 'process') return <ProcessReview {...props} />
-  if (workspace === 'atlas') {
-    return (
-      <>
-        <Toolbar surface />
-        <Atlas {...props} />
-      </>
-    )
-  }
+  if (workspace === 'atlas') return <TaskFulfillmentGuide businessCatalog={catalog} />
   if (workspace === 'versions') return <Versions {...props} />
-  if (workspace === 'compose') return <Compose {...props} />
   if (workspace === 'connections') return <Wires {...props} />
   if (workspace === 'handoffs') return <Chains {...props} />
-  if (workspace === 'drawing') return <Drawing {...props} />
   if (workspace === 'checks') return <Checks {...props} />
   const cycle = workspace === 'cycle'
   return (
     <>
-      <Toolbar surface>{cycle && <strong>100 只熊整单案例</strong>}</Toolbar>
+      <Toolbar surface>{cycle && <strong>生产整单试跑回执</strong>}</Toolbar>
       <Surface className="erp-model-stack">
         {workspace === 'receipt' ? (
           <InboundExample />

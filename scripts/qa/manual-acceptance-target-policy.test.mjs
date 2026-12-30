@@ -27,13 +27,14 @@ import {
   manualAcceptanceTargetConfirmation,
   resolveManualAcceptanceTarget,
 } from "./manual-acceptance-target-policy.mjs";
+import { runtimeIdentityResponse } from "./test-fixtures/runtime-identity.mjs";
 
 const remotePolicyInput = Object.freeze({
   target: CUSTOMER_TRIAL_133_TARGET,
   backendURL: CUSTOMER_TRIAL_133_ORIGIN,
   datasetKey: MANUAL_ACCEPTANCE_DATASET_KEY,
-  dataVersion: "2026.11.07-v9",
-  runId: "20261107-V9",
+  dataVersion: "2026.12.29-v10",
+  runId: "20261229-V10",
 });
 
 const safeRemoteCapabilities = Object.freeze({
@@ -77,8 +78,8 @@ const scenarioPolicyInput = Object.freeze({
   target: SCENARIO_DEMO_TARGET,
   backendURL: SCENARIO_DEMO_ORIGIN,
   datasetKey: MANUAL_ACCEPTANCE_DATASET_KEY,
-  dataVersion: "2026.11.07-v9",
-  runId: "20261107-V9",
+  dataVersion: "2026.12.29-v10",
+  runId: "20261229-V10",
   databaseName: "plush_erp",
 });
 
@@ -109,14 +110,14 @@ test("scenario demo is fixed to loopback 8300 and registered long-lived developm
     datasetKey: MANUAL_ACCEPTANCE_DATASET_KEY,
     backendURL: SCENARIO_DEMO_ORIGIN,
     origin: SCENARIO_DEMO_ORIGIN,
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
     external: false,
     transport: "loopback",
     databaseName: "plush_erp",
   });
   const expected =
-    "APPLY_SIMULATED_MANUAL_ACCEPTANCE_DATA:scenario-demo:2026.11.07-v9:20261107-V9:plush_erp";
+    "APPLY_SIMULATED_MANUAL_ACCEPTANCE_DATA:scenario-demo:2026.12.29-v10:20261229-V10:plush_erp";
   assert.equal(manualAcceptanceTargetConfirmation(policy), expected);
   assert.equal(
     assertManualAcceptanceMutationTarget(policy, {
@@ -154,18 +155,7 @@ test("scenario demo runtime identity and active local customer config fail close
         init.headers["X-ERP-Expected-Runtime-Identity-SHA256"],
         expectedDigest,
       );
-      return {
-        ok: true,
-        status: 200,
-        redirected: false,
-        headers: {
-          get: (name) =>
-            name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-        },
-        async text() {
-          return "runtime identity matched";
-        },
-      };
+      return runtimeIdentityResponse();
     },
   });
   assert.equal(proof.databaseName, "plush_erp");
@@ -259,13 +249,13 @@ test("customer-trial-133 requires explicit safe dataVersion and runId", () => {
 
 test("customer-trial-133 mutation confirmation binds target, version, and run", () => {
   const expected =
-    "APPLY_SIMULATED_MANUAL_ACCEPTANCE_DATA:customer-trial-133:2026.11.07-v9:20261107-V9";
+    "APPLY_SIMULATED_MANUAL_ACCEPTANCE_DATA:customer-trial-133:2026.12.29-v10:20261229-V10";
   assert.equal(manualAcceptanceTargetConfirmation(remotePolicyInput), expected);
   for (const confirmation of [
     undefined,
     "yes",
-    expected.replace("2026.11.07-v9", "2026.07.16-v6"),
-    expected.replace("20261107-V9", "20260716-V6"),
+    expected.replace("2026.12.29-v10", "2026.07.16-v6"),
+    expected.replace("20261229-V10", "20260716-V6"),
   ]) {
     assert.throws(
       () =>
@@ -288,11 +278,11 @@ test("local dedicated apply confirmation and runtime database identity are exact
     target: LOCAL_DEV_TARGET,
     backendURL: "http://127.0.0.1:18376",
     datasetKey: MANUAL_ACCEPTANCE_DATASET_KEY,
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
     databaseName: LOCAL_MANUAL_ACCEPTANCE_DATABASE_EXAMPLE,
   };
-  const confirmation = `APPLY_SIMULATED_MANUAL_ACCEPTANCE_DATA:local-dev:2026.11.07-v9:20261107-V9:${LOCAL_MANUAL_ACCEPTANCE_DATABASE_EXAMPLE}`;
+  const confirmation = `APPLY_SIMULATED_MANUAL_ACCEPTANCE_DATA:local-dev:2026.12.29-v10:20261229-V10:${LOCAL_MANUAL_ACCEPTANCE_DATABASE_EXAMPLE}`;
   assert.equal(manualAcceptanceTargetConfirmation(localPolicy), confirmation);
   assert.throws(
     () => assertManualAcceptanceMutationTarget(localPolicy),
@@ -431,18 +421,7 @@ test("runtime identity precondition requires the dedicated proof marker before a
     attestation,
     fetchImpl: async (url, init) => {
       request = { url, init };
-      return {
-        ok: true,
-        status: 200,
-        redirected: false,
-        headers: {
-          get: (name) =>
-            name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-        },
-        async text() {
-          return "runtime identity matched";
-        },
-      };
+      return runtimeIdentityResponse();
     },
   });
   assert.equal(proof.databaseName, CUSTOMER_TRIAL_133_DATABASE);
@@ -562,8 +541,8 @@ test("local runtime accepts only the tracked local-test package without trial ma
   const policy = {
     backendURL: "http://127.0.0.1:8310",
     databaseName: "plush_erp_acceptance_local_fixture_dev",
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
   };
   const runtime = assertManualAcceptanceRuntimePolicy({
     policy,

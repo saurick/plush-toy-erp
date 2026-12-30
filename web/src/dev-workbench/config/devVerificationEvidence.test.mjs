@@ -203,6 +203,29 @@ test('independent workbench updates preserve proof of the running ERP SHA withou
   )
 })
 
+test('仓库或版本缺失不能覆盖独立回执，预检失败限于对应目标', async () => {
+  const input = fixture()
+  input.delivery.repository = null
+  input.delivery.issues = [{ code: 'gitlab_provider_unavailable' }, { code: 'target_preflight_unavailable_customer_test_133' }]
+  input.delivery.targets[1].preflight = null
+  const result = await readDevVerificationEvidence({
+    deliveryClient: {
+      summary: async () => input.delivery,
+      history: async ({ target }) => ({ operations: input.delivery.operations.filter((item) => item.target === target) }),
+      operation: async (id) => input.operations[id],
+    },
+  })
+  assert.equal(result.repository, null)
+  assert.equal(result.versionsUnavailable, true)
+  assert.equal(result.targets[0].passed, true)
+  assert.equal(result.targets[0].current, false)
+  assert.equal(result.targets[0].workspaceComparable, false)
+  assert.deepEqual(result.failed.targets, ['customer-test-133'])
+  assert.equal(result.targetsVerified, false)
+  input.delivery.issues = []
+  assert.equal(buildDevVerificationEvidence(input).versionsUnavailable, false)
+})
+
 test('a later failed or unknown attempt is never hidden by an older successful receipt', () => {
   const input = fixture()
   input.delivery.operations.push({

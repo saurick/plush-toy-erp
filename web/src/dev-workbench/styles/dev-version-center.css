@@ -99,37 +99,46 @@
 }
 
 .erp-dev-operation-history-result {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
+  width: min(100%, 118px);
 }
 
 .erp-dev-operation-history-filter-field--action {
-  flex: 0 1 200px;
+  width: min(100%, 138px);
 }
 
 .erp-dev-operation-history-filter-field--target {
-  flex: 0 1 240px;
+  width: min(100%, 188px);
 }
 
-/* 按筛选项和搜索操作的完整宽度分配空间，放不下时整组换行。 */
-.erp-dev-operation-history-filters > .erp-workbench-toolbar__controls {
-  flex-basis: min(100%, 700px);
+.erp-dev-operation-history-filters .erp-choice-popover {
+  width: 100%;
 }
 
-.erp-dev-operation-history-filters > .erp-workbench-toolbar__actions {
-  flex: 1 1 min(100%, 440px);
+.erp-dev-operation-history-filters {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.erp-dev-version-context:has(.erp-dev-operation-history-filters) .erp-dev-version-readback {
+  flex: 1 1 98px;
+  font-size: var(--erp-font-caption);
+  line-height: 18px;
+  text-align: end;
 }
 
 .erp-dev-operation-history-filter-field--keyword {
-  flex: 1 1 min(100%, 260px);
+  width: min(100%, 124px);
   min-width: 0;
-  max-width: 360px;
+}
+
+.erp-dev-version-artifact-search {
+  width: min(100%, 152px);
+  min-width: 0;
 }
 
 .erp-dev-operation-history-actions {
   display: flex;
+  gap: 8px;
   flex-wrap: wrap;
   align-items: center;
 }
@@ -441,14 +450,39 @@
   scroll-margin-top: 16px;
 }
 
-.erp-dev-version-tab--versions,
+.erp-dev-version-tab--versions {
+  display: grid;
+  gap: var(--erp-page-gap);
+}
+
+.erp-dev-version-summary .erp-workbench-section__actions {
+  flex: 1 1 28em;
+}
+
 .erp-dev-version-tab--overview {
   display: grid;
   gap: 12px;
 }
 
-.erp-dev-version-prerequisites {
-  overflow-wrap: anywhere;
+.erp-dev-version-overview__main {
+  display: grid;
+  gap: var(--erp-page-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.erp-dev-version-group > th {
+  background: var(--erp-surface-bg-muted);
+  color: var(--erp-primary-strong);
+  font-weight: 600;
+}
+.erp-dev-version-facts {
+  min-width: 540px;
+}
+.erp-dev-version-facts thead th:last-child {
+  width: 22%;
+}
+.erp-dev-version-fact .ant-tag {
+  white-space: normal;
+  margin-inline-end: 0;
 }
 
 .erp-dev-version-workspace__evidence-note {
@@ -658,13 +692,6 @@
     > .ant-select {
     grid-column: 1 / -1;
     width: 100%;
-  }
-}
-
-@media (max-width: 720px) {
-  .erp-dev-version-page .erp-dev-hub-header {
-    align-items: stretch;
-    flex-direction: column;
   }
 }
 

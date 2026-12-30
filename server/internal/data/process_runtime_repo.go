@@ -1100,13 +1100,6 @@ func processRuntimeNodeHasDomainEvidence(node *ent.ProcessNodeInstance) bool {
 		node.DomainCommandCompensation != nil || node.DomainCommandCompensationHash != nil)
 }
 
-func processRuntimeNodeUsesNonSequentialRouting(node *ent.ProcessNodeInstance) bool {
-	if node == nil {
-		return true
-	}
-	return biz.ProcessRuntimePolicyUsesNonSequentialRouting(node.PolicySnapshot)
-}
-
 func getProcessNodeInstanceWithClient(ctx context.Context, client *ent.Client, id int) (*biz.ProcessNodeInstance, error) {
 	if client == nil || id <= 0 {
 		return nil, biz.ErrBadParam

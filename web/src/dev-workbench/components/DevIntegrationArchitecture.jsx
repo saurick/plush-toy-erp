@@ -5,7 +5,9 @@ import { message } from '@/common/utils/antdApp'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import { BUSINESS_CHAIN_GROUPS } from '../config/devFlowStateCatalog.mjs'
 import BusinessChainDesignPicker from './flow-state/BusinessChainDesignPicker.jsx'
-import { WorkbenchToolbar } from './WorkbenchPattern.jsx'
+import DevProjectRelationships from './DevProjectRelationships.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
+import { WorkbenchSurface, WorkbenchToolbar } from './WorkbenchPattern.jsx'
 import { OperationLink } from './DevIntegrationOperationLinks.jsx'
 import DevTaskNav from './DevTaskNav.jsx'
 import DevIntegrationDiagram from './DevIntegrationDiagram.jsx'
@@ -33,6 +35,7 @@ const documents = Object.fromEntries(Object.entries(
 const architectureTabs = [
   { value: 'system', label: '系统架构' },
   { value: 'chains', label: '业务链路' },
+  { value: 'relationships', label: '项目关系' },
 ]
 const graphTabs = [
   { value: 'entities', label: 'ERD 实体关系' },
@@ -42,7 +45,7 @@ const graphTabs = [
 export default function DevIntegrationArchitecture({ params, presentations, onPatch }) {
   const { tab, chain, graph, operation } = resolveIntegrationArchitecture(params)
   const showChains = tab === 'chains'
-  const system = !showChains && resolveIntegrationSystemView(params)
+  const system = tab === 'system' && resolveIntegrationSystemView(params)
   const isPurchase = chain === PURCHASE_INTEGRATION_CHAIN
   const isSequence = graph === 'sequence'
   const operations = operationsForChain(chain)
@@ -85,7 +88,7 @@ export default function DevIntegrationArchitecture({ params, presentations, onPa
   }
   const changeTab = (value) => {
     if (value === tab) return
-    onPatch({ architectureTab: value === 'system' ? value : '' })
+    onPatch({ architectureTab: value })
   }
 
   return (
@@ -106,12 +109,9 @@ export default function DevIntegrationArchitecture({ params, presentations, onPa
         {showChains ? (
           <>
             <BusinessChainDesignPicker kind="chain" value={chain} groups={BUSINESS_CHAIN_GROUPS} onChange={changeChain} />
-            <DevTaskNav
-              boxed
-              className="erp-dev-integration__graph-tabs"
-              ariaLabel="链路图形"
-              idPrefix="dev-integration-graph"
-              items={tabs}
+            <FixedFilterPicker
+              label="链路图形"
+              options={tabs}
               value={graph}
               onChange={patchGraph}
             />
@@ -124,27 +124,24 @@ export default function DevIntegrationArchitecture({ params, presentations, onPa
               />
             ) : null}
           </>
-        ) : (
-          <DevTaskNav
-            boxed
-            className="erp-dev-integration__graph-tabs"
-            ariaLabel="架构层级"
-            idPrefix="dev-integration-system"
-            items={INTEGRATION_SYSTEM_VIEWS}
+        ) : system ? (
+          <FixedFilterPicker
+            label="架构层级"
+            options={INTEGRATION_SYSTEM_VIEWS}
             value={system.view}
             onChange={(value) => {
               if (value !== system.view) onPatch({ systemView: value === 'overview' ? '' : value, systemNode: '' })
             }}
           />
-        )}
+        ) : null}
       </WorkbenchToolbar>
       <section id={`dev-integration-architecture-panel-${tab}`} role="tabpanel" aria-labelledby={`dev-integration-architecture-tab-${tab}`}>
-        {showChains ? (
-          <div
-            id={`dev-integration-graph-panel-${graph}`}
-            role="tabpanel"
-            aria-labelledby={`dev-integration-graph-tab-${graph}`}
-          >
+        {tab === 'relationships' ? (
+          <WorkbenchSurface className="erp-dev-relations-shell">
+            <DevProjectRelationships active />
+          </WorkbenchSurface>
+        ) : showChains ? (
+          <div id={`dev-integration-graph-panel-${graph}`}>
             {isSequence ? (
               <DevIntegrationSequence key={graphKey} operation={operation} readingKey={graphKey} presentation={presentation} />
             ) : isPurchaseSpecific ? (

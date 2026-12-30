@@ -19,6 +19,7 @@ import (
 )
 
 type catalog struct {
+	BrowserReportRoutes     []string                                  `json:"browserReportRoutes"`
 	TaskDiscovery           map[string]any                            `json:"taskDiscovery"`
 	Permissions             map[string]string                         `json:"permissions"`
 	PermissionLabels        map[string]string                         `json:"permissionLabels"`
@@ -28,6 +29,7 @@ type catalog struct {
 	Numeric                 map[string]int64                          `json:"numeric"`
 	Policies                map[string]map[string]int64               `json:"policies"`
 	RPC                     map[string]map[string]string              `json:"rpc"`
+	RPCRecordChanges        []string                                  `json:"rpcRecordChanges"`
 	RPCTransport            map[string]string                         `json:"rpcTransport"`
 	RPCInspection           map[string]map[string]rpcSourceInspection `json:"rpcInspection"`
 	RPCCalls                map[string]map[string]rpcCallContract     `json:"rpcCalls"`
@@ -480,12 +482,57 @@ func rpcMethods(root string) (map[string]map[string]string, error) {
 	return out, nil
 }
 
+func browserRoutes(file *ast.File, registry string) ([]string, error) {
+	var paths []string
+	err := declarations(file, token.VAR, func(name string, expr ast.Expr) error {
+		if name != registry {
+			return nil
+		}
+		list, ok := expr.(*ast.CompositeLit)
+		if !ok {
+			return fmt.Errorf("expected literal route registry %s", registry)
+		}
+		for _, item := range list.Elts {
+			if registry == "builtinAdminMenus" {
+				fields, err := sourcePermissionFields(item)
+				if err != nil {
+					return err
+				}
+				item = fields["Path"]
+			}
+			path, err := text(item)
+			if err != nil || !strings.HasPrefix(path, "/") {
+				return fmt.Errorf("invalid browser route in %s", registry)
+			}
+			paths = append(paths, path)
+		}
+		return nil
+	})
+	if err != nil || len(paths) == 0 {
+		return nil, fmt.Errorf("read routes from %s: %v", registry, err)
+	}
+	return paths, nil
+}
+
 func collect(root string) (catalog, error) {
 	out := catalog{States: map[string]map[string]string{}, Attachments: map[string]any{}, Numeric: map[string]int64{}, Policies: map[string]map[string]int64{}}
 	rbac, err := parse(root, "server/internal/biz/rbac.go")
 	if err != nil {
 		return out, err
 	}
+	out.BrowserReportRoutes, err = browserRoutes(rbac, "builtinAdminMenus")
+	if err != nil {
+		return out, err
+	}
+	clientErrors, err := parse(root, "server/internal/service/client_error_reporting.go")
+	if err != nil {
+		return out, err
+	}
+	extra, err := browserRoutes(clientErrors, "browserExtraRoutes")
+	if err != nil {
+		return out, err
+	}
+	out.BrowserReportRoutes = append(out.BrowserReportRoutes, extra...)
 	out.Permissions = map[string]string{}
 	err = declarations(rbac, token.CONST, func(name string, expr ast.Expr) error {
 		if !strings.HasPrefix(name, "Permission") || strings.HasPrefix(name, "PermissionClass") {
@@ -726,6 +773,10 @@ func collect(root string) (catalog, error) {
 func collectRPC(root string, out *catalog, review bool) error {
 	var err error
 	out.RPC, err = rpcMethods(root)
+	if err != nil {
+		return err
+	}
+	out.RPCRecordChanges, err = rpcRecordChanges(out.RPC)
 	if err != nil {
 		return err
 	}

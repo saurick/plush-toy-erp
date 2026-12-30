@@ -220,7 +220,7 @@ psql_version="$("$psql_bin" --version)"
   exit 1
 }
 atlas_version="$(atlas version 2>&1)"
-printf '%s\n' "$atlas_version" | grep -Eq "(^|[[:space:]])${atlas_required_version}([[:space:]]|$)" || {
+grep -Eq "(^|[[:space:]])${atlas_required_version}([[:space:]]|$)" <<<"$atlas_version" || {
   echo "[backup-restore-rehearsal] Atlas 版本必须是 $atlas_required_version" >&2
   exit 1
 }
@@ -303,9 +303,9 @@ IFS='|' read -r source_user source_database source_postgres_version source_read_
 [[ "$source_user" == "$source_pg_user" &&
   "$source_database" == "$source_pg_database" &&
   "$source_read_only" == "on" ]] || {
-  echo "[backup-restore-rehearsal] 源库身份、目标或只读会话安全检查失败" >&2
-  exit 1
-}
+    echo "[backup-restore-rehearsal] 源库身份、目标或只读会话安全检查失败" >&2
+    exit 1
+  }
 if [[ "$source_policy" == "dedicated-backup" || "$source_policy" == "shared-dev-dedicated-backup" ]]; then
   expected_backup_role="erp_backup"
   if [[ "$source_policy" == "shared-dev-dedicated-backup" ]]; then expected_backup_role="plush_dev_backup"; fi
@@ -314,9 +314,9 @@ if [[ "$source_policy" == "dedicated-backup" || "$source_policy" == "shared-dev-
     "$source_createrole" == "f" && "$source_bypassrls" == "f" &&
     "$source_database_create" == "f" && "$source_schema_create" == "f" &&
     "$source_invalid_table_count" == "0" ]] || {
-    echo "[backup-restore-rehearsal] SOURCE_POSTGRES_DSN 必须使用经过权限对账的只读 erp_backup" >&2
-    exit 1
-  }
+      echo "[backup-restore-rehearsal] SOURCE_POSTGRES_DSN 必须使用经过权限对账的只读 erp_backup" >&2
+      exit 1
+    }
 fi
 [[ "$source_postgres_version" =~ ^18[0-9]{4}$ ]] || {
   echo "[backup-restore-rehearsal] 源 PostgreSQL major 必须是 18" >&2

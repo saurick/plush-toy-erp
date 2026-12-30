@@ -120,7 +120,7 @@ export function createPermissionUnifiedScenarios({
         const filters = page.getByRole('group', { name: '筛选岗位功能' })
         for (const [name, hint, explanation] of [
           ['敏感操作', '审批、冲销', '开关只筛选列表'],
-          ['本次变更', '仅未保存', '系统操作记录 → 岗位设置变更'],
+          ['本次变更', '仅未保存', '操作审计日志 → 岗位设置变更'],
         ]) {
           await filters.getByText(hint, { exact: true }).waitFor()
           const help = filters.getByRole('button', { name: `查看${name}说明` })
@@ -162,7 +162,7 @@ export function createPermissionUnifiedScenarios({
         await page.getByRole('button', { name: '保存岗位设置', exact: true }).click()
         await drawer.locator('.erp-role-review__change').getByText(/自动补齐入口/).waitFor()
         assert.equal(await drawer.getByText(/本次操作记录/).count(), 0)
-        await drawer.getByText(/系统操作记录/).waitFor()
+        await drawer.getByText(/操作审计日志/).waitFor()
         const additions = drawer.getByRole('list', { name: '功能差异' }).getByRole('listitem')
         assert.equal(await additions.count(), 2)
         assert.equal(await additions.getByText('新增', { exact: true }).count(), 2)

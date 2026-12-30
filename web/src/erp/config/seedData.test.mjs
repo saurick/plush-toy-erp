@@ -37,7 +37,7 @@ test('seedData: 权限菜单不混入前端文档、开发验收或通用帮助�
   assert.deepEqual(
     navigationSections.map((section) => section.title),
     [
-      '看板中心',
+      '工作中心',
       '基础资料',
       '销售管理',
       '产品工程',
@@ -54,12 +54,12 @@ test('seedData: 权限菜单不混入前端文档、开发验收或通用帮助�
   )
   assert.deepEqual(
     navigationSections
-      .find((section) => section.title === '看板中心')
+      .find((section) => section.title === '工作中心')
       ?.items.map((item) => item.path),
     [
-      '/erp/dashboard',
       '/erp/task-board',
       '/erp/business-dashboard',
+      '/erp/dashboard',
     ]
   )
   assert.equal(
@@ -94,7 +94,7 @@ test('seedData: 工具区仅登记按可读来源开放的历史查询', () => {
         {
           key: 'history-records',
           sidebarArea: 'tools',
-          label: '历史记录中心',
+          label: '业务历史查询',
           path: '/erp/history',
           shortLabel: '历史',
           description: '只读查询有权查看的已关闭、已取消、已归档和已停用记录。',
@@ -211,10 +211,10 @@ test('seedData: 未连接客户环境时只显示功能预览和系统设置', (
     '/erp/system/audit-logs',
   ])
   assert(productCoreLabels.includes('系统功能总览'))
-  assert(!productCoreLabels.includes('工作概览'))
+  assert(!productCoreLabels.includes('业务汇总'))
   assert(productCoreLabels.includes('模板打印中心'))
   assert(productCoreLabels.includes('权限管理'))
-  assert(productCoreLabels.includes('系统操作记录'))
+  assert(productCoreLabels.includes('操作审计日志'))
   assert(!productCorePaths.includes('/erp/business-dashboard'))
   assert(!productCorePaths.includes('/erp/task-board'))
   assert(!productCorePaths.includes('/erp/purchase/material-bom'))
@@ -271,7 +271,7 @@ test('customerMenuConfig: runtime config keeps task board and hides advanced ent
       ],
       sections: [
         {
-          title: '看板中心',
+          title: '工作中心',
           items: ['global-dashboard', 'task-board', 'business-dashboard'],
         },
         {

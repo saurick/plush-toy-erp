@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"time"
 
 	"server/internal/biz"
 	"server/internal/data/model/ent"
@@ -61,14 +62,22 @@ func readProductionOrderSalesPlanning(ctx context.Context, client *ent.Client, s
 }
 
 func closedProductionSalesQuantities(ctx context.Context, client *ent.Client, itemIDs []int) (map[int]decimal.Decimal, error) {
+	return productionOutputBefore(ctx, client, itemIDs, time.Time{})
+}
+
+func productionOutputBefore(ctx context.Context, client *ent.Client, itemIDs []int, until time.Time) (map[int]decimal.Decimal, error) {
 	totals := make(map[int]decimal.Decimal, len(itemIDs))
 	if len(itemIDs) == 0 {
 		return totals, nil
 	}
-	facts, err := client.ProductionFact.Query().Where(
+	receipts := client.ProductionFact.Query().Where(
 		productionfact.SourceType(biz.ProductionOrderSourceType), productionfact.SourceLineIDIn(itemIDs...),
 		productionfact.FactType(biz.ProductionFactFinishedGoodsReceipt), productionfact.Status(biz.OperationalFactStatusPosted),
-	).WithProductionWipBatch().All(ctx)
+	)
+	if !until.IsZero() {
+		receipts.Where(productionfact.OccurredAtLT(until))
+	}
+	facts, err := receipts.WithProductionWipBatch().All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +98,11 @@ func closedProductionSalesQuantities(ctx context.Context, client *ent.Client, it
 	if len(ids) == 0 {
 		return totals, nil
 	}
-	disposals, err := client.InventoryTxn.Query().Where(inventorytxn.SourceType(biz.ProductionExceptionSourceType), inventorytxn.SourceLineIDIn(ids...)).All(ctx)
+	adjustments := client.InventoryTxn.Query().Where(inventorytxn.SourceType(biz.ProductionExceptionSourceType), inventorytxn.SourceLineIDIn(ids...))
+	if !until.IsZero() {
+		adjustments.Where(inventorytxn.OccurredAtLT(until))
+	}
+	disposals, err := adjustments.All(ctx)
 	if err != nil {
 		return nil, err
 	}

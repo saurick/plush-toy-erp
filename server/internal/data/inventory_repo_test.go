@@ -228,9 +228,11 @@ func TestInventoryRepo_ProductOutboundProtectsActiveReservations(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed product inventory failed: %v", err)
 	}
-	if _, err := operationalRepo.CreateStockReservation(ctx, &biz.StockReservationCreate{
-		ReservationNo: "RSV-GUARD", ProductID: fixtures.productID, WarehouseID: fixtures.productWarehouseID,
-		UnitID: fixtures.unitID, Quantity: decimal.NewFromInt(4), IdempotencyKey: "RSV-GUARD",
+	rsvLine := reservationLine(t, client, fixtures.productID, fixtures.unitID, nil)
+	if _, err := operationalRepo.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+		SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
+		ReservationNo: "RSV-GUARD", WarehouseID: fixtures.productWarehouseID,
+		Quantity: decimal.NewFromInt(4), IdempotencyKey: "RSV-GUARD",
 	}); err != nil {
 		t.Fatalf("create stock reservation failed: %v", err)
 	}
@@ -514,25 +516,13 @@ func passAllPurchaseReceiptQualityInspections(t *testing.T, ctx context.Context,
 
 func createLinkedPurchaseReturn(t *testing.T, ctx context.Context, uc *biz.InventoryUsecase, returnNo string, receiptID int, receiptItem *biz.PurchaseReceiptItem, fixtures inventoryTestFixtures, quantity decimal.Decimal) *biz.PurchaseReturn {
 	t.Helper()
-	purchaseReturn, err := uc.CreatePurchaseReturnDraft(ctx, &biz.PurchaseReturnCreate{
-		ReturnNo:          returnNo,
-		PurchaseReceiptID: &receiptID,
-		SupplierName:      "采购供应商",
-		ReturnedAt:        time.Date(2026, 4, 26, 15, 0, 0, 0, time.UTC),
+	purchaseReturn, err := uc.CreatePurchaseReturnFromReceipt(ctx, &biz.PurchaseReturnFromReceiptCreate{
+		ReturnNo: returnNo, IdempotencyKey: returnNo, PurchaseReceiptID: receiptID,
+		ReturnedAt: time.Date(2026, 4, 26, 15, 0, 0, 0, time.UTC),
+		Items:      []biz.PurchaseReturnFromReceiptItemCreate{{PurchaseReceiptItemID: receiptItem.ID, Quantity: quantity}},
 	})
 	if err != nil {
-		t.Fatalf("create purchase return %s failed: %v", returnNo, err)
-	}
-	if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-		ReturnID:              purchaseReturn.ID,
-		PurchaseReceiptItemID: &receiptItem.ID,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 receiptItem.LotID,
-		Quantity:              quantity,
-	}); err != nil {
-		t.Fatalf("add purchase return %s item failed: %v", returnNo, err)
+		t.Fatalf("create purchase return %s: %v", returnNo, err)
 	}
 	return purchaseReturn
 }
@@ -560,36 +550,24 @@ func createQualityInspectionDraftFromReceipt(t *testing.T, ctx context.Context, 
 	return inspection
 }
 
-func createPurchaseReceiptAdjustmentDraft(t *testing.T, ctx context.Context, uc *biz.InventoryUsecase, adjustmentNo string, receiptID int) *biz.PurchaseReceiptAdjustment {
+// 仅构造正式整单入口无法产生的历史散行和不完整更正，验证过账仍会逐行拒绝。
+func historicalAdjustment(t *testing.T, client *ent.Client, no string, receiptID int) *ent.PurchaseReceiptAdjustment {
 	t.Helper()
-	adjustment, err := uc.CreatePurchaseReceiptAdjustmentDraft(ctx, &biz.PurchaseReceiptAdjustmentCreate{
-		AdjustmentNo:      adjustmentNo,
-		PurchaseReceiptID: receiptID,
-		AdjustedAt:        time.Date(2026, 4, 26, 16, 0, 0, 0, time.UTC),
-	})
-	if err != nil {
-		t.Fatalf("create purchase receipt adjustment %s failed: %v", adjustmentNo, err)
-	}
-	return adjustment
+	return client.PurchaseReceiptAdjustment.Create().SetAdjustmentNo(no).SetPurchaseReceiptID(receiptID).SetStatus(biz.PurchaseReceiptAdjustmentStatusDraft).SetAdjustedAt(time.Now()).SaveX(t.Context())
 }
 
-func addPurchaseReceiptAdjustmentItem(t *testing.T, ctx context.Context, uc *biz.InventoryUsecase, adjustmentID int, receiptItem *biz.PurchaseReceiptItem, adjustType string, warehouseID int, lotID *int, quantity decimal.Decimal, correctionGroup *string) *biz.PurchaseReceiptAdjustmentItem {
+func historicalAdjustmentLine(t *testing.T, client *ent.Client, id int, item *biz.PurchaseReceiptItem, kind string, wh int, lot *int, qty decimal.Decimal, group *string) {
 	t.Helper()
-	item, err := uc.AddPurchaseReceiptAdjustmentItem(ctx, &biz.PurchaseReceiptAdjustmentItemCreate{
-		AdjustmentID:          adjustmentID,
-		PurchaseReceiptItemID: receiptItem.ID,
-		AdjustType:            adjustType,
-		MaterialID:            receiptItem.MaterialID,
-		WarehouseID:           warehouseID,
-		UnitID:                receiptItem.UnitID,
-		LotID:                 lotID,
-		Quantity:              quantity,
-		CorrectionGroup:       correctionGroup,
-	})
+	client.PurchaseReceiptAdjustmentItem.Create().SetAdjustmentID(id).SetPurchaseReceiptItemID(item.ID).SetAdjustType(kind).SetMaterialID(item.MaterialID).SetWarehouseID(wh).SetUnitID(item.UnitID).SetNillableLotID(lot).SetQuantity(qty).SetNillableCorrectionGroup(group).SaveX(t.Context())
+}
+
+func receiptAdjustment(t *testing.T, uc *biz.InventoryUsecase, no string, receiptID int, lines ...biz.PurchaseReceiptAdjustmentFromReceiptItemCreate) *biz.PurchaseReceiptAdjustment {
+	t.Helper()
+	doc, err := uc.CreatePurchaseReceiptAdjustmentFromReceipt(t.Context(), &biz.PurchaseReceiptAdjustmentFromReceiptCreate{AdjustmentNo: no, IdempotencyKey: no, PurchaseReceiptID: receiptID, AdjustedAt: time.Date(2026, 4, 26, 16, 0, 0, 0, time.UTC), Items: lines})
 	if err != nil {
-		t.Fatalf("add purchase receipt adjustment item failed: %v", err)
+		t.Fatalf("create adjustment %s: %v", no, err)
 	}
-	return item
+	return doc
 }
 
 func changeLotToStatus(t *testing.T, ctx context.Context, uc *biz.InventoryUsecase, lotID int, status string) {

@@ -20,7 +20,7 @@ import {
 } from '../config/devRoutes.mjs'
 import { DEV_DATABASE_MIGRATION_RECOVERY_ROUTE, isDevDatabaseMigrationRecoveryActive } from '../config/devRuntimeRecovery.mjs'
 import { preloadDevRoute } from '../config/devRouteModules.mjs'
-import { devWorkspaceViewSearch, getDevWorkspaceAreaTools, resolveDevWorkspaceTool } from '../config/devWorkspaceTools.mjs'
+import { MODEL_VIEWS, devWorkspaceViewSearch, getDevWorkspaceAreaTools, resolveDevWorkspaceTool } from '../config/devWorkspaceTools.mjs'
 import { resolveDevCustomerScope } from '../config/devCustomerScope.mjs'
 import { recordDevWorkbenchVisit } from '../config/devWorkbenchRecent.mjs'
 import { DiagramPresentationContext } from '@/common/components/diagram/DiagramPresentationContext.mjs'
@@ -176,21 +176,21 @@ export function DevPageHeaderNavigation({ children, primaryNavigation, onViewCha
   const workspace = useContext(DevWorkspaceNavigationContext)
   const currentTool = workspace?.currentTool
   const tool = currentTool?.tool
-  const views = !primaryNavigation && tool?.views.length > 1 ? tool.views : null
+  const views = !primaryNavigation && !currentTool?.view.standaloneDocument && tool?.views.length > 1 ? tool.views : null
   const navigate = useNavigate()
   const narrow = Grid.useBreakpoint().xs === true
-  const compact = narrow && views?.every((view) => view.shortLabel) &&
-    (!tool.reviews || tool.reviews.every((view) => view.shortLabel))
+  const compact = narrow && views?.every((view) => view.shortLabel)
   const caption = (view) => compact ? view.shortLabel : view.label
-  if (!primaryNavigation && tool?.reviews) {
-    const tabs = [...tool.reviews, ...tool.views]
-    const active = tabs.includes(currentTool.view) ? currentTool.view : currentTool.primaryView
+  // 建模画布跨路由保留同一条页签及焦点，由画布挂载同源的 MODEL_VIEWS。
+  if (views === MODEL_VIEWS && children) return <div className="erp-dev-page-header__navigation">{children}</div>
+  if (views?.some((view) => view.review)) {
+    const active = currentTool.primaryView
     const { state, search } = workspace.location
     const customer = resolveDevCustomerScope(search).customerKey
     const saved = state?.toolViews
     const positions = customer && saved?.tool === tool.key && saved.customer === customer ? saved.positions : {}
     const choose = (key) => {
-      const tab = tabs.find((item) => item.label === key)
+      const tab = views.find((item) => item.label === key)
       if (!tab || tab === active || disabled) return
       // 仅核对专题记住查询。报告一级页签始终按标准入口打开，避免被二级视图覆盖。
       const restored = tab.review ? positions[tab.label] : undefined
@@ -212,7 +212,7 @@ export function DevPageHeaderNavigation({ children, primaryNavigation, onViewCha
           className="erp-navigation-tabs erp-dev-workspace-tool-views"
           aria-label={`${tool.label}视图`}
           value={active.label}
-          options={tabs.map((item) => ({ value: item.label, label: caption(item), 'aria-label': compact ? item.label : undefined, disabled }))}
+          options={views.map((item) => ({ value: item.label, label: caption(item), 'aria-label': compact ? item.label : undefined, disabled }))}
           onChange={choose}
         />
         {children}
@@ -370,13 +370,8 @@ function WorkspaceSidebar({ navRef = null, id, compactAction, onActiveRouteClick
         {DEV_WORKSPACE_NAV_ITEMS.map((area) => {
           const tools = getDevWorkspaceAreaTools(area.key)
           const areaActive = currentAreaKey === area.key
-          const single = tools.length === 1
-          const business = area.key === DEV_WORKBENCH_AREA_KEYS.productEngineering
           const delivery = area.key === DEV_WORKBENCH_AREA_KEYS.delivery
           const taskArea = delivery || area.key === DEV_WORKBENCH_AREA_KEYS.quality
-          const entrySearch = delivery && areaActive ? devWorkspaceViewSearch(tools[0].views[0], location.pathname, location.search) : ''
-          const atEntry = areaActive && (currentPathname === area.route && (business || currentTool?.view === tools[0].views[0]))
-          const areaSelected = areaActive && !taskArea && (!business || currentPathname === area.route)
           const areaTitle = (
             <>
               <span className="erp-dev-workspace-nav__route-mark" aria-hidden="true">{navIcons[area.key]}</span>
@@ -385,57 +380,39 @@ function WorkspaceSidebar({ navRef = null, id, compactAction, onActiveRouteClick
           )
           return (
             <div key={area.key} className="erp-dev-workspace-nav__group">
-              {single || business || taskArea ? (
-                <Link
-                  ref={areaSelected ? currentRouteRef : undefined}
-                  to={area.route + entrySearch}
-                  onPointerEnter={() => preloadDevRoute(area.route)}
-                  onFocus={() => preloadDevRoute(area.route)}
-                  onClick={(event) => selectTool(event, { route: area.route, search: entrySearch }, atEntry, callbacks)}
-                  className="erp-dev-workspace-nav__route"
-                  aria-current={areaSelected ? 'page' : undefined}
-                >
-                  {areaTitle}
-                </Link>
-              ) : (
-                <div className={`erp-dev-workspace-nav__area${areaActive ? ' erp-dev-workspace-nav__area--current' : ''}`}>
-                  {areaTitle}
-                </div>
-              )}
-              {!single ? (
-                <div
-                  className="erp-dev-workspace-nav__secondary"
-                  role="group"
-                  aria-label={`${area.label}工作入口`}
-                >
-                  {tools.map((item) => {
-                    const isActive = currentTool?.tool === item
-                    const entry = item.reviews?.[0] ?? item.views[0]
-                    const search = delivery && areaActive
-                      ? devWorkspaceViewSearch(entry, '', location.search)
-                      : item.search
-                    const atToolEntry = isActive && (item.reviews ? currentTool.view === entry : !taskArea || currentTool.view === entry)
-                    return (
-                      <Link
-                        ref={isActive ? currentRouteRef : undefined}
-                        to={`${item.route}${search}`}
-                        key={item.key}
-                        onPointerEnter={() => preloadDevRoute(item.route)}
-                        onFocus={() => preloadDevRoute(item.route)}
-                        onClick={(event) => selectTool(event, { route: item.route, search }, atToolEntry, callbacks)}
-                        className={
-                          isActive
-                            ? 'erp-dev-workspace-nav__secondary-route erp-dev-workspace-nav__secondary-route--active'
-                            : 'erp-dev-workspace-nav__secondary-route'
-                        }
-                        aria-current={isActive ? 'page' : undefined}
-                      >
-                        {item.label}
-                      </Link>
-                    )
-                  })}
-                </div>
-              ) : null}
+              <div className="erp-dev-workspace-nav__area">{areaTitle}</div>
+              <div
+                className="erp-dev-workspace-nav__secondary"
+                role="group"
+                aria-label={`${area.label}工作入口`}
+              >
+                {tools.map((item) => {
+                  const isActive = currentTool?.tool === item
+                  const entry = item.views[0]
+                  const search = delivery && areaActive
+                    ? devWorkspaceViewSearch(entry, '', location.search)
+                    : item.search
+                  const atToolEntry = isActive && (!taskArea || currentTool.view === entry)
+                  return (
+                    <Link
+                      ref={isActive ? currentRouteRef : undefined}
+                      to={`${item.route}${search}`}
+                      key={item.key}
+                      onPointerEnter={() => preloadDevRoute(item.route)}
+                      onFocus={() => preloadDevRoute(item.route)}
+                      onClick={(event) => selectTool(event, { route: item.route, search }, atToolEntry, callbacks)}
+                      className={
+                        isActive
+                          ? 'erp-dev-workspace-nav__secondary-route erp-dev-workspace-nav__secondary-route--active'
+                          : 'erp-dev-workspace-nav__secondary-route'
+                      }
+                      aria-current={isActive ? 'page' : undefined}
+                    >
+                      {item.label}
+                    </Link>
+                  )
+                })}
+              </div>
             </div>
           )
         })}

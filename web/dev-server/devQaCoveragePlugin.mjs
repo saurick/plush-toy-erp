@@ -37,10 +37,12 @@ import {
   releaseDevQaExecutionLock,
 } from '../../scripts/qa/dev-qa-execution-lock.mjs'
 import {
-  isSameOriginRequest,
+  isSameOriginJsonAction,
   readJsonBody,
   isDevWorkbenchRequest,
+  sendJson,
 } from './devServerSecurity.mjs'
+import { assertExactKeys } from '../../scripts/qa/lib/dev-operation-record.mjs'
 
 export { buildRepositoryFingerprint }
 
@@ -143,38 +145,6 @@ async function readBoundedReport(reportPath, maxBytes) {
 
 export async function readQaCoverageReport(reportPath, maxBytes = MAX_QA_COVERAGE_REPORT_BYTES) {
   return validateQaCoverageReport(await readBoundedReport(reportPath, maxBytes))
-}
-
-const sendJson = (response, statusCode, payload, extraHeaders = {}) => {
-  response.statusCode = statusCode
-  response.setHeader('cache-control', 'no-store')
-  response.setHeader('content-type', 'application/json; charset=utf-8')
-  response.setHeader('x-content-type-options', 'nosniff')
-  response.setHeader('referrer-policy', 'no-referrer')
-  for (const [name, value] of Object.entries(extraHeaders)) {
-    response.setHeader(name, value)
-  }
-  response.end(JSON.stringify(payload))
-}
-
-function assertExactKeys(value, expected, field) {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    throw new Error(`${field} must be a plain object`)
-  }
-  const actual = Object.keys(value).sort()
-  const wanted = [...expected].sort()
-  if (
-    actual.length !== wanted.length ||
-    actual.some((key, index) => key !== wanted[index])
-  ) {
-    throw new Error(`${field} contains unsupported fields`)
-  }
-  return value
 }
 
 export function validateDevQaCoverageAction(value) {
@@ -698,13 +668,7 @@ export function createDevQaCoverageMiddleware({
         request.method === 'POST' &&
         requestPath === DEV_QA_COVERAGE_ACTION_API_PATH
       ) {
-        if (
-          !isSameOriginRequest(request) ||
-          request.headers?.['x-csrf-token'] !== csrfToken ||
-          !/^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(
-            String(request.headers?.['content-type'] || '')
-          )
-        ) {
+        if (!isSameOriginJsonAction(request, csrfToken)) {
           sendJson(response, 403, {
             status: 'failed',
             message: '请求来源或会话校验失败',

@@ -1,8 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  SafetyCertificateOutlined,
-} from '@ant-design/icons'
-import { Alert, Button, Space, Typography } from 'antd'
+import { Alert, Button, Typography } from 'antd'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import DevEvidenceNavigation from '../components/DevEvidenceNavigation.jsx'
 import DevPageHeader, { DevPageRefresh } from '../components/DevPageHeader.jsx'
@@ -298,14 +295,11 @@ export default function DevQualityGatesPage() {
       <DevPageHeader
         className="erp-dev-quality-header"
         title={
-          <div>
-            <Space align="center" size={10}>
-              {menuTrigger}
-              <SafetyCertificateOutlined className="erp-dev-quality-header__icon" />
-              <Title ref={titleRef} tabIndex={-1} level={1}>
-                {run ? '执行与证据' : gaps || checks ? '改动核对' : '质量门禁'}
-              </Title>
-            </Space>
+          <div className="erp-dev-quality-header__copy">
+            {menuTrigger}
+            <Title ref={titleRef} tabIndex={-1} level={1}>
+              {run ? '执行与证据' : gaps || checks ? '改动核对' : '质量门禁'}
+            </Title>
           </div>
         }
       >
@@ -320,38 +314,38 @@ export default function DevQualityGatesPage() {
             <DevEvidenceNavigation idPrefix="testing-archive" sections={[{ value: 'directory', label: '旧版归档' }]} value="quality-gates" />
           </WorkbenchToolbar>
         ) : checks ? (
-          <WorkbenchSurface kind="operations">
-            <WorkbenchToolbar tools={contextStrip}>
-              <DevQualityChecksNavigation
-                value={activeGroup}
-                onChange={(group) => {
-                  if (group === 'closeout') navigate('/__dev/testing?view=closeout', { state: location.state })
-                }}
-                disabled={!parsed.valid}
-              />
-            </WorkbenchToolbar>
+          <WorkbenchToolbar surface tools={contextStrip}>
+            <DevQualityChecksNavigation
+              value={activeGroup}
+              onChange={(group) => {
+                if (group === 'closeout') navigate('/__dev/testing?view=closeout', { state: location.state })
+              }}
+              disabled={!parsed.valid}
+            />
             {parsed.valid && <GovernanceFilters {...filters} />}
-          </WorkbenchSurface>
+          </WorkbenchToolbar>
         ) : null}
         {!parsed.valid ? (
-          <Alert
-            type="warning"
-            showIcon
-            message="当前质量门禁链接无效或已经过期"
-            description={parsed.issues.join('；')}
-            action={
-              <Button
-                onClick={() =>
-                  setSearchParams(new URLSearchParams({ view: DEFAULT_VIEW }), {
-                    replace: true,
-                    state: location.state,
-                  })
-                }
-              >
-                清除无效参数
-              </Button>
-            }
-          />
+          <WorkbenchSurface data-workbench-empty="">
+            <Alert
+              type="warning"
+              showIcon
+              message="当前质量门禁链接无效或已经过期"
+              description={parsed.issues.join('；')}
+              action={
+                <Button
+                  onClick={() =>
+                    setSearchParams(new URLSearchParams({ view: DEFAULT_VIEW }), {
+                      replace: true,
+                      state: location.state,
+                    })
+                  }
+                >
+                  清除无效参数
+                </Button>
+              }
+            />
+          </WorkbenchSurface>
         ) : null}
 
         <section

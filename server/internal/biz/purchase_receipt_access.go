@@ -26,8 +26,8 @@ func ValidatePurchaseReceiptWarehouseAccess(scope WarehouseDataScope, items []*P
 }
 
 func (uc *PurchaseReceiptUsecase) PostPurchaseReceiptForAccess(ctx context.Context, receiptID int, scope WarehouseDataScope) (_ *PurchaseReceipt, err error) {
-	ctx, finish := startBusinessTrace(ctx, "inventory.post_purchase_receipt")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "inventory.post_purchase_receipt")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || receiptID <= 0 {
 		return nil, ErrBadParam
 	}
@@ -38,7 +38,9 @@ func (uc *PurchaseReceiptUsecase) PostPurchaseReceiptForAccess(ctx context.Conte
 	return repo.PostPurchaseReceiptForAccess(ctx, receiptID, NormalizeWarehouseDataScope(scope))
 }
 
-func (uc *PurchaseReceiptUsecase) CancelPostedPurchaseReceiptForAccess(ctx context.Context, receiptID, actorID int, scope WarehouseDataScope) (*PurchaseReceipt, error) {
+func (uc *PurchaseReceiptUsecase) CancelPostedPurchaseReceiptForAccess(ctx context.Context, receiptID, actorID int, scope WarehouseDataScope) (_ *PurchaseReceipt, err error) {
+	ctx, span := startBusinessTrace(ctx, "inventory.cancel_purchase_receipt")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || receiptID <= 0 || actorID <= 0 {
 		return nil, ErrBadParam
 	}

@@ -27,6 +27,7 @@ import (
 	"server/internal/data/model/ent/financeallocation"
 	"server/internal/data/model/ent/financecreditnote"
 	"server/internal/data/model/ent/financefact"
+	"server/internal/data/model/ent/financemonthreview"
 	"server/internal/data/model/ent/financepayment"
 	"server/internal/data/model/ent/helpfeedback"
 	"server/internal/data/model/ent/helpsupplement"
@@ -48,6 +49,7 @@ import (
 	"server/internal/data/model/ent/processinstance"
 	"server/internal/data/model/ent/processnodeinstance"
 	"server/internal/data/model/ent/product"
+	"server/internal/data/model/ent/productioncostreview"
 	"server/internal/data/model/ent/productionexceptiondecision"
 	"server/internal/data/model/ent/productionfact"
 	"server/internal/data/model/ent/productionorder"
@@ -139,6 +141,8 @@ type Client struct {
 	FinanceCreditNote *FinanceCreditNoteClient
 	// FinanceFact is the client for interacting with the FinanceFact builders.
 	FinanceFact *FinanceFactClient
+	// FinanceMonthReview is the client for interacting with the FinanceMonthReview builders.
+	FinanceMonthReview *FinanceMonthReviewClient
 	// FinancePayment is the client for interacting with the FinancePayment builders.
 	FinancePayment *FinancePaymentClient
 	// HelpFeedback is the client for interacting with the HelpFeedback builders.
@@ -183,6 +187,8 @@ type Client struct {
 	Product *ProductClient
 	// ProductSKU is the client for interacting with the ProductSKU builders.
 	ProductSKU *ProductSKUClient
+	// ProductionCostReview is the client for interacting with the ProductionCostReview builders.
+	ProductionCostReview *ProductionCostReviewClient
 	// ProductionExceptionDecision is the client for interacting with the ProductionExceptionDecision builders.
 	ProductionExceptionDecision *ProductionExceptionDecisionClient
 	// ProductionFact is the client for interacting with the ProductionFact builders.
@@ -298,6 +304,7 @@ func (c *Client) init() {
 	c.FinanceAllocation = NewFinanceAllocationClient(c.config)
 	c.FinanceCreditNote = NewFinanceCreditNoteClient(c.config)
 	c.FinanceFact = NewFinanceFactClient(c.config)
+	c.FinanceMonthReview = NewFinanceMonthReviewClient(c.config)
 	c.FinancePayment = NewFinancePaymentClient(c.config)
 	c.HelpFeedback = NewHelpFeedbackClient(c.config)
 	c.HelpSupplement = NewHelpSupplementClient(c.config)
@@ -320,6 +327,7 @@ func (c *Client) init() {
 	c.ProcessNodeInstance = NewProcessNodeInstanceClient(c.config)
 	c.Product = NewProductClient(c.config)
 	c.ProductSKU = NewProductSKUClient(c.config)
+	c.ProductionCostReview = NewProductionCostReviewClient(c.config)
 	c.ProductionExceptionDecision = NewProductionExceptionDecisionClient(c.config)
 	c.ProductionFact = NewProductionFactClient(c.config)
 	c.ProductionOrder = NewProductionOrderClient(c.config)
@@ -472,6 +480,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		FinanceAllocation:                  NewFinanceAllocationClient(cfg),
 		FinanceCreditNote:                  NewFinanceCreditNoteClient(cfg),
 		FinanceFact:                        NewFinanceFactClient(cfg),
+		FinanceMonthReview:                 NewFinanceMonthReviewClient(cfg),
 		FinancePayment:                     NewFinancePaymentClient(cfg),
 		HelpFeedback:                       NewHelpFeedbackClient(cfg),
 		HelpSupplement:                     NewHelpSupplementClient(cfg),
@@ -494,6 +503,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		ProcessNodeInstance:                NewProcessNodeInstanceClient(cfg),
 		Product:                            NewProductClient(cfg),
 		ProductSKU:                         NewProductSKUClient(cfg),
+		ProductionCostReview:               NewProductionCostReviewClient(cfg),
 		ProductionExceptionDecision:        NewProductionExceptionDecisionClient(cfg),
 		ProductionFact:                     NewProductionFactClient(cfg),
 		ProductionOrder:                    NewProductionOrderClient(cfg),
@@ -573,6 +583,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		FinanceAllocation:                  NewFinanceAllocationClient(cfg),
 		FinanceCreditNote:                  NewFinanceCreditNoteClient(cfg),
 		FinanceFact:                        NewFinanceFactClient(cfg),
+		FinanceMonthReview:                 NewFinanceMonthReviewClient(cfg),
 		FinancePayment:                     NewFinancePaymentClient(cfg),
 		HelpFeedback:                       NewHelpFeedbackClient(cfg),
 		HelpSupplement:                     NewHelpSupplementClient(cfg),
@@ -595,6 +606,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		ProcessNodeInstance:                NewProcessNodeInstanceClient(cfg),
 		Product:                            NewProductClient(cfg),
 		ProductSKU:                         NewProductSKUClient(cfg),
+		ProductionCostReview:               NewProductionCostReviewClient(cfg),
 		ProductionExceptionDecision:        NewProductionExceptionDecisionClient(cfg),
 		ProductionFact:                     NewProductionFactClient(cfg),
 		ProductionOrder:                    NewProductionOrderClient(cfg),
@@ -672,17 +684,17 @@ func (c *Client) Use(hooks ...Hook) {
 		c.BOMItem, c.BusinessAttachment, c.Contact, c.Customer,
 		c.CustomerConfigRevision, c.DeploymentModuleState,
 		c.EngineeringMaterialRequest, c.EngineeringMaterialRequestItem,
-		c.FinanceAllocation, c.FinanceCreditNote, c.FinanceFact, c.FinancePayment,
-		c.HelpFeedback, c.HelpSupplement, c.HelpSupplementRevision, c.InventoryBalance,
-		c.InventoryLot, c.InventoryLotStatusEvent, c.InventoryOperation,
-		c.InventoryOperationItem, c.InventoryTxn, c.Material, c.OutsourcingFact,
-		c.OutsourcingOrder, c.OutsourcingOrderItem, c.OutsourcingReturnDisposition,
-		c.PaymentMethodPreference, c.Permission, c.Process, c.ProcessInstance,
-		c.ProcessNodeInstance, c.Product, c.ProductSKU, c.ProductionExceptionDecision,
-		c.ProductionFact, c.ProductionOrder, c.ProductionOrderEvent,
-		c.ProductionOrderItem, c.ProductionOrderMaterialRequirement,
-		c.ProductionOrderOperation, c.ProductionPackagingConfirmation,
-		c.ProductionWIPBatch, c.ProductionWIPEvent,
+		c.FinanceAllocation, c.FinanceCreditNote, c.FinanceFact, c.FinanceMonthReview,
+		c.FinancePayment, c.HelpFeedback, c.HelpSupplement, c.HelpSupplementRevision,
+		c.InventoryBalance, c.InventoryLot, c.InventoryLotStatusEvent,
+		c.InventoryOperation, c.InventoryOperationItem, c.InventoryTxn, c.Material,
+		c.OutsourcingFact, c.OutsourcingOrder, c.OutsourcingOrderItem,
+		c.OutsourcingReturnDisposition, c.PaymentMethodPreference, c.Permission,
+		c.Process, c.ProcessInstance, c.ProcessNodeInstance, c.Product, c.ProductSKU,
+		c.ProductionCostReview, c.ProductionExceptionDecision, c.ProductionFact,
+		c.ProductionOrder, c.ProductionOrderEvent, c.ProductionOrderItem,
+		c.ProductionOrderMaterialRequirement, c.ProductionOrderOperation,
+		c.ProductionPackagingConfirmation, c.ProductionWIPBatch, c.ProductionWIPEvent,
 		c.ProductionWIPOutsourcingAllocation, c.PurchaseInvoiceCheck, c.PurchaseOrder,
 		c.PurchaseOrderItem, c.PurchaseReceipt, c.PurchaseReceiptAdjustment,
 		c.PurchaseReceiptAdjustmentItem, c.PurchaseReceiptItem,
@@ -706,17 +718,17 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.BOMItem, c.BusinessAttachment, c.Contact, c.Customer,
 		c.CustomerConfigRevision, c.DeploymentModuleState,
 		c.EngineeringMaterialRequest, c.EngineeringMaterialRequestItem,
-		c.FinanceAllocation, c.FinanceCreditNote, c.FinanceFact, c.FinancePayment,
-		c.HelpFeedback, c.HelpSupplement, c.HelpSupplementRevision, c.InventoryBalance,
-		c.InventoryLot, c.InventoryLotStatusEvent, c.InventoryOperation,
-		c.InventoryOperationItem, c.InventoryTxn, c.Material, c.OutsourcingFact,
-		c.OutsourcingOrder, c.OutsourcingOrderItem, c.OutsourcingReturnDisposition,
-		c.PaymentMethodPreference, c.Permission, c.Process, c.ProcessInstance,
-		c.ProcessNodeInstance, c.Product, c.ProductSKU, c.ProductionExceptionDecision,
-		c.ProductionFact, c.ProductionOrder, c.ProductionOrderEvent,
-		c.ProductionOrderItem, c.ProductionOrderMaterialRequirement,
-		c.ProductionOrderOperation, c.ProductionPackagingConfirmation,
-		c.ProductionWIPBatch, c.ProductionWIPEvent,
+		c.FinanceAllocation, c.FinanceCreditNote, c.FinanceFact, c.FinanceMonthReview,
+		c.FinancePayment, c.HelpFeedback, c.HelpSupplement, c.HelpSupplementRevision,
+		c.InventoryBalance, c.InventoryLot, c.InventoryLotStatusEvent,
+		c.InventoryOperation, c.InventoryOperationItem, c.InventoryTxn, c.Material,
+		c.OutsourcingFact, c.OutsourcingOrder, c.OutsourcingOrderItem,
+		c.OutsourcingReturnDisposition, c.PaymentMethodPreference, c.Permission,
+		c.Process, c.ProcessInstance, c.ProcessNodeInstance, c.Product, c.ProductSKU,
+		c.ProductionCostReview, c.ProductionExceptionDecision, c.ProductionFact,
+		c.ProductionOrder, c.ProductionOrderEvent, c.ProductionOrderItem,
+		c.ProductionOrderMaterialRequirement, c.ProductionOrderOperation,
+		c.ProductionPackagingConfirmation, c.ProductionWIPBatch, c.ProductionWIPEvent,
 		c.ProductionWIPOutsourcingAllocation, c.PurchaseInvoiceCheck, c.PurchaseOrder,
 		c.PurchaseOrderItem, c.PurchaseReceipt, c.PurchaseReceiptAdjustment,
 		c.PurchaseReceiptAdjustmentItem, c.PurchaseReceiptItem,
@@ -767,6 +779,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.FinanceCreditNote.mutate(ctx, m)
 	case *FinanceFactMutation:
 		return c.FinanceFact.mutate(ctx, m)
+	case *FinanceMonthReviewMutation:
+		return c.FinanceMonthReview.mutate(ctx, m)
 	case *FinancePaymentMutation:
 		return c.FinancePayment.mutate(ctx, m)
 	case *HelpFeedbackMutation:
@@ -811,6 +825,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Product.mutate(ctx, m)
 	case *ProductSKUMutation:
 		return c.ProductSKU.mutate(ctx, m)
+	case *ProductionCostReviewMutation:
+		return c.ProductionCostReview.mutate(ctx, m)
 	case *ProductionExceptionDecisionMutation:
 		return c.ProductionExceptionDecision.mutate(ctx, m)
 	case *ProductionFactMutation:
@@ -3496,6 +3512,156 @@ func (c *FinanceFactClient) mutate(ctx context.Context, m *FinanceFactMutation) 
 		return (&FinanceFactDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown FinanceFact mutation op: %q", m.Op())
+	}
+}
+
+// FinanceMonthReviewClient is a client for the FinanceMonthReview schema.
+type FinanceMonthReviewClient struct {
+	config
+}
+
+// NewFinanceMonthReviewClient returns a client for the FinanceMonthReview from the given config.
+func NewFinanceMonthReviewClient(c config) *FinanceMonthReviewClient {
+	return &FinanceMonthReviewClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `financemonthreview.Hooks(f(g(h())))`.
+func (c *FinanceMonthReviewClient) Use(hooks ...Hook) {
+	c.hooks.FinanceMonthReview = append(c.hooks.FinanceMonthReview, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `financemonthreview.Intercept(f(g(h())))`.
+func (c *FinanceMonthReviewClient) Intercept(interceptors ...Interceptor) {
+	c.inters.FinanceMonthReview = append(c.inters.FinanceMonthReview, interceptors...)
+}
+
+// Create returns a builder for creating a FinanceMonthReview entity.
+func (c *FinanceMonthReviewClient) Create() *FinanceMonthReviewCreate {
+	mutation := newFinanceMonthReviewMutation(c.config, OpCreate)
+	return &FinanceMonthReviewCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of FinanceMonthReview entities.
+func (c *FinanceMonthReviewClient) CreateBulk(builders ...*FinanceMonthReviewCreate) *FinanceMonthReviewCreateBulk {
+	return &FinanceMonthReviewCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *FinanceMonthReviewClient) MapCreateBulk(slice any, setFunc func(*FinanceMonthReviewCreate, int)) *FinanceMonthReviewCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &FinanceMonthReviewCreateBulk{err: fmt.Errorf("calling to FinanceMonthReviewClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*FinanceMonthReviewCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &FinanceMonthReviewCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for FinanceMonthReview.
+func (c *FinanceMonthReviewClient) Update() *FinanceMonthReviewUpdate {
+	mutation := newFinanceMonthReviewMutation(c.config, OpUpdate)
+	return &FinanceMonthReviewUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *FinanceMonthReviewClient) UpdateOne(_m *FinanceMonthReview) *FinanceMonthReviewUpdateOne {
+	mutation := newFinanceMonthReviewMutation(c.config, OpUpdateOne, withFinanceMonthReview(_m))
+	return &FinanceMonthReviewUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *FinanceMonthReviewClient) UpdateOneID(id int) *FinanceMonthReviewUpdateOne {
+	mutation := newFinanceMonthReviewMutation(c.config, OpUpdateOne, withFinanceMonthReviewID(id))
+	return &FinanceMonthReviewUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for FinanceMonthReview.
+func (c *FinanceMonthReviewClient) Delete() *FinanceMonthReviewDelete {
+	mutation := newFinanceMonthReviewMutation(c.config, OpDelete)
+	return &FinanceMonthReviewDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *FinanceMonthReviewClient) DeleteOne(_m *FinanceMonthReview) *FinanceMonthReviewDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *FinanceMonthReviewClient) DeleteOneID(id int) *FinanceMonthReviewDeleteOne {
+	builder := c.Delete().Where(financemonthreview.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &FinanceMonthReviewDeleteOne{builder}
+}
+
+// Query returns a query builder for FinanceMonthReview.
+func (c *FinanceMonthReviewClient) Query() *FinanceMonthReviewQuery {
+	return &FinanceMonthReviewQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeFinanceMonthReview},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a FinanceMonthReview entity by its id.
+func (c *FinanceMonthReviewClient) Get(ctx context.Context, id int) (*FinanceMonthReview, error) {
+	return c.Query().Where(financemonthreview.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *FinanceMonthReviewClient) GetX(ctx context.Context, id int) *FinanceMonthReview {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryOperator queries the operator edge of a FinanceMonthReview.
+func (c *FinanceMonthReviewClient) QueryOperator(_m *FinanceMonthReview) *AdminUserQuery {
+	query := (&AdminUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(financemonthreview.Table, financemonthreview.FieldID, id),
+			sqlgraph.To(adminuser.Table, adminuser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, financemonthreview.OperatorTable, financemonthreview.OperatorColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *FinanceMonthReviewClient) Hooks() []Hook {
+	hooks := c.hooks.FinanceMonthReview
+	return append(hooks[:len(hooks):len(hooks)], financemonthreview.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *FinanceMonthReviewClient) Interceptors() []Interceptor {
+	return c.inters.FinanceMonthReview
+}
+
+func (c *FinanceMonthReviewClient) mutate(ctx context.Context, m *FinanceMonthReviewMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&FinanceMonthReviewCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&FinanceMonthReviewUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&FinanceMonthReviewUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&FinanceMonthReviewDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown FinanceMonthReview mutation op: %q", m.Op())
 	}
 }
 
@@ -7681,6 +7847,172 @@ func (c *ProductSKUClient) mutate(ctx context.Context, m *ProductSKUMutation) (V
 	}
 }
 
+// ProductionCostReviewClient is a client for the ProductionCostReview schema.
+type ProductionCostReviewClient struct {
+	config
+}
+
+// NewProductionCostReviewClient returns a client for the ProductionCostReview from the given config.
+func NewProductionCostReviewClient(c config) *ProductionCostReviewClient {
+	return &ProductionCostReviewClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `productioncostreview.Hooks(f(g(h())))`.
+func (c *ProductionCostReviewClient) Use(hooks ...Hook) {
+	c.hooks.ProductionCostReview = append(c.hooks.ProductionCostReview, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `productioncostreview.Intercept(f(g(h())))`.
+func (c *ProductionCostReviewClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ProductionCostReview = append(c.inters.ProductionCostReview, interceptors...)
+}
+
+// Create returns a builder for creating a ProductionCostReview entity.
+func (c *ProductionCostReviewClient) Create() *ProductionCostReviewCreate {
+	mutation := newProductionCostReviewMutation(c.config, OpCreate)
+	return &ProductionCostReviewCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ProductionCostReview entities.
+func (c *ProductionCostReviewClient) CreateBulk(builders ...*ProductionCostReviewCreate) *ProductionCostReviewCreateBulk {
+	return &ProductionCostReviewCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ProductionCostReviewClient) MapCreateBulk(slice any, setFunc func(*ProductionCostReviewCreate, int)) *ProductionCostReviewCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ProductionCostReviewCreateBulk{err: fmt.Errorf("calling to ProductionCostReviewClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ProductionCostReviewCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ProductionCostReviewCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ProductionCostReview.
+func (c *ProductionCostReviewClient) Update() *ProductionCostReviewUpdate {
+	mutation := newProductionCostReviewMutation(c.config, OpUpdate)
+	return &ProductionCostReviewUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ProductionCostReviewClient) UpdateOne(_m *ProductionCostReview) *ProductionCostReviewUpdateOne {
+	mutation := newProductionCostReviewMutation(c.config, OpUpdateOne, withProductionCostReview(_m))
+	return &ProductionCostReviewUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ProductionCostReviewClient) UpdateOneID(id int) *ProductionCostReviewUpdateOne {
+	mutation := newProductionCostReviewMutation(c.config, OpUpdateOne, withProductionCostReviewID(id))
+	return &ProductionCostReviewUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ProductionCostReview.
+func (c *ProductionCostReviewClient) Delete() *ProductionCostReviewDelete {
+	mutation := newProductionCostReviewMutation(c.config, OpDelete)
+	return &ProductionCostReviewDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ProductionCostReviewClient) DeleteOne(_m *ProductionCostReview) *ProductionCostReviewDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ProductionCostReviewClient) DeleteOneID(id int) *ProductionCostReviewDeleteOne {
+	builder := c.Delete().Where(productioncostreview.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ProductionCostReviewDeleteOne{builder}
+}
+
+// Query returns a query builder for ProductionCostReview.
+func (c *ProductionCostReviewClient) Query() *ProductionCostReviewQuery {
+	return &ProductionCostReviewQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeProductionCostReview},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ProductionCostReview entity by its id.
+func (c *ProductionCostReviewClient) Get(ctx context.Context, id int) (*ProductionCostReview, error) {
+	return c.Query().Where(productioncostreview.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ProductionCostReviewClient) GetX(ctx context.Context, id int) *ProductionCostReview {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryProductionOrder queries the production_order edge of a ProductionCostReview.
+func (c *ProductionCostReviewClient) QueryProductionOrder(_m *ProductionCostReview) *ProductionOrderQuery {
+	query := (&ProductionOrderClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(productioncostreview.Table, productioncostreview.FieldID, id),
+			sqlgraph.To(productionorder.Table, productionorder.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, productioncostreview.ProductionOrderTable, productioncostreview.ProductionOrderColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryOperator queries the operator edge of a ProductionCostReview.
+func (c *ProductionCostReviewClient) QueryOperator(_m *ProductionCostReview) *AdminUserQuery {
+	query := (&AdminUserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(productioncostreview.Table, productioncostreview.FieldID, id),
+			sqlgraph.To(adminuser.Table, adminuser.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, productioncostreview.OperatorTable, productioncostreview.OperatorColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ProductionCostReviewClient) Hooks() []Hook {
+	hooks := c.hooks.ProductionCostReview
+	return append(hooks[:len(hooks):len(hooks)], productioncostreview.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *ProductionCostReviewClient) Interceptors() []Interceptor {
+	return c.inters.ProductionCostReview
+}
+
+func (c *ProductionCostReviewClient) mutate(ctx context.Context, m *ProductionCostReviewMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ProductionCostReviewCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ProductionCostReviewUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ProductionCostReviewUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ProductionCostReviewDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ProductionCostReview mutation op: %q", m.Op())
+	}
+}
+
 // ProductionExceptionDecisionClient is a client for the ProductionExceptionDecision schema.
 type ProductionExceptionDecisionClient struct {
 	config
@@ -10368,7 +10700,8 @@ func (c *PurchaseInvoiceCheckClient) QueryOperator(_m *PurchaseInvoiceCheck) *Ad
 
 // Hooks returns the client hooks.
 func (c *PurchaseInvoiceCheckClient) Hooks() []Hook {
-	return c.hooks.PurchaseInvoiceCheck
+	hooks := c.hooks.PurchaseInvoiceCheck
+	return append(hooks[:len(hooks):len(hooks)], purchaseinvoicecheck.Hooks[:]...)
 }
 
 // Interceptors returns the client interceptors.
@@ -13652,7 +13985,8 @@ func (c *SalesOrderDeliveryChangeClient) QuerySalesOrderItem(_m *SalesOrderDeliv
 
 // Hooks returns the client hooks.
 func (c *SalesOrderDeliveryChangeClient) Hooks() []Hook {
-	return c.hooks.SalesOrderDeliveryChange
+	hooks := c.hooks.SalesOrderDeliveryChange
+	return append(hooks[:len(hooks):len(hooks)], salesorderdeliverychange.Hooks[:]...)
 }
 
 // Interceptors returns the client interceptors.
@@ -16477,17 +16811,18 @@ type (
 		BusinessAttachment, Contact, Customer, CustomerConfigRevision,
 		DeploymentModuleState, EngineeringMaterialRequest,
 		EngineeringMaterialRequestItem, FinanceAllocation, FinanceCreditNote,
-		FinanceFact, FinancePayment, HelpFeedback, HelpSupplement,
+		FinanceFact, FinanceMonthReview, FinancePayment, HelpFeedback, HelpSupplement,
 		HelpSupplementRevision, InventoryBalance, InventoryLot,
 		InventoryLotStatusEvent, InventoryOperation, InventoryOperationItem,
 		InventoryTxn, Material, OutsourcingFact, OutsourcingOrder,
 		OutsourcingOrderItem, OutsourcingReturnDisposition, PaymentMethodPreference,
 		Permission, Process, ProcessInstance, ProcessNodeInstance, Product, ProductSKU,
-		ProductionExceptionDecision, ProductionFact, ProductionOrder,
-		ProductionOrderEvent, ProductionOrderItem, ProductionOrderMaterialRequirement,
-		ProductionOrderOperation, ProductionPackagingConfirmation, ProductionWIPBatch,
-		ProductionWIPEvent, ProductionWIPOutsourcingAllocation, PurchaseInvoiceCheck,
-		PurchaseOrder, PurchaseOrderItem, PurchaseReceipt, PurchaseReceiptAdjustment,
+		ProductionCostReview, ProductionExceptionDecision, ProductionFact,
+		ProductionOrder, ProductionOrderEvent, ProductionOrderItem,
+		ProductionOrderMaterialRequirement, ProductionOrderOperation,
+		ProductionPackagingConfirmation, ProductionWIPBatch, ProductionWIPEvent,
+		ProductionWIPOutsourcingAllocation, PurchaseInvoiceCheck, PurchaseOrder,
+		PurchaseOrderItem, PurchaseReceipt, PurchaseReceiptAdjustment,
 		PurchaseReceiptAdjustmentItem, PurchaseReceiptItem,
 		PurchaseRejectionDisposition, PurchaseReturn, PurchaseReturnItem,
 		QualityInspection, Role, RoleDataScope, RolePermission, RoleProfile,
@@ -16502,17 +16837,18 @@ type (
 		BusinessAttachment, Contact, Customer, CustomerConfigRevision,
 		DeploymentModuleState, EngineeringMaterialRequest,
 		EngineeringMaterialRequestItem, FinanceAllocation, FinanceCreditNote,
-		FinanceFact, FinancePayment, HelpFeedback, HelpSupplement,
+		FinanceFact, FinanceMonthReview, FinancePayment, HelpFeedback, HelpSupplement,
 		HelpSupplementRevision, InventoryBalance, InventoryLot,
 		InventoryLotStatusEvent, InventoryOperation, InventoryOperationItem,
 		InventoryTxn, Material, OutsourcingFact, OutsourcingOrder,
 		OutsourcingOrderItem, OutsourcingReturnDisposition, PaymentMethodPreference,
 		Permission, Process, ProcessInstance, ProcessNodeInstance, Product, ProductSKU,
-		ProductionExceptionDecision, ProductionFact, ProductionOrder,
-		ProductionOrderEvent, ProductionOrderItem, ProductionOrderMaterialRequirement,
-		ProductionOrderOperation, ProductionPackagingConfirmation, ProductionWIPBatch,
-		ProductionWIPEvent, ProductionWIPOutsourcingAllocation, PurchaseInvoiceCheck,
-		PurchaseOrder, PurchaseOrderItem, PurchaseReceipt, PurchaseReceiptAdjustment,
+		ProductionCostReview, ProductionExceptionDecision, ProductionFact,
+		ProductionOrder, ProductionOrderEvent, ProductionOrderItem,
+		ProductionOrderMaterialRequirement, ProductionOrderOperation,
+		ProductionPackagingConfirmation, ProductionWIPBatch, ProductionWIPEvent,
+		ProductionWIPOutsourcingAllocation, PurchaseInvoiceCheck, PurchaseOrder,
+		PurchaseOrderItem, PurchaseReceipt, PurchaseReceiptAdjustment,
 		PurchaseReceiptAdjustmentItem, PurchaseReceiptItem,
 		PurchaseRejectionDisposition, PurchaseReturn, PurchaseReturnItem,
 		QualityInspection, Role, RoleDataScope, RolePermission, RoleProfile,

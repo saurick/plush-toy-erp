@@ -9,62 +9,26 @@
 }
 
 .erp-dev-chain-audit__chain-picker {
-  width: min(240px, 100%);
+  width: min(170px, 100%);
 }
 
 .erp-dev-chain-audit__batch-select {
-  width: 275px;
+  width: 202px;
   max-width: 100%;
 }
 
 .erp-dev-chain-audit__toolbar .erp-search-input {
-  flex: 1 1 280px;
-  max-width: 310px;
+  flex: 0 1 172px;
+  max-width: 100%;
 }
 
-.erp-dev-chain-audit__hero,
 .erp-dev-chain-audit__identity,
-.erp-dev-chain-audit__title,
-.erp-dev-chain-audit__tools {
+.erp-dev-chain-audit__result {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  min-width: 0;
-}
-
-.erp-dev-chain-audit__hero {
-  justify-content: space-between;
-}
-
-.erp-dev-chain-audit__identity {
-  flex: 1 1 330px;
-  flex-wrap: nowrap;
+  gap: 4px 12px;
   overflow-wrap: anywhere;
-}
-
-.erp-dev-chain-audit__identity > .anticon {
-  padding: 10px;
-  border-radius: var(--erp-business-card-radius);
-  color: var(--erp-primary-strong);
-  background: var(--erp-primary-soft);
-  font-size: 20px;
-}
-
-.erp-dev-chain-audit__title h2 {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 600;
-}
-
-.erp-dev-chain-audit__title {
-  row-gap: 2px;
-}
-
-.erp-dev-chain-audit__result {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 12px;
 }
 
 .erp-dev-chain-audit__boundary {
@@ -412,13 +376,5 @@
 }
 
 .erp-dev-chain-audit__replay-assertions {
-  width: 100%;
-  border-collapse: collapse;
   table-layout: fixed;
-}
-
-.erp-dev-chain-audit__replay-assertions :is(th, td) {
-  padding: 6px;
-  text-align: start;
-  vertical-align: top;
 }

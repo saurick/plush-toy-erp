@@ -103,3 +103,14 @@ export function unitRecordMatchesLabel(record, sourceLabel) {
       (standard && standardUnitForLabel(value)?.code === standard.code)
   )
 }
+
+export function quantityPrecisionRule({ form, fieldName, unitOptions }) {
+  return unitQuantityRule(
+    () =>
+      unitPrecisionFromOptions(
+        unitOptions,
+        form.getFieldValue(['items', fieldName, 'unit_id'])
+      ),
+    { positive: true }
+  )
+}

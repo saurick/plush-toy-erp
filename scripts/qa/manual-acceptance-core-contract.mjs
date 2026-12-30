@@ -1,14 +1,6 @@
 import standardUnits from "../../server/internal/unitpolicy/units.json" with { type: "json" };
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import acceptanceContract from "../../server/internal/manualacceptance/contract.json" with { type: "json" };
 import { stableSha256 } from "../lib/stable-json.mjs";
-
-const CONTRACT_PATH = fileURLToPath(
-  new URL(
-    "../../server/internal/manualacceptance/contract.json",
-    import.meta.url,
-  ),
-);
 
 function deepFreeze(value) {
   if (!value || typeof value !== "object" || Object.isFrozen(value)) {
@@ -119,9 +111,7 @@ export function validateManualAcceptanceCoreContract(contract) {
 }
 
 export const MANUAL_ACCEPTANCE_CORE_CONTRACT = deepFreeze(
-  validateManualAcceptanceCoreContract(
-    JSON.parse(readFileSync(CONTRACT_PATH, "utf8")),
-  ),
+  validateManualAcceptanceCoreContract(structuredClone(acceptanceContract)),
 );
 
 export const MANUAL_ACCEPTANCE_CORE_SEMANTIC_DIGEST = stableSha256(

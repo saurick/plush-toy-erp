@@ -1,19 +1,13 @@
 import React, { useContext } from 'react'
 import { FileTextOutlined } from '@ant-design/icons'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import { supportsWorkflowBusinessChain } from '../../utils/workflowBusinessChain.mjs'
 import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
 import { TaskBusinessInformationContext } from '../../hooks/useBusinessPageContext.js'
 import WorkflowTaskHandlingChain from './WorkflowTaskHandlingChain.jsx'
 import './workflowTaskInformation.css'
 
-export default function WorkflowTaskInformation({ overview, details, business, businessNotice, handling, records, view, onBeforeTabChange }) {
-  const desktop = handling.variant !== 'mobile'
-  const canRelate = supportsWorkflowBusinessChain(handling.task)
-  const related = view.reading === 'related' && canRelate
-  const id = React.useId()
-  const panelID = `${id}-panel`
-  const reading = view.showData ? 'data' : related ? 'related' : 'history'
+export default function WorkflowTaskInformation({ overview, details, business, businessNotice, handling, records, view }) {
+  const related = view.reading === 'related' && supportsWorkflowBusinessChain(handling.task)
   const information = useContext(TaskBusinessInformationContext)
   const sourceID = Number(handling.task?.source_id)
   const hasSource = sourceID > 0 && handling.task.source_type !== 'business_followup'
@@ -34,40 +28,15 @@ export default function WorkflowTaskInformation({ overview, details, business, b
         <div ref={information?.setHost} className="workflow-task-information__source" data-testid="workflow-task-business-information">{information?.retained}</div>
         {business || (summary ? null : <AppEmpty variant="inline" className="workflow-task-information__business-empty" description={emptyBusiness} />)}
       </section>
-      <WorkflowTaskHandlingChain {...handling} showData={view.showData} reading={desktop ? related ? 'related' : 'history' : undefined} />
-      <div hidden={view.showData || (desktop && related)}>{records}</div>
+      <WorkflowTaskHandlingChain {...handling} showData={view.showData} reading={related ? 'related' : 'history'} />
+      <div hidden={view.showData || related}>{records}</div>
     </>
   )
 
   return (
-    <div className="workflow-task-information" ref={view.setInformationHost} tabIndex={-1} role="group" aria-label={!desktop && view.showData ? '任务资料' : '任务信息正文'}>
+    <div className="workflow-task-information" ref={view.setInformationHost} tabIndex={-1} role="group" aria-label={view.showData ? '任务资料' : related ? '同单关联' : '处理记录'}>
       {taskOverview}
-      {desktop ? (
-        <SlidingTabList
-          aria-label="任务查阅"
-          value={reading}
-          options={[
-            { value: 'history', label: '任务追溯' },
-            ...(canRelate ? [{ value: 'related', label: '同单及关联事项' }] : []),
-            { value: 'data', label: '任务资料' },
-          ].map((option) => ({ ...option, tabId: `${id}-${option.value}`, panelId: panelID }))}
-          onChange={(next) => {
-            onBeforeTabChange()
-            view.selectTab(next)
-          }}
-        />
-      ) : null}
-      {desktop ? (
-        <div
-          className="workflow-task-information__reading"
-          role="tabpanel"
-          id={panelID}
-          aria-labelledby={`${id}-${reading}`}
-          tabIndex={0}
-        >
-          {content}
-        </div>
-      ) : content}
+      <div className="workflow-task-information__reading">{content}</div>
     </div>
   )
 }

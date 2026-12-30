@@ -51,3 +51,21 @@ test('version review isolates products and keeps repeated positions and removed 
   assert.equal(compareMaterialVersions(row, frozen, { ...active, items: [{ ...item, bom_header_id: 15, material_id: 302 }] })[0].after.length, 0)
   assert.throws(() => compareMaterialVersions(row, frozen, { ...active, product_id: 100 }))
 })
+
+test('工单换料只比较同料同单位，原料仅用于验证冻结来源', () => {
+  const data = sample()
+  Object.assign(data.production_material_requirements[0], {
+    original_material_id: 301, material_id: 401,
+  })
+  const [row] = validateMonthlyMaterialReview(data, 7).materials
+  const original = { id: 13, bom_header_id: 12, material_id: 301, unit_id: 302, position: '身体', quantity: '0.5', loss_rate: '0' }
+  const frozen = { id: 12, product_id: 101, status: 'ACTIVE', items: [original] }
+  assert.deepEqual(compareMaterialVersions(row, frozen, frozen), [])
+  const replacement = { ...original, id: 14, material_id: 401, quantity: '0.4' }
+  frozen.items.push(replacement, { ...replacement, id: 15, unit_id: 999 })
+  const [group] = compareMaterialVersions(row, frozen, frozen)
+  assert.deepEqual(group.before, [replacement])
+  assert.deepEqual(group.after, [replacement])
+  assert.throws(() => compareMaterialVersions(row, { ...frozen, items: [replacement] }, frozen))
+  assert.throws(() => compareMaterialVersions(row, frozen, { ...frozen, id: 99 }))
+})

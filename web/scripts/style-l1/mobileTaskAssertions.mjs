@@ -1119,6 +1119,10 @@ export function createMobileTaskAssertions(deps) {
       .waitFor({ state: 'visible', timeout: 10_000 })
     await page.getByRole('region', { name: '任务信息', exact: true }).waitFor()
     await expectText(page, '历史处理线索')
+    await page.getByTestId('mobile-role-historical-evidence').scrollIntoViewIfNeeded()
+    await assertDarkThemeContrast(page, {
+      scenarioName, selector: '[data-testid="mobile-role-historical-evidence"]', minRatio: 4.5,
+    })
     await expectText(page, '任务附件（1）')
     await page
       .locator('.mobile-role-action-bar')

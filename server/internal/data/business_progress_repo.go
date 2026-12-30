@@ -239,9 +239,25 @@ func (r *businessProgressRepo) GetBusinessProgress(ctx context.Context, q biz.Bu
 			for records.Next() {
 				var x biz.BusinessProgressRecord
 				var number, label, status, quantity, unit, date, owner, role, note stdsql.NullString
-				err = records.Scan(&x.ID, &x.Kind, &number, &label, &status, &quantity, &unit, &date, &owner, &role, &note, &x.ProductID, &x.ParentID)
-				if err != nil {
+				fields := []any{&x.ID, &x.Kind, &number, &label, &status, &quantity, &unit, &date, &owner, &role, &note, &x.ProductID, &x.ParentID}
+				var sample stdsql.NullString
+				if key == "lines" && q.View == "orders" {
+					fields = append(fields, &sample)
+				}
+				if err := records.Scan(fields...); err != nil {
 					return errors.Join(err, records.Close())
+				}
+				if sample.Valid {
+					ordered, err := decimal.NewFromString(quantity.String)
+					if err != nil {
+						return errors.Join(err, records.Close())
+					}
+					extra, err := decimal.NewFromString(sample.String)
+					if err != nil {
+						return errors.Join(err, records.Close())
+					}
+					x.SampleQuantity = extra.String()
+					x.ProductionBase = biz.SalesOrderProductionQuantity(ordered, extra).String()
 				}
 				x.Number, x.Label, x.Status, x.Quantity, x.Unit = number.String, label.String, status.String, quantity.String, unit.String
 				x.Date, x.Owner, x.Role, x.Note = progressDate(date.String), owner.String, role.String, note.String
@@ -279,6 +295,10 @@ func (r *businessProgressRepo) GetBusinessProgress(ctx context.Context, q biz.Bu
 			}
 			result.Sections.Tasks, result.TaskTotal = page.Rows, page.Total
 			result.HasMore["tasks"] = page.Total > len(page.Rows)
+		}
+		if q.View == "orders" && q.Access.Sales {
+			result.Lineage, err = loadOrderLineage(ctx, tx, q, r.data.sqlDialect, result.Row.DeliveryKnown)
+			return err
 		}
 		return nil
 	})
@@ -320,7 +340,7 @@ func progressDetailQueries(q biz.BusinessProgressQuery, id, sqlDialect string) m
 		queries["lines"] = `SELECT l.id,'sales_line',CAST(l.line_no AS TEXT),l.product_label,CASE WHEN l.line_status='canceled' THEN '已取消' WHEN l.bom_id IS NOT NULL AND l.bom_fingerprint IS NOT NULL THEN '工程资料已完成' ELSE '待完善工程资料' END,
  CAST(l.ordered_quantity AS TEXT),l.unit_name,` + progressDateSQL("l.due_at", sqlDialect) + `,'','',
  CASE WHEN EXISTS(SELECT 1 FROM shipment_mismatch m WHERE m.order_id=l.sales_order_id) THEN '出货关联待核对'
- ELSE '已出货 ' || CAST(l.shipped_quantity AS TEXT) END,COALESCE(l.product_id,0),l.sales_order_id FROM sales_delivery_lines l
+ ELSE '已出货 ' || CAST(l.shipped_quantity AS TEXT) END,COALESCE(l.product_id,0),l.sales_order_id,CAST(l.pre_shipment_sample_quantity AS TEXT) FROM sales_delivery_lines l
  WHERE l.sales_order_id=` + id + " ORDER BY l.line_no,l.id"
 	} else {
 		linkedNote := "'已关联销售明细'"

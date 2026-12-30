@@ -1,4 +1,4 @@
-import { DEV_STATUS_FLOWS_ROUTE } from './devRoutes.mjs'
+import { DEV_FLOW_EXPLORER_ROUTE, devFlowExplorerChainURL } from './devRoutes.mjs'
 import { formatBusinessGraphLabel } from '../../common/components/diagram/mermaidGraph.mjs'
 import {
   PURCHASE_INBOUND_CHAIN,
@@ -86,6 +86,23 @@ export const CHAIN_DEFINITION_STATES = Object.freeze({
   removed: '当前已移除',
 })
 
+// 旧报告只记场景范围。独立断言必须能在本批冻结定义、步骤及凭据中逐项定位。
+function validScenarioAssertion(report, chain, row) {
+  if (!Object.hasOwn(row, 'assertion')) return true
+  const proof = row.assertion
+  const definition = report.definitionSnapshot?.chains?.find((item) => item.key === chain.key)
+    ?.scenarios.find((item) => item.key === row.key)
+  return Boolean(proof && definition && proof.scenarioKey === row.key &&
+    definition.kind === 'idempotency' && definition.expectedOutcome === proof.expectedOutcome &&
+    definition.stepKeys.length === 1 && definition.stepKeys[0] === proof.stepKey &&
+    [proof.observed, proof.caseKey, proof.expectedOutcome].every((value) => isText(value) && value.trim()) &&
+    proof.path === 'execution.json' && report.evidence.some((item) => item.path === proof.path) &&
+    textList(proof.requestIDs) && proof.requestIDs.length === 2 && proof.requestIDs.every((id) => id.trim()) &&
+    new Set(proof.requestIDs).size === 2 &&
+    chain.steps.some((step) => step.key === proof.stepKey && step.status === 'passed' &&
+      step.evidence.some((item) => item.path === proof.path)))
+}
+
 // Report rows are frozen observations. Current definitions remain in the chain catalog.
 export function validateBusinessChainReport(report) {
   requireValue(
@@ -150,7 +167,7 @@ export function validateBusinessChainReport(report) {
     requireValue(chain.status === aggregateChainAuditStatus(chain.steps))
     requireValue(
       chain.scenarios.every((row) =>
-        ['key', 'label', 'result'].every((key) => isText(row?.[key]))
+        ['key', 'label', 'result'].every((key) => isText(row?.[key])) && validScenarioAssertion(report, chain, row)
       ) &&
         new Set(chain.scenarios.map((row) => row.key)).size ===
           chain.scenarios.length
@@ -269,7 +286,7 @@ export function chainAuditArtifactURL(batch, file) {
 }
 
 export function chainDefinitionURL(chain = 'all') {
-  return `${DEV_STATUS_FLOWS_ROUTE}?${new URLSearchParams({ view: 'chain', chain })}`
+  return chain === 'all' ? DEV_FLOW_EXPLORER_ROUTE : devFlowExplorerChainURL(chain)
 }
 
 // 同名场景可以随业务调整步骤。缺少原批次定义时不能套用今天的范围。

@@ -857,6 +857,47 @@ var (
 			},
 		},
 	}
+	// FinanceMonthReviewsColumns holds the columns for the "finance_month_reviews" table.
+	FinanceMonthReviewsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "period", Type: field.TypeString, Size: 7},
+		{Name: "item", Type: field.TypeString, Size: 16},
+		{Name: "revision", Type: field.TypeInt},
+		{Name: "confirmed", Type: field.TypeBool},
+		{Name: "note", Type: field.TypeString, Size: 255},
+		{Name: "basis", Type: field.TypeString, Size: 64},
+		{Name: "counts", Type: field.TypeJSON},
+		{Name: "evidence", Type: field.TypeJSON, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "idempotency_key", Type: field.TypeString, Size: 128},
+		{Name: "created_by", Type: field.TypeInt},
+	}
+	// FinanceMonthReviewsTable holds the schema information for the "finance_month_reviews" table.
+	FinanceMonthReviewsTable = &schema.Table{
+		Name:       "finance_month_reviews",
+		Columns:    FinanceMonthReviewsColumns,
+		PrimaryKey: []*schema.Column{FinanceMonthReviewsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "finance_month_reviews_admin_users_operator",
+				Columns:    []*schema.Column{FinanceMonthReviewsColumns[11]},
+				RefColumns: []*schema.Column{AdminUsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "financemonthreview_period_item_revision",
+				Unique:  true,
+				Columns: []*schema.Column{FinanceMonthReviewsColumns[1], FinanceMonthReviewsColumns[2], FinanceMonthReviewsColumns[3]},
+			},
+			{
+				Name:    "financemonthreview_created_by_idempotency_key",
+				Unique:  true,
+				Columns: []*schema.Column{FinanceMonthReviewsColumns[11], FinanceMonthReviewsColumns[10]},
+			},
+		},
+	}
 	// FinancePaymentsColumns holds the columns for the "finance_payments" table.
 	FinancePaymentsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -2279,6 +2320,55 @@ var (
 				Name:    "productsku_size",
 				Unique:  false,
 				Columns: []*schema.Column{ProductSkusColumns[7]},
+			},
+		},
+	}
+	// ProductionCostReviewsColumns holds the columns for the "production_cost_reviews" table.
+	ProductionCostReviewsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "period", Type: field.TypeString, Size: 7},
+		{Name: "revision", Type: field.TypeInt},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "idempotency_key", Type: field.TypeString, Size: 128},
+		{Name: "payload_hash", Type: field.TypeString, Size: 64},
+		{Name: "snapshot", Type: field.TypeJSON},
+		{Name: "production_order_id", Type: field.TypeInt},
+		{Name: "created_by", Type: field.TypeInt},
+	}
+	// ProductionCostReviewsTable holds the schema information for the "production_cost_reviews" table.
+	ProductionCostReviewsTable = &schema.Table{
+		Name:       "production_cost_reviews",
+		Columns:    ProductionCostReviewsColumns,
+		PrimaryKey: []*schema.Column{ProductionCostReviewsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "production_cost_reviews_production_orders_production_order",
+				Columns:    []*schema.Column{ProductionCostReviewsColumns[7]},
+				RefColumns: []*schema.Column{ProductionOrdersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "production_cost_reviews_admin_users_operator",
+				Columns:    []*schema.Column{ProductionCostReviewsColumns[8]},
+				RefColumns: []*schema.Column{AdminUsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "productioncostreview_production_order_id_period_revision",
+				Unique:  true,
+				Columns: []*schema.Column{ProductionCostReviewsColumns[7], ProductionCostReviewsColumns[1], ProductionCostReviewsColumns[2]},
+			},
+			{
+				Name:    "productioncostreview_created_by_idempotency_key",
+				Unique:  true,
+				Columns: []*schema.Column{ProductionCostReviewsColumns[8], ProductionCostReviewsColumns[4]},
+			},
+			{
+				Name:    "productioncostreview_period_production_order_id",
+				Unique:  false,
+				Columns: []*schema.Column{ProductionCostReviewsColumns[1], ProductionCostReviewsColumns[7]},
 			},
 		},
 	}
@@ -5304,6 +5394,7 @@ var (
 		FinanceAllocationsTable,
 		FinanceCreditNotesTable,
 		FinanceFactsTable,
+		FinanceMonthReviewsTable,
 		FinancePaymentsTable,
 		HelpFeedbacksTable,
 		HelpSupplementsTable,
@@ -5326,6 +5417,7 @@ var (
 		ProcessNodeInstancesTable,
 		ProductsTable,
 		ProductSkusTable,
+		ProductionCostReviewsTable,
 		ProductionExceptionDecisionsTable,
 		ProductionFactsTable,
 		ProductionOrdersTable,
@@ -5478,6 +5570,7 @@ func init() {
 		"finance_facts_type_allowed":             "fact_type IN ('RECEIVABLE', 'PAYABLE', 'INVOICE', 'RECONCILIATION')",
 		"finance_facts_version_positive":         "version > 0",
 	}
+	FinanceMonthReviewsTable.ForeignKeys[0].RefTable = AdminUsersTable
 	FinancePaymentsTable.ForeignKeys[0].RefTable = FinancePaymentsTable
 	FinancePaymentsTable.Annotation = &entsql.Annotation{}
 	FinancePaymentsTable.Annotation.Checks = map[string]string{
@@ -5654,6 +5747,8 @@ func init() {
 		"product_skus_unit_net_weight_g_positive":              "unit_net_weight_g IS NULL OR unit_net_weight_g > 0",
 		"product_skus_unit_net_weight_g_requires_default_unit": "unit_net_weight_g IS NULL OR default_unit_id IS NOT NULL",
 	}
+	ProductionCostReviewsTable.ForeignKeys[0].RefTable = ProductionOrdersTable
+	ProductionCostReviewsTable.ForeignKeys[1].RefTable = AdminUsersTable
 	ProductionExceptionDecisionsTable.Annotation = &entsql.Annotation{}
 	ProductionExceptionDecisionsTable.Annotation.Checks = map[string]string{
 		"production_exception_decisions_execution_allowed": "execution_status IN ('PENDING', 'APPLIED', 'REVERSED')",

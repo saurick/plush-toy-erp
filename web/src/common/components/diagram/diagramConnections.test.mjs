@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createElement as h } from 'react'
+import { createElement as h, createRef, useState } from 'react'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 import { registerMermaidTestRenderer } from '../../../../scripts/test/mermaidRuntime.mjs'
 import { ERP_LIGHT_PALETTE, ERP_DARK_PALETTE } from '../../theme/erpThemePalette.mjs'
@@ -8,6 +8,7 @@ import { diagramNotations } from './diagramNotation.mjs'
 import { buildBusinessFlowMermaid } from './mermaidGraph.mjs'
 import {
   CONNECTIONS,
+  bpmnPathTypes,
   connectionIndex,
   connectionLegendSections,
   connectionStyle,
@@ -107,6 +108,70 @@ test('自定义渲染器只传数据但不挂载图例时拒绝显示', async (t
   })), /工具栏和图例画布/u)
 })
 
+function legendTools(ViewControls, props = {}) {
+  return h(ViewControls, {
+    label: '金额',
+    readingCanvas: createRef(),
+    readingViewport: createRef(),
+    zoom: 1,
+    fixedLayoutReason: '步骤顺序',
+    onFit: () => {},
+    exportAction: { onClick: () => {} },
+    ...props,
+  })
+}
+
+test('自绘图必须使用同一查看器的唯一图例区和开关', async (t) => {
+  const { DiagramViewer } = await import('./DiagramViewer.jsx')
+  const { ConnectionSurface, DiagramLegendLayout } = await import('./DiagramConnections.jsx')
+  const panel = () => h(ConnectionSurface, { legendItems: [{ label: '结余' }] }, h('svg'))
+  const paired = /工具栏和图例画布/u
+  const duplicate = /只能挂载一个/u
+  for (const [name, draw, error] of [
+    ['全部漏接', () => h('svg'), paired],
+    ['漏接开关', panel, paired],
+    ['漏接图例区', legendTools, paired],
+    ['手工仿造图例区', (tools) => h('div', null, legendTools(tools), h('aside', { 'data-diagram-legend-target': true }, '结余')), paired],
+    ['重复开关', (tools) => h('div', null, legendTools(tools), legendTools(tools), panel()), duplicate],
+    ['重复图例区', (tools) => h('div', null, legendTools(tools), panel(), panel()), duplicate],
+    ['开关改绑', (tools) => legendTools(tools, { legendId: 'other' }), /不能指定外部目标/u],
+    ['指定图例区标识', () => h(DiagramLegendLayout, { legendId: 'other' }), /统一分配/u],
+  ]) {
+    await t.test(name, async (subtest) => {
+      const harness = await createReactTestHarness(subtest)
+      const renderer = ({ ViewControls }) => draw(ViewControls)
+      await assert.rejects(async () => harness.render(h(DiagramViewer, { renderer, diagramKind: 'illustration' })), error)
+    })
+  }
+})
+
+test('同页独立画布各自显隐，子画布自行移除图例区也会被拦截', async (t) => {
+  const harness = await createReactTestHarness(t)
+  const { DiagramViewer } = await import('./DiagramViewer.jsx')
+  const { ConnectionSurface } = await import('./DiagramConnections.jsx')
+  function Canvas({ ViewControls }) {
+    const [mounted, setMounted] = useState(true)
+    return h(
+      'section',
+      null,
+      legendTools(ViewControls),
+      mounted && h(ConnectionSurface, { legendItems: [{ label: '增加' }] }, h('svg')),
+      h('button', { onClick: () => setMounted(false) }, '移除')
+    )
+  }
+  const viewer = () => h(DiagramViewer, { renderer: Canvas, diagramKind: 'illustration' })
+  await harness.render(h('div', null, viewer(), viewer()))
+  const toggles = [...harness.container.querySelectorAll('[data-diagram-legend-action]')]
+  const panels = [...harness.container.querySelectorAll('[data-diagram-legend-target]')]
+  assert.equal(panels.length, 2)
+  assert.notEqual(panels[0].id, panels[1].id)
+  assert.deepEqual(toggles.map((item) => item.getAttribute('aria-controls')), panels.map((item) => item.id))
+  await harness.act(() => toggles[0].click())
+  assert.deepEqual(panels.map((item) => item.hidden), [true, false])
+  const remove = harness.container.querySelector('section > button')
+  await assert.rejects(async () => harness.act(async () => remove.click()), /工具栏和图例画布/u)
+})
+
 test('原生路径和独立标签只能接入所在画布登记的边', async (t) => {
   const { ConnectionProvider, ConnectionSurface, ConnectionPath, ConnectionTarget } = await import('./DiagramConnections.jsx')
   const plot = (child) => h(ConnectionProvider, { legend: { nodes, edges, notation: 'dependency' } }, h(ConnectionSurface, null, h('svg', null, child)))
@@ -127,16 +192,18 @@ test('自绘实例只提供图源和几何，点分离标签、按原线和取�
   const harness = await createReactTestHarness(t)
   const { DiagramViewer } = await import('./DiagramViewer.jsx')
   const { ConnectionPath, ConnectionSurface, ConnectionTarget } = await import('./DiagramConnections.jsx')
+  const readingCanvas = createRef()
+  const readingViewport = createRef()
   const renderer = ({ ViewControls }) => h(
     'section',
-    null,
-    h(ViewControls, { label: '审核', zoom: 1, fixedLayoutReason: '固定横向', exportAction: { onClick: () => {} } }),
+    { ref: readingViewport, tabIndex: -1 },
+    h(ViewControls, { label: '审核', zoom: 1, readingCanvas, readingViewport, fixedLayoutReason: '固定横向', exportAction: { onClick: () => {} } }),
     h(
       ConnectionSurface,
       null,
       h(
         'svg',
-        null,
+        { ref: readingCanvas },
         h(ConnectionPath, { edge: edges[0], d: 'M0 0H100' }),
         h(ConnectionTarget, { edgeKey: 'a' }, h('text', null, '批准'))
       )
@@ -160,7 +227,7 @@ test('自绘实例只提供图源和几何，点分离标签、按原线和取�
   assert.equal(find('[data-connection-focus]'), null)
 })
 
-test('图形查看器直接接收业务图即可选线，部分节点开放操作时仍高亮完整端点，打印和无边图不挂图例', async (t) => {
+test('图形查看器直接接收业务图即可选线，部分节点开放操作时仍高亮完整端点，打印不挂操作，无边图保留节点图例', async (t) => {
   const harness = await createReactTestHarness(t)
   const { DiagramViewer } = await import('./DiagramViewer.jsx')
   const graph = buildBusinessFlowMermaid({
@@ -218,12 +285,73 @@ test('图形查看器直接接收业务图即可选线，部分节点开放操�
   const noEdges = buildBusinessFlowMermaid({ nodes, edges: [] })
   await render({ graph: noEdges, nodeLegend: h('span', null, '节点图例') })
   const nodeTarget = find('[data-diagram-legend-target]')
-  assert.equal(nodeTarget.textContent, '节点图例')
+  assert.equal(nodeTarget.textContent, '图例节点图例')
+  assert.ok(nodeTarget.matches('.erp-connections > aside.erp-connections__legend'))
   assert.equal(find('[data-diagram-legend-action]').getAttribute('aria-controls'), nodeTarget.id)
   await harness.act(() => find('[data-diagram-legend-action]').click())
   assert.equal(nodeTarget.hidden, true)
   await render({ graph: noEdges })
-  assert.equal(count('[data-diagram-legend-action], [aria-label="画布图例"], [data-diagram-legend-target]'), 0)
+  assert.equal(count('[data-diagram-legend-action]'), 1)
+  assert.equal(count('[data-diagram-legend-target]'), 1)
+  assert.equal(find('[data-diagram-legend-target]').hidden, true)
+  await harness.act(() => find('[data-diagram-legend-action]').click())
+  assert.match(find('[data-diagram-legend-target]').textContent, /独立节点/u)
+  assert.equal(find('[data-diagram-legend-target]').hidden, false)
+})
+
+test('独立图例在画布分栏内随算例换项，隐藏后换图仍能从同一个按钮恢复', async (t) => {
+  const harness = await createReactTestHarness(t)
+  const { DiagramViewer } = await import('./DiagramViewer.jsx')
+  const readingCanvas = createRef()
+  const readingViewport = createRef()
+  const { ConnectionSurface } = await import('./DiagramConnections.jsx')
+  const renderer = ({ ViewControls, legendItems }) => h(
+    'div',
+    { ref: readingViewport },
+    h(ViewControls, {
+      label: '结余',
+      readingCanvas,
+      readingViewport,
+      zoom: 1,
+      fixedLayoutReason: '固定顺序',
+      onFit: () => {},
+      exportAction: { onClick: () => {} },
+    }),
+    h(ConnectionSurface, { legendItems }, h('svg', { ref: readingCanvas }))
+  )
+  const show = (labels) => harness.render(h(DiagramViewer, {
+    renderer, diagramKind: 'illustration', notation: 'waterfall', legendItems: labels.map((label) => ({ label })),
+  }))
+  await show(['增加', '减少', '结余'])
+  const toggle = harness.container.querySelector('[data-diagram-legend-action]')
+  const target = harness.container.querySelector('[data-diagram-legend-target]')
+  assert.equal(toggle.getAttribute('aria-controls'), target.id)
+  assert.equal(target.hidden, false)
+  assert.ok(target.matches('.erp-connections > aside.erp-connections__legend'))
+  assert.equal(target.closest('.erp-diagram-view-controls'), null)
+  assert.ok(target.parentElement.querySelector('.erp-connections__plot svg'))
+  assert.equal(target.textContent, '图例增加减少结余')
+  await harness.act(() => toggle.click())
+  await show(['增加', '结余'])
+  assert.equal(target.hidden, true)
+  await harness.act(() => toggle.click())
+  assert.equal(target.hidden, false)
+  assert.equal(target.textContent, '图例增加结余')
+  assert.equal(harness.container.querySelectorAll('[data-diagram-legend-target]').length, 1)
+})
+
+test('独立图例必须声明非空且不重复的实际含义', async (t) => {
+  const { DiagramViewer } = await import('./DiagramViewer.jsx')
+  const { ConnectionSurface } = await import('./DiagramConnections.jsx')
+  const renderer = ({ legendItems }) => h(ConnectionSurface, { legendItems }, h('svg'))
+  for (const legendItems of [undefined, [], [{ label: ' ' }], [{ label: '无' }], [{ label: '增加' }, { label: '增加' }]]) {
+    await t.test(JSON.stringify(legendItems) ?? '缺少图例', async (subtest) => {
+      const harness = await createReactTestHarness(subtest)
+      await assert.rejects(async () => harness.render(h(DiagramViewer, {
+        diagramKind: 'illustration', renderer, legendItems,
+      })), /有效图例/u)
+    })
+  }
 })
 
 async function fixture(t) {
@@ -295,7 +423,10 @@ test('按图种区分业务用途，同名连线不跨图种推断，缺项不�
     c4Deployment: '部署连接',
   }
   for (const notation of Object.keys(diagramNotations)) {
-    if (['bars', 'distribution', 'decision'].includes(notation)) continue
+    if (['bars', 'waterfall', 'distribution', 'decision'].includes(notation)) {
+      assert.throws(() => connectionLegendSections(['main'], notation), /图种分类/u)
+      continue
+    }
     assert.ok(titles[notation], notation)
     assert.deepEqual(connectionLegendSections(['main'], notation), [{ label: titles[notation], kinds: ['main'] }])
   }
@@ -382,17 +513,18 @@ test('同一条顺序流支持按路径和符号预览与多选，换分支清�
   const legend = {
     notation: 'bpmn',
     nodes: nodes.map((node) => ({ ...node, kind: 'user' })),
-    edges: edges.slice(0, 2).map((edge, i) => ({ ...edge, kind: 'main', tone: i ? 'idle' : 'reject' })),
-    pathTypes: { reject: { name: '退回', color: 'red' }, idle: { name: '未经过' } },
+    edges: edges.slice(0, 2).map((edge, i) => ({ ...edge, kind: 'main', tone: i ? 'idle' : 'exception' })),
+    pathTypes: bpmnPathTypes,
     symbolTypes: { user: { name: '用户任务', sample: h('svg') } },
   }
-  const rejected = '[data-path-meaning="reject"]'
+  const rejected = '[data-path-meaning="exception"]'
   const main = '[data-line-kind="main"]'
   const user = '[data-symbol-kind="user"]'
   await render(legend)
   assert.equal(get('.erp-connections__other'), null)
   assert.equal(get(main).textContent, '顺序流 2')
-  assert.equal(get(rejected).textContent, '退回 1')
+  assert.equal(get(rejected).textContent, '异常分支 1')
+  assert.equal(get('[role="status"]').textContent, '点选高亮 · 可多选')
   assert.equal(get(user).textContent, '用户任务 3')
   await click(rejected)
   assert.equal(get('[role="status"]').textContent, '已选 1 条')

@@ -5,16 +5,6 @@
   max-width: 100%;
 }
 
-.erp-dev-quality-header {
-  display: flex;
-  gap: 20px;
-  align-items: flex-start;
-  justify-content: space-between;
-  min-width: 0;
-}
-
-.erp-dev-quality-header > div,
-.erp-dev-quality-header .ant-space,
 .erp-dev-quality-shell,
 .erp-dev-quality-content,
 .erp-dev-quality-content > [role='tabpanel'] {
@@ -35,11 +25,6 @@
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-}
-
-.erp-dev-quality-header__icon {
-  color: var(--erp-primary);
-  font-size: 24px;
 }
 
 .erp-dev-quality-shell,
@@ -295,25 +280,6 @@
   overflow-x: auto;
 }
 
-.erp-dev-quality-flow__table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--erp-font-small);
-}
-
-.erp-dev-quality-flow__table :is(th, td) {
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--erp-border);
-  text-align: left;
-  vertical-align: middle;
-}
-
-.erp-dev-quality-flow__table :where(thead) th {
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text-muted);
-  font-weight: 500;
-}
-
 .erp-dev-quality-flow__table :is(th, td):first-child {
   padding-inline-start: 8px;
 }
@@ -390,8 +356,8 @@
 
 .erp-dev-quality-view-search {
   display: flex;
-  flex: 1 1 230px;
-  max-width: min(100%, 360px);
+  flex: 0 1 156px;
+  max-width: 100%;
 }
 
 .erp-dev-quality-view-search .erp-search-input {
@@ -466,32 +432,11 @@
 }
 
 .erp-dev-quality-coverage table {
-  width: 100%;
   min-width: 680px;
-  border-collapse: collapse;
 }
 
 .erp-dev-quality-coverage__na {
   color: var(--erp-text-muted);
-}
-
-.erp-dev-quality-coverage th,
-.erp-dev-quality-coverage td {
-  padding: 6px;
-  border: 1px solid var(--erp-border);
-  text-align: center;
-  vertical-align: middle;
-  overflow-wrap: anywhere;
-}
-
-.erp-dev-quality-coverage tbody th,
-.erp-dev-quality-coverage tbody td {
-  height: var(--erp-row-height);
-  padding-block: var(--erp-table-cell-padding-block);
-}
-
-.erp-dev-quality-coverage thead th {
-  background: var(--erp-surface-bg-soft);
 }
 
 .erp-dev-quality-coverage th:first-child {
@@ -588,6 +533,8 @@
   }
 
   .erp-dev-quality-coverage tbody tr {
+    height: auto;
+    --erp-table-column-shadow: none;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 5px;
@@ -619,14 +566,12 @@
 }
 
 @media (max-width: 600px) {
-  .erp-dev-quality-header,
   .erp-dev-quality-operation__heading,
   .erp-dev-quality-section-heading {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .erp-dev-quality-header > .ant-btn,
   .erp-dev-quality-operation__heading > .ant-btn {
     align-self: flex-start;
   }

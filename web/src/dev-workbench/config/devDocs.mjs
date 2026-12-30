@@ -289,6 +289,11 @@ export function buildDevDocsItems(markdownModules = {}) {
       defaultPinned: PINNED_DEV_DOC_PATHS.includes(path),
       bookmarks: moduleValue?.bookmarks || null,
       sync: moduleValue?.sync ?? null,
+      contractRole: moduleValue?.contract?.contractRole,
+      roleLabel: moduleValue?.contract?.roleLabel,
+      ssotHost: moduleValue?.contract?.ssotHost,
+      probeCount: moduleValue?.contract?.probeCount,
+      probeGroup: moduleValue?.contract?.probeGroup,
       source,
       loadSource,
     })
@@ -503,10 +508,16 @@ export function buildDevDocsDirectoryGraph(tree, folder, matchingDocumentKeys) {
         if (!showDocuments || (matchingDocumentKeys && !matchingDocumentKeys.has(node.key))) continue
         nodes.push({
           key: node.key,
+          docPath: node.item.path,
           type: node.type,
           label: getDevDocsDisplayTitle(node.item.title),
           accessibleLabel: `打开文档 ${node.item.title}`,
           summary: node.item.group,
+          contractRole: node.item.contractRole,
+          roleLabel: node.item.roleLabel,
+          ssotHostLabel: node.item.ssotHost?.label,
+          probeCount: node.item.probeCount ?? 0,
+          sync: node.item.sync,
         })
       }
       edges.push({ from: parentKey, to: node.key })

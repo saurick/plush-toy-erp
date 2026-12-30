@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { writeBaseReleaseEvidenceTestFixture } from "./base-release-evidence-test-fixture.mjs";
+import { writeBaseReleaseEvidenceTestFixture, updateReleaseEvidenceField, closeoutEnvironmentFixture } from "./base-release-evidence-test-fixture.mjs";
 
 import {
   buildReleaseEvidenceCloseoutPlan as buildReleaseEvidenceCloseoutPlanImpl,
@@ -29,30 +29,7 @@ const collectEvidencePath = path.join(
   "scripts/deploy/collect-evidence.sh",
 );
 
-const VALID_ENV = {
-  RELEASE_ID: "20260629T1200-draft",
-  RELEASE_ENVIRONMENT: "demo-133",
-  OPERATOR_ROLE: "release-operator",
-  PRODUCT_COMMIT: "6da29ddcde7b0000000000000000000000000000",
-  SERVER_IMAGE: "registry.example.invalid/plush/server:20260629T1200",
-  SERVER_IMAGE_DIGEST:
-    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  WEB_IMAGE: "registry.example.invalid/plush/web:20260629T1200",
-  WEB_IMAGE_DIGEST:
-    "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-  MIGRATION_BEFORE: "20260601000000",
-  MIGRATION_AFTER: "20260628123354",
-  CREDENTIAL_ROTATION_OPERATION_ID: "123e4567-e89b-42d3-a456-426614174000",
-  BACKUP_ID: "backup-20260629T1200",
-  SOURCE_POSTGRES_DSN: "postgres://release-source.example.invalid/plush",
-  SMOKE_ENDPOINT: "https://erp.example.invalid",
-  SMOKE_BACKEND_URL: "https://backend.example.invalid",
-  MANUAL_ACCEPTANCE_ADMIN_PASSWORD: "admin-secret-distinct",
-  MANUAL_ACCEPTANCE_UAT_PASSWORD: "uat-secret-distinct",
-  MANUAL_ACCEPTANCE_SMS_PHONE: "13800138000",
-  ROLLBACK_TARGET_RELEASE: "20260628T1200-previous",
-  ROLLBACK_TRIGGER_SCENARIO: "smoke failed after activation",
-};
+const VALID_ENV = closeoutEnvironmentFixture();
 
 function writeDraftEvidence(root) {
   const evidenceDir = "deployments/yoyoosun/evidence/releases/2026-06-29";
@@ -74,18 +51,6 @@ function writeDraftEvidence(root) {
   );
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   return { evidenceDir, absoluteDir };
-}
-
-function updateReleaseEvidenceField(evidenceDir, field, value) {
-  const releaseEvidencePath = path.join(evidenceDir, "release-evidence.md");
-  const content = fs.readFileSync(releaseEvidencePath, "utf8");
-  fs.writeFileSync(
-    releaseEvidencePath,
-    content.replace(
-      new RegExp(`^\\| ${field} \\| [^|]+ \\|$`, "m"),
-      `| ${field} | ${value} |`,
-    ),
-  );
 }
 
 function writeToolScripts(root) {

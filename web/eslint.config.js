@@ -61,7 +61,11 @@ function sharedImportRestrictions(owner, business = false) {
   }]
 }
 
-const sharedSyntaxRestrictions = [nativeSelectRestriction, nativeDialogRestriction, tabListRestriction, nativeTableRestriction]
+const screenTableRestriction = {
+  selector: 'JSXOpeningElement[name.name="table"]:has(JSXAttribute[name.name="data-table-lines"][value.value="appearance"])',
+  message: '屏幕数据表使用 AppTable、AppReadTable 或 AppMatrixTable，保留行列语义和统一外观。',
+}
+const sharedSyntaxRestrictions = [nativeSelectRestriction, nativeDialogRestriction, tabListRestriction, nativeTableRestriction, screenTableRestriction]
 
 const sharedControlSyntaxRule = {
   meta: {
@@ -69,6 +73,7 @@ const sharedControlSyntaxRule = {
     schema: [],
     messages: {
       linkAction: '控制台操作复用 ToolbarButton，互斥视图用分段选择。正文引用保留真实地址。',
+      pagination: '完整分页列表须使用共享分页并提供每页条数选择。不分页的完整结果显式传入 false。',
       rawSummary: '标题、提示和正文直接说明对象与结果。精确 JSON 仅用于明确的技术字段、样例或原始凭据。',
       tableAction: '普通记录表通过 recordRowAction 整行查阅，独立操作放在操作区或详情分栏。保留矩阵单元、复制和展开等独立语义。',
       toolbarAction: '控制台操作区的独立按钮统一使用默认尺寸的 ToolbarButton，主动作使用 primary，其他动作使用默认描边。',
@@ -160,8 +165,8 @@ const sharedControlSyntaxRule = {
         : matches(propertyName(prop.computed ? resolveConst(prop.key) : prop.key), prop.value))
     }
     const dateProp = (key, value) => key === 'type' && isDate(value)
-    // 同名组件、属性和无障碍名称都不能证明调用了项目查看器。
-    const isDiagramImport = (component, expected, owner) => {
+    // 同名组件或函数不代表使用了共享实现，按导入来源核对。
+    const isNamedImport = (component, expected, owner) => {
       const target = resolveConst(component)
       const member = target?.type === 'JSXMemberExpression' || target?.type === 'MemberExpression'
       const binding = definitionOf(member ? resolveConst(target.object) : target)
@@ -174,7 +179,32 @@ const sharedControlSyntaxRule = {
         : path.posix.join(path.posix.dirname(file), source)
       return resolved === owner || `${resolved}.jsx` === owner
     }
-    const isSharedViewer = (component) => isDiagramImport(component, 'DiagramViewer', viewer)
+    // 对条件分支分别检查，禁止在共享配置外覆盖条数、换页回调或单页显示。
+    const sharedPagination = (expression, parents = new Set(), allowNone = true) => {
+      const value = resolveConst(expression)
+      if (!value || parents.has(value)) return false
+      const valid = (part, allow = allowNone) => sharedPagination(part, new Set(parents).add(value), allow)
+      if (value.type === 'Literal') return allowNone && value.value === false
+      if (value.type === 'ConditionalExpression') return valid(value.consequent) && valid(value.alternate)
+      if (value.type === 'LogicalExpression' && value.operator === '&&') return valid(value.right)
+      if (value.type === 'ObjectExpression') {
+        const [spread] = value.properties
+        return value.properties.length === 1 && spread.type === 'SpreadElement' && valid(spread.argument, false)
+      }
+      if (value.type !== 'CallExpression') return false
+      const factory = value.callee
+      const fixedSize = (key, field) => key === 'pageSize' && resolveConst(field)?.type === 'Literal'
+      if (hasProps(value.arguments[0], (key, field) =>
+        fixedSize(key, field) || (key === 'pagination' && hasProps(field, fixedSize)))) return false
+      if (workbench && isNamedImport(factory, 'useWorkbenchPagination', 'src/dev-workbench/config/devPagination.mjs')) return true
+      if (file === 'src/dev-workbench/components/DevUIBusinessToolbarExample.jsx' &&
+          isNamedImport(factory, 'createExamplePagination', 'src/dev-workbench/config/devPagination.mjs')) return true
+      return isNamedImport(factory, 'createBusinessTablePagination', 'src/erp/utils/businessPagination.mjs') ||
+        isNamedImport(factory, 'createBusinessTablePagination', 'src/common/utils/pagination.mjs') ||
+        isNamedImport(factory, 'createVisualizationTablePagination', 'src/common/utils/pagination.mjs') ||
+        isNamedImport(factory, 'createWorkCenterTablePagination', 'src/erp/utils/workCenterPagination.mjs')
+    }
+    const isSharedViewer = (component) => isNamedImport(component, 'DiagramViewer', viewer)
     const diagramProp = (component, key) => {
       if (key === 'defaultZoomMode') return isSharedViewer(component)
       return file !== toolbar && /^data-diagram-(?:zoom|layout|fullscreen|export)-action$/u.test(key)
@@ -202,12 +232,12 @@ const sharedControlSyntaxRule = {
       if (hasProps(props, (key) => diagramProp(component, key))) context.report({ node, messageId: 'diagram' })
     }
     // 按传参顺序展开可静态读取的对象。动态数据仍由查看器核对标识、端点和类型。
-    const checkDiagram = (node, component, attributes) => {
+    const checkComponent = (node, component, attributes) => {
       if (file === connections) return
       const tag = propertyName(resolveConst(component))
       const name = buttonName(component)
       const shared = name === 'DiagramViewer' && isSharedViewer(component)
-      if (name === 'ConnectionProvider' && file !== viewer && file !== renderer && isDiagramImport(component, name, connections)) {
+      if (name === 'ConnectionProvider' && file !== viewer && file !== renderer && isNamedImport(component, name, connections)) {
         context.report({ node, messageId: 'diagramWire' })
       }
       const props = new Map()
@@ -220,8 +250,19 @@ const sharedControlSyntaxRule = {
         if (attr.type === 'JSXAttribute') add(attr.name.name, attr.value?.expression ?? attr.value ?? { type: 'Literal', value: true })
         else hasProps(attr.argument, add)
       }
+      const mainList = (name === 'BusinessDataTable' && (file.startsWith('src/erp/') || (workbench && props.has('pagination')))) ||
+        (file.startsWith('src/erp/components/workbench/') && ['Table', 'AppTable'].includes(name))
+      if (mainList && !sharedPagination(props.get('pagination'))) {
+        context.report({ node, messageId: 'pagination' })
+      }
+      if (name === 'VisualizationPagination' && !(
+        isNamedImport(props.get('pageSizeOptions'), 'VISUALIZATION_PAGE_SIZE_OPTIONS', 'src/common/utils/pagination.mjs') ||
+        isNamedImport(props.get('pageSizeOptions'), 'STATISTICS_PAGE_SIZE_OPTIONS', 'src/erp/utils/businessStatistics.mjs')
+      )) {
+        context.report({ node, messageId: 'pagination' })
+      }
       const wireTag = ['line', 'polyline', 'path'].includes(tag) ||
-        (['ConnectionPath', 'ConnectionStroke', 'StaticConnectionPath'].includes(name) && isDiagramImport(component, name, connections)) ||
+        (['ConnectionPath', 'ConnectionStroke', 'StaticConnectionPath'].includes(name) && isNamedImport(component, name, connections)) ||
         (tag === 'g' && node.parent?.children?.some((child) =>
           ['path', 'line', 'polyline'].includes(child.openingElement?.name.name)))
       if (['data-graph-edge', 'data-graph-wire', 'data-connection-label', 'data-connection-focus', 'data-edge-active', 'data-connection-action'].some((key) => props.has(key)) ||
@@ -298,7 +339,7 @@ const sharedControlSyntaxRule = {
             context.report({ node, messageId: 'linkAction' })
           }
         }
-        checkDiagram(node, node.name, node.attributes)
+        checkComponent(node, node.name, node.attributes)
       },
       JSXAttribute: (node) => {
         const key = node.name.name
@@ -313,7 +354,7 @@ const sharedControlSyntaxRule = {
       CallExpression: (node) => {
         if (buttonName(node.callee) !== 'createElement') return
         checkProps(node, node.arguments[0], node.arguments[1])
-        checkDiagram(node, node.arguments[0], [{ argument: node.arguments[1] }])
+        checkComponent(node, node.arguments[0], [{ argument: node.arguments[1] }])
       },
       JSXMemberExpression: checkSearch,
       MemberExpression: checkSearch,
@@ -507,6 +548,18 @@ export default [
     files: [owner],
     rules: { 'no-restricted-imports': sharedImportRestrictions(owner, owner.startsWith('src/erp/')) },
   })),
+  {
+    // 原生屏幕表的实现边界。进度看板保留紧凑单元和窄屏转卡片的专用布局。
+    files: [
+      'src/common/components/table/AppReadTable.jsx',
+      'src/common/components/table/TableStickyHeader.jsx',
+      'src/erp/components/business-list/BusinessLineTable.jsx',
+      'src/erp/components/business-visualizations/ProgressCompactContent.jsx',
+      'src/erp/components/business-visualizations/ProgressDetailRecords.jsx',
+      'src/erp/components/business-visualizations/ProductionProcessProgress.jsx',
+    ],
+    rules: { 'no-restricted-syntax': ['error', ...sharedSyntaxRestrictions.filter((rule) => rule !== screenTableRestriction)] },
+  },
   {
     files: ['src/common/components/navigation/SlidingTabList.jsx'],
     rules: {

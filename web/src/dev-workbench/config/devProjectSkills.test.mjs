@@ -13,8 +13,11 @@ import {
 } from './devProjectSkills.mjs'
 import { buildDevDocsItems } from './devDocs.mjs'
 import { buildProjectRules, filterProjectRules, projectRuleSkillLocation } from './devProjectSkillsRules.mjs'
-import { PROJECT_RULES_LOCATION, resolveEngineeringDocumentView } from './devWorkspaceDocumentViews.mjs'
-import { filterAgentTasks, NODE_RULES_REFERENCE, readAgentRoles } from './devProjectSkillsRoles.mjs'
+import { extractMarkdownAnchorIds } from '../../common/components/markdown/anchors.mjs'
+import { filterHarnessChecks, harnessChecks, harnessDomains, harnessNode } from './devProjectSkillsHarness.mjs'
+import { resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
+import { PROJECT_RULES_LOCATION, HARNESS_LOCATION } from './devWorkspaceDocumentViews.mjs'
+import { filterAgentTasks, NODE_RULES_REFERENCE, readAgentRoles, roleFlow, roleFlowBrains, roleFlowModes } from './devProjectSkillsRoles.mjs'
 import { resolveDevDocsMarkdownHref } from '../pages/devDocsNavigation.mjs'
 
 const skills = [
@@ -183,7 +186,7 @@ test('图例与实际连线共用主线、条件和回接分类，停止点与�
   assert.equal(nodes.filter(({ symbol }) => symbol === 'end').length, 2)
   assert.equal(nodes.filter(({ symbol }) => symbol === 'start').length, 1)
   assert.deepEqual(original.map(({ tone, label }) => [tone, label]), [
-    ['main', '可继续'], ['branch', '缺少依据'], ['main', '通过'], ['recovery', '复核'],
+    ['main', '可继续'], ['condition', '缺少依据'], ['main', '通过'], ['return', '复核'],
   ])
   assert.equal(chart, buildProjectSkillReadingChart(topics[0]))
   assert.deepEqual(original.map(({ key }) => key), topics[0].edges.map(({ key }) => key))
@@ -291,67 +294,74 @@ test('agent roles reflect changes to the collaboration Skill and reject ambiguou
   const cli = readFileSync(new URL('../../../../scripts/qa/business-map.mjs', import.meta.url), 'utf8')
   assert.ok(cli.includes(`${NODE_RULES_REFERENCE.path}#${NODE_RULES_REFERENCE.headingId}`))
   assert.ok(cli.includes('--rules'))
-  assert.ok(roles.boundaryRule.includes('百分比额度'))
-  assert.ok(roles.boundaryRule.includes('严禁 Codex 调用 Gemini'))
+  assert.match(roles.boundaryRule, /仅 Gemini.*开关开启且有百分比额度.*单向调本机 Codex.*单一写入者.*高风险、新模块、迁移与高保真转开发.*只读审计反例.*审施合一.*硬反例停写上报.*限 1 轮/u)
+  assert.match(roles.boundaryRule, /脏改动.*index\.lock.*迁移、Git 和发布分别核实授权/u)
+  assert.match(source, /施工前源码反例审计（Preflight Audit）.*无锁.*百分比额度 > 0%.*Neon.*高保真转开发.*只读 Codex.*Schema.*状态机.*并发锁.*事务一致性.*共享控件.*Sol.*无冲突同线程直接实施.*限 1 轮.*未收敛.*交负责人/u)
+  assert.match(source, /本地工具连续 3 步未收口即硬熔断/u)
+  assert.match(source, /关闭或状态未知时不查额度、不调用 Codex.*已开始任务自然结束.*原写入者退出.*仅排查或仅准跑测时不改代码/u)
+  assert.doesNotMatch(source, /Carbon 独立制作|极小微调.*直办|各自可独立完成布局/u)
+  assert.match(roles.codexRule, /按需时低风险任务默认单代理.*独立复核.*火力全开.*并行委派.*关闭时.*子代理默认继承会话模型和推理档位.*新会话.*已有会话/u)
+  assert.match(roles.geminiRule, /Carbon\/Neon 双主脑.*Carbon 起手只做规划定界、反例裁决与只读终审.*Neon 起手可直出高保真.*免套娃.*手切 Carbon.*本地 3 步硬熔断/u)
   assert.deepEqual(roles.entryRoutes.map(({ entry }) => entry), ['Gemini 起手', 'Codex 起手'])
-  assert.ok(roles.entryRoutes.every((route) => route.planning && route.delivery && route.review && route.boundary))
-  assert.ok(roles.entryRoutes[0].boundary.includes('百分比额度'))
-  assert.ok(roles.entryRoutes[1].boundary.includes('严禁直接或间接调用 Gemini'))
-  assert.match(roles.entryRoutes[0].review, /默认只读.*分级.*反例.*写入授权.*唯一写入者.*阻塞与严重问题/u)
-  assert.match(roles.entryRoutes[0].delivery, /写入授权.*唯一写入者/u)
-  const [gemini] = roles.entryRoutes
-  assert.match(gemini.scope, /全场景/u)
-  assert.match(gemini.planning, /问答、评估、审查默认只读.*获准实施、修复或跑测.*无锁.*百分比额度 > 0%.*自动派单/u)
-  assert.match(gemini.delivery, /本机 Codex.*write: true.*多文件.*数据库迁移.*自动化回归.*Gemini 停写等待/u)
-  assert.match(gemini.delivery, /独立高保真原型.*可视化.*1–2 处极小文案或样式微调.*Gemini.*本地实测/u)
-  assert.match(gemini.boundary, /0% 默认不调.*用户明确指定.*自动降级.*Gemini.*本地完成并实测.*注明额度状态/u)
-  assert.match(gemini.review, /Codex 验证后.*Gemini 只读复核 git diff.*门禁回执.*真实画面.*同一 Codex 会话续修/u)
-  assert.match(gemini.review, /Gemini 自改正式代码.*有额度.*自动.*只读 codex_review/u)
-  assert.match(roles.boundaryRule, /无锁.*> 0%.*授权自动覆盖.*write: true.*无需另行点名/u)
-  assert.match(roles.boundaryRule, /百分比额度归零默认不调，除非用户明确指定无额度仍调用/u)
-  const codex = roles.entryRoutes[1]
-  assert.match(codex.scope, /全场景/u)
-  assert.match(codex.delivery, /独立.*高保真交互原型.*可视化.*同宽实测.*获准实施.*仅获跑测授权时不改代码/u)
-  assert.ok(roles.tasks.every(({ codex, gemini }) => codex && gemini))
-  assert.equal(roles.tasks.filter(({ category }) => category === '产品').length, 4)
-  assert.equal(roles.tasks.filter(({ category }) => category === '工程').length, 12)
-  assert.equal(roles.tasks.filter(({ decision }) => decision === '常规').length, 11)
-  const joint = roles.tasks.filter(({ decision }) => decision === '联合')
-  assert.equal(joint.length, 5)
-  assert.ok(joint.every(({ gemini }) => gemini.startsWith('仅负责人切入时')))
-  const prototypes = roles.tasks.filter(({ name }) => name.includes('高保真'))
-  assert.equal(prototypes.length, 1)
-  for (const route of ['codex', 'gemini']) assert.match(prototypes[0][route], /独立制作高保真交互原型.*同宽实测/u)
-  assert.match(prototypes[0].recovery, /转正式实现另核授权/u)
-  const first = roles.tasks[0]
-  assert.match(roles.webRule, /仅用户明确指定时使用 Pro/u)
-  assert.equal(roles.tasks.filter((task) => task.effort === 'Pro').length, 0)
-  const taskFor = (keyword) => roles.tasks.find(({ name }) => name.includes(keyword))
-  assert.match(taskFor('页面布局').chat, /重要交互取舍.*定稿前.*独立比较.*出稿须用户明确指定/u)
-  assert.match(taskFor('大范围代码梳理').gemini, /获准.*无锁、有额度.*自动派单并停写等待/u)
-  assert.match(taskFor('浏览器自动化测试').codex, /仅获跑测授权时不改代码/u)
-  assert.match(taskFor('本地独立代码审查').codex, /默认只读.*跨模块/u)
-  assert.match(taskFor('正式前后端开发').gemini, /派本机 Codex.*停写等待.*独立复核/u)
-  assert.match(taskFor('固定版本正式验收').gemini, /负责人转 Codex 会话/u)
-  for (const keyword of ['视觉验收', '本地独立代码审查']) {
-    const task = taskFor(keyword)
-    assert.match(task.gemini, /默认只读.*写入授权.*唯一写入者.*源码.*阻塞与严重问题/u)
-    assert.match(task.end, /当前写入者.*分级问题与反例|分级问题与反例.*当前写入者/u)
+  const [gemini, codex] = roles.entryRoutes
+  assert.match(gemini.scope, /Carbon\/Neon 双主脑.*Carbon 起手.*禁写高保真.*Neon 起手.*直出高保真.*免套娃.*3 步硬熔断.*本机验证交 Helium/u)
+  assert.match(gemini.planning, /先核调用开关，开启才查百分比额度.*高风险、新模块、迁移、Neon 高保真.*只读 Codex.*审施合一.*无冲突同线程实施.*硬反例停写上报.*限 1 轮.*交负责人/u)
+  assert.match(gemini.delivery, /停写等待.*Helium codex-worker 零轮询.*本机 Codex 独占改码.*write: true.*沙箱外.*DB.*门禁.*截图交 Helium/u)
+  assert.match(gemini.review, /差异、门禁回执与实页图.*当前主脑（Carbon\/Neon）只读终审.*仍获准.*原 Codex 会话续修.*仅用户指定或高风险确需.*只读 codex_review/u)
+  assert.doesNotMatch(gemini.review, /有额度自动调|自改正式代码后.*自动调/u)
+  assert.match(gemini.boundary, /无网页预授权.*关闭或未知不查额度、不调 Codex.*额度不明不调.*0% 默认不调.*用户明确指定.*降级说明状态.*Neon.*Helium.*负责人转 Codex 会话/u)
+  assert.match(codex.scope, /独立.*高保真原型与可视化.*同宽实测/u)
+  assert.match(codex.planning, /两端问答、评估和审查默认只读.*按授权邀网页评审/u)
+  assert.match(codex.delivery, /两端审查先核实源码.*仅获写入授权且为唯一写入者.*直修阻塞与严重问题/u)
+  assert.match(codex.review, /分级问题与反例交当前写入者.*固定版本送网页验收.*跨模块覆盖/u)
+  assert.match(codex.boundary, /严禁直接或间接调用 Gemini.*不唤醒会话/u)
+
+  assert.deepEqual(roles.tasks.map(({ name, decision, category, effort }) => [name, decision, category, effort]), [
+    ['需求梳理与产品规划', '常规', '产品', 'Pro'],
+    ['页面布局与交互方案比较', '常规', '产品', '按需'],
+    ['高保真交互原型与视觉验收', '常规', '产品', '不介入'],
+    ['代码梳理与任务拆解', '常规', '工程', '不介入'],
+    ['独立代码审查与跨模块排查', '常规', '工程', '不介入'],
+    ['正式前后端开发与工程落地', '常规', '工程', '按需'],
+    ['浏览器自动化测试与调试', '常规', '工程', '按需'],
+    ['Git 收口、迁移与发布核验', '常规', '工程', '按需'],
+    ['核心架构与高风险迁移决策', '联合', '工程', 'Pro'],
+    ['核心架构最终评审', '联合', '工程', 'Pro'],
+    ['重大业务闭环发布前终审', '联合', '工程', 'Pro'],
+  ])
+  for (const task of roles.tasks) {
+    if (task.decision === '联合') assert.match(task.gemini, /^仅负责人切入时/u)
+    for (const field of ['codex', 'gemini', 'chat', 'start', 'end', 'evidence', 'recovery']) {
+      const text = task[field]
+      if (field === 'chat' && task.effort === '不介入') {
+        assert.equal(text, '本地完成')
+        continue
+      }
+      assert.ok(text.length >= 14 && text.length <= 28, `${task.name} / ${field} · ${text}`)
+      assert.doesNotMatch(text, /默认只读|唯一写入者|停写等待|仅准跑测|(?:^|\s)(?:Medium|High|XHigh|Max|Pro)(?:\s|$)/iu)
+      assert.ok(!text.includes(roles.model))
+    }
   }
-  for (const [keyword, decision, category, effort] of [
-    ['需求讨论', '常规', '产品', 'High'], ['领域边界方案评审', '常规', '工程', 'High'],
-    ['固定版本正式验收', '常规', '工程', 'XHigh'], ['页面布局', '常规', '产品', '按需'],
-    ['高保真交互原型', '常规', '产品', '不介入'], ['视觉验收', '常规', '产品', '不介入'],
-    ['大范围代码梳理', '常规', '工程', '不介入'], ['本地独立代码审查', '常规', '工程', '不介入'],
-    ['前后端开发', '常规', '工程', '按需'], ['浏览器自动化测试', '常规', '工程', '按需'],
-    ['Git 收口', '常规', '工程', '按需'], ['重大业务决策', '联合', '工程', 'XHigh'],
-    ['核心架构最终评审', '联合', '工程', 'Max'], ['高风险决策', '联合', '工程', 'XHigh'],
-    ['重大业务闭环终审', '联合', '工程', 'XHigh'], ['多轮未解决', '联合', '工程', 'XHigh'],
-  ]) {
-    assert.equal(taskFor(keyword).decision, decision, keyword)
-    assert.equal(taskFor(keyword).category, category, keyword)
-    assert.equal(taskFor(keyword).effort, effort, keyword)
-  }
+  const [first, layout, prototype, breakdown, review, development, automation, release] = roles.tasks
+  assert.equal(roles.defaultEffort, 'Pro')
+  assert.match(roles.webRule, /用户指定优先.*按需介入.*沿用网页默认档.*不自动购买额度/u)
+  const defaultRow = '| 网页默认档 | Pro |'
+  const changedDefault = readAgentRoles(source.replace(defaultRow, '| 网页默认档 | Max |'))
+  assert.equal(changedDefault.defaultEffort, 'Max')
+  assert.deepEqual(changedDefault.tasks, roles.tasks.map((task) =>
+    task.effort === 'Pro' ? { ...task, effort: 'Max' } : task))
+  assert.match(first.gemini, /Carbon\/Neon定边界.*高风险派Codex审反例/u)
+  assert.match(layout.chat, /重要交互取舍.*定稿前.*独立比较.*出稿须用户明确指定/u)
+  assert.match(layout.gemini, /Carbon定布局派Neon.*Neon起手直调并实测/u)
+  assert.match(prototype.codex, /独立制作高保真.*同宽实测/u)
+  assert.match(prototype.gemini, /Carbon派Neon编码.*Neon起手直出原型并实测/u)
+  assert.match(prototype.recovery, /转正式实现另核授权/u)
+  assert.match(breakdown.gemini, /Carbon\/Neon定界.*Codex\/Helium查码/u)
+  assert.match(review.codex, /源码.*跨模块.*反例/u)
+  assert.match(review.gemini, /Codex\/Helium初筛.*Carbon\/Neon裁决/u)
+  assert.match(development.gemini, /Codex 审施合一独占改码.*Helium 跑本机门禁/u)
+  assert.match(automation.gemini, /Codex\/Helium跑测.*Carbon\/Neon终审/u)
+  assert.match(release.gemini, /授权、基线与恢复条件.*门禁.*回执/u)
   assert.match(roles.model, /Astra$/u)
   const modelRow = `| 网页模型 | ${roles.model} |`
   const geminiSettingRow = `| Gemini | ${roles.geminiRule} |`
@@ -364,7 +374,7 @@ test('agent roles reflect changes to the collaboration Skill and reject ambiguou
   const updated = readAgentRoles(source.replace(first.evidence, '新版交付依据'))
   assert.equal(updated.tasks[0].evidence, '新版交付依据')
   const row = source.split('\n').find((line) => line.startsWith(`| ${first.name} |`))
-  const geminiTaskRow = source.split('\n').find((line) => line.startsWith('| 本地独立代码审查与跨模块排查 |'))
+  const geminiTaskRow = source.split('\n').find((line) => line.startsWith(`| ${review.name} |`))
   const geminiRouteRow = source.split('\n').find((line) => line.startsWith('| Gemini 起手 |'))
   for (const broken of [
     source.replace(row, `${row}\n${row}`),
@@ -372,12 +382,15 @@ test('agent roles reflect changes to the collaboration Skill and reject ambiguou
     source.replace(row, row.replace(first.chat, '')),
     source.replace(row, row.replace(first.gemini, '')),
     source.replace(row, row.replace(first.codex, '')),
-    source.replace(row, row.replace(first.effort, 'Pro')),
-    ...['按需', 'Medium', 'High', 'XHigh', 'Max', 'Pro'].map((effort) =>
+    source.replace(defaultRow, ''),
+    source.replace(defaultRow, '| 网页默认档 | 按需 |'),
+    source.replace(defaultRow, '| 网页默认档 | 未知 |'),
+    source.replace(row, row.replace('| 产品 | 默认 |', '| 产品 | 未知 |')),
+    ...['按需', '默认', 'Medium', 'High', 'XHigh', 'Max', 'Pro'].map((effort) =>
       source.replace(geminiTaskRow, geminiTaskRow.replace('| 工程 | 不介入 |', `| 工程 | ${effort} |`))),
-    source.replace('| 工程 | Max |', '| 工程 | 按需 |'),
-    source.replace('| 工程 | Max |', '| 工程 | 不介入 |'),
-    source.replace('| 工程 | Max |', '| 工程 | Pro |'),
+    source.replace('| 工程 | 默认 |', '| 工程 | 按需 |'),
+    source.replace('| 工程 | 默认 |', '| 工程 | 不介入 |'),
+    source.replace('| 工程 | 默认 |', '| 工程 | 未知 |'),
     source.replace('| 工程 | 按需 |', '| 工程 | 不介入 |'),
     source.replace('| 联合裁定 |', '| 未知设置 |'),
     source.replace('id="entry-routes"', 'id="missing-routes"'),
@@ -396,26 +409,74 @@ test('agent roles reflect changes to the collaboration Skill and reject ambiguou
   ]) assert.equal(readAgentRoles(broken), null)
 })
 
+test('协作流程保留冲突裁决、同线程回修、Carbon/Neon 双主脑与无 Codex 降级路径', () => {
+  assert.deepEqual(roleFlowBrains.map(({ value }) => value), ['Carbon', 'Neon'])
+  assert.deepEqual(roleFlowModes.map(({ value }) => value), ['audit', 'routine', 'local'])
+  for (const { value: brain } of roleFlowBrains) {
+    const neon = brain === 'Neon'
+    for (const { value } of roleFlowModes) {
+      const { nodes, edges } = roleFlow(value, brain)
+      const ids = nodes.map(({ id }) => id)
+      assert.equal(new Set(ids).size, nodes.length)
+      assert.ok(nodes.every(({ entry, model, stop, output }) => entry && model && stop && output))
+      assert.equal(nodes[0].model, brain)
+      assert.match(nodes[0].stop, neon ? /连续 3 步未收口即下放/u : /不写高保真.*连续 3 步未收口即下放/u)
+      assert.ok(edges.every(([from, to, label]) => ids.includes(from) && ids.includes(to) && label))
+      const links = edges.map(([from, to]) => [from, to])
+      if (value === 'local') {
+        if (neon) {
+          assert.deepEqual(ids, ['plan', 'verify', 'review'])
+          assert.deepEqual(links, [['plan', 'verify'], ['verify', 'review'], ['review', 'plan']])
+        } else {
+          assert.deepEqual(ids, ['plan', 'local', 'verify', 'review'])
+          assert.deepEqual(links, [['plan', 'local'], ['local', 'verify'], ['verify', 'review'], ['review', 'local']])
+        }
+        assert.ok(nodes.every(({ model }) => !model.includes('Codex')))
+        continue
+      }
+      assert.deepEqual(links, [
+        ['plan', 'prepare'], ['prepare', 'audit'], ['audit', 'code'], ['audit', 'judge'],
+        ['judge', 'code'], ['code', 'verify'], ['verify', 'review'], ['review', 'code'],
+      ])
+      const stage = (id) => nodes.find((node) => node.id === id)
+      assert.equal(stage('prepare').model, neon || value === 'routine' ? 'Helium' : 'Neon / Helium')
+      assert.match(stage('audit').hint, value === 'audit' ? /只读/u : /审施合一.*同线程/u)
+      assert.match(stage('judge').stop, neon ? /限 1 轮.*手切 Carbon/u : /限 1 轮.*交负责人/u)
+      assert.match(stage('code').stop, /Helium codex-worker 零轮询/u)
+      assert.equal(stage('verify').model, 'Helium')
+      assert.equal(stage('review').model, brain)
+    }
+  }
+})
+
 test('分工检索按完整词核对档位与参与方式，保留其他字段的组合搜索', () => {
   const roles = readAgentRoles(readFileSync(new URL('../../../../.agents/skills/plush-chat-collaboration/SKILL.md', import.meta.url), 'utf8'))
   const find = (keyword, view = '') => filterAgentTasks(roles, view, keyword)
-  for (const [effort, count] of [['High', 2], ['XHigh', 5], ['Max', 1], ['按需', 4], ['不介入', 4]]) {
+  for (const [effort, count] of [['Pro', 4], ['按需', 4], ['不介入', 3]]) {
     const matches = find(effort.toLowerCase())
     assert.equal(matches.length, count, effort)
     assert.ok(matches.every((task) => task.effort === effort))
     assert.deepEqual(find(effort, 'Codex'), matches)
     assert.deepEqual(find(effort, 'Gemini'), [])
   }
-  assert.deepEqual(find('  产品   HIGH  ').map((task) => task.name), ['需求讨论、业务梳理与产品规划'])
-  assert.deepEqual(find('独立比较 按需').map((task) => task.name), ['页面布局、交互设计与方案比较'])
+  assert.deepEqual(find('  产品   PRO  ').map((task) => task.name), ['需求梳理与产品规划'])
+  assert.deepEqual(find('独立比较 按需').map((task) => task.name), ['页面布局与交互方案比较'])
   assert.deepEqual(find('High XHigh'), [])
   assert.deepEqual(find('不介入 自动化'), [])
-  assert.deepEqual(find('Pro'), [])
-  const withOverrideNote = { ...roles, tasks: [{ ...roles.tasks[0], chat: '用户明确指定时才用 Pro' }] }
-  assert.deepEqual(filterAgentTasks(withOverrideNote, '', 'pro'), [])
-  assert.equal(filterAgentTasks(withOverrideNote, '', '明确指定').length, 1)
-  assert.equal(find('XHigh', '联合').length, 4)
-  assert.equal(find(roles.model).length, 8)
+  assert.deepEqual(find('Astra Pro'), find(roles.model))
+  assert.deepEqual(find('Pro 按需'), [])
+  const mixed = {
+    ...roles,
+    tasks: [
+      { ...roles.tasks[0], effort: 'XHigh', chat: '用户指定 Pro 时调整' },
+      { ...roles.tasks[1], effort: 'High' },
+    ],
+  }
+  assert.deepEqual(filterAgentTasks(mixed, '', 'pro'), [])
+  assert.deepEqual(filterAgentTasks(mixed, '', 'high'), [mixed.tasks[1]])
+  assert.deepEqual(filterAgentTasks(mixed, '', '用户指定'), [mixed.tasks[0]])
+  assert.equal(find('Pro', '联合').length, 3)
+  assert.equal(find(roles.model).length, 4)
   assert.deepEqual(find(roles.model, 'Gemini'), [])
   assert.equal(find('高保真', 'Gemini').length, 1)
 })
@@ -605,7 +666,7 @@ test('project rules bind each scenario to the current AGENTS paragraph and a val
       return { name, topics: inspectProjectSkillExecutionGuides(markdown).topics }
     })
   const rows = buildProjectRules(source, catalog)
-  assert.equal(resolveEngineeringDocumentView(new URLSearchParams('view=rules')), PROJECT_RULES_LOCATION)
+  assert.equal(resolveDevWorkspaceTool('/__dev/project-skills', '?view=rules').view.label, '项目规则')
   assert.equal(new Set(rows.map(({ id }) => id)).size, rows.length)
   assert.deepEqual(filterProjectRules(rows, 'issues', ''), [])
   for (const row of rows) {
@@ -629,19 +690,33 @@ test('project rules bind each scenario to the current AGENTS paragraph and a val
   assert.match(projectRuleSkillLocation(reading), /skill=plush-workbench-visualization&topic=visual-review&step=verify/u)
   const lostRule = buildProjectRules(source.replace('禁止让人解读机器输出才能判断', '待核实'), catalog)
   assert.deepEqual(filterProjectRules(lostRule, 'issues', '').map((row) => row.id), [reading.id])
-  assert.deepEqual(filterProjectRules(rows, '', '数据库迁移').map((item) => item.id), ['migration'])
+  // 共享工作区原文还规定了数据库迁移的串行互斥。
+  assert.deepEqual(filterProjectRules(rows, '', '数据库迁移').map((item) => item.id), ['migration', 'collaboration'])
+  assert.deepEqual(filterProjectRules(rows, 'delivery', '数据库迁移').map((item) => item.id), ['migration'])
   assert.equal(filterProjectRules(rows, 'implementation', 'Git 提交').length, 0)
   assert.ok(filterProjectRules(rows, 'collaboration', 'worktree').some(({ id }) => id === 'collaboration'))
+  const validation = rows.find(({ id }) => id === 'validation')
+  assert.match(validation.cells[0].label, /复用有效证据.*冲突、失效或覆盖不足.*复验/u)
+  assert.match(validation.sources.map(({ text }) => text).join(' '), /同版同范围同状态.*有效证据.*按影响补查复验.*正式门禁照常执行/u)
+  for (const clause of ['优先复用同版同范围同状态的有效证据', '证据冲突、失效或覆盖不足时按影响补查复验']) {
+    const changed = buildProjectRules(source.replace(clause, '待核实'), catalog)
+    assert.deepEqual(filterProjectRules(changed, 'issues', '').map(({ id }) => id), ['validation'])
+  }
   const collaboration = rows.find(({ id }) => id === 'collaboration')
   assert.ok(collaboration.cells.every((cell) => !cell.missing))
-  assert.match(collaboration.cells[0].label, /共用 main，单一写入者.*两端均可独立做高保真原型.*Gemini 起手时.*百分比额度.*单向调用本机 Codex/u)
-  assert.match(source, /本轮实施、修复或跑测授权自动覆盖.*本机 Codex.*write: true.*唯一写入者.*仅准跑测时只跑测/u)
-  assert.match(source, /派单期间 Gemini 停写等待.*只读复核.*git diff.*同一 Codex 会话续修.*只读 `codex_review`/u)
-  assert.match(collaboration.cells[0].label, /无锁.*自动单向调用.*停写等待并复核/u)
-  assert.match(collaboration.cells[1].label, /零额度默认由 Gemini 本地完成.*用户明确指定/u)
-  assert.match(collaboration.cells[2].label, /严禁 Codex 调用 Gemini/u)
+  assert.match(collaboration.cells[0].label, /共用 main，单会话内单一写入者.*互不重叠模块可并行.*热点模块或共享生成物排队.*Gemini 双主脑.*Carbon 起手.*Neon\/Codex.*Neon 起手.*直出高保真.*免套娃.*3 步硬熔断.*本机验证交 Helium/u)
+  assert.match(source, /Gemini 起手支持双主脑.*Carbon 起手只做讨论规划、交互规格、反例裁决与只读终审.*Neon 起手统筹定界终审并可直接产出高保真原型.*免套娃派 Neon.*本地工具连续 3 步未收口即硬熔断下放.*刷库、服务端口、门禁锁与截图交 Helium/u)
+  assert.match(source, /开启、无锁且 Codex 百分比额度 > 0%.*本轮实施、修复或跑测授权自动覆盖.*本机 Codex.*write: true.*唯一写入者.*仅排查或仅准跑测时不改代码/u)
+  assert.match(source, /高风险、新模块、迁移或 Neon（含起手直出与子代理产出）高保真转开发前先派只读 Codex.*施工前源码反例审计.*审施合一.*无冲突同线程实施.*硬反例停写上报当前主脑.*限 1 轮.*手切 Carbon/u)
+  assert.match(source, /派单期间本会话 Gemini 停写等待.*只读复核.*git diff.*同一 Codex 会话续修.*仅用户指定或高风险确需独立复核.*只读 `codex_review`/u)
+  assert.match(collaboration.cells[1].label, /开关开启、无锁且百分比额度 > 0%.*单向委派本机 Codex.*关闭或未知不查额度、不调用.*零额度须用户明确指定.*Neon 或 Helium/u)
+  assert.match(source, /关闭或未知时不查额度、不调用 Codex.*已开始任务自然结束/u)
+  assert.match(collaboration.cells[2].label, /只读源码反例审计.*审施合一.*硬反例停写上报.*限 1 轮.*手切 Carbon.*严禁 Codex 调用 Gemini/u)
   assert.deepEqual(collaboration.cells[2].sources.map(({ heading }) => heading), ['Git 与交接', '个人开发方式与工作区'])
-  for (const phrase of ['均可统筹产品与工程全场景', '严禁 Codex 调用 Gemini', '确认 Codex 仍有百分比额度时单向调用本机 Codex']) {
+  const punctuation = source.replace('main`，单会话', 'main`。单会话')
+  assert.deepEqual(filterProjectRules(buildProjectRules(punctuation, catalog), 'issues', ''), [])
+  for (const phrase of ['单会话内单一写入者', '互不重叠模块默认免 Worktree 并行直跑', 'Worktree 须明确授权', 'Carbon 起手只做讨论规划', 'Neon 起手统筹定界终审并可直接产出高保真原型', '3 步未收口即硬熔断下放', '严禁 Codex 调用 Gemini',
+    '开启、无锁且 Codex 百分比额度 > 0%', '施工前源码反例审计', '常规实施审施合一', 'Neon 起手可提示手切 Carbon']) {
     const changed = buildProjectRules(source.replace(phrase, '待核实'), catalog)
     assert.deepEqual(filterProjectRules(changed, 'issues', '').map(({ id }) => id), ['collaboration'])
   }
@@ -656,4 +731,50 @@ test('project rules bind each scenario to the current AGENTS paragraph and a val
   assert.ok(buildProjectRules(source, []).every((row) => row.issue && !row.branches.length && !projectRuleSkillLocation(row)))
   assert.equal(rows.find(({ id }) => id === 'git').destination.purpose, '查阅')
   assert.equal(rows.find(({ id }) => id === 'changes').destination.purpose, '登记')
+})
+
+test('CLI 映射只列已登记的只读命令，核对来源锚点和质量验证落点', () => {
+  assert.equal(harnessNode.label, 'CLI 契约与门禁 Harness')
+  assert.equal(HARNESS_LOCATION, '/__dev/project-skills?view=harness')
+  assert.equal(PROJECT_RULES_LOCATION, '/__dev/project-skills?view=rules')
+  const parity = 'node scripts/qa/business-map.mjs --erp-parity'
+  assert.deepEqual(harnessChecks.map(({ id, commands }) => [id, ...commands]), [
+    ['nodes', NODE_RULES_REFERENCE.command],
+    ['view-ownership', 'node scripts/qa/run-test-gate.mjs --kind node --label dev-view-ownership -- node --test web/src/dev-workbench/config/devViewOwnership.test.mjs'],
+    ['parity', parity], ['formulas', parity],
+    ['skills', 'node scripts/qa/skill-health.mjs', 'node scripts/qa/check-source-probes.mjs'], ['rules', 'bash scripts/qa/agents-size.sh'],
+    ['contracts', 'node scripts/gen-public-contracts.mjs --check'], ['layout', 'pnpm --dir web css'],
+    ['migration', 'bash scripts/qa/db-guard.sh', 'make -C server migrate_check'],
+    ['git', 'GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --cached --name-only'],
+  ])
+  assert.equal(harnessChecks.find((row) => row.id === 'contracts').related.to, '/__dev/integration?view=changes')
+  for (const row of harnessChecks) {
+    assert(row.constraint && row.example && row.inspect && row.gate)
+    assert(!Object.hasOwn(row, 'status'))
+    assert(harnessDomains.some(({ value }) => value && value === row.domain))
+    if (row.source.path) {
+      const doc = readFileSync(new URL(`../../../../${row.source.path}`, import.meta.url), 'utf8')
+      if (row.source.headingId) assert(extractMarkdownAnchorIds(doc).has(row.source.headingId), row.source.path)
+    }
+    for (const target of [row.source, row.related, row.evidence].filter((item) => item?.to)) {
+      assert(target.to.startsWith('/__dev/'))
+      const { pathname, search } = new URL(target.to, 'http://localhost')
+      const { tool, view } = resolveDevWorkspaceTool(pathname, search)
+      if (target === row.evidence) {
+        assert.equal(tool.areaKey, 'quality')
+        assert(target.label.endsWith(view.label), row.id)
+      }
+    }
+  }
+})
+
+test('CLI 映射支持跨列检索、领域交集和无匹配结果', () => {
+  const ids = (domain, q) => filterHarnessChecks(domain, q).map((row) => row.id)
+  assert.deepEqual(ids('model', 'ERP-PARITY  公式'), ['formulas'])
+  assert.deepEqual(ids('model', 'ERP-PARITY'), ['parity', 'formulas'])
+  assert.deepEqual(ids('guidance', 'AGENTS.md 32'), ['rules'])
+  assert.deepEqual(ids('', 'commit-scope.py'), ['git'])
+  assert.deepEqual(ids('delivery', 'CSS'), [])
+  assert.deepEqual(ids('unknown', ''), [])
+  assert.deepEqual(ids('', '不存在的约束'), [])
 })

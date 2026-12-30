@@ -13,23 +13,26 @@ import { useDevWorkspaceNavigation } from '../../components/DevPageNav.jsx'
 import { reviewModes } from '../../config/devModelReview.mjs'
 import { PURCHASE_CHAIN_KEY } from '../../config/devPurchaseChainContracts.mjs'
 import { workspaceURL } from '../../config/devModelWorkspace.mjs'
-import { nodeArchive } from '../../config/devNodeArchive.mjs'
+import { archiveDetail } from '../../config/devNodeArchive.mjs'
 import { productionCycleExamples } from '../../config/devProductionCycleEvidence.mjs'
-import { buildFulfillmentChain, fulfillmentConnections } from '../../config/devFulfillmentChain.mjs'
 import { CHAIN_DESIGN_TYPES } from '../../config/devBusinessChainDesign.mjs'
 import { fulfillmentStageRuleIds } from '../../config/devFulfillmentRelations.mjs'
 import { BUSINESS_RULES, businessTestKey } from '../../config/devBusinessRules.mjs'
+import { stageErpBinding } from '../../config/devModelErpBindings.mjs'
+import { sceneActionMapping } from '../../config/devSceneActionMapping.mjs'
+import ErpBindingTable from './ErpBindingTable.jsx'
 import { Evidence } from './NodeReader.jsx'
 import { InboundExample } from './ModelExercises.jsx'
 import { TextRow, Slice, opts } from './ModelParts.jsx'
-import { ModelChart } from './ModelChart.jsx'
+import { scenePair, topologyPair } from '../../config/devModelFormulas.mjs'
+import FormulaRefBadge from '../../components/FormulaRefBadge.jsx'
 
 const ModelContext = lazy(() => import('./ModelContext.jsx'))
 const buy = PURCHASE_CHAIN_KEY
 const make = DEV_FLOW_DEFAULT_SCENE
 const choices = opts([
   [buy, '采购到货 · 质检分流与入库闭环'],
-  [make, '100 只熊 · 生产与返工复检'],
+  [make, '生产执行与返工复检'],
 ])
 
 function WorkingSplit({ children, title, chart, ratio, readingKey }) {
@@ -96,7 +99,7 @@ export function purchaseReviewModel(library) {
 }
 
 function productionModel(scene) {
-  const nodes = productionCycleExamples(scene).map(({ row, section, expected }, i) => ({
+  const nodes = productionCycleExamples(scene).map(({ row, section }, i) => ({
     key: `event-${i}`,
     nodeId: row.nodeID,
     label: row.label,
@@ -104,7 +107,7 @@ function productionModel(scene) {
     kind: row.roles.length ? 'user' : 'service',
     row,
     section,
-    expected,
+    expected: row.result,
   }))
   return {
     key: scene.key,
@@ -133,7 +136,12 @@ export function ProcessReview({ library, catalog, composition, scenes, chain }) 
   const [tab, setTab] = useState('contract')
   const selected = model.nodes.find((n) => n.key === key)
   const entry = composition.get(selected.nodeId)
-  const detail = useMemo(() => entry && nodeArchive(catalog, library, entry), [entry, library, catalog])
+  const archive = useMemo(() => entry && archiveDetail(catalog, library, composition, entry), [entry, library, catalog, composition])
+  const detail = archive?.model
+  const binding = useMemo(() => detail
+    ? detail.binding
+    : stageErpBinding(sceneActionMapping(scene, composition, catalog).get(selected.row), catalog),
+  [detail, catalog, scene, composition, selected])
   const stageEvidence = useMemo(() => {
     if (entry || !selected.row) return null
     const ids = fulfillmentStageRuleIds(selected.row)
@@ -153,10 +161,14 @@ export function ProcessReview({ library, catalog, composition, scenes, chain }) 
     if (!production) choose(pickForMode(value))
   }
   const title = choices.find((x) => x.value === chain).label
+  const pair = selected.row
+    ? scenePair(composition, scene, selected.section, selected.row)
+    : topologyPair(composition, library.chainDefinitions.get(chain), { nodeId: selected.nodeId })
   return (
     <>
       <Toolbar
         surface
+        tools={<FormulaRefBadge modelTopic="handoff" label="衔接公式" extraTopics={['split']} context={{ chain: title, pair }} />}
         actions={
           <>
             {!production && <Button onClick={() => navigate(workspaceURL('batch'), { state })}>采购分支核对</Button>}
@@ -185,7 +197,7 @@ export function ProcessReview({ library, catalog, composition, scenes, chain }) 
             />
             <small>
               {production
-                ? '按整单练习的发生顺序展示。预期结果与实际试跑回执分开查阅。'
+                ? '按登记动作查看生产执行与返工复检。实际结果查试跑回执。'
                 : '按收货行核对质量去向。整单无未决行且满足来源条件后才能生成应付草稿。事后调整只适用于已过账记录。'}
             </small>
           </div>
@@ -204,7 +216,7 @@ export function ProcessReview({ library, catalog, composition, scenes, chain }) 
           horizontalScroll
           options={opts([
             ['contract', '节点契约'],
-            ['example', production ? '整单案例' : '双入口反例'],
+            ['example', production ? '生产执行' : '双入口反例'],
             ['evidence', '测试依据'],
             ['cases', '联动用例'],
             ['impact', '配置影响'],
@@ -232,16 +244,14 @@ export function ProcessReview({ library, catalog, composition, scenes, chain }) 
             <TextRow title="输入端口">{detail?.ports[0] || selected.row?.input}</TextRow>
             <TextRow title="负责岗位">{detail?.role || selected.role}</TextRow>
             {entry && (
-              <>
-                <TextRow title="关联接口">{detail.rpc.join('、') || '未登记独立接口'}</TextRow>
-                <TextRow title="事实边界">
-                  {detail.purchase?.result ||
-                    detail.facts.map((f) => f.label).join('、') ||
-                    selected.expected ||
-                    detail.overview}
-                </TextRow>
-              </>
+              <TextRow title="事实边界">
+                {detail.purchase?.result ||
+                  detail.facts.map((f) => f.label).join('、') ||
+                  selected.expected ||
+                  detail.overview}
+              </TextRow>
             )}
+            <ErpBindingTable binding={binding} members={archive?.members} />
             <TextRow title="输出端口">{detail?.ports[1] || selected.row?.result}</TextRow>
             {entry && (
               <>
@@ -268,7 +278,7 @@ export function ProcessReview({ library, catalog, composition, scenes, chain }) 
         {tab === 'example' &&
           (production ? (
             <>
-              <p>{selected.expected}</p>
+              <p>{selected.row.action}</p>
               <TextRow title="交接环节">{selected.section.title}</TextRow>
               <TextRow title="办理条件">{selected.row.condition}</TextRow>
               <TextRow title="办理结果">{selected.row.result}</TextRow>
@@ -287,140 +297,5 @@ export function ProcessReview({ library, catalog, composition, scenes, chain }) 
         )}
       </WorkingSplit>
     </>
-  )
-}
-
-const fulfillment = buildFulfillmentChain()
-const phases = fulfillment.phases.filter((p) => p.stages.length)
-const stages = phases.flatMap((phase) => phase.entries.map((entry) => ({ ...entry, phase })))
-
-function fulfillmentGraph() {
-  const nodes = stages.map((x) => ({
-    key: x.step.stage,
-    label: `${x.number}. ${x.label}`,
-    sub: x.hint || x.phase.label,
-    tone: ['blue', 'orange', 'green'][phases.indexOf(x.phase)],
-  }))
-  const { edges, labels } = fulfillmentConnections(fulfillment)
-  const branches = new Map(fulfillment.conditionalEdges.map(({ from, to }) => [from, to]))
-
-  // 横排每阶段一行，竖排每阶段一列。分支紧邻来源，主线在阶段间的空隙转弯。
-  function layout(vertical) {
-    const positions = new Map()
-    const margin = 6
-    const gutter = 32
-    const gap = 22
-    const insetX = vertical ? 16 : 126
-    const insetY = vertical ? 40 : 18
-    const h = vertical ? 58 : 64
-    const longest = Math.max(...phases.map((phase) => phase.stages.length))
-    let offset = margin
-    const bands = phases.map((phase, i) => {
-      const count = phase.stages.length
-      const rowWidth = 1068
-      const w = vertical ? 176 : (rowWidth - insetX - 16 - gap * (count - 1)) / count
-      const x = vertical ? offset : margin
-      const y = vertical ? margin : offset
-      const fork = phase.branches.length > 0
-      const width = vertical ? 2 * insetX + w + (fork ? w + gap : 0) : rowWidth
-      const height = vertical
-        ? insetY + longest * h + (longest - 1) * gap + 16
-        : 2 * insetY + h + (fork ? h + gutter : 0)
-      phase.stages.forEach(({ step }, j) => {
-        const left = x + insetX + (vertical ? 0 : j * (w + gap))
-        const top = y + insetY + (vertical ? j * (h + gap) : 0)
-        positions.set(step.stage, [left, top, w, h])
-        const branch = branches.get(step.stage)
-        if (branch) {
-          const dx = vertical ? w + gap : 0
-          const dy = vertical ? 0 : h + gutter
-          positions.set(branch, [left + dx, top + dy, w, h])
-        }
-      })
-      offset += (vertical ? width : height) + gutter
-      return { x, y, width, height, label: `${i + 1}. ${phase.label}` }
-    })
-
-    const boxes = nodes.map((node) => positions.get(node.key))
-    const paths = edges.map(({ from, to }) => {
-      const [x, y, w] = positions.get(from)
-      const [tx, ty, tw] = positions.get(to)
-      if (y === ty) return `M${x + w} ${y + h / 2}H${tx}`
-      if (x === tx) return `M${x + w / 2} ${y + h}V${ty}`
-      return vertical
-        ? `M${x + w} ${y + h / 2}H${tx - insetX - gutter / 2}V${ty + h / 2}H${tx}`
-        : `M${x + w / 2} ${y + h}V${ty - insetY - gutter / 2}H${tx + tw / 2}V${ty}`
-    })
-    const last = bands.at(-1)
-    return { width: last.x + last.width + margin, height: last.y + last.height + margin, bands, boxes, paths }
-  }
-  return {
-    nodes,
-    edges,
-    labels,
-    id: 'fulfillment-primary',
-    title: `订单履约总图（${phases.length} 阶段 · ${nodes.length} 个环节）`,
-    layouts: { LR: layout(false), TB: layout(true) },
-  }
-}
-
-export function Atlas() {
-  const graph = useMemo(fulfillmentGraph, [])
-  const [key, choose] = useState(graph.nodes[0].key)
-  const item = stages.find((x) => x.step.stage === key)
-  const { step } = item
-  return (
-    <WorkingSplit
-      readingKey={key}
-      ratio={0.29}
-      title="履约环节说明"
-      chart={
-        <div className="erp-model-stack" role="figure" aria-label={graph.title}>
-          <ModelChart graph={graph} active={key} select={choose} kind="fulfillment" />
-        </div>
-      }
-    >
-      <h2>
-        {item.number}. {item.label}
-      </h2>
-      <TextRow title="所属阶段">{item.phase.label}</TextRow>
-      <TextRow title="负责岗位">{step.role}</TextRow>
-      <TextRow title="环节结果">{step.result}</TextRow>
-      {step.handoffs?.length > 0 && (
-        <Slice title="岗位交接">
-          {step.handoffs.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </Slice>
-      )}
-      {step.handling && (
-        <Slice title="异常处理">
-          <TextRow title="异常情况">{step.handling.issues}</TextRow>
-          <TextRow title="办理方式">{step.handling.action}</TextRow>
-          <TextRow title="恢复条件">{step.handling.resume}</TextRow>
-        </Slice>
-      )}
-      {step.approvals?.map((a) => (
-        <Slice key={a.label} title={a.label}>
-          <TextRow title="条件">{a.condition}</TextRow>
-          <TextRow title="通过">{a.passed}</TextRow>
-          <TextRow title="退回">{a.rejected}</TextRow>
-        </Slice>
-      ))}
-      {fulfillment.independent
-        .filter((g) => g.business_chain === step.business_chain)
-        .map((g) => (
-          <Slice key={g.key} title={g.label}>
-            <p>{g.source}</p>
-            {g.plans.map((p) => (
-              <div className="erp-model-note" key={p.key}>
-                <strong>{p.label}</strong>
-                <TextRow title="办结条件">{p.closure}</TextRow>
-                <TextRow title="恢复方式">{p.recovery}</TextRow>
-              </div>
-            ))}
-          </Slice>
-        ))}
-    </WorkingSplit>
   )
 }

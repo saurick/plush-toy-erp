@@ -7,10 +7,6 @@
   vertical-align: middle;
 }
 
-.app-table.ant-table-wrapper .ant-table-tbody > .ant-table-row > td {
-  height: var(--erp-row-height);
-}
-
 /* 自动表格布局的剩余宽度只分配给业务列。 */
 .app-table.ant-table-wrapper .ant-table-selection-column {
   width: var(--app-table-selection-column-width);
@@ -38,29 +34,6 @@
 /* 测量副本保留布局尺寸，但不能让内部按钮进入键盘焦点。 */
 .app-table.ant-table-wrapper .ant-table-measure-cell-content {
   visibility: hidden;
-}
-
-.app-table.ant-table-wrapper .ant-table-thead > tr > .ant-table-cell {
-  height: 40px;
-  border-bottom: 1px solid var(--erp-border-strong);
-  background: var(--erp-surface-bg-muted);
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
-  font-weight: 650;
-  line-height: 20px;
-  vertical-align: middle;
-}
-
-/* 小号表头和数据行共用主题的密度及列内距，避免与组件尺寸规则竞争。 */
-.app-table.ant-table-wrapper :where(.ant-table:not(.ant-table-small)) .ant-table-thead > tr > .ant-table-cell {
-  padding: 7px 11px;
-}
-
-.app-table.ant-table-wrapper
-  .ant-table-thead
-  > tr
-  > .ant-table-cell:not(:last-child) {
-  border-inline-end: 1px solid var(--erp-border-strong);
 }
 
 .app-table.ant-table-wrapper .ant-table-thead > tr > .ant-table-cell::before {

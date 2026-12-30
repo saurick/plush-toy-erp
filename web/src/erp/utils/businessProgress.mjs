@@ -148,7 +148,10 @@ export function progressIdentityPresentation(row) {
   }
 }
 function validProgressRecord(row) {
+  const hasBase = row?.production_base !== undefined || row?.sample_quantity !== undefined
   return row && integer(row.id) && row.id > 0 && integer(row.parent_id) &&
+    (!hasBase || (row.kind === 'sales_line' && typeof row.production_base === 'string' && decimal(row.production_base) &&
+      typeof row.sample_quantity === 'string' && decimal(row.sample_quantity))) &&
     (row.task_group === undefined || (row.kind === 'task' && typeof row.task_group === 'string')) &&
     ['kind', 'number', 'label', 'status', 'quantity', 'unit', 'date', 'owner', 'role', 'note']
       .every((field) => typeof row[field] === 'string')
@@ -168,12 +171,57 @@ function validMaterialProgress(row) {
       numeric20Scale6AggregateUnits(value) !== null)
 }
 
+export const orderLineageStages = Object.freeze({
+  sales_order: { label: '销售订单', documents: { sales_order: '销售订单' } },
+  procurement: { label: '用料与采购', documents: { material_review: '用料送审', purchase_order: '采购订单', purchase_receipt: '采购收货', incoming_inspection: '来料质检' } },
+  production: { label: '生产与委外', documents: { production_order: '生产单', material_issue: '生产用料', wip_batch: '工序批次', outsourcing_order: '委外单', outsourcing_return: '委外回货' } },
+  quality_inbound: { label: '质检与入库', documents: { production_inspection: '生产质检', finished_goods_receipt: '成品入库' } },
+  shipment: { label: '出货单', documents: { shipment: '出货单' } },
+  finance: { label: '财务结算', documents: { advance: '预收款', receivable: '应收单', invoice: '发票', allocation: '收款核销' } },
+})
+
+function validOrderLineage(trace, row) {
+  if (!trace || !['finance_visible', 'procurement_amounts_visible', 'sales_amounts_visible', 'settlement_amounts_visible']
+    .every((key) => typeof trace[key] === 'boolean') || (!trace.finance_visible && trace.settlement_amounts_visible)) return false
+  const keys = Object.keys(orderLineageStages).filter((key) => key !== 'finance' || trace.finance_visible)
+  if (!Array.isArray(trace.stages) || trace.stages.length !== keys.length) return false
+  const seen = new Set()
+  return trace.stages.every((stage, index) => {
+    const key = keys[index]
+    if (stage?.stage_key !== key || typeof stage.readable !== 'boolean' || !integer(stage.document_count) ||
+        !Array.isArray(stage.documents) || stage.documents.length !== Math.min(stage.document_count, 50) ||
+        stage.truncated !== (stage.document_count > stage.documents.length) ||
+        (!stage.readable && stage.document_count !== 0) || (key === 'sales_order' && stage.document_count !== 1)) return false
+    return stage.documents.every((doc) => {
+      const type = doc?.document_type
+      if (!Object.hasOwn(orderLineageStages[key].documents, type) || !integer(doc.id) || !doc.id ||
+          !['number', 'upstream_number', 'detail', 'status', 'business_date'].every((field) => typeof doc[field] === 'string') ||
+          (key === 'sales_order' && (doc.id !== row.id || doc.number !== row.order_no))) return false
+      const identity = `${type}:${doc.id}`
+      if (seen.has(identity)) return false
+      seen.add(identity)
+      const money = (value) => typeof value === 'string' && /^[A-Z]{3} -?\d+(?:\.\d+)?$/u.test(value)
+      const amountAllowed = key === 'finance' ? trace.settlement_amounts_visible
+        : key === 'sales_order' ? trace.sales_amounts_visible
+          : ['purchase_order', 'outsourcing_order'].includes(type) && trace.procurement_amounts_visible
+      return (doc.unit_price_text === undefined || (['purchase_order', 'outsourcing_order'].includes(type) && amountAllowed && money(doc.unit_price_text))) &&
+        (doc.amount_text === undefined || (amountAllowed && money(doc.amount_text))) &&
+        (doc.balance_text === undefined || (type === 'receivable' && amountAllowed && money(doc.balance_text))) &&
+        (doc.quantity === undefined || (typeof doc.quantity === 'string' && decimal(doc.quantity))) &&
+        (doc.unit === undefined || typeof doc.unit === 'string')
+    })
+  })
+}
+
 export function requireProgressDetail(value) {
   if (!validEnvelope(value) || !validRow(value.row) || !value.sections || !value.has_more || !integer(value.task_total)) throw invalid()
   for (const [key, rows] of Object.entries(value.sections)) {
     if (!['lines', 'production', 'materials', 'batches', 'tasks'].includes(key) || !Array.isArray(rows) ||
         rows.length > 100 || !rows.every(validProgressRecord)) throw invalid()
   }
+  if (value.row.view === 'orders') {
+    if (!validOrderLineage(value.lineage, value.row)) throw invalid()
+  } else if (value.lineage !== undefined) throw invalid()
   const lineKind = value.row.view === 'orders' ? 'sales_line' : 'production_line'
   if (!value.sections.lines?.every((record) => record.kind === lineKind)) throw invalid()
   if (value.access.production) {

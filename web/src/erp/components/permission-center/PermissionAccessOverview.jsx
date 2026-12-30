@@ -298,7 +298,7 @@ function EffectiveRoleAccessOverview({ access = null, loading = false }) {
           columns={[
             {
               align: 'left',
-              title: '模块 / 页面',
+              title: '模块与页面',
               dataIndex: 'label',
               width: 190,
               onCell: (row) => ({ colSpan: row.group ? 4 : 1 }),
@@ -339,7 +339,7 @@ function EffectiveRoleAccessOverview({ access = null, loading = false }) {
             },
             {
               align: 'left',
-              title: '受限原因 / 核对方向',
+              title: '受限原因与核对方向',
               onCell: pageCell,
               render: (_, page) => getPermissionPageAccessReason(page),
             },

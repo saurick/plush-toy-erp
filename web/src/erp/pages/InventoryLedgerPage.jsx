@@ -16,9 +16,11 @@ import {
   Space,
   Tag,
 } from 'antd'
+import { BusinessLineageEmptyState } from '@/erp/components/help/BusinessLineage.jsx'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
+import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useWorkflowTaskBusinessBusy from '../hooks/useWorkflowTaskBusinessBusy.js'
 
@@ -124,7 +126,6 @@ import {
   sourceRouteFor,
 } from '../utils/businessSourceNavigation.mjs'
 import {
-  canOpenRelatedDocumentPath,
   clearLinkedDocumentParams,
   linkedDocumentContext,
   linkedDocumentRequestKeyword,
@@ -245,6 +246,7 @@ export default function InventoryLedgerPage() {
   const [warehouseID, setWarehouseID] = useBusinessPageState('warehouseID', '')
   const [lotID, setLotID] = useBusinessPageState('lotID', '')
   const [quantityFilter, setQuantityFilter] = useBusinessPageState('balanceQuantity', '')
+  const [listFailed, setListFailed] = useState(false)
   const [lotStatus, setLotStatus] = useBusinessPageState('lotStatus', '')
   const [txnType, setTxnType] = useBusinessPageState('txnType', '')
   const [sourceType, setSourceType] = useBusinessPageState('sourceType', '')
@@ -293,10 +295,6 @@ export default function InventoryLedgerPage() {
   )
   const routeSourceType = searchParamText(searchParams, 'source_type')
   const linkedKeyword = linkedDocumentContext(searchParams).keyword
-  const allowedMenuPaths = useMemo(
-    () => outletContext?.allowedMenuPaths || [],
-    [outletContext?.allowedMenuPaths]
-  )
   const operationSessionKey = useMemo(() => {
     const adminID = Number(adminProfile?.id || 0)
     const customerKey = String(
@@ -347,15 +345,7 @@ export default function InventoryLedgerPage() {
   const sort = sortFields && requestedSort && Object.values(sortFields).includes(requestedSort.sort_by)
     ? requestedSort
     : null
-  const canOpenRelatedPath = useCallback(
-    (path) =>
-      canOpenRelatedDocumentPath({
-        path,
-        adminProfile,
-        allowedMenuPaths,
-      }),
-    [adminProfile, allowedMenuPaths]
-  )
+  const canOpenRelatedPath = useRelatedDocumentAccess(adminProfile, outletContext?.allowedMenuPaths)
 
   const beginLatestRequest = useLatestRequestCoordinator()
 
@@ -528,6 +518,7 @@ export default function InventoryLedgerPage() {
     }
     setLoading(true)
     try {
+      setListFailed(false)
       const data = await loadInventoryList({ signal: request.signal })
       if (!request.isCurrent()) {
         return
@@ -545,6 +536,7 @@ export default function InventoryLedgerPage() {
       if (isRpcAbortError(error) || !request.isCurrent()) {
         return
       }
+      setListFailed(true)
       showPageLoadError(error, '加载库存台账')
     } finally {
       if (request.isCurrent()) {
@@ -1159,8 +1151,8 @@ export default function InventoryLedgerPage() {
   )
 
   const columns = useMemo(
-    () => createInventoryLedgerColumns({ activeView, renderLotReference, renderProductSKUReference, renderSubjectReference, renderSubjectIdentity, renderUnitReference, renderWarehouseReference }),
-    [activeView, renderLotReference, renderProductSKUReference, renderSubjectReference, renderSubjectIdentity, renderUnitReference, renderWarehouseReference]
+    () => createInventoryLedgerColumns({ activeView, subjectType, renderLotReference, renderProductSKUReference, renderSubjectReference, renderSubjectIdentity, renderUnitReference, renderWarehouseReference }),
+    [activeView, subjectType, renderLotReference, renderProductSKUReference, renderSubjectReference, renderSubjectIdentity, renderUnitReference, renderWarehouseReference]
   )
   const {
     tableColumns,
@@ -1311,6 +1303,7 @@ export default function InventoryLedgerPage() {
       <PageHeaderCard
         compact
         helpKey="inventory"
+        helpViewKey={operationsOnly ? undefined : activeView}
         title={operationsOnly ? '库存作业' : getBusinessDocumentTitle('inventory')}
       />
 
@@ -1468,6 +1461,7 @@ export default function InventoryLedgerPage() {
       {!operationsOnly && !taskOperation ? (
         <>
           <BusinessOperationPanel
+            lineage={{ pageKey: 'inventory', viewKey: activeView }}
             compact
             switching={viewSwitchPending}
             contentSwitch={outletContext?.moduleWorkspace?.secondaryNavigation?.items.length ? <BusinessModuleViewTabs navigation={outletContext.moduleWorkspace.secondaryNavigation} onPendingChange={setViewSwitchPending} /> : null}
@@ -1859,7 +1853,16 @@ export default function InventoryLedgerPage() {
               }
               onRow={inventoryRecordOpen.onRow}
               locale={{
-                emptyText: <Empty description={`暂无${activeLabel}`} />,
+                emptyText: <Empty description={listFailed ? '库存台账读取失败，请刷新重试' : (
+                  <BusinessLineageEmptyState
+                    pageKey="inventory"
+                    viewKey={activeView}
+                    filtered={Boolean(activeFilterCount || linkedKeyword || keyword || (activeView === VIEW_LOTS && lotStatus))}
+                    onClear={() => { clearFilters(); setKeyword(''); setLotStatus('') }}
+                  >暂无{activeLabel}
+                  </BusinessLineageEmptyState>
+                )}
+                />,
               }}
             />
           )}

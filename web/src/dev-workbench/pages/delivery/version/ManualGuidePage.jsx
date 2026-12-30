@@ -1,4 +1,3 @@
-import { ToolOutlined } from '@ant-design/icons'
 import { Typography } from 'antd'
 import { useId, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -97,12 +96,8 @@ export default function ManualGuidePage() {
       <DevPageNav />
       <section className="erp-dev-hub-page erp-dev-version-guide-page">
         <DevPageHeader
-          primaryNavigation
           title={
             <div className="erp-dev-hub-header__copy">
-              <span className="erp-dev-hub-header__icon">
-                <ToolOutlined aria-hidden="true" />
-              </span>
               <Typography.Title level={1} className="erp-dev-hub-title">
                 发布指引
               </Typography.Title>

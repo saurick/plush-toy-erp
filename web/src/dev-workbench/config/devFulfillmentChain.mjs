@@ -14,8 +14,17 @@ export function buildFulfillmentChain() {
   }
 }
 
-export const fulfillmentWideWidth = 900
-export const fulfillmentChainColumns = (width) => width >= fulfillmentWideWidth ? 6 : width >= 440 ? 3 : 2
+export const fulfillmentWideWidth = 785
+
+// 同阶段约定分支与其来源共用一个位置，顺序编号始终沿用目录。
+export function fulfillmentPositions(model) {
+  const slots = new Map()
+  for (const phase of model.phases) {
+    phase.stages.forEach(({ step }, index) => slots.set(step.stage, index + 1))
+  }
+  for (const { from, to } of model.conditionalEdges) slots.set(to, slots.get(from))
+  return slots
+}
 
 export function fulfillmentConnections(model) {
   const labels = { main: '阅读顺序', condition: '按约定办理' }
@@ -30,7 +39,7 @@ export function fulfillmentConnections(model) {
   })
   return {
     scope: 'fulfillment',
-    // Reserve room for the role and action line before placing the legend alongside.
+    // Reserve room for the stage titles and roles before placing the legend alongside.
     minPlotWidth: 990,
     labels,
     nodes: flow.map((step) => ({ key: step.stage, label: step.label })),
@@ -41,33 +50,34 @@ export function fulfillmentConnections(model) {
   }
 }
 
-const point = (rect) => ({ ...rect, cx: rect.x + rect.width / 2, right: rect.x + rect.width, bottom: rect.y + rect.height })
+const point = (box) => ({
+  ...box,
+  cx: box.x + box.width / 2,
+  cy: box.y + box.height / 2,
+  right: box.x + box.width,
+  bottom: box.y + box.height,
+})
 
-// Rectangles are measured from the rendered grid; paths never infer execution progress.
-export function buildFulfillmentChainWires(connections, geometry) {
-  const { width = 0, height = 0, stages = {} } = geometry
+// 同行、同列直接连线。跨阶段利用阶段间的通道，窄栏在阶段标题外侧回接。
+export function buildFulfillmentChainWires(connections, { width, height, stages, vertical }) {
   const paths = []
   if (!width || !height) return { paths }
-  const boxes = new Map(Object.entries(stages).filter(([, rect]) => rect.width && rect.height).map(([key, rect]) => [key, point(rect)]))
   for (const edge of connections.edges) {
-    const a = boxes.get(edge.from)
-    const b = boxes.get(edge.to)
-    if (!a || !b) continue
-    if (edge.kind === 'condition') {
-      const startY = a.y + Math.min(29, a.height / 2)
-      const endY = b.y + Math.min(29, b.height / 2)
-      const d = b.x > a.right ? `M ${a.right} ${startY} H ${b.x - 8} V ${endY} H ${b.x - 3}`
-        : `M ${a.cx} ${a.y} V ${a.y - 8} H 5 V ${endY} H ${b.x - 3}`
-      paths.push({ ...edge, d })
-      continue
+    if (!stages[edge.from] || !stages[edge.to]) continue
+    const a = point(stages[edge.from])
+    const b = point(stages[edge.to])
+    let d
+    if (Math.abs(a.cy - b.cy) < 1 && b.x > a.right) {
+      d = `M ${a.right} ${a.cy} H ${b.x - 3}`
+    } else if (Math.abs(a.cx - b.cx) < 1 && b.y > a.bottom && a.phase === b.phase) {
+      d = `M ${a.cx} ${a.bottom} V ${b.y - 3}`
+    } else if (!vertical) {
+      d = `M ${a.cx} ${a.bottom} V ${b.y - 25} H ${b.cx} V ${b.y - 3}`
+    } else if (b.x > a.right && b.y < a.y) {
+      d = `M ${a.right} ${a.cy} H ${b.x - 18} V ${b.cy} H ${b.x - 3}`
+    } else {
+      d = `M ${a.cx} ${a.bottom} V ${a.bottom + 9} H ${b.right + 9} V ${b.cy} H ${b.right + 3}`
     }
-    const sameRow = Math.abs(a.y - b.y) < 8 && b.x > a.x
-    const endX = sameRow ? b.x : width - 5
-    const centerY = a.y + Math.min(31, a.height / 2)
-    const crossed = [...boxes.values()].filter((box) => box.x >= a.right && box.right <= endX && box.y < centerY + 6 && box.bottom > a.y)
-    const y = Math.min(centerY, ...crossed.map((box) => box.y - 8))
-    const d = sameRow ? `M ${a.right} ${y} H ${b.x - 3}`
-      : `M ${a.right} ${y} H ${width - 5} V ${b.y - 8} H ${b.cx} V ${b.y - 3}`
     paths.push({ ...edge, d })
   }
   return { paths }

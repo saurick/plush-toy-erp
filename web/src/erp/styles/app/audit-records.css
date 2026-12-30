@@ -144,29 +144,12 @@
 }
 
 .erp-audit-record-detail__changes table {
-  width: 100%;
-  border-collapse: collapse;
   table-layout: fixed;
-  font-size: var(--erp-font-small);
 }
 
 .erp-audit-record-detail__changes th,
 .erp-audit-record-detail__changes td {
-  padding: 9px 10px;
-  text-align: left;
-  vertical-align: top;
   white-space: pre-wrap;
-  border-bottom: 1px solid var(--erp-border);
-}
-
-.erp-audit-record-detail__changes tbody th,
-.erp-audit-record-detail__changes tbody td {
-  height: var(--erp-row-height);
-  padding-block: var(--erp-table-cell-padding-block);
-}
-
-.erp-audit-record-detail__changes thead {
-  background: var(--erp-surface-bg-soft);
 }
 
 .erp-audit-record-detail__changes th:first-child {

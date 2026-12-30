@@ -245,9 +245,9 @@ IFS='|' read -r backup_user backup_postgres_version postgres_version_num \
   "$backup_createdb" == "f" && "$backup_createrole" == "f" &&
   "$backup_bypassrls" == "f" && "$backup_database_create" == "f" &&
   "$backup_schema_create" == "f" && "$backup_invalid_table_count" == "0" ]] || {
-  echo "[scheduled-backup] erp_backup 身份或只读权限对账失败" >&2
-  exit 1
-}
+    echo "[scheduled-backup] erp_backup 身份或只读权限对账失败" >&2
+    exit 1
+  }
 backup_postgres_version="18.6"
 backup_pg_dump_version="$("${compose[@]}" exec -T postgres pg_dump --version)"
 backup_pg_dump_version="${backup_pg_dump_version//$'\r'/}"

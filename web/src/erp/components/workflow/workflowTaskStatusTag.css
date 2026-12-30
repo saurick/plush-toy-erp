@@ -1,3 +1,14 @@
+.erp-task-status-tag[data-route-role="mainline"] { --task-route-color: var(--erp-primary-strong); }
+.erp-task-status-tag[data-route-role="blocking_branch"] { --task-route-color: var(--erp-warning-text); }
+.erp-task-status-tag[data-route-role="exception_route"] { --task-route-color: var(--erp-visual-danger-text); }
+.erp-task-status-tag[data-route-role="non_blocking_branch"] { --task-route-color: var(--erp-visual-success-text); }
+
+.erp-task-status-tag.ant-tag[data-route-role] {
+  color: var(--task-route-color);
+  border-color: color-mix(in srgb, var(--task-route-color) 48%, var(--erp-surface-bg));
+  background: color-mix(in srgb, var(--task-route-color) 8%, var(--erp-surface-bg));
+}
+
 [data-erp-theme='dark']
   .erp-task-status-tag.ant-tag:is([data-task-status-tone='ready'], [data-task-status-tone='regular']) {
   border-color: #384954;

@@ -74,6 +74,7 @@ test('public contracts: generated strings escape tabs without changing source ex
   ]
   const inspection = { sample: { read: { expression: excerpts[0], 'guard\tname': excerpts } } }
   const catalog = {
+    browserReportRoutes: ['/erp'],
     permissions: { SAMPLE_READ: 'sample.read' },
     permissionLabels: { 'sample.read': '查看示例' },
     sourceActionPermissions: { 'sample.read': [{ permission: 'sample.read' }] },
@@ -82,6 +83,7 @@ test('public contracts: generated strings escape tabs without changing source ex
     numeric: { Precision: 20, Scale: 6 },
     policies: { minimum: 1 },
     rpc: { sample: { READ: 'read' } },
+    rpcRecordChanges: ['sample.write'],
     rpcTransport: { method: 'POST', path: '/rpc/{url}' },
     rpcInspection: inspection,
     rpcCalls: {
@@ -95,7 +97,11 @@ test('public contracts: generated strings escape tabs without changing source ex
   }
   const outputs = renderCatalog(catalog)
   for (const [name, source] of Object.entries(outputs)) {
-    assert.doesNotMatch(source, /\t/u, `${name}: source literals must escape tab characters`)
+    if (name.endsWith('.go')) {
+      assert.equal(execFileSync('gofmt', [], { input: source, encoding: 'utf8' }), source)
+    }
+    const literals = name.endsWith('.go') ? source.replace(/^\t+/gmu, '') : source
+    assert.doesNotMatch(literals, /\t/u, `${name}: source literals must escape tab characters`)
   }
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'public-contract-module-'))
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }))

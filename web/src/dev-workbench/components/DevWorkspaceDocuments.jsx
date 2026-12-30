@@ -1,6 +1,7 @@
 import React, { Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { Loading } from '@/common/components/loading'
+import { WorkbenchSurface } from './WorkbenchPattern.jsx'
 import DevPageHeader from './DevPageHeader.jsx'
 import DevPageNav, { useDevWorkspaceNavigation } from './DevPageNav.jsx'
 import DevWorkspaceDocumentNav from './DevWorkspaceDocumentNav.jsx'
@@ -8,19 +9,13 @@ import { DEV_DOCS_HOME_PATH } from '../config/devDocs.mjs'
 import {
   DEV_DOCS_ROUTE,
   DEV_PAGE_TITLE_BY_ROUTE,
-  DEV_PROJECT_SKILLS_ROUTE,
   DEV_VISUALIZATION_ROUTE,
 } from '../config/devRoutes.mjs'
-import {
-  AGENT_ROLES_LOCATION,
-  resolveEngineeringDocumentView,
-  resolveVisualizationDocumentView,
-} from '../config/devWorkspaceDocumentViews.mjs'
+import { resolveVisualizationDocumentView } from '../config/devWorkspaceDocumentViews.mjs'
 import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 
 const DOCUMENT_ROUTES = new Set([
   DEV_DOCS_ROUTE,
-  DEV_PROJECT_SKILLS_ROUTE,
   DEV_VISUALIZATION_ROUTE,
 ])
 
@@ -32,7 +27,6 @@ export default function DevWorkspaceDocuments() {
   const params = new URLSearchParams(search)
   const documentPath = params.get('path')
   const reader = routedPathname === DEV_DOCS_ROUTE
-  const engineering = routedPathname === DEV_PROJECT_SKILLS_ROUTE
   const lastProjectDocument = useRef(PROJECT_DOCUMENT_HOME)
   const [viewTools, setViewTools] = useState(null)
 
@@ -48,10 +42,12 @@ export default function DevWorkspaceDocuments() {
   const documentWorkspace = currentTool?.tool.key === 'docs'
   const title = documentWorkspace ? currentTool.tool.label : DEV_PAGE_TITLE_BY_ROUTE[DEV_VISUALIZATION_ROUTE]
   const inlineRouteTransition = DOCUMENT_ROUTES.has(currentPathname)
-  const loading = <Loading title="正在打开文档与规范" description={null} />
-  const secondaryView = engineering
-    ? resolveEngineeringDocumentView(params)
-    : resolveVisualizationDocumentView(params.get('view')).value
+  const loading = (
+    <WorkbenchSurface data-workbench-empty={reader || undefined}>
+      <div role="status"><Loading title="正在打开文档与规范" description={null} /></div>
+    </WorkbenchSurface>
+  )
+  const secondaryView = resolveVisualizationDocumentView(params.get('view')).value
   const contentKey = reader ? 'project-document' : 'reference'
 
   return (
@@ -65,9 +61,8 @@ export default function DevWorkspaceDocuments() {
       <div className="erp-dev-document-workspace__view" aria-busy={routePending || undefined}>
         {reader ? null : (
           <DevWorkspaceDocumentNav
-            engineering={engineering}
             value={secondaryView}
-            toolsRef={secondaryView === AGENT_ROLES_LOCATION || (!engineering && secondaryView === 'directory' && !params.has('figure')) ? setViewTools : undefined}
+            toolsRef={secondaryView !== 'modeling' && !params.has('figure') ? setViewTools : undefined}
           />
         )}
         <Suspense fallback={loading}>

@@ -5,6 +5,7 @@ import {
   BUSINESS_CHAIN_RULE_ACTION,
   requireBusinessChainRuleKey,
 } from '../../../../scripts/qa/lib/business-chain-rule-contract.mjs'
+import { assertExactKeys } from '../../../../scripts/qa/lib/dev-operation-record.mjs'
 
 export const DEV_CHAIN_RULE_ACTION = Object.freeze({
   key: BUSINESS_CHAIN_RULE_ACTION,
@@ -212,26 +213,6 @@ const HOOK_STATUS_META = Object.freeze({
   misconfigured: Object.freeze({ label: '目录未接入', tone: 'danger' }),
   invalid: Object.freeze({ label: '无法确认', tone: 'warning' }),
 })
-
-function assertExactKeys(value, expected, field) {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    throw new Error(`${field} must be a plain object`)
-  }
-  const actual = Object.keys(value).sort()
-  const wanted = [...expected].sort()
-  if (
-    actual.length !== wanted.length ||
-    actual.some((key, index) => key !== wanted[index])
-  ) {
-    throw new Error(`${field} contains unsupported fields`)
-  }
-  return value
-}
 
 function isIsoDate(value) {
   return typeof value === 'string' && !Number.isNaN(Date.parse(value))

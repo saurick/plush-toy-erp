@@ -16,6 +16,7 @@ const (
 )
 
 type WorkflowWorkbenchQuery struct {
+	RouteRole                string
 	QueueKey                 string
 	Keyword                  string
 	Attention                string
@@ -92,8 +93,8 @@ func normalizeWorkflowWorkbenchQuery(query WorkflowWorkbenchQuery) (WorkflowWork
 	if _, ok := (WorkflowWorkbenchCounts{}).QueueTotal(query.QueueKey); !ok {
 		return WorkflowWorkbenchQuery{}, ErrBadParam
 	}
-	if !validWorkflowTaskAttention(query.Attention) ||
-		(query.QueueKey != WorkflowWorkbenchQueueRisk && (query.Keyword != "" || query.Attention != "")) {
+	if !ValidWorkflowTaskRouteRole(query.RouteRole) || !validWorkflowTaskAttention(query.Attention) ||
+		(query.QueueKey != WorkflowWorkbenchQueueRisk && (query.Keyword != "" || query.Attention != "" || query.RouteRole != "")) {
 		return WorkflowWorkbenchQuery{}, ErrBadParam
 	}
 	if query.Sort != "" && query.Sort != WorkflowTaskBoardSortTimeAsc && query.Sort != WorkflowTaskBoardSortTimeDesc {

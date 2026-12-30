@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
@@ -136,7 +137,7 @@ function Evidence({ receipt, data, path, current }) {
         </span>
       </div>
       <div className="erp-scene__scroll erp-proposal__table" role="region" aria-label="同单岗位实测">
-        <table className="erp-scene__grid" data-table-lines="appearance">
+        <AppReadTable className="erp-scene__grid">
           <thead>
             <tr>
               {['顺序', '岗位', '实际页面操作', '业务地图与结果', '成品（只）', '辅布（条）'].map(
@@ -166,7 +167,7 @@ function Evidence({ receipt, data, path, current }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </AppReadTable>
         {!result.length && <p>{drawing ? '没有匹配的同单实测，请核对原图与正式办理依据。' : '所选岗位在这一环节没有检查点。'}</p>}
       </div>
       <section data-reading-group>
@@ -241,7 +242,7 @@ export default function BusinessFlowReceipt({ source, data, loading, path }) {
         <>
           <div className="erp-scene__bar">
             <div className="erp-scene__summary">
-              <h2>100 只毛绒熊 · 同一张生产单</h2>
+              <h2>生产整单试跑范围</h2>
               <span>在临时环境按岗位运行已登记的用例，结束后清理模拟数据。</span>
             </div>
             {!operation && <span>尚无本方案的试跑回执</span>}
@@ -255,10 +256,10 @@ export default function BusinessFlowReceipt({ source, data, loading, path }) {
           )}
           <div className="erp-proposal__check">
             <h3>按原图核对</h3>
-            <p>发布 100 只 → 核对缺料和交期 → 补料复查 → 领料、加工、完工 → 余料退仓和成品收仓 → 3 只按量返工、复检、补收。</p>
+            <p>发布生产订单 → 核对缺料和交期 → 补料复查 → 领料、加工、完工 → 余料退仓和成品收仓 → 按量返工、复检、补收。</p>
             <h3>本次模拟设置</h3>
             <p>
-              辅布按每条 1 米预裁，10 米对应 10 条。领料前将 100 改为 90，领料后经生产经理审批恢复到 100。主布走委外合同，辅布走普通领料。销售、工程和采购来源由接口准备。
+              辅布按每条 1 米预裁，10 米对应 10 条。领料前调整计划量，领料后经生产经理审批恢复计划量。主布走委外合同，辅布走普通领料。销售、工程和采购来源由接口准备。
             </p>
             <h3>试跑范围</h3>
             <p>

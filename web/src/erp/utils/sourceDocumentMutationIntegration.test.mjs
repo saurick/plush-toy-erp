@@ -28,7 +28,7 @@ const pageSources = [
     editBindCall: /setEditingOrder\(order\)/u,
     editModalCall: /setOrderModalOpen\(true\)/u,
     recordOpenCall:
-      /onOpenRecord=\{saving \? undefined : openSalesOrderRecord\}/u,
+      /const blocked = loading \|\| Boolean\(queryFailure\)[\s\S]*?<BusinessDataTable\s+interactionBlocked=\{blocked\}[\s\S]*?onOpenRecord=\{saving \|\| blocked \? undefined : openSalesOrderRecord\}/u,
     detailsOpenStart: 'const openSalesOrderDetails = (order) => {',
     detailsOpenEnd: 'const openSalesOrderRecord = (order) => {',
     detailsModalEnd: '{columnOrderModal}',
@@ -92,7 +92,7 @@ const pageSources = [
     openEnd: 'const closeModal',
     editBindCall: /setEditingRow\(record\)/u,
     editModalCall: /setModalOpen\(true\)/u,
-    recordOpenCall: /onOpenRecord=\{openOutsourcingOrderRecord\}/u,
+    recordOpenCall: /openOutsourcingOrderRecordRef\.current = openOutsourcingOrderRecord[\s\S]*?onOpenRecord=\{\(record\) => openOutsourcingOrderRecordRef\.current\(record\)\}/u,
     detailsOpenStart: 'const openOutsourcingOrderDetails = (record) => {',
     detailsOpenEnd: 'const openOutsourcingOrderRecord = (record) => {',
     detailsModalEnd: '{columnOrderModal}',

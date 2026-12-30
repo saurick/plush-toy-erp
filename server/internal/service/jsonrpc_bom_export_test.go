@@ -63,6 +63,14 @@ func TestBOMUsageExport(t *testing.T) {
 		d.adminReader = stubAdminAccountReader{admin: workflowJSONRPCAdmin(nil, pair...)}
 		call(nil, errcode.PermissionDenied.Code)
 	}
+	if len(logs.auditLogs) != 3 {
+		t.Fatalf("expected three denials, got %d events", len(logs.auditLogs))
+	}
+	for _, event := range logs.auditLogs {
+		if event.Source != biz.SecurityAuditSource || event.EventKey != biz.AuditPermissionDenied || event.Payload["record_count"] != nil {
+			t.Fatal("denied export must record only a permission denial")
+		}
+	}
 	d.adminReader = admin
 	for _, params := range []map[string]any{{"limit": 1}, {"offset": 0}, {"status": "invalid"}, {"product_id": 0}, {"product_id": 1.5}, {"keyword": 42}, {"status": "ARCHIVED", "lifecycle_scope": "current"}} {
 		call(params, errcode.InvalidParam.Code)
@@ -74,7 +82,7 @@ func TestBOMUsageExport(t *testing.T) {
 	if repo.filter.ProductID != 1 || repo.filter.Keyword != "P1" || repo.filter.Status != biz.BOMStatusDraft || repo.filter.LifecycleScope != "all" {
 		t.Fatalf("filter %+v", repo.filter)
 	}
-	if len(logs.auditLogs) != 1 || logs.auditLogs[0].EventKey != biz.AuditBOMUsageExport || logs.auditLogs[0].Payload["record_count"] != 1 {
+	if len(logs.auditLogs) != 4 || logs.auditLogs[3].EventKey != biz.AuditBOMUsageExport || logs.auditLogs[3].Payload["record_count"] != 1 {
 		t.Fatal("missing export audit")
 	}
 	releases := []func(){}
@@ -106,7 +114,7 @@ func TestBOMUsageExport(t *testing.T) {
 	saved[0].Note = nil
 	d.adminManageUC = biz.NewAdminManageUsecase(&auditWriteFailure{logs}, logger, nil)
 	call(nil, errcode.Internal.Code)
-	if len(logs.auditLogs) != 1 {
+	if len(logs.auditLogs) != 4 {
 		t.Fatal("failed export recorded success")
 	}
 }

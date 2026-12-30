@@ -5,6 +5,12 @@
   background: var(--erp-surface-bg);
 }
 
+.erp-dev-visualization__formula {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
 .erp-dev-visualization__figure-viewport {
   display: flex;
   align-items: safe center;
@@ -82,7 +88,7 @@
   block-size: auto;
 }
 
-.erp-dev-visualization__figure[data-layout="fluid"] .erp-connections__plot {
+.erp-dev-visualization__figure:is([data-layout="fluid"], [data-layout="inline"], [data-layout="integration"], [data-layout="example"]) .erp-connections__plot {
   container-type: inline-size;
 }
 
@@ -119,12 +125,18 @@
   }
 }
 
-.erp-dev-visualization__figure:fullscreen {
+/* 固定高度的承载区和全屏都先为工具栏排版，再用剩余空间取景。 */
+.erp-dev-visualization__figure:is([data-layout="bounded"], :fullscreen) {
   grid-template-rows: auto minmax(0, 1fr);
+}
+.erp-dev-visualization__figure[data-layout="bounded"] .erp-dev-visualization__figure-sheet {
+  inline-size: max-content;
+}
+.erp-dev-visualization__figure:fullscreen {
   padding: 8px;
 }
 
-.erp-dev-visualization__figure:fullscreen .erp-dev-visualization__figure-viewport,
+.erp-dev-visualization__figure:is([data-layout="bounded"], :fullscreen) .erp-dev-visualization__figure-viewport,
 .erp-dev-visualization__figure[data-layout="integration"]:fullscreen .erp-dev-visualization__figure-viewport {
   block-size: auto;
 }

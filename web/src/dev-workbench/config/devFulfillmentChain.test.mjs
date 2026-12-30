@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { WorkflowTaskDiscoveryCatalog as catalog } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
-import { buildFulfillmentChain, buildFulfillmentChainWires, fulfillmentChainColumns, fulfillmentConnections } from './devFulfillmentChain.mjs'
+import { buildFulfillmentChain, buildFulfillmentChainWires, fulfillmentPositions, fulfillmentConnections } from './devFulfillmentChain.mjs'
 import { fulfillmentWireCollisions } from '../../../scripts/style-l1/fulfillmentChainAssertions.mjs'
 
 test('the chain retains all canonical positions and keeps payments conditional', () => {
@@ -15,31 +15,39 @@ test('the chain retains all canonical positions and keeps payments conditional',
   const { edges } = fulfillmentConnections(chain)
   assert.equal(edges.filter(({ kind }) => kind === 'main').length, 14)
   assert.deepEqual(edges.filter(({ kind }) => kind === 'condition').map(({ from, to }) => ({ from, to })), chain.conditionalEdges)
-  assert.deepEqual([fulfillmentChainColumns(1400), fulfillmentChainColumns(600), fulfillmentChainColumns(320)], [6, 3, 2])
+  const positions = fulfillmentPositions(chain)
+  assert.equal(positions.size, 17)
+  for (const { from, to } of chain.conditionalEdges) assert.equal(positions.get(from), positions.get(to))
   assert.deepEqual(buildFulfillmentChainWires(fulfillmentConnections(chain), {}).paths, [])
 })
 
-test('reading and conditional wires avoid normal and exception buttons across density and responsive changes', () => {
+test('横排、纵排和窄栏均按来源分支，跨段回接不穿过节点', () => {
   const chain = buildFulfillmentChain()
-  for (const columns of [2, 3, 6]) {
-    for (const offset of [28, 44]) {
-      let y = 40
+  const positions = fulfillmentPositions(chain)
+  for (const layout of ['horizontal', 'vertical', 'compact']) {
+    for (const height of [84, 112]) {
+      const vertical = layout !== 'horizontal'
       const stages = {}
-      const buttons = []
-      for (const phase of chain.phases) {
-        for (const [i, { step }] of phase.entries.entries()) {
-          const box = { x: 22 + i % columns * 124, y: y + Math.floor(i / columns) * 166 + (step.branch ? offset : 0), width: 106, height: 64 }
-          stages[step.stage] = box
-          buttons.push({ key: `${step.stage}:exception`, x: box.x + 26, y: box.y + 76, width: 54, height: 32 })
+      chain.phases.forEach((phase, index) => {
+        for (const { step } of phase.entries) {
+          const slot = positions.get(step.stage) - 1
+          const branch = Number(Boolean(step.branch))
+          const column = !vertical ? slot : layout === 'compact' ? branch : branch + [0, 2, 3][index]
+          const row = !vertical ? [0, 2, 3][index] + branch : layout === 'compact' ? slot + [0, 5, 12][index] : slot
+          stages[step.stage] = { x: 20 + column * 152, y: 40 + row * (height + 50), width: 126, height, phase: phase.key }
         }
-        y += Math.ceil(phase.entries.length / columns) * 166 + 50
-      }
-      const { paths } = buildFulfillmentChainWires(fulfillmentConnections(chain), { width: columns * 124 + 26, height: y, stages })
-      const boxes = [...Object.entries(stages).map(([key, box]) => ({ key, ...box })), ...buttons]
+      })
+      const { paths } = buildFulfillmentChainWires(fulfillmentConnections(chain), { width: 960, height: 3200, stages, vertical })
+      const boxes = Object.entries(stages).map(([key, box]) => ({ key, ...box }))
+      assert.equal(paths.length, 16)
       assert(paths.every((path) => !/NaN|Infinity/.test(path.d)))
-      for (const path of paths) {
-        const edge = [...chain.readingEdges, ...chain.conditionalEdges].find((item) => path.key === `${item.from}:${item.to}` || path.key === `conditional:${item.to}`)
-        assert.deepEqual(fulfillmentWireCollisions({ boxes, paths: [path], source: edge.from, target: edge.to }), [], `${columns}/${offset}/${path.key}`)
+      assert.deepEqual(fulfillmentWireCollisions({ boxes, paths }), [], layout)
+      for (const { from, to, d } of paths.filter((path) => path.kind === 'condition')) {
+        const a = stages[from]
+        const b = stages[to]
+        assert.equal(d, vertical
+          ? `M ${a.x + a.width} ${a.y + height / 2} H ${b.x - 3}`
+          : `M ${a.x + a.width / 2} ${a.y + height} V ${b.y - 3}`)
       }
     }
   }

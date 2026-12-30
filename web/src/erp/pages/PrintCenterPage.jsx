@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { Button } from 'antd'
 import {
   BgColorsOutlined,
@@ -10,6 +10,7 @@ import {
   ToolOutlined,
 } from '@ant-design/icons'
 import { useSearchParams, useOutletContext } from 'react-router-dom'
+import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import { PageHeaderCard } from '../components/business-list/BusinessListLayout.jsx'
 import { message } from '@/common/utils/antdApp'
@@ -52,6 +53,19 @@ export default function PrintCenterPage() {
     ? requestedTemplateKey
     : printTemplateCatalog[0]?.key || ''
 
+  const directoryRef = useRef(null)
+  useLayoutEffect(() => {
+    const directory = directoryRef.current
+    const selected = directory.querySelector('[aria-pressed="true"]')
+    if (!selected) return
+    const reveal = () => revealChildInScrollContainer(directory, selected)
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(directory)
+    observer.observe(selected)
+    return () => observer.disconnect()
+  }, [activeKey])
+
   const activeTemplate = printTemplateCatalog.find(
     (item) => item.key === activeKey
   )
@@ -92,7 +106,7 @@ export default function PrintCenterPage() {
           </Button>
         )}
       >
-        <Directory className="erp-print-center-nav-panel" aria-label="打印模板目录" title={<strong>打印模板目录</strong>}>
+        <Directory ref={directoryRef} className="erp-print-center-nav-panel" aria-label="打印模板目录" title={<strong>打印模板目录</strong>}>
           <div className="erp-directory-list erp-print-center-template-list">
             {printTemplateCatalog.map((template) => {
               const isActive = template.key === activeTemplate.key

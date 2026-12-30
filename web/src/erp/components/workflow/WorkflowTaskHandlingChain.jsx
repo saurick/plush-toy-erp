@@ -26,6 +26,7 @@ import { formatWorkflowTaskEventTime } from '../../utils/workflowTaskEventPresen
 import { buildTrackingStageModel, taskSourceTrackingData, trackingRefForWorkflowTask, trackingStatus, trackingTitle } from '../../utils/workflowTracking.mjs'
 import { isSourceActionPermissionDenied } from '../../utils/sourceActionAccess.mjs'
 import WorkflowTaskScopeHelp from './WorkflowTaskScopeHelp.jsx'
+import WorkflowTaskRouteTag from './WorkflowTaskRouteTag.jsx'
 
 const SOURCE_PROCESS_PERMISSIONS = {
   sales_order: PermissionCode.SALES_ORDER_READ,
@@ -55,7 +56,7 @@ function TaskProgressRow({ subtitle, children, ...actionProps }) {
 
 const STEP_MARKERS = { blocked: '!', rejected: '↩', withdrawn: '−', active: '●', waiting: '○' }
 
-function StageSummary({ model, material, task, instance }) {
+function StageSummary({ model, material, task, instance, sourceData }) {
   if (!model) return null
   const ended = instance?.status === ProcessStatus.COMPLETED
   const active = model.items.filter((item) => item.current)
@@ -84,6 +85,7 @@ function StageSummary({ model, material, task, instance }) {
                   item.current && item.linked && actor,
                   item.statusLabel,
                 ].filter(Boolean).join(' · ')}
+                {item.linked && !sourceData && <WorkflowTaskRouteTag task={task} showCritical={false} />}
               </small>
             </li>
           ))}
@@ -256,9 +258,9 @@ export default function WorkflowTaskHandlingChain({
           {noFlowNotice}
         </p>
       ) : null}
-      {!showData && current?.model && current.request && task.task_group !== 'engineering_material_revision' ? (
+      {(showData || reading == null) && current?.model && current.request && task.task_group !== 'engineering_material_revision' ? (
         <MaterialCheck key={sourceKey} request={current.request} onChoose={onMaterialDecision} tools={materialTools} task={task} profile={profile} />
-      ) : !showData && materialTools ? <div className="workflow-material-check__links">{materialTools}</div> : null}
+      ) : (showData || reading == null) && materialTools ? <div className="workflow-material-check__links">{materialTools}</div> : null}
       <section hidden={showData || (reading === 'history' && noFlow)} className="workflow-task-progress" aria-label="任务进度">
         <header hidden={reading === 'related'} className="workflow-task-progress__header">
           <div className="workflow-task-progress__title">
@@ -273,7 +275,7 @@ export default function WorkflowTaskHandlingChain({
           <TaskProgressRow subtitle={subtitle} onClick={retry}>
             {state === 'error' && retry ? '重新读取' : variant === 'mobile' && canTrack && retry ? '刷新流程' : null}
           </TaskProgressRow>
-          {canTrack ? <StageSummary model={summary} material={current?.request} task={task} instance={instance} /> : null}
+          {canTrack ? <StageSummary model={summary} material={current?.request} task={task} instance={instance} sourceData={sourceData} /> : null}
           {canTrack && (
             <WorkflowTrackingDetailPane
               key={sourceKey}

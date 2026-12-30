@@ -105,8 +105,8 @@ function placeLabel(segment, bounds, before, extent, obstacles) {
   return choices.sort((a, b) => a.score - b.score)[0] || null
 }
 
-export function scenarioWireLabel({ branch }) {
-  return branch.next ? branch.outcome : '单独办理'
+export function scenarioWireLabel({ branch, outcome }) {
+  return branch.next ? branch.outcome : outcome?.caption || '单独办理'
 }
 
 function transpose(box) {

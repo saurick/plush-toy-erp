@@ -2,7 +2,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -15,6 +15,7 @@ import {
 } from "./database-target.mjs";
 import { normalizeAtlasMigrationStatus } from "./database-inventory.mjs";
 import { readRepositoryIdentity } from "./lib/repository-identity.mjs";
+import { writeReport, redact } from "./lib/database-report.mjs";
 
 export const DISPOSABLE_DATABASE_RUN_SCHEMA =
   "plush-disposable-database-run/v1";
@@ -62,15 +63,6 @@ export function installDisposableDatabaseCancellationHandlers({
       processRef.removeListener("SIGINT", onSigint);
     },
   });
-}
-
-function redact(value) {
-  return String(value || "")
-    .replace(
-      /postgres(?:ql)?:\/\/[^:\s/@]+:[^@\s]+@/giu,
-      "postgres://<redacted>@",
-    )
-    .replace(/password=[^\s&]+/giu, "password=<redacted>");
 }
 
 function commandResult(command, args, options = {}) {
@@ -415,18 +407,6 @@ export function runDisposableDatabaseLifecycle({
       "customer UAT",
     ]),
   });
-}
-
-function writeReport(outPath, report) {
-  const absolutePath = path.resolve(outPath);
-  mkdirSync(path.dirname(absolutePath), { recursive: true });
-  const temporaryPath = `${absolutePath}.tmp-${process.pid}`;
-  writeFileSync(temporaryPath, `${JSON.stringify(report, null, 2)}\n`, {
-    mode: 0o600,
-  });
-  renameSync(temporaryPath, absolutePath);
-  chmodSync(absolutePath, 0o600);
-  return absolutePath;
 }
 
 function parseArgs(argv) {

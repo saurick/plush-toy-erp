@@ -6,11 +6,11 @@ import { buildBusinessFlowMermaid } from "../../web/src/common/components/diagra
 import { DEV_WORKSPACE_TOOLS } from "../../web/src/dev-workbench/config/devWorkspaceTools.mjs";
 
 import {
+  BUSINESS_CHAIN_GROUPS,
   DEV_FLOW_STATE_CATALOG,
   DEV_FLOW_STATE_ROUTE,
 } from "../../web/src/dev-workbench/config/devFlowStateCatalog.mjs";
 import {
-  buildBusinessChainSelectOptions,
   buildFactDefinitionSelectOptions,
   buildStateDefinitionSelectOptions,
 } from "../../web/src/dev-workbench/pages/devFlowDefinitionSelectOptions.mjs";
@@ -19,6 +19,7 @@ import {
   DEV_FLOW_STATE_QUERY_KEYS,
   canonicalizeDevFlowStateSearchParams,
 } from "../../web/src/dev-workbench/pages/devFlowStateQuery.mjs";
+import { validateFlowStateCatalog } from "../../web/src/dev-workbench/pages/devFlowStateCatalogValidation.mjs";
 import { buildDevFlowStateRuleGraph } from "../../web/src/dev-workbench/pages/devFlowStateRulePresentation.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -57,21 +58,21 @@ test("dev flow state observatory: route and all catalogs stay DEV-only and read-
     read("web/src/erp/config/seedData.mjs"),
   ].join("\n");
 
-  assert.equal(DEV_FLOW_STATE_ROUTE, "/__dev/status-flows");
-  assert.match(devRoutes, /\/__dev\/status-flows/u);
+  assert.equal(DEV_FLOW_STATE_ROUTE, "/__dev/business-rules");
+  assert.match(devRoutes, /\/__dev\/business-rules/u);
   assert.match(
     workbenchRoutes,
     /import\(['"]\.\/pages\/DevFlowStateObservatoryPage\.jsx['"]\)/u,
   );
   assert.match(
     workbenchRoutes,
-    /path="status-flows"[\s\S]{0,120}?<DevFlowStateObservatoryPage/u,
+    /path="business-rules"[\s\S]{0,120}?<DevFlowStateObservatoryPage/u,
   );
   assert.match(
     router,
     /import\.meta\.env\.DEV[\s\S]{0,220}?DevWorkbenchBridge/u,
   );
-  assert.doesNotMatch(formalMenus, /\/__dev\/status-flows/u);
+  assert.doesNotMatch(formalMenus, /\/__dev\/business-rules/u);
 
   assert.equal(catalog.readOnly, true);
   assert.equal(catalog.allowsActionExecution, false);
@@ -94,6 +95,16 @@ test("dev flow state observatory: route and all catalogs stay DEV-only and read-
   assert(catalog.factDefinitions.every((fact) => fact.readOnly));
 });
 
+test("规则页实际校验同版目录，拒绝错误总图、缺失链路和可写投影", () => {
+  const catalog = DEV_FLOW_STATE_CATALOG;
+  const overview = catalog.businessChainOverview;
+  assert.equal(validateFlowStateCatalog(catalog) === catalog, true);
+  const verify = (patch) => validateFlowStateCatalog({ ...catalog, businessChainOverview: { ...overview, ...patch } });
+  assert.throws(() => verify({ key: "unregistered" }), /业务总图标识与登记目录不一致/u);
+  assert.throws(() => verify({ allowsActionExecution: true }), /目录包含可执行能力或伪造的运行凭证查询/u);
+  assert.throws(() => verify({ lanes: overview.lanes.slice(1) }), /业务总图没有精确覆盖全部业务链/u);
+});
+
 test("dev flow state observatory: the complete role flow is primary and technical views remain secondary", () => {
   const page = readObservatorySource();
   const shared = read("web/src/dev-workbench/components/flow-state/FlowStateShared.jsx");
@@ -101,29 +112,29 @@ test("dev flow state observatory: the complete role flow is primary and technica
   const chain = read("web/src/dev-workbench/components/flow-state/FulfillmentChainCanvas.jsx");
   const chainModel = read("web/src/dev-workbench/config/devFulfillmentChain.mjs");
   assert.match(page, /import\.meta\.glob\(['"]\.\.\/config\/devFlowStateCatalog\.mjs['"]\)/u);
-  assert.match(page, /moduleValue\?\.DEV_FLOW_STATE_CATALOG/u);
+  assert.match(page, /validateFlowStateCatalog\(moduleValue\.DEV_FLOW_STATE_CATALOG\)/u);
   assert.deepEqual(
     [...shared.matchAll(/value:\s*'([^']+)'[\s\S]{0,100}?label:/gu)].map((match) => match[1]),
-    ["chain", "processes", "decisions", "facts", "states", "finance_records", "finance_rules"],
+    ["processes", "decisions", "facts", "states", "formulas", "finance_records", "finance_rules"],
   );
-  assert.doesNotMatch(read('web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx'), /value: 'rules', label:/u);
+  assert.doesNotMatch(read('web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx'), /view === 'chain'/u);
   assert.match(read('web/src/dev-workbench/config/devRoutes.mjs'), /route: DEV_BUSINESS_RULES_ROUTE,\s+label: '业务规则'/u);
   assert.match(shared, /label: '状态流转'/u);
-  assert.match(page, /resolveDevFlowViewRoute/u);
+  assert.match(page, /devFlowExplorerChainURL\(chain, node\)/u);
   const explorer = DEV_WORKSPACE_TOOLS.find(({ key }) => key === "flow-explorer");
-  assert.deepEqual(explorer.views.map(({ route, search }) => route + search), [
-    "/__dev/flow-explorer",
-  ]);
+  assert.deepEqual(explorer.views.map(({ value }) => value), ["atlas", "process", "nodes", "versions"]);
+  assert.deepEqual(explorer.subviews.map(({ label }) => label), ["11 链跨链交接"]);
   assert(!explorer.subviews.some(({ label }) => label === "按单核对"));
   const records = DEV_WORKSPACE_TOOLS.find(({ key }) => key === "business-rules").subviews.find(({ label }) => label === "财务记录");
   assert.equal(records.primaryLabel, "财务口径");
   assert.equal(records.route + records.search, "/__dev/business-rules?view=finance_records");
   assert.match(page, /<DevPageHeader\s+[\s\S]+?onWorkspaceViewChange=/u);
-  assert.equal(DEV_FLOW_STATE_DEFAULT_VIEW, "chain");
+  assert.equal(DEV_FLOW_STATE_DEFAULT_VIEW, "states");
   assert.equal(DEV_FLOW_STATE_CATALOG.businessChainOverview.label, "订单全流程（销售到出货）");
-  assert.match(guide, /<FinanceRelationshipsView/u);
-  assert.match(guide, /label: '财务关联概览'/u);
-  assert.match(guide, /aria-label="流程视图"/u);
+  assert.doesNotMatch(guide, /<FinanceRelationshipsView/u);
+  assert.match(page, /<FinanceRelationshipsView/u);
+  assert.match(page, /label: '财务关联概览'/u);
+  assert.match(guide, /<DevReferenceLink\s+to=\{sceneURL\(current\.business_chain\)\}[^>]*aria-label="下钻 L1 所属业务链"/u);
   assert.match(guide, /relatedChain\.summary/u);
   assert.doesNotMatch(guide, /devFlowExplorerChainURL|<DevReadingLink/u);
   assert.doesNotMatch(guide, /按业务查阅|返回完整流程|topic-nodes/u);
@@ -132,32 +143,27 @@ test("dev flow state observatory: the complete role flow is primary and technica
   assert.match(guide, /label="异常类型"/u);
   assert.doesNotMatch(guide, /完整交接与审批说明|按文字选择子步骤/u);
   assert.match(guide, /<BusinessChainRoleFilter\s+catalog=\{businessCatalog\}/u);
-  assert.match(guide, /fulfillmentStepMatchesRole/u);
+  assert.match(chain, /fulfillmentStepMatchesRole/u);
   assert.match(guide, /fulfillmentTaskLinks/u);
-  assert.match(guide, /订单全流程/u);
+  assert.match(guide, /公式依据/u);
   assert.match(chain, /data-stage-exception=\{step.stage\}/u);
   assert.match(guide, /<FulfillmentChainCanvas/u, "the main chain remains present while an exception is open");
   assert.match(chainModel, /buildFulfillmentOverview\(flow\)/u, "the total flow groups the canonical source stages");
   assert.match(chain, /data-fulfillment-stage=\{step.stage\}/u, "each overview entry retains its canonical identity");
   assert.doesNotMatch(guide, /\bfunction\s+ExceptionGuide\s*\(|exception-position/u, "the separate exception main view is removed");
-  assert.match(page, /buildBusinessChainSelectOptions\(catalog\)/u);
-  assert.match(page, /data-selected-chain-node/u);
-  assert.match(page, /data-business-chain-overview/u);
   assert.doesNotMatch(page, /(?:aria-label|title)="搜索定义"|概念与数据边界|data-memory-layer/u);
 });
 
 test("dev flow state observatory: business chains, facts, and states retain their registered groups", () => {
   const catalog = DEV_FLOW_STATE_CATALOG;
   const page = readObservatorySource();
-  const chainOptions = buildBusinessChainSelectOptions(catalog);
   const factOptions = buildFactDefinitionSelectOptions(catalog);
   const stateOptions = buildStateDefinitionSelectOptions(catalog);
 
-  assert.equal(chainOptions[0].value, catalog.businessChainOverview.key);
   assert.deepEqual(
-    chainOptions.slice(1).map((group) => ({
+    BUSINESS_CHAIN_GROUPS.map((group) => ({
       key: group.key,
-      label: group.businessGroupLabel,
+      label: group.label,
       chainKeys: group.options.map((option) => option.value),
     })),
     catalog.businessChainOverview.lanes.map(({ key, label, chainKeys }) => ({ key, label, chainKeys })),
@@ -187,7 +193,6 @@ test("dev flow state observatory: English anchors stay paired with the concept l
   const taskNav = read("web/src/dev-workbench/components/DevTaskNav.jsx");
 
   for (const [label, englishLabel] of [
-    ["业务结构", "Business Chain"],
     ["事实规则", "Fact / Ledger"],
     ["状态流转", "State Machine"],
   ]) {
@@ -214,6 +219,7 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
     "rule_action",
     "process",
     "process_node",
+    "formula", "formula_domain", "formula_layer", "formula_q",
     "decision",
     "decision_domain",
     "decision_search",
@@ -230,8 +236,8 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
     "flow_permission",
     "flow_action",
     "flow_stage",
+    "flow_handling",
     "flow_substep",
-    "flow_tab",
     "flow_exception",
     "flow_decision",
     "flow_exception_step",
@@ -239,11 +245,11 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
   ]);
   const canonical = canonicalizeDevFlowStateSearchParams(
     new URLSearchParams(
-      "view=chain&chain=all&process=production_exception_approval%2Fexception_decision_approval",
+      "view=states&chain=all&process=production_exception_approval%2Fexception_decision_approval",
     ),
   );
   assert.equal(canonical.changed, true);
-  assert.equal(canonical.searchParams.toString(), "view=chain&chain=all");
+  assert.equal(canonical.searchParams.toString(), "view=states&chain=all");
   assert.doesNotMatch(page, /search: 'q'/u);
   assert.match(page, /canonicalizeDevFlowStateSearchParams/u);
   assert.match(page, /function invalidQueryMessages/u);
@@ -260,7 +266,6 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
   assert.match(page, /业务总图不接受单链节点参数/u);
   assert.match(page, /视图不接受参数/u);
   assert.match(page, /SELECTION_QUERY_KEYS\.map\(\(key\) => \[key, null\]\)/u);
-  assert.match(page, /chainReturnRef\.current/u);
   assert.match(page, /buildDevBusinessChainProjection/u);
   assert.match(page, /nodeKey: chainNode\?\.key \|\| ''/u);
   assert.match(
@@ -270,59 +275,19 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
   assert.match(page, /projectChainRelations\(catalog, readingContext\.chainKey, readingContext\.nodeKey/u);
   assert.match(page, /data-chain-projection-context/u);
   assert.match(page, /查看全部定义/u);
-  assert.match(page, /未登记组合不生成数据/u);
-  assert.match(page, /恢复到业务总图/u);
-  assert.match(page, /chain: catalog\.businessChainOverview\.key/u);
+  const guide = read("web/src/dev-workbench/components/flow-state/TaskFulfillmentGuide.jsx");
+  assert.match(guide, /selection\?\.invalid \? \(\s*<div role="alert">[\s\S]*?未登记组合不生成数据/u);
+  assert.match(page, /返回状态流转/u);
   assert.match(page, /onWorkspaceViewChange=[\s\S]*financialRecords && active && previous\?\.pathname === DEV_BUSINESS_RULES_ROUTE &&\s*new URLSearchParams\(previous\.search\)\.get\(QUERY_KEYS\.view\) === 'finance_rules'\) backToReading\(\)/u);
   assert.match(page, /flowReturnFrames: returnFrames\.slice\(0, -1\)/u);
   assert.match(page, /flowRestoreFrame: previous/u);
-  assert.match(page, /erp-dev-flow-context-path/u);
-  assert.match(page, /data-selected-chain-node/u);
-  assert.match(page, /data-business-chain-overview/u);
 });
 
-test("dev flow state observatory: customer review print is generated from the shared catalog and contains no second flow catalog", () => {
+test("履约和规则页面不再提供整页打印，画布保留 SVG 下载", () => {
   const page = readObservatorySource();
-  const model = read(
-    "web/src/dev-workbench/config/devBusinessChainCustomerReview.mjs",
-  );
-  const printView = read(
-    "web/src/dev-workbench/pages/DevBusinessChainCustomerReviewPrint.jsx",
-  );
-  const styles = read(
-    "web/src/dev-workbench/styles/dev-flow-state-observatory.css",
-  );
-  assert.match(page, /buildDevBusinessChainCustomerReview/u);
-  assert.match(page, /DevBusinessChainCustomerReviewPrint/u);
-  assert.match(page, /客户校对稿/u);
-  assert.match(page, /window\.print\(\)/u);
-  assert.match(page, /data-flow-state-view=\{view\}/u);
-  assert.match(model, /catalog\.businessChains/u);
-  assert.match(model, /catalog\.businessChainOverview/u);
-  assert.match(model, /buildDevBusinessChainProjection/u);
-  assert.match(model, /WorkflowTaskDiscoveryCatalog as taskCatalog/u);
-  assert.match(model, /exceptionGuides: taskCatalog\.exception_guides/u);
-  assert.doesNotMatch(model, /EXCEPTION_PATTERN|EXCEPTION_GROUPS/u);
-  assert.doesNotMatch(model, /const BUSINESS_CHAIN_DEFINITIONS/u);
-  assert.match(printView, /data-customer-review-print-root/u);
-  for (const copy of ["订单主流程", "按约定办理", "关键条件", "关键异常分支"]) {
-    assert(printView.includes(copy), `missing core flow copy: ${copy}`);
-  }
-  for (const copy of ["按问题查阅", "图册阅读顺序", "适用范围", "完成边界", "正常办理与岗位交接"]) {
-    assert(!printView.includes(copy), `redundant export copy: ${copy}`);
-  }
-  assert.match(model, /steps\[index\]\.responsibleRole/u, "流程图节点保留负责岗位");
-  for (const field of ["actionOutcomes"]) {
-    assert(printView.includes(`step.${field}`), `customer review must retain step ${field}`);
-  }
-  for (const field of ["entry.step.role", "entry.step.result", "plan.continuation.original_terminal", "plan.continuation.reentry?.label", "plan.continuation.label", "action.condition"]) {
-    assert(printView.includes(field), `customer review must retain core condition ${field}`);
-  }
-  assert.match(styles, /@media print/u);
-  assert.match(styles, /size: A4 portrait/u);
-  assert.match(styles, /break-inside: avoid-page/u);
-  assert.match(styles, /color-scheme: light/u);
-  assert.doesNotMatch(`${model}\n${printView}`, /yoyoosun|永绅/iu);
+  assert.doesNotMatch(page, /window\.print\(|data-flow-print-current|data-business-chain-overview|data-selected-chain-node/u);
+  assert.doesNotMatch(read("web/src/dev-workbench/styles/dev-flow-state-observatory.css"), /@media print/u);
+  assert.match(read("web/src/dev-workbench/components/WorkbenchDiagramCanvas.jsx"), /downloadDiagramCanvas/u);
 });
 
 test("业务地图和规则页面不接受任务查询，也不发起任务读取", () => {
@@ -336,7 +301,9 @@ test("业务地图和规则页面不接受任务查询，也不发起任务读�
 
 test("dev flow state observatory: Runtime completion never promotes Workflow or Fact completion", () => {
   const page = readObservatorySource();
-  assert.match(page, /流程走完不代表业务事实已经生效/u);
+  const runtime = read("web/src/dev-workbench/components/flow-state/RuntimeView.jsx");
+  assert.match(runtime, /流程走完不代表业务事实已经生效，过账结果见所属领域的业务事实/u);
+  assert.ok(DEV_FLOW_STATE_CATALOG.factDefinitions.every((fact) => fact.readOnly && fact.runtimeProofQuery === "unavailable"));
   assert.match(read("docs/architecture/业务链与运行轨迹边界.md"), /Workflow task done 不等于 Fact posted/u);
   assert.match(page, /data-selected-fact/u);
   assert.match(page, /label: '结果凭证'/u);

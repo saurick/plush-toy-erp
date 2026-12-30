@@ -19,12 +19,7 @@ func TestPostingDocumentItemGuards(t *testing.T) {
 	if !CanAddPurchaseReceiptItem(PurchaseReceiptDraft) || CanAddPurchaseReceiptItem(PurchaseReceiptPosted) {
 		t.Fatalf("purchase receipt item guard drifted")
 	}
-	if !CanAddPurchaseReturnItem(PurchaseReturnDraft) || CanAddPurchaseReturnItem(PurchaseReturnCancelled) {
-		t.Fatalf("purchase return item guard drifted")
-	}
-	if !CanAddPurchaseReceiptAdjustmentItem(PurchaseReceiptAdjustmentDraft) || CanAddPurchaseReceiptAdjustmentItem(PurchaseReceiptAdjustmentPosted) {
-		t.Fatalf("purchase receipt adjustment item guard drifted")
-	}
+
 }
 
 func TestPostingDocumentPostTransitions(t *testing.T) {

@@ -21,7 +21,7 @@ const owners = [
   [/Outsourcing/iu, "/erp/purchase/processing-contracts"],
   [/BOMVersion/iu, "/erp/purchase/material-bom"],
   [/Purchase/iu, purchase],
-  [/ProductionMonthly/iu, "/erp/production/monthly-cost"],
+  [/ProductionMonthly|MonthlyMaterialReview|ProductionCostPanel|ProductionBOMImpact|CostGrid/iu, "/erp/production/monthly-cost"],
   [/ProductionOrder/iu, "/erp/production/orders"],
   [/WorkflowBusinessModule/iu, "/erp/production/scheduling"],
   [/OperationalFact/iu, "/erp/production/progress"],
@@ -41,7 +41,7 @@ const sharedLayout = [
   /^web\/src\/erp\/(?:components\/(?:business-list|business-form)\/|styles\/app\/(?:design-tokens|theme-overrides|shell-admin|business-(?:tables|modals|form|responsive|control)|control|table-density))/u,
   /^web\/src\/dev-workbench\/(?:components\/(?:Workbench|DevPageHeader|DevPageNav)|styles\/(?:dev-workbench-|dev-navigation|product-overrides))/u,
   /^web\/scripts\/style-l1\/(?:pageLayout|tableDensity)/u,
-  /^scripts\/qa\/(?:lib\/page-layout-plan|ci-quality-stage-lane|ci-quality-shard)\.mjs$/u,
+  /^scripts\/qa\/(?:lib\/(?:page-layout-plan|browser-evidence)|ci-quality-stage-lane|ci-quality-shard|ci-quality-aggregate)\.mjs$/u,
 ]
 
 export function selectLayoutPlan(files) {
@@ -63,7 +63,7 @@ export function selectLayoutPlan(files) {
       if (/DevProductCore|product-changes/u.test(file)) routes.add(records);
       else if (/BusinessScenarioMap|DevFlowExplorer|flow-explorer/u.test(file)) routes.add(flow);
       else workbenchSamples.forEach((route) => routes.add(route));
-    } else if (/^web\/src\/|^web\/scripts\/style-l1\/(globalSurfaceScenarios|pageLayout|buttonSpacingAssertions)|^scripts\/qa\/(lib\/page-layout-plan|ci-quality-stage-lane|ci-quality-shard)\.mjs$/u.test(file)) {
+    } else if (/^web\/src\/|^web\/scripts\/style-l1\/(globalSurfaceScenarios|pageLayout|buttonSpacingAssertions)|^scripts\/qa\/(lib\/(?:page-layout-plan|browser-evidence)|ci-quality-stage-lane|ci-quality-shard|ci-quality-aggregate)\.mjs$/u.test(file)) {
       LAYOUT_SAMPLES.forEach((route) => routes.add(route));
     }
   }

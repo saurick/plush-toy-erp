@@ -168,80 +168,54 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
       },
       verify: async (page) => {
         const nav = page.locator('.mobile-task-workbench__navigation')
-        const tabs = nav.getByRole('tablist', { name: '工作概览视图' })
+        const tabs = nav.getByRole('tablist', { name: '业务汇总视图' })
         const summaryTab = (label) => tabs.getByRole('tab', { name: label, exact: true })
         const summaryPanel = (label) => page.getByRole('tabpanel', { name: label, exact: true })
-        const todo = rights.length ? summaryPanel('待办') : page.getByRole('region', { name: '工作概览' })
+        const taskEntry = page.getByTestId('mobile-role-nav-tasks')
+        const summaryEntry = page.getByTestId('mobile-role-nav-workbench')
         const scroll = page.getByTestId('mobile-role-scroll')
         const scrollToTail = () => scroll.evaluate((node) => { node.scrollTop = node.scrollHeight })
         const capture = (state) => page.screenshot({ path: path.join(outputDir, `${name}-${state}.png`), animations: 'disabled' })
-        await page.getByTestId('mobile-role-nav-workbench').tap()
-        await expect(todo.locator('.erp-business-card')).toHaveCount(workflowTaskFixtures.length)
+        await expect(taskEntry).toHaveAttribute('aria-selected', 'true')
+        await expect(page.locator('[data-mobile-task-id]')).toHaveCount(workflowTaskFixtures.length)
         assert.deepEqual(calls, [], '待办首屏无需请求任何汇总')
+        await capture('todo')
         if (!rights.length) {
-          await expect(nav.getByRole('tab')).toHaveCount(0)
+          await expect(summaryEntry).toHaveCount(0)
           await expect(tabs).toHaveCount(0)
           return
         }
-        const labels = rights === allSummaries ? ['待办', '销售订单汇总', '材料汇总', '收付款汇总']
-          : ['待办', rights === materialsAccess ? '材料汇总' : '销售订单汇总']
+        await summaryEntry.tap()
+        const labels = rights === allSummaries ? ['销售订单汇总', '材料核对', '收付款汇总']
+          : [rights === materialsAccess ? '材料核对' : '销售订单汇总']
         const checkTabs = await checkSiblingTabs(tabs, assert, labels)
-        await checkTabs('待办')
-        const mainControl = await tabs.boundingBox()
-        const firstCard = await todo.locator('.erp-business-card').first().boundingBox()
-        assert.ok(mainControl.y + mainControl.height <= firstCard.y)
+        await checkTabs(labels[0])
+        await expect(summaryTab('待办')).toHaveCount(0)
+        await expect(page.locator('.mobile-task-workbench__counts, [data-mobile-task-id]:visible')).toHaveCount(0)
         for (const tab of await tabs.getByRole('tab').all()) {
           assert.ok((await tab.boundingBox()).height >= 44, '视图切换保留 44px 点按范围')
         }
-        const shortcuts = todo.getByRole('group', { name: '工作概览任务' })
-        assert.equal(await shortcuts.locator('button,a,[role="button"]').count(), 0)
-        assert.ok(await shortcuts.locator('.mobile-workbench-count').count() >= 2)
-        assert.ok(await shortcuts.evaluate((row) => [...row.querySelectorAll('.mobile-workbench-count')].every((button) => {
-          const label = button.querySelector('span').getBoundingClientRect()
-          const count = button.querySelector('strong').getBoundingClientRect()
-          return label.right <= count.left && Math.abs(label.bottom - count.bottom) <= 2
-        })), '概览统计名称和数量同行')
-        const scrollable = await shortcuts.evaluate((row) => {
-          const counts = [...row.querySelectorAll('strong')]
-          const original = counts.map((el) => el.textContent)
-          const left = row.scrollLeft
-          try {
-            // 没有审批权限时只有两个入口，也要让测试数据超过整行宽度。
-            counts.forEach((el) => { el.textContent = '123456789012345678' })
-            row.scrollLeft = row.scrollWidth
-            const last = counts.at(-1).getBoundingClientRect()
-            return row.scrollLeft > 0 && last.right <= row.getBoundingClientRect().right + 1 &&
-              row.closest('.mobile-task-workbench').scrollWidth <= document.documentElement.clientWidth
-          } finally {
-            counts.forEach((el, i) => { el.textContent = original[i] })
-            row.scrollLeft = left
-          }
-        })
-        assert.ok(scrollable, '大数量只横向滚动工作概览任务，最后一个数量可完整查看')
-        await capture('todo')
-        await summaryTab(labels[1]).tap()
-        await checkTabs(labels[1])
         if (rights === materialsAccess) {
-          const materials = summaryPanel('材料汇总')
+          const materials = summaryPanel('材料核对')
           await materials.getByRole('button', { name: '重试', exact: true }).tap()
           const task = materials.getByRole('button', { name: '查看当前任务', exact: true })
           await task.tap()
           await expect(page.getByTestId('mobile-task-detail-screen')).toBeVisible()
-          await page.getByRole('button', { name: '返回工作概览', exact: true }).tap()
-          await checkTabs('材料汇总')
+          await page.getByRole('button', { name: '返回汇总', exact: true }).tap()
+          await checkTabs('材料核对')
           await expect(task).toBeFocused()
-          await expect(tabs.getByRole('tab')).toHaveCount(2)
+          await expect(tabs.getByRole('tab')).toHaveCount(1)
           return
         }
         await expect(page.getByText('SO-WB-1 · 演示客户', { exact: true })).toBeVisible()
-        await expect(todo).toHaveCount(0)
+        await expect(taskEntry).toHaveAttribute('aria-selected', 'false')
         assert.deepEqual(calls.map(({ method }) => method), ['list_sales_order_summary'])
         if (rights === salesAccess) {
-          await expect(tabs.getByRole('tab')).toHaveCount(2)
+          await expect(tabs.getByRole('tab')).toHaveCount(1)
           await expect(summaryPanel('销售订单汇总')).toBeVisible()
           return
         }
-        await expect(tabs.getByRole('tab')).toHaveCount(4)
+        await expect(tabs.getByRole('tab')).toHaveCount(3)
         await expect(page.getByTestId('mobile-role-nav-progress')).toBeVisible()
         const sales = summaryPanel('销售订单汇总')
         const search = sales.getByRole('textbox', { name: '搜索汇总' })
@@ -305,8 +279,8 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         const savedScroll = await scroll.evaluate((node) => node.scrollTop)
         assert.ok(savedScroll > 0)
         assert.deepEqual(await tabs.boundingBox(), narrowStrip, '正文滚动时汇总页签位置稳定')
-        await summaryTab('材料汇总').tap()
-        const materials = summaryPanel('材料汇总')
+        await summaryTab('材料核对').tap()
+        const materials = summaryPanel('材料核对')
         await expect(materials.getByRole('alert')).toHaveText(/无法读取用料/u)
         await materials.getByRole('button', { name: '重试', exact: true }).tap()
         await expect(materials.getByRole('region', { name: '用料核对' })).toBeVisible()
@@ -359,19 +333,19 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         await sales.getByRole('button', { name: '清除搜索', exact: true }).tap()
         await expect(salesCards).toHaveCount(20)
 
-        await summaryTab('待办').tap()
+        await taskEntry.tap()
         await page.setViewportSize({ width: 320, height: 460 })
-        const card = todo.locator('[data-mobile-task-id="803"]')
+        const card = page.locator('[data-mobile-task-id="803"]')
         await card.scrollIntoViewIfNeeded()
         const taskScroll = await scroll.evaluate((node) => node.scrollTop)
         assert.ok(taskScroll > 0, '短视口的最后一张待办卡需要向下滚动')
         await clickTaskCardContent(card, card.getByText('确认材料入库', { exact: true }))
         await expect(page.getByTestId('mobile-task-detail-screen')).toBeVisible()
-        await page.getByRole('button', { name: '返回工作概览', exact: true }).tap()
-        await expect(summaryTab('待办')).toHaveAttribute('aria-selected', 'true')
+        await page.getByRole('button', { name: '返回任务列表', exact: true }).tap()
+        await expect(taskEntry).toHaveAttribute('aria-selected', 'true')
         await expect(card.locator('.erp-business-card__open')).toBeFocused()
         assert.ok(Math.abs(await scroll.evaluate((node) => node.scrollTop) - taskScroll) <= 1)
-        await summaryTab('销售订单汇总').tap()
+        await summaryEntry.tap()
         await expect(summaryTab('销售订单汇总')).toHaveAttribute('aria-selected', 'true')
         await expect(search).toHaveValue('')
         await assertNoHorizontalOverflow(page, name)

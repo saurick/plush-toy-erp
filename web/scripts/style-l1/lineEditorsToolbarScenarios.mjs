@@ -211,7 +211,7 @@ export function createLineEditorsToolbarScenarios(deps) {
       await page.getByRole('button', { name: '入账与核销', exact: true }).click()
       const dialog = page.getByRole('dialog').filter({ hasText: '选择核销记录' })
       await dialog.waitFor()
-      assert.match(await dialog.getByLabel('应收 / 应付', { exact: true }).inputValue(), /AR-STYLE-L1/u)
+      assert.match(await dialog.getByLabel('应收单', { exact: true }).inputValue(), /AR-STYLE-L1/u)
       assert.equal(await dialog.getByLabel('未核销余额', { exact: true }).inputValue(), '1200')
       assert.equal(await dialog.locator('.erp-line-editor__row-marker input[type="radio"]').count(), 0)
       assert.equal(await dialog.locator('.erp-line-editor__action-host').count(), 0, '固定来源没有虚构的行操作')

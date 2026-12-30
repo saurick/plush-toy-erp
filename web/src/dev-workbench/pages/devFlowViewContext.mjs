@@ -2,17 +2,9 @@ import { WorkflowTaskDiscoveryCatalog as tasks } from '../../common/consts/workf
 import { DEV_FLOW_STATE_QUERY_KEYS as keys } from './devFlowStateQuery.mjs'
 
 export const FLOW_READING_CONTEXT_KEYS = [
-  keys.financeFact,
-  keys.financeRule,
-  keys.financeTopic,
-  keys.financeStep,
-  keys.financeStage,
-  keys.financeChange,
-  keys.financeBalance,
   keys.roleStage,
   keys.roleSubstep,
   keys.relationAction,
-  keys.roleTab,
   keys.exception,
   keys.exceptionOrigin,
   keys.exceptionDecision,
@@ -20,10 +12,9 @@ export const FLOW_READING_CONTEXT_KEYS = [
 ]
 
 // 分类共用阅读范围，各自保留规则对象。范围变化时清除旧对象。
-export function restoreDevFlowPrimaryContext(previous, current, { independentKeys = [] } = {}) {
+export function restoreDevFlowPrimaryContext(previous, current) {
   const next = new URLSearchParams(previous)
   const shared = [...FLOW_READING_CONTEXT_KEYS, keys.chain, keys.node, keys.role, keys.relationMachine, keys.relationPermission]
-    .filter((key) => !independentKeys.includes(key))
   const contextValue = (params, key) => key === keys.chain ? params.get(key) || 'all' : params.get(key)
   const changed = shared.some((key) =>
     contextValue(next, key) !== contextValue(current, key)

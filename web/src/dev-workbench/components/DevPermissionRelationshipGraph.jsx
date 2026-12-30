@@ -23,7 +23,8 @@ function PermissionLegend({ nodes }) {
   )
 }
 
-function PermissionModuleSelect({ value, options, onChange }) {
+export function PermissionModuleSelect({ value, moduleOptions, onChange }) {
+  const options = useMemo(() => groupPermissionModuleSelectOptions(moduleOptions), [moduleOptions])
   const selectRef = useRef(null)
   const popupRef = useRef(null)
   const [lastGroupKey, setLastGroupKey] = useState(null)
@@ -114,13 +115,9 @@ export default function DevPermissionRelationshipGraph({
     model.summary.permissions === 0
   const moduleLabel =
     moduleOptions.find((item) => item.value === moduleKey)?.label || '所选模块'
-  const selectOptions = useMemo(() => groupPermissionModuleSelectOptions(moduleOptions), [moduleOptions])
 
   return (
     <div className="erp-permission-relationship__tab-panel">
-      <div className="erp-permission-relationship__tab-toolbar">
-        <PermissionModuleSelect value={moduleKey} options={selectOptions} onChange={onChangeModule} />
-      </div>
       <section
         className="erp-permission-relationship__graph"
         aria-label="权限生效关系图"
@@ -146,7 +143,7 @@ export default function DevPermissionRelationshipGraph({
               notation="dependency"
               responsive
               graph={model}
-              nodeLegend={model.edges.length ? <PermissionLegend nodes={model.nodes} /> : null}
+              nodeLegend={<PermissionLegend nodes={model.nodes} />}
               label="权限生效关系图"
               interactiveNodes={model.nodes}
               interactiveEdges={model.edges}

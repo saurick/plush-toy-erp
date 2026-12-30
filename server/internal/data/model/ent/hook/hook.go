@@ -200,6 +200,18 @@ func (f FinanceFactFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value,
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.FinanceFactMutation", m)
 }
 
+// The FinanceMonthReviewFunc type is an adapter to allow the use of ordinary
+// function as FinanceMonthReview mutator.
+type FinanceMonthReviewFunc func(context.Context, *ent.FinanceMonthReviewMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f FinanceMonthReviewFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.FinanceMonthReviewMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.FinanceMonthReviewMutation", m)
+}
+
 // The FinancePaymentFunc type is an adapter to allow the use of ordinary
 // function as FinancePayment mutator.
 type FinancePaymentFunc func(context.Context, *ent.FinancePaymentMutation) (ent.Value, error)
@@ -462,6 +474,18 @@ func (f ProductSKUFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, 
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ProductSKUMutation", m)
+}
+
+// The ProductionCostReviewFunc type is an adapter to allow the use of ordinary
+// function as ProductionCostReview mutator.
+type ProductionCostReviewFunc func(context.Context, *ent.ProductionCostReviewMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ProductionCostReviewFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ProductionCostReviewMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ProductionCostReviewMutation", m)
 }
 
 // The ProductionExceptionDecisionFunc type is an adapter to allow the use of ordinary

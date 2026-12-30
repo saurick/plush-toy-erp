@@ -162,7 +162,7 @@ export function createFilterConflictScenarios(deps) {
           `${label}选项按文字宽度横排`)
       }
       await filters.getByRole('combobox', { name: '客户', exact: true }).waitFor()
-      const owner = filters.getByRole('combobox', { name: '处理人或业务负责人', exact: true })
+      const owner = filters.getByRole('combobox', { name: '办理人或业务负责人', exact: true })
       assert.equal(await filters.getByRole('button', { name: '搜索', exact: true }).count(), 0)
       await owner.press('ArrowDown')
       await owner.fill('业务')
@@ -519,7 +519,7 @@ export function createFilterConflictScenarios(deps) {
       await panel.getByRole('button', { name: /^筛选进度/ }).click()
       const filters = page.getByRole('dialog', { name: '筛选进度' })
       await filters.getByRole('button', { name: '重试', exact: true }).click()
-      const owners = filters.getByRole('combobox', { name: '处理人或业务负责人' })
+      const owners = filters.getByRole('combobox', { name: '办理人或业务负责人' })
       await owners.press('ArrowDown')
       const choices = page.locator('.ant-select-dropdown:visible .ant-select-item-option')
       await choices.getByText('模拟生产处理人', { exact: true }).waitFor()
@@ -767,6 +767,13 @@ export function createFilterConflictScenarios(deps) {
       await trigger.click()
       await waitForFilters(page, filters)
       await assertDesktopFilterLayout(assert, filters)
+      const routes = filters.getByRole('group', { name: '任务路线', exact: true })
+      assert.deepEqual(await routes.getByRole('button').allTextContents(), ['全部路线', '主线推进', '阻塞支线', '异常回环与终结', '非阻塞支线'])
+      for (const [option, role] of [['阻塞支线', 'blocking_branch'], ['全部路线', undefined]]) {
+        const params = await readListChange(() => routes.getByRole('button', { name: option, exact: true }).click())
+        assert.equal(params.route_role, role)
+        assert.equal(params.offset, 0)
+      }
       const sortChoices = filters.getByRole('group', { name: '任务排序', exact: true })
       assert.deepEqual(await sortChoices.getByRole('button').allTextContents(), ['智能优先', '最早到期', '最近创建', '任务时间从早到晚', '任务时间从晚到早'])
       assert.equal(await sortChoices.getByRole('button', { name: '智能优先', exact: true }).getAttribute('aria-pressed'), 'true')

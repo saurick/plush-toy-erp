@@ -1,4 +1,5 @@
 import { expect } from 'playwright/test'
+import { chooseNodeObject, verifyNodeRelations } from './modelWorkspaceMenu.mjs'
 import { grainControl, chooseGranularity } from './devFlowExplorerControls.mjs'
 
 export function createDevBusinessChainDesignMainlineScenarios({
@@ -71,8 +72,11 @@ export function createDevBusinessChainDesignMainlineScenarios({
         await expect(page.locator('.erp-chain-design__card')).toHaveCount(0)
         await page.getByRole('button', { name: '查看节点资料', exact: true }).click()
         const variant = card.getByRole('region', { name: '销售订单受理（审批 + 工程 + PMC）', exact: true })
-        await expect(variant).toBeVisible()
+        await chooseNodeObject(card, '所属流程', '销售订单受理（审批 + PMC）')
         await expect(card.getByRole('region', { name: '销售订单受理（审批 + PMC）', exact: true })).toBeVisible()
+        await chooseNodeObject(card, '所属流程', '销售订单受理（审批 + 工程 + PMC）')
+        await expect(variant).toBeVisible()
+        await verifyNodeRelations(variant, '任务与单据')
         await expect(activate).toHaveAttribute('aria-pressed', 'true')
         await expect(card.getByRole('button', { name: '展开此节点' })).toHaveCount(0)
         await expect(canvas.locator('[data-edge-from$=":activate_sales_order"][data-edge-to$=":order_review"]')).toHaveCount(1)

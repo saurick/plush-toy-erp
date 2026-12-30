@@ -195,18 +195,50 @@
 .erp-legend-messages button[data-returned=true] { top: 158px; color: var(--erp-visual-closed-text); }
 .erp-legend-messages button[data-returned=true] svg { transform: scaleX(-1); }
 .erp-legend-message-label { padding: 3px 9px; border: 1px solid transparent; border-radius: 6px; background: var(--erp-surface-bg); }
-.erp-legend-messages button:is(:hover,[aria-pressed=true]) .erp-legend-message-label { border-color: currentColor; font-weight: 600; }
+.erp-legend-messages button:is(:hover,[data-lit=true]) .erp-legend-message-label { border-color: currentColor; font-weight: 600; }
 .erp-notation-guide .erp-bpmn-legend dt button { color: inherit; cursor: pointer; }
 .erp-notation-guide .erp-bpmn-legend dt button::after { content: ''; position: absolute; inset: 0; border-radius: 5px; }
-.erp-notation-guide .erp-bpmn-legend dt button:is(:hover,[aria-pressed=true])::after { outline: 1px solid var(--erp-primary); outline-offset: 2px; }
+.erp-notation-guide .erp-bpmn-legend dt button:is([data-related],[aria-pressed=true])::after { outline: 1px solid var(--erp-primary); outline-offset: 2px; }
 .erp-legend-panel :is(.erp-legend-keys,.erp-legend-filter,.erp-legend-conditions) button:hover,
 .erp-legend-state:hover { background-color: var(--erp-surface-bg-soft); border-color: var(--erp-border-strong); }
-.erp-legend-panel :is(.erp-legend-keys,.erp-legend-filter,.erp-legend-conditions) button[aria-pressed=true],
+.erp-legend-panel :is(.erp-legend-keys,.erp-legend-filter,.erp-legend-conditions) button:is([aria-pressed=true], [data-related]),
 .erp-legend-state[aria-pressed=true] {
   color: var(--erp-primary-strong);
   background-color: var(--erp-primary-softer);
   border-color: var(--erp-primary);
 }
+.erp-legend-pair[data-related] > .erp-legend-pair__node,
+.erp-interaction-example[data-related] .erp-interaction-example__stage {
+  outline: 1px solid var(--erp-primary-strong);
+  outline-offset: 2px;
+  background: var(--erp-primary-soft);
+}
+.erp-legend-pair[data-related] > :is(.erp-legend-link, svg),
+.erp-legend-messages button[data-lit=true] { color: var(--erp-primary-strong); font-weight: 600; }
+.erp-legend-messages:has([data-lit=true]) button[data-lit=false] { opacity: 0.48; }
+.erp-interaction-example[data-related] .erp-rule-example :is([data-endpoint], [data-wire]) {
+  --erp-wire-width: 2.5px;
+}
+
+.erp-rule-guide__key {
+  font: inherit;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 2px 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.erp-rule-guide__key:is([data-related], [aria-pressed=true]) {
+  border-color: currentColor;
+  background: var(--erp-surface-bg-soft);
+}
+.erp-connection-rule-list[data-outcome-focus=success] [data-outcome]:not([data-outcome=success]),
+.erp-connection-rule-list[data-outcome-focus=warning] [data-outcome]:not([data-outcome=warning]),
+.erp-connection-rule-list[data-outcome-focus=danger] [data-outcome]:not([data-outcome=danger]) { opacity: 0.32; }
+.erp-connection-rule-list[data-outcome-focus=success] [data-outcome=success],
+.erp-connection-rule-list[data-outcome-focus=warning] [data-outcome=warning],
+.erp-connection-rule-list[data-outcome-focus=danger] [data-outcome=danger] { --erp-wire-width: 3px; }
+
 @container legend (width < 868px) {
   .erp-legend-keys { grid-template-columns: repeat(auto-fit, minmax(min(100%, 143px), 1fr)); }
   .erp-legend-keys button { padding: 7px; }

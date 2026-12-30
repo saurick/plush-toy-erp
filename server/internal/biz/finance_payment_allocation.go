@@ -37,7 +37,9 @@ func (uc *FinanceFactUsecase) FinancePaymentAllocationCandidates(ctx context.Con
 	return repo.FinancePaymentAllocationCandidates(ctx, id)
 }
 
-func (uc *FinanceFactUsecase) AllocateFinancePayment(ctx context.Context, in *FinancePaymentAllocate, actorID int) (*FinancePayment, error) {
+func (uc *FinanceFactUsecase) AllocateFinancePayment(ctx context.Context, in *FinancePaymentAllocate, actorID int) (_ *FinancePayment, err error) {
+	ctx, span := startBusinessTrace(ctx, "finance.allocate_payment")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || in == nil || in.ID <= 0 || in.ExpectedVersion <= 0 || actorID <= 0 {
 		return nil, ErrBadParam
 	}
@@ -59,7 +61,9 @@ func (uc *FinanceFactUsecase) AllocateFinancePayment(ctx context.Context, in *Fi
 	return repo.AllocateFinancePayment(ctx, in, actorID)
 }
 
-func (uc *FinanceFactUsecase) ReverseFinanceAllocation(ctx context.Context, in *FinanceAllocationReverse, actorID int) (*FinancePayment, error) {
+func (uc *FinanceFactUsecase) ReverseFinanceAllocation(ctx context.Context, in *FinanceAllocationReverse, actorID int) (_ *FinancePayment, err error) {
+	ctx, span := startBusinessTrace(ctx, "finance.reverse_allocation")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || in == nil || in.PaymentID <= 0 || in.AllocationID <= 0 || in.ExpectedVersion <= 0 || actorID <= 0 {
 		return nil, ErrBadParam
 	}

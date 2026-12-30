@@ -66,6 +66,9 @@ func loadWorkflowWorkbench(ctx context.Context, client *ent.Client, query biz.Wo
 	selected := client.WorkflowTask.Query().Where(predicates[query.QueueKey])
 	attentionCounts := biz.WorkflowWorkbenchAttentionCounts{}
 	if query.QueueKey == biz.WorkflowWorkbenchQueueRisk {
+		if query.RouteRole != "" {
+			selected.Where(workflowTaskRoutePredicate(query.RouteRole))
+		}
 		if query.Keyword != "" {
 			selected.Where(workflowTaskKeywordPredicate(query.Keyword))
 		}

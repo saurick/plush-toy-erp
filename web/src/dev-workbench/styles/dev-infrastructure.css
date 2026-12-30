@@ -133,22 +133,6 @@
   stroke-linejoin: round;
 }
 
-.erp-infra-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.erp-infra-table :is(th, td) {
-  padding: var(--dev-workbench-panel-padding);
-  border-bottom: 1px solid var(--erp-border);
-  text-align: start;
-}
-
-.erp-infra-table th {
-  color: var(--erp-text-muted);
-  background: var(--erp-page-bg);
-}
-
 @container (width < 890px) {
   .erp-infra-graph [data-station] {
     flex-direction: column;
@@ -158,6 +142,7 @@
 }
 
 @container (width < 605px) {
+  .erp-infra-table tr { height: auto; --erp-table-column-shadow: none; }
   .erp-infra-table :is(thead, tbody, tr) { display: block; }
   .erp-infra-table thead { display: none; }
 

@@ -9,7 +9,7 @@ import { productionWipFixture } from '../../../scripts/test/productionWipFixture
 async function mountOrders(
   t,
   permissions,
-  { status = 'RELEASED', failRefresh = false, holdDetail, itemPatch } = {}
+  { status = 'RELEASED', failRefresh = false, reviewAction, holdRefresh, holdDetail, itemPatch } = {}
 ) {
   const ui = await createReactTestHarness(t)
   const [
@@ -35,6 +35,8 @@ async function mountOrders(
   const { production_order, production_order_items, material_requirements } =
     productionWipFixture()
   const order = { ...production_order, order_no: 'MO-1', status }
+  const review = { item_id: production_order_items[0].id, materials: [], reason: '试算', applicant_id: reviewAction === 'withdraw' ? 7 : 8 }
+  if (reviewAction && reviewAction !== 'submit') order.plan_review = review
   const detail = {
     production_order: order,
     production_order_items: production_order_items.map((item) => ({
@@ -88,6 +90,11 @@ async function mountOrders(
         },
       }
     }
+    if (method === 'adjust_production_order_plan') {
+      order.version = params.expected_version + 1
+      order.plan_review = params.review_action === 'submit' ? review : { ...review, decision: params.review_action }
+      return { data: detail }
+    }
     if (method === 'cancel_production_order') {
       return {
         data: {
@@ -99,7 +106,11 @@ async function mountOrders(
     if (method !== 'list_production_orders') {
       throw new Error(`Unexpected ${method}`)
     }
-    if (failRefresh && calls.length > 1) throw new Error('offline')
+    if (holdRefresh && calls.length === 2) return holdRefresh.promise
+    if (failRefresh && calls.length > 1) {
+      if (failRefresh === 'once') failRefresh = false
+      throw new Error('offline')
+    }
     return {
       data: {
         production_orders: [
@@ -107,6 +118,7 @@ async function mountOrders(
             id: 7,
             version: calls.length,
             order_no: `MO-${calls.length}`,
+            plan_review: order.plan_review,
             status,
             item_count: 1,
           },
@@ -181,7 +193,7 @@ test('生产计划单沿用外壳刷新，保留查询条件并替换列表，�
   assert.doesNotMatch(ui.container.textContent, /刷新当前页/u)
   assert.equal(ui.container.querySelectorAll('[data-icon="reload"]').length, 0)
   await ui.act(async () => {
-    await screen.refresh()
+    assert.equal(await screen.refresh(), true)
   })
   assert.equal(calls.length, 2)
   assert.deepEqual(calls[1], calls[0])
@@ -454,4 +466,73 @@ test('列表刷新中止未完成的选择，迟到的订单详情不会留下�
   assert.equal(screen.action('view').disabled, true)
   assert.equal(screen.action('clear-selection'), null)
   assert.equal(screen.ui.container.querySelector('tr.ant-table-row-selected'), null)
+})
+
+for (const [reviewAction, label] of Object.entries({
+  submit: '提交生产经理审批', approve: '批准并复查齐套', reject: '驳回申请', withdraw: '撤回申请',
+})) {
+  for (const failRefresh of [false, 'once']) {
+    test(`在制变更「${label}」只写一次，${failRefresh ? '回读失败时只重试读取' : '按原筛选回读列表'}`, async (t) => {
+      const screen = await mountOrders(t, [
+        'pmc.plan.read', 'pmc.plan.update',
+        ['approve', 'reject'].includes(reviewAction) ? 'production.replan.approve' : 'production.replan.submit',
+      ], { reviewAction, failRefresh })
+      const { ui, calls, action, select, feedback } = screen
+      const click = async (node) => {
+        assert.ok(Boolean(node), '办理控件应可用')
+        await ui.act(async () => node.click())
+        await ui.flush()
+      }
+      const button = (text) => [...document.querySelectorAll('button')].find((b) => b.textContent.replace(/\s/gu, '') === text)
+      const fill = async (input, value) => {
+        await ui.act(async () => {
+          Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set.call(input, value)
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+      }
+      await select()
+      await click(action('view'))
+      await click(button(reviewAction === 'submit' ? '申请在制变更' : reviewAction === 'withdraw' ? '变更待审批' : '审批在制变更'))
+      const dialog = document.querySelector('[role="dialog"]')
+      if (reviewAction === 'reject') await click([...dialog.querySelectorAll('label')].find((e) => e.textContent.includes('驳回'))?.querySelector('input'))
+      if (reviewAction === 'submit') {
+        const combo = dialog.querySelector('[role="combobox"]')
+        await ui.act(async () => combo.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true })))
+        await ui.flush()
+        await click(document.querySelector('.ant-select-item-option'))
+        await fill(dialog.querySelector('input[inputmode="decimal"]'), '12')
+      }
+      await fill(dialog.querySelector('textarea'), '调整交期')
+      await click(button(label))
+      const writes = calls.filter(({ method }) => method === 'adjust_production_order_plan')
+      assert.deepEqual(writes.map(({ params }) => params.review_action), [reviewAction])
+      const reads = calls.filter(({ method }) => method === 'list_production_orders')
+      assert.deepEqual(reads, [calls[0], calls[0]])
+      assert.equal(calls.indexOf(reads[1]) > calls.indexOf(writes[0]), true)
+      if (failRefresh) {
+        assert.equal(feedback.filter(([level]) => level === 'warning').length, 1)
+        await ui.act(async () => { assert.equal(await screen.refresh(), true) })
+        assert.equal(calls.filter(({ method }) => method === 'adjust_production_order_plan').length, 1)
+        assert.deepEqual(calls.filter(({ method }) => method === 'list_production_orders'), [calls[0], calls[0], calls[0]])
+      }
+    })
+  }
+}
+
+test('外壳刷新网络失败由容器提示一次', async (t) => {
+  const screen = await mountOrders(t, ['pmc.plan.read'], { failRefresh: true })
+  await screen.ui.act(async () => { await assert.rejects(screen.refresh()) })
+  assert.deepEqual(screen.feedback, [])
+})
+
+test('新读取取消较慢的刷新，旧读取返回取消且不误报失败', async (t) => {
+  const holdRefresh = Promise.withResolvers()
+  const screen = await mountOrders(t, ['pmc.plan.read'], { holdRefresh })
+  await screen.ui.act(async () => {
+    const old = screen.refresh()
+    const current = screen.refresh()
+    assert.equal(await old, null)
+    assert.equal(await current, true)
+  })
+  assert.deepEqual(screen.feedback, [])
 })

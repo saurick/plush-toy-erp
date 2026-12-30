@@ -17,6 +17,7 @@ import { isEffectiveFieldVisible } from '../utils/adminProfileSync.mjs'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import { applyBusinessFormReadback } from '../utils/businessFormReadback.mjs'
+import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import RemoteReferenceSelect, { ReferenceRecordsProvider } from '../components/RemoteReferenceSelect.jsx'
 import { useReferenceRecords, useReferenceHydration } from '../hooks/useReferenceRecords.js'
@@ -32,7 +33,7 @@ import {
   isSourceBusinessActionResultUnknown,
   sourceBusinessActionNo,
 } from '../utils/sourceBusinessAction.mjs'
-import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
+import { refreshPageReads, showPageLoadError } from '../components/PageLoadFeedback.jsx'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
 import useCreatedDocumentNotice from '../components/business-list/useCreatedDocumentNotice.jsx'
 import { useProcessSubmissionReceipt } from '../components/workflow/ProcessSubmissionReceipt.jsx'
@@ -166,7 +167,6 @@ import {
 } from '../utils/routeQuery.mjs'
 import { businessSourceInventoryRouteFor } from '../utils/businessSourceNavigation.mjs'
 import {
-  canOpenRelatedDocumentPath,
   clearLinkedDocumentParams,
   linkedDocumentContext,
   linkedDocumentRequestKeyword,
@@ -384,19 +384,7 @@ export default function ShipmentsPage() {
     routeShipmentID && Number(selectedRow?.id || 0) === Number(routeShipmentID)
       ? String(selectedRow?.shipment_no || '').trim()
       : ''
-  const allowedMenuPaths = useMemo(
-    () => outletContext?.allowedMenuPaths || [],
-    [outletContext?.allowedMenuPaths]
-  )
-  const canOpenRelatedPath = useCallback(
-    (path) =>
-      canOpenRelatedDocumentPath({
-        path,
-        adminProfile,
-        allowedMenuPaths,
-      }),
-    [adminProfile, allowedMenuPaths]
-  )
+  const canOpenRelatedPath = useRelatedDocumentAccess(adminProfile, outletContext?.allowedMenuPaths)
 
   const beginLatestRequest = useLatestRequestCoordinator()
 
@@ -727,7 +715,7 @@ export default function ShipmentsPage() {
           : Promise.resolve(null),
       ])
       if (!request.isCurrent()) {
-        return
+        return null
       }
       reportSourceReadError?.(null)
       const listedRows = Array.isArray(data?.shipments) ? data.shipments : []
@@ -756,9 +744,10 @@ export default function ShipmentsPage() {
           statusField: 'status',
         })
       )
+      return true
     } catch (error) {
       if (isRpcAbortError(error) || !request.isCurrent()) {
-        return
+        return null
       }
       if (reportSourceReadError) reportSourceReadError(error)
       else showPageLoadError(error, '加载出货单')
@@ -766,6 +755,7 @@ export default function ShipmentsPage() {
       setRows([])
       setTotal(0)
       setSelectedRow(null)
+      return false
     } finally {
       if (request.isCurrent()) {
         setLoading(false)
@@ -799,11 +789,14 @@ export default function ShipmentsPage() {
         listAllUnits({}, { signal: request.signal }),
         canViewInventory ? listAllWarehouses({ active_only: true }, { signal: request.signal }) : {},
       ])
-      if (!request.isCurrent()) return
+      if (!request.isCurrent()) return null
       setUnits(unitResult.units || [])
       setWarehouses(warehouseResult.warehouses || [])
+      return true
     } catch (error) {
-      if (!isRpcAbortError(error) && request.isCurrent()) showPageLoadError(error, '加载出货单位和仓库')
+      if (isRpcAbortError(error) || !request.isCurrent()) return null
+      showPageLoadError(error, '加载出货单位和仓库')
+      return false
     } finally { request.finish() }
   }, [beginLatestRequest, canViewInventory])
 
@@ -812,7 +805,7 @@ export default function ShipmentsPage() {
   }, [loadReferenceOptions])
 
   useEffect(() => {
-    return outletContext?.registerPageRefresh?.(() => Promise.all([loadRows(), loadReferenceOptions()]))
+    return outletContext?.registerPageRefresh?.(() => refreshPageReads(loadRows(), loadReferenceOptions()))
   }, [loadRows, loadReferenceOptions, outletContext])
 
   const modalSelectedShipment = useMemo(() => {
@@ -846,7 +839,7 @@ export default function ShipmentsPage() {
       },
       {
         align: 'left',
-        title: '产品 / 规格（SKU）',
+        title: '产品与规格（SKU）',
         width: 280,
         className: 'erp-product-identity-cell',
         render: (_, item) => (

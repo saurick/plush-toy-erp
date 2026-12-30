@@ -89,11 +89,11 @@ func TestInventoryPostgresSKUGrainsDoNotShareAvailability(t *testing.T) {
 		t.Fatalf("seed SKU B stock: %v", err)
 	}
 
-	reservation, err := operationalUC.CreateStockReservation(ctx, &biz.StockReservationCreate{
+	rsvLine := reservationLine(t, client, fixtures.productID, fixtures.unitID, &skuA.ID)
+	reservation, err := operationalUC.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+		SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
 		ReservationNo: "PG-SKU-A-RSV-" + fixtures.suffix,
-		ProductID:     fixtures.productID, ProductSkuID: &skuA.ID,
-		WarehouseID: fixtures.productWarehouseID, UnitID: fixtures.unitID,
-		Quantity: decimal.NewFromInt(2), IdempotencyKey: "pg-sku-a-rsv-" + fixtures.suffix,
+		WarehouseID:   fixtures.productWarehouseID, Quantity: decimal.NewFromInt(2), IdempotencyKey: "pg-sku-a-rsv-" + fixtures.suffix,
 	})
 	if err != nil {
 		t.Fatalf("reserve SKU A: %v", err)
@@ -161,14 +161,14 @@ func TestInventoryPostgresConcurrentSKUReservationsDoNotUseUnclassifiedStock(t *
 	for index := 0; index < attempts; index++ {
 		index := index
 		wg.Add(1)
+		rsvLine := reservationLine(t, client, fixtures.productID, fixtures.unitID, &sku.ID)
 		go func() {
 			defer wg.Done()
 			<-start
-			_, err := operationalRepo.CreateStockReservation(ctx, &biz.StockReservationCreate{
+			_, err := operationalRepo.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
+				SalesOrderID: rsvLine.SalesOrderID, SalesOrderItemID: rsvLine.ID,
 				ReservationNo: fmt.Sprintf("PG-SKU-RSV-%s-%02d", fixtures.suffix, index),
-				ProductID:     fixtures.productID, ProductSkuID: &sku.ID,
-				WarehouseID: fixtures.productWarehouseID, UnitID: fixtures.unitID,
-				Quantity:       decimal.NewFromInt(1),
+				WarehouseID:   fixtures.productWarehouseID, Quantity: decimal.NewFromInt(1),
 				IdempotencyKey: fmt.Sprintf("pg-sku-rsv-%s-%02d", fixtures.suffix, index),
 			})
 			errs <- err

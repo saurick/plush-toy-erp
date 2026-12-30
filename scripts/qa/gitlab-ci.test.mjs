@@ -156,7 +156,7 @@ test("CI uses the module toolchain and keeps release and Runner pins aligned", (
 });
 
 test("Node declarations and build images follow the single n version pin", () => {
-  assert.match(nodeVersion, /^24\.22\.\d+$/u);
+  assert.match(nodeVersion, /^24\.24\.\d+$/u);
   const pkg = JSON.parse(
     readFileSync(new URL("../../web/package.json", import.meta.url), "utf8"),
   );
@@ -1547,11 +1547,11 @@ test("Runner VM bootstrap retries pinned downloads and fails closed", () => {
   assert.match(runnerCloudInit, /--remove-on-error/u);
   assert.match(
     runnerCloudInit,
-    /retry_command env GOPROXY=https:\/\/goproxy[.]cn,direct GOSUMDB=sum[.]golang[.]google[.]cn GOBIN=\/usr\/local\/bin go install golang[.]org\/x\/vuln\/cmd\/govulncheck@v1[.]6[.]0/u,
+    /retry_command env GOPROXY=https:\/\/goproxy[.]cn,direct GOSUMDB=sum[.]golang[.]google[.]cn GOBIN=\/usr\/local\/bin go install golang[.]org\/x\/vuln\/cmd\/govulncheck@v1[.]11[.]0/u,
   );
   assert.match(
     runnerCloudInit,
-    /retry_command env GOPROXY=https:\/\/goproxy[.]cn,direct GOSUMDB=sum[.]golang[.]google[.]cn GOBIN=\/usr\/local\/bin go install mvdan[.]cc\/sh\/v3\/cmd\/shfmt@v3[.]13[.]1/u,
+    /retry_command env GOPROXY=https:\/\/goproxy[.]cn,direct GOSUMDB=sum[.]golang[.]google[.]cn GOBIN=\/usr\/local\/bin go install mvdan[.]cc\/sh\/v3\/cmd\/shfmt@v3[.]15[.]0/u,
   );
   assert.match(
     runnerCloudInit,
@@ -1559,15 +1559,15 @@ test("Runner VM bootstrap retries pinned downloads and fails closed", () => {
   );
   assert.match(
     runnerCloudInit,
-    /6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6/u,
+    /e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17/u,
   );
   assert.match(
     runnerCloudInit,
-    /a4ee05f2f73658255bd6a89859c065a45c28a57daefae2c893a168ee2b73168c37b91e83e57ea67654ad03f03031746430e8bce38e362e042605fb8abc80192e/u,
+    /d3f54fd81d194586d220d5aeb3989e627aa3cd0ad8a26162bae2a4a6e0a4178d5e99056d8d33f63034b0633da942c7f59f843baba3716a9837a826c9aaa01e4a/u,
   );
   assert.match(
     runnerCloudInit,
-    /625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f/u,
+    /174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91/u,
   );
   assert.match(runnerCloudInit, /sha512sum --check --strict/u);
   assert.match(
@@ -1610,7 +1610,7 @@ test("Runner VM bootstrap retries pinned downloads and fails closed", () => {
 
 test("Runner VM bootstrap skips only exact base toolchain state", () => {
   assert.match(runnerCloudInit, /symlink_target_is\(\) \{/u);
-  assert.match(runnerCloudInit, /n_version=10[.]2[.]0/u);
+  assert.match(runnerCloudInit, /n_version=12[.]0[.]0/u);
   assert.match(
     runnerCloudInit,
     /\[\[ -x "\$node_cache\/bin\/node" && ! -L \/usr\/local\/bin\/node \]\]/u,
@@ -1676,7 +1676,7 @@ test("Runner VM bootstrap skips only exact base toolchain state", () => {
   );
   assert.match(
     runnerCloudInit,
-    /owned_executable_is \/usr\/local\/bin\/n &&[\s\S]+?e4f5baa2e912d3a39b50d9f617de03acf2b4eeb3590f0a4181123f8393da1a19[\s\S]+?sha256sum --check --status/u,
+    /owned_executable_is \/usr\/local\/bin\/n &&[\s\S]+?237cd162702378f121786691965575098b40e11f80425c81b27c64ca662ae813[\s\S]+?sha256sum --check --status/u,
   );
   assert.match(
     runnerCloudInit,

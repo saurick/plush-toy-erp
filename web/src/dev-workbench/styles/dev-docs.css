@@ -262,6 +262,14 @@
   display: grid;
   gap: 2px;
   min-width: 0;
+  flex: 1;
+}
+
+.erp-dev-docs-tree__doc-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 
 .erp-dev-docs-tree__doc-title {
@@ -269,6 +277,43 @@
   font-size: var(--erp-font-small);
   font-weight: inherit;
   overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.erp-dev-docs-tree__role-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--erp-text-subtle);
+}
+
+.erp-dev-docs-tree__role-dot[data-contract-role='boundary-contract'] {
+  background: var(--erp-primary);
+}
+
+.erp-dev-docs-tree__role-dot[data-contract-role='host-supplement'] {
+  background: var(--erp-visual-info-text);
+}
+
+.erp-dev-docs-tree__role-dot[data-contract-role='generated-reference'] {
+  background: var(--erp-visual-success-text);
+}
+
+.erp-dev-docs-tree__role-dot[data-contract-role='customer-record'] {
+  background: var(--erp-visual-closed-text);
+}
+
+.erp-dev-docs-tree__probe {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--erp-primary-softer);
+  color: var(--erp-primary-strong);
+  font-size: var(--erp-font-micro);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
 }
 
 .erp-dev-docs-row-pin {
@@ -392,9 +437,16 @@
   font-size: var(--erp-font-small);
 }
 
+.erp-dev-docs-map__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
 .erp-dev-docs-map__relations {
-  flex: none;
-  max-height: 16rem;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   overflow-wrap: anywhere;
 }
@@ -513,7 +565,7 @@
 
 .erp-dev-docs-toc-shell {
   display: flex;
-  flex: 0 0 208px;
+  flex: 0 0 176px;
   flex-direction: column;
   min-height: 0;
   border-inline-end: 1px solid var(--erp-border);
@@ -532,7 +584,7 @@
   margin: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  padding: 12px 8px;
+  padding: 10px 6px;
   scrollbar-gutter: stable;
   list-style: none;
 }
@@ -542,7 +594,7 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 24px 28px 40px;
+  padding: 20px 28px 40px;
 }
 
 @container dev-docs-reader (max-width: 22rem) {
@@ -594,16 +646,529 @@
   .erp-dev-docs-sync__kind {
     display: none;
   }
+
+  .erp-dev-docs-markdown {
+    padding: 16px 16px 32px;
+  }
 }
 
 .erp-dev-docs-document {
   width: 100%;
-  max-width: 56rem;
-  margin-inline: auto;
+  max-width: none;
+  margin-inline: 0;
 }
 
-.erp-dev-docs-document > p {
+.erp-dev-docs-document > p,
+.erp-dev-docs-document > blockquote,
+:where(.erp-dev-docs-document > ul:not(.erp-markdown-card-grid), .erp-dev-docs-document > ol:not([data-docs-overview])) {
   max-inline-size: 50em;
+}
+
+/* 顶部 SSoT 真源归属与契约实证卡 */
+.erp-dev-docs-contract {
+  display: grid;
+  gap: 8px;
+  margin-block: 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-business-card-radius);
+  background: var(--erp-surface-bg-soft);
+}
+
+.erp-dev-docs-contract[data-contract-role='boundary-contract'] {
+  border-color: color-mix(in srgb, var(--erp-primary) 26%, var(--erp-border));
+}
+
+.erp-dev-docs-contract[data-contract-role='host-supplement'] {
+  border-color: color-mix(in srgb, var(--erp-visual-info-text) 26%, var(--erp-border));
+}
+
+.erp-dev-docs-contract[data-contract-role='generated-reference'] {
+  border-color: color-mix(in srgb, var(--erp-visual-success-text) 26%, var(--erp-border));
+}
+
+.erp-dev-docs-contract[data-contract-role='customer-record'] {
+  border-color: color-mix(in srgb, var(--erp-visual-closed-text) 26%, var(--erp-border));
+}
+
+.erp-dev-docs-contract__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.erp-dev-docs-contract__identity,
+.erp-dev-docs-contract__probes,
+.erp-dev-docs-contract__probe-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.erp-dev-docs-contract__role {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--erp-primary) 28%, var(--erp-border));
+  background: var(--erp-primary-softer);
+  color: var(--erp-primary-strong);
+  font-size: var(--erp-font-caption);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.erp-dev-docs-contract__role[data-contract-role='host-supplement'] {
+  border-color: color-mix(in srgb, var(--erp-visual-info-text) 32%, var(--erp-border));
+  background: color-mix(in srgb, var(--erp-visual-info-text) 9%, var(--erp-surface-bg));
+  color: var(--erp-visual-info-text);
+}
+
+.erp-dev-docs-contract__role[data-contract-role='generated-reference'] {
+  border-color: color-mix(in srgb, var(--erp-visual-success-text) 32%, var(--erp-border));
+  background: color-mix(in srgb, var(--erp-visual-success-text) 9%, var(--erp-surface-bg));
+  color: var(--erp-visual-success-text);
+}
+
+.erp-dev-docs-contract__role[data-contract-role='customer-record'] {
+  border-color: color-mix(in srgb, var(--erp-visual-closed-text) 32%, var(--erp-border));
+  background: color-mix(in srgb, var(--erp-visual-closed-text) 9%, var(--erp-surface-bg));
+  color: var(--erp-visual-closed-text);
+}
+
+.erp-dev-docs-contract__host {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--erp-font-small);
+}
+
+.erp-dev-docs-contract__host-prefix {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+}
+
+.erp-dev-docs-markdown a.erp-dev-docs-contract__host-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--erp-primary) 34%, var(--erp-border));
+  border-radius: 999px;
+  background: var(--erp-surface-bg);
+  color: var(--erp-primary-strong);
+  font-size: var(--erp-font-small);
+  font-weight: 600;
+  line-height: 1.5;
+  text-decoration: none;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.erp-dev-docs-markdown a.erp-dev-docs-contract__host-link:is(:hover, :focus-visible) {
+  background: var(--erp-primary-softer);
+  border-color: var(--erp-primary);
+  text-decoration: none;
+}
+
+.erp-dev-docs-markdown a.erp-dev-docs-contract__host-link:focus-visible {
+  outline: 2px solid var(--erp-primary);
+  outline-offset: 1px;
+}
+
+.erp-dev-docs-contract__probe-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--erp-border);
+  background: var(--erp-surface-bg);
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.erp-dev-docs-contract__probe-badge[data-probe-state='registered'] {
+  border-color: color-mix(in srgb, var(--erp-visual-info-text) 32%, var(--erp-border));
+  background: color-mix(in srgb, var(--erp-visual-info-text) 8%, var(--erp-surface-bg));
+  color: var(--erp-visual-info-text);
+}
+
+.erp-dev-docs-contract__probe-badge[data-probe-gap='unbound'] {
+  border-color: var(--erp-warning-border);
+  background: var(--erp-warning-bg);
+  color: var(--erp-warning-text);
+}
+
+.erp-dev-docs-contract__probe-chip {
+  padding: 1px 7px;
+  border: 1px solid var(--erp-border);
+  border-radius: 999px;
+  background: var(--erp-surface-bg);
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  line-height: 1.45;
+}
+
+.erp-dev-docs-contract__boundaries {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+  margin: 0;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--erp-border);
+}
+
+.erp-dev-docs-contract__boundary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.erp-dev-docs-contract__boundary dt {
+  flex: 0 0 auto;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  font-weight: 600;
+}
+
+.erp-dev-docs-contract__boundary dd {
+  margin: 0;
+  color: var(--erp-text);
+  font-size: var(--erp-font-small);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+/* 可视化图谱模式（Visual Atlas） */
+.erp-dev-atlas__lead {
+  margin-block: 0 14px;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-body);
+  line-height: 1.8;
+}
+
+.erp-dev-atlas__jump {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-block: 0 18px;
+  padding: 8px 0;
+  border-block: 1px solid var(--erp-border);
+}
+
+.erp-dev-atlas__jump-label {
+  flex: 0 0 auto;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  font-weight: 600;
+}
+
+.erp-dev-atlas__jump-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.erp-dev-atlas__jump-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--erp-border);
+  border-radius: 999px;
+  background: var(--erp-surface-bg-soft);
+  color: var(--erp-text);
+  font: inherit;
+  font-size: var(--erp-font-small);
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.erp-dev-atlas__jump-pill:is(:hover, :focus-visible) {
+  border-color: var(--erp-primary);
+  background: var(--erp-primary-softer);
+  color: var(--erp-primary-strong);
+  outline: 0;
+}
+
+.erp-dev-atlas__jump-pill:focus-visible {
+  box-shadow: 0 0 0 2px var(--erp-focus-ring);
+}
+
+.erp-dev-atlas__jump-pill--prose {
+  border-style: dashed;
+  color: var(--erp-text-muted);
+}
+
+.erp-dev-atlas__jump-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--erp-surface-bg);
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-dev-atlas__intro {
+  display: grid;
+  gap: 12px;
+  margin-block-end: 18px;
+}
+
+.erp-dev-atlas__sections {
+  display: grid;
+  gap: 18px;
+}
+
+.erp-dev-atlas__section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 20px;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-business-card-radius);
+  background: var(--erp-surface-bg);
+}
+
+.erp-dev-atlas__section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-block-end: 10px;
+  border-block-end: 1px solid var(--erp-border);
+}
+
+.erp-dev-atlas__section-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.erp-dev-atlas__section-title > :is(h2, h3, h4) {
+  margin: 0;
+}
+
+.erp-dev-atlas__badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.erp-dev-atlas__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--erp-surface-bg-soft);
+  border: 1px solid var(--erp-border);
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  line-height: 1.4;
+}
+
+.erp-dev-atlas__badge[data-asset-kind='diagram'] {
+  background: var(--erp-primary-softer);
+  border-color: color-mix(in srgb, var(--erp-primary) 26%, var(--erp-border));
+  color: var(--erp-primary-strong);
+}
+
+.erp-dev-atlas__source-btn,
+.erp-dev-docs-markdown a.erp-dev-atlas__source-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--erp-border-strong);
+  border-radius: 6px;
+  background: var(--erp-surface-bg);
+  color: var(--erp-text);
+  font: inherit;
+  font-size: var(--erp-font-caption);
+  font-weight: 500;
+  line-height: 1.45;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.erp-dev-atlas__source-btn:is(:hover, :focus-visible),
+.erp-dev-docs-markdown a.erp-dev-atlas__source-btn:is(:hover, :focus-visible) {
+  border-color: var(--erp-primary);
+  background: var(--erp-primary-softer);
+  color: var(--erp-primary-strong);
+  text-decoration: none;
+  outline: 0;
+}
+
+.erp-dev-atlas__source-btn:focus-visible,
+.erp-dev-docs-markdown a.erp-dev-atlas__source-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--erp-focus-ring);
+}
+
+.erp-dev-atlas__section-body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.erp-dev-atlas__section-body > h3 {
+  margin-block: 6px 2px;
+}
+
+.erp-dev-atlas__section-body > table {
+  margin-block: 4px;
+}
+
+.erp-dev-atlas__section-body > .erp-markdown-mermaid:not(.erp-markdown-mermaid--fullscreen) {
+  margin: 0;
+}
+
+.erp-dev-atlas__section-links {
+  padding-block-start: 6px;
+  border-block-start: 1px dashed var(--erp-border);
+  font-size: var(--erp-font-small);
+}
+
+.erp-dev-atlas__section-links > p {
+  margin: 0;
+}
+
+.erp-dev-atlas__prose-strip {
+  display: grid;
+  gap: 10px;
+  margin-block-start: 20px;
+  padding: 14px 16px;
+  border: 1px dashed var(--erp-border-strong);
+  border-radius: var(--erp-business-card-radius);
+  background: var(--erp-surface-bg-soft);
+}
+
+.erp-dev-atlas__prose-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.erp-dev-atlas__prose-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  color: var(--erp-text);
+  font-size: var(--erp-font-small);
+}
+
+.erp-dev-atlas__prose-count {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  font-weight: 400;
+}
+
+.erp-dev-atlas__prose-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 8px;
+}
+
+.erp-dev-atlas__prose-item,
+.erp-dev-docs-markdown a.erp-dev-atlas__prose-item {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 11px;
+  border: 1px solid var(--erp-border);
+  border-radius: 8px;
+  background: var(--erp-surface-bg);
+  color: var(--erp-text);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.erp-dev-atlas__prose-item:is(:hover, :focus-visible),
+.erp-dev-docs-markdown a.erp-dev-atlas__prose-item:is(:hover, :focus-visible) {
+  border-color: var(--erp-primary);
+  background: var(--erp-primary-softer);
+  text-decoration: none;
+  outline: 0;
+}
+
+.erp-dev-atlas__prose-item:focus-visible,
+.erp-dev-docs-markdown a.erp-dev-atlas__prose-item:focus-visible {
+  box-shadow: 0 0 0 2px var(--erp-focus-ring);
+}
+
+.erp-dev-atlas__prose-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.erp-dev-atlas__prose-item-title {
+  color: var(--erp-text);
+  font-size: var(--erp-font-small);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-atlas__prose-item-action {
+  flex: 0 0 auto;
+  color: var(--erp-primary);
+  font-size: var(--erp-font-caption);
+}
+
+.erp-dev-atlas__prose-item-excerpt {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@container dev-docs-reader (max-width: 42rem) {
+  .erp-dev-docs-contract__boundaries {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .erp-dev-atlas__section {
+    padding: 12px 14px;
+  }
 }
 
 .erp-dev-docs-reader-state {

@@ -33,6 +33,12 @@ import {
   normalizeDevDocsSelectedPath,
   sortDevDocsItemsByPinned,
 } from './devDocs.mjs'
+import {
+  DEV_DOCS_VIEW_ATLAS,
+  DEV_DOCS_VIEW_SOURCE,
+  analyzeDevDocsVisualAssets,
+  resolveDevDocsReadingMode,
+} from '../components/devDocsAtlas.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '../../../..')
 const devDocsPageSource = readFileSync(
@@ -186,6 +192,10 @@ test('devDocs: Vite serves registered documents and withholds controlled and unl
     assert.equal(typeof publicDoc.loadSource, 'function')
     const items = buildDevDocsItems(modules.default)
     const mixed = items.find((item) => item.path === 'server/docs/api.md')
+    assert.equal(mixed.ssotHost.to, '/__dev/integration')
+    assert.equal(mixed.probeCount, 1)
+    assert.ok(items.every((item) => item.contractRole && item.roleLabel && item.ssotHost.docBoundary))
+    assert.doesNotMatch(JSON.stringify(Object.values(modules.default).map((item) => item.contract)), /verified\.json|fingerprint|internal\/service/u)
     assert.deepEqual(mixed.sync, { kind: 'mixed', state: 'unverified', reason: 'api' })
     assert.equal(documentSyncSummary(mixed.sync).label, '缺少依据')
     assert.equal(matchesDocumentSync(mixed, 'mixed'), true)
@@ -589,7 +599,12 @@ test('devDocs: workbench name changes preserve bookmarked section anchors', () =
   const workbenchBookmarks = [
     ['产品工程入口-__devproduct-engineering', '产品与业务入口'],
     ['产品内核-__devproduct-core', '需求变更'],
-    ['工程规范与-skill-__devproject-skills', '项目 Skill'],
+    ['工程规范与-skill-__devproject-skills', 'Agent 规范与约束'],
+    ['项目-skill-__devproject-skills', 'Agent 规范与约束'],
+    ['项目-skill', 'Agent 规范与约束'],
+    ['project-skills', 'Agent 规范与约束'],
+    ['skill-execution-guides', 'Agent 规范与约束'],
+    ['执行指引来源与维护--execution-guide-source', 'Agent 规范与约束'],
     ['开发文档-__devdocs', '项目文档'],
     ['ui-交互设计-__devui-design', '交互设计'],
     ['链路实测-__devbusiness-chain-audit', '链路实测报告'],
@@ -614,4 +629,107 @@ test('devDocs: workbench name changes preserve bookmarked section anchors', () =
       assert(heading?.title.startsWith(title), `${source}#${anchor} must retain the renamed heading`)
     }
   }
+})
+
+test('devDocs: 可视化图谱解析与阅读模式智能切换满足深链兼容与脱敏边界', () => {
+  const diagramAndTable = [
+    '# 架构边界',
+    '<!-- dev-docs:overview -->',
+    '```mermaid',
+    'flowchart LR',
+    '  A --> B',
+    '```',
+    '| 列1 | 列2 |',
+    '| --- | --- |',
+    '| 值1 | 值2 |',
+  ].join('\n')
+  const assets = analyzeDevDocsVisualAssets(diagramAndTable)
+  assert.equal(assets.diagramCount, 1)
+  assert.equal(assets.tableCount, 1)
+  assert.equal(assets.overviewCount, 1)
+  assert.equal(assets.hasVisualAssets, true)
+
+  const proseOnly = [
+    '# 纯文本说明',
+    '普通段落。',
+    '```text',
+    '| 不是表格 | 仅代码块 |',
+    '| --- | --- |',
+    '```',
+  ].join('\n')
+  assert.equal(analyzeDevDocsVisualAssets(proseOnly).hasVisualAssets, false)
+
+  assert.deepEqual(
+    resolveDevDocsReadingMode({ hasVisualAssets: true }),
+    { mode: DEV_DOCS_VIEW_ATLAS, canSwitchMode: true }
+  )
+  assert.deepEqual(
+    resolveDevDocsReadingMode({ hasVisualAssets: true, requestedHeadingId: 'section-1' }),
+    { mode: DEV_DOCS_VIEW_SOURCE, canSwitchMode: true }
+  )
+  assert.deepEqual(
+    resolveDevDocsReadingMode({ hasVisualAssets: true, requestedFocus: 'full' }),
+    { mode: DEV_DOCS_VIEW_SOURCE, canSwitchMode: true }
+  )
+  assert.deepEqual(
+    resolveDevDocsReadingMode({ hasVisualAssets: true, requestedView: DEV_DOCS_VIEW_SOURCE }),
+    { mode: DEV_DOCS_VIEW_SOURCE, canSwitchMode: true }
+  )
+  assert.deepEqual(
+    resolveDevDocsReadingMode({ hasVisualAssets: true, requestedView: DEV_DOCS_VIEW_ATLAS, requestedHeadingId: 'section-1' }),
+    { mode: DEV_DOCS_VIEW_ATLAS, canSwitchMode: true }
+  )
+  assert.deepEqual(
+    resolveDevDocsReadingMode({ hasVisualAssets: false }),
+    { mode: DEV_DOCS_VIEW_SOURCE, canSwitchMode: false }
+  )
+  assert.deepEqual(
+    resolveDevDocsReadingMode({ hasVisualAssets: true, isApiDoc: true }),
+    { mode: DEV_DOCS_VIEW_SOURCE, canSwitchMode: false }
+  )
+  assert.deepEqual(
+    resolveDevDocsReadingMode({ hasVisualAssets: true, docPath: 'docs/manuals/管理员与实施手册.md' }),
+    { mode: DEV_DOCS_VIEW_SOURCE, canSwitchMode: true }
+  )
+  assert.deepEqual(
+    resolveDevDocsReadingMode({
+      hasVisualAssets: true,
+      docPath: 'docs/manuals/管理员与实施手册.md',
+      requestedView: DEV_DOCS_VIEW_ATLAS,
+    }),
+    { mode: DEV_DOCS_VIEW_ATLAS, canSwitchMode: true }
+  )
+
+  for (const relativePath of [
+    'web/src/dev-workbench/pages/DevDocsPage.jsx',
+    'web/src/dev-workbench/components/DevDocsContractBanner.jsx',
+    'web/src/dev-workbench/components/DevDocsAtlas.jsx',
+    'web/src/dev-workbench/components/DevDocsMindmap.jsx',
+    'web/src/dev-workbench/styles/dev-docs.css',
+  ]) {
+    const content = readFileSync(path.join(repoRoot, relativePath), 'utf8')
+    assert.doesNotMatch(content, /verified\.json|fingerprint|internal\/service/u, `${relativePath} 不得暴露内部核验实现字段`)
+  }
+  const bannerSource = readFileSync(path.join(repoRoot, 'web/src/dev-workbench/components/DevDocsContractBanner.jsx'), 'utf8')
+  assert.match(bannerSource, /已登记 \{probeCount\} 项源码探针/u)
+  assert.match(bannerSource, /未绑源码探针/u)
+  assert.doesNotMatch(bannerSource, /data-probe-state="synced"|CheckCircleOutlined/u, '静态探针登记不得伪装实时同步校验通过')
+
+  const guideSource = readFileSync(path.join(repoRoot, 'web/src/dev-workbench/components/DevDocsGuide.jsx'), 'utf8')
+  assert.match(guideSource, /GuideChecks\.devDocsGuideKind = 'checks'/u)
+  assert.match(guideSource, /GuideQuestions\.devDocsGuideKind = 'questions'/u)
+  assert.match(guideSource, /<GuideChecks key=\{identity\} data-guide="checks" rows=\{rows\} \/>/u)
+  assert.match(guideSource, /<GuideQuestions key=\{identity\} data-guide="questions" rows=\{rows\} \/>/u)
+
+  const atlasSource = readFileSync(path.join(repoRoot, 'web/src/dev-workbench/components/DevDocsAtlas.jsx'), 'utf8')
+  assert.match(atlasSource, /type\?\.devDocsGuideKind/u, '图谱分类器必须识别 GuideChecks 与 GuideQuestions')
+  assert.match(atlasSource, /from 'react-router-dom'/u)
+  assert.match(atlasSource, /<Link[\s\S]*?className="erp-dev-atlas__source-btn"[\s\S]*?to=\{buildSourceLocation\(section\.id\)\}/u)
+  assert.match(atlasSource, /<Link[\s\S]*?className="erp-dev-atlas__prose-item"[\s\S]*?to=\{buildSourceLocation\(section\.id\)\}/u)
+
+  const mindmapSource = readFileSync(path.join(repoRoot, 'web/src/dev-workbench/components/DevDocsMindmap.jsx'), 'utf8')
+  assert.match(mindmapSource, /from '\.\/WorkbenchReadingViews\.jsx'/u)
+  assert.match(mindmapSource, /displayMode === 'graph' \?/u, '目录图画布与关系明细表必须单挂载互斥')
+  assert.match(mindmapSource, /源码探针登记/u)
+  assert.match(mindmapSource, /文档同步状态/u)
 })

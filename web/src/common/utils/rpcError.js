@@ -1,15 +1,30 @@
-// web/src/common/utils/rpcError.js
-// 示例
-// try {
-//     const result = await authRpc.call('login', { username, password })
-//     // result.login.userId / result.login.nickname ...
-//   } catch (e) {
-//     if (e instanceof RpcError) {
-//       console.error('RPC 错误：', e.message, e.code, e.httpStatus)
-//     } else {
-//       console.error('未知错误：', e)
-//     }
-//   }
+// Keep transport metadata off the business result and its serialized snapshots.
+const responseMetadata = new WeakMap()
+let reportContractFailure
+
+export function observeRpcContractFailures(report) {
+  reportContractFailure = report
+  return () => {
+    if (reportContractFailure === report) reportContractFailure = undefined
+  }
+}
+
+export function rememberRpcResponse(result, httpStatus, requestId, canReport) {
+  responseMetadata.set(result, { httpStatus, requestId, canReport })
+}
+
+export function rpcContractError(result, message) {
+  const metadata = responseMetadata.get(result)
+  const error = new RpcError(message, {
+    ...metadata,
+    isInvalidResponse: true,
+  })
+  // Only successful envelopes are registered. Reporting an error must never
+  // retry a mutation or turn a failed report into another report.
+  if (metadata?.canReport) reportContractFailure?.(error)
+  return error
+}
+
 export class RpcError extends Error {
   constructor(message, extra = {}) {
     super(message || 'RPC Error')

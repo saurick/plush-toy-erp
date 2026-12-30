@@ -12,6 +12,7 @@ import (
 	"server/internal/data/model/ent/purchasereceiptitem"
 	"server/internal/data/model/ent/purchasereturnitem"
 
+	entsql "entgo.io/ent/dialect/sql"
 	"github.com/shopspring/decimal"
 )
 
@@ -90,63 +91,84 @@ func guardPurchaseFinanceSourceCancellation(ctx context.Context, client *ent.Cli
 	return nil
 }
 
-func financeSourceAdjustmentAmount(ctx context.Context, client *ent.Client, sourceType string, sourceID, receiptID int) (decimal.Decimal, error) {
-	items, err := client.PurchaseReceiptItem.Query().Where(purchasereceiptitem.ReceiptID(receiptID), purchaseReceiptItemPostedPredicate()).All(ctx)
+type adjustmentKey struct {
+	sourceType string
+	sourceID   int
+}
+
+// 按来源分组读取，单笔过账也用同一套计价与收货行归属检查。
+func financeSourceAdjustmentAmounts(ctx context.Context, client *ent.Client, receipts map[adjustmentKey]int) (map[adjustmentKey]decimal.Decimal, error) {
+	var receiptIDs, returns, adjustments []int
+	for key, receiptID := range receipts {
+		receiptIDs = append(receiptIDs, receiptID)
+		switch key.sourceType {
+		case biz.PurchaseReturnSourceType:
+			returns = append(returns, key.sourceID)
+		case biz.PurchaseReceiptAdjustmentSourceType:
+			adjustments = append(adjustments, key.sourceID)
+		default:
+			return nil, biz.ErrFinanceFactSourceInvalid
+		}
+	}
+	items, err := client.PurchaseReceiptItem.Query().Where(purchasereceiptitem.ReceiptIDIn(receiptIDs...), purchaseReceiptItemPostedPredicate()).All(ctx)
 	if err != nil {
-		return decimal.Zero, err
+		return nil, err
 	}
 	prices, err := purchaseReceiptConfirmedPrices(ctx, client, items)
 	if err != nil {
-		return decimal.Zero, err
+		return nil, err
 	}
-	byID := map[int]decimal.Decimal{}
+	byReceipt := map[int]map[int]decimal.Decimal{}
 	for _, item := range items {
 		_, price, err := confirmedPurchaseReceiptItemMoney(item, prices)
 		if err != nil {
-			return decimal.Zero, err
+			return nil, err
 		}
-		byID[item.ID] = price
+		if byReceipt[item.ReceiptID] == nil {
+			byReceipt[item.ReceiptID] = map[int]decimal.Decimal{}
+		}
+		byReceipt[item.ReceiptID][item.ID] = price
 	}
-	amount := decimal.Zero
-	if sourceType == biz.PurchaseReturnSourceType {
-		lines, err := client.PurchaseReturnItem.Query().Where(purchasereturnitem.ReturnID(sourceID)).All(ctx)
+	amounts := make(map[adjustmentKey]decimal.Decimal, len(receipts))
+	if len(returns) > 0 {
+		lines, err := client.PurchaseReturnItem.Query().Where(purchasereturnitem.ReturnIDIn(returns...)).All(ctx)
 		if err != nil {
-			return decimal.Zero, err
+			return nil, err
 		}
 		for _, line := range lines {
-			if line.PurchaseReceiptItemID == nil {
-				return decimal.Zero, biz.ErrFinanceFactSourceAmountInvalid
-			}
-			price, ok := byID[*line.PurchaseReceiptItemID]
+			key := adjustmentKey{biz.PurchaseReturnSourceType, line.ReturnID}
+			price, ok := byReceipt[receipts[key]][optionalIntValue(line.PurchaseReceiptItemID)]
 			if !ok {
-				return decimal.Zero, biz.ErrFinanceFactSourceAmountInvalid
+				return nil, biz.ErrFinanceFactSourceAmountInvalid
 			}
 			delta := price.Mul(line.Quantity).Round(6)
 			if line.Amount != nil && !line.Amount.Equal(delta) {
-				return decimal.Zero, biz.ErrFinanceFactSourceAmountInvalid
+				return nil, biz.ErrFinanceFactSourceAmountInvalid
 			}
-			amount = amount.Sub(delta)
+			amounts[key] = amounts[key].Sub(delta)
 		}
-	} else {
-		lines, err := client.PurchaseReceiptAdjustmentItem.Query().Where(purchasereceiptadjustmentitem.AdjustmentID(sourceID)).All(ctx)
+	}
+	if len(adjustments) > 0 {
+		lines, err := client.PurchaseReceiptAdjustmentItem.Query().Where(purchasereceiptadjustmentitem.AdjustmentIDIn(adjustments...)).All(ctx)
 		if err != nil {
-			return decimal.Zero, err
+			return nil, err
 		}
 		for _, line := range lines {
-			price, ok := byID[line.PurchaseReceiptItemID]
+			key := adjustmentKey{biz.PurchaseReceiptAdjustmentSourceType, line.AdjustmentID}
+			price, ok := byReceipt[receipts[key]][line.PurchaseReceiptItemID]
 			if !ok {
-				return decimal.Zero, biz.ErrFinanceFactSourceAmountInvalid
+				return nil, biz.ErrFinanceFactSourceAmountInvalid
 			}
 			delta := price.Mul(line.Quantity).Round(6)
 			switch line.AdjustType {
 			case biz.PurchaseReceiptAdjustmentQuantityIncrease:
-				amount = amount.Add(delta)
+				amounts[key] = amounts[key].Add(delta)
 			case biz.PurchaseReceiptAdjustmentQuantityDecrease:
-				amount = amount.Sub(delta)
+				amounts[key] = amounts[key].Sub(delta)
 			}
 		}
 	}
-	return amount, nil
+	return amounts, nil
 }
 
 func (r *operationalFactRepo) CreateFinanceSourceAdjustment(ctx context.Context, in *biz.FinanceSourceAdjustmentCreate, actorID int, hash string) (*biz.FinanceCreditNote, error) {
@@ -207,10 +229,12 @@ func (r *operationalFactRepo) CreateFinanceSourceAdjustment(ctx context.Context,
 	if active {
 		return nil, biz.ErrIdempotencyConflict
 	}
-	delta, err := financeSourceAdjustmentAmount(ctx, tx.client, in.SourceType, in.SourceID, source.receiptID)
+	key := adjustmentKey{in.SourceType, in.SourceID}
+	amounts, err := financeSourceAdjustmentAmounts(ctx, tx.client, map[adjustmentKey]int{key: source.receiptID})
 	if err != nil {
 		return nil, err
 	}
+	delta := amounts[key]
 	if delta.IsZero() {
 		return nil, biz.ErrFinanceFactSourceAmountInvalid
 	}
@@ -255,36 +279,57 @@ func (r *operationalFactRepo) CreateFinanceSourceAdjustment(ctx context.Context,
 	return out, nil
 }
 
-func (r *operationalFactRepo) ListFinanceSourceAdjustments(ctx context.Context, filter biz.FinanceSourceAdjustmentFilter) ([]*biz.FinanceSourceAdjustment, int, error) {
-	const candidates = `WITH sources AS (
- SELECT 'PURCHASE_RETURN' AS source_type,id AS source_id,return_no AS source_no,purchase_receipt_id,posted_at FROM purchase_returns WHERE status='POSTED'
- UNION ALL SELECT 'PURCHASE_RECEIPT_ADJUSTMENT',id,adjustment_no,purchase_receipt_id,posted_at FROM purchase_receipt_adjustments WHERE status='POSTED'
+const financeAdjustmentCandidates = `WITH sources AS (
+ SELECT 'PURCHASE_RETURN' AS source_type,id AS source_id,return_no AS source_no,purchase_receipt_id,posted_at,returned_at AS occurred_at FROM purchase_returns WHERE status='POSTED'
+ UNION ALL SELECT 'PURCHASE_RECEIPT_ADJUSTMENT',id,adjustment_no,purchase_receipt_id,posted_at,adjusted_at FROM purchase_receipt_adjustments WHERE status='POSTED'
  AND EXISTS(SELECT 1 FROM purchase_receipt_adjustment_items i WHERE i.adjustment_id=purchase_receipt_adjustments.id AND i.adjust_type IN ('QUANTITY_INCREASE','QUANTITY_DECREASE'))
 ), candidates AS (
- SELECT s.source_type,s.source_id,f.id AS finance_fact_id FROM sources s JOIN finance_facts f ON f.source_type='PURCHASE_RECEIPT' AND f.source_id=s.purchase_receipt_id
+ SELECT s.*,f.id AS finance_fact_id,f.counterparty_id FROM sources s JOIN finance_facts f ON f.source_type='PURCHASE_RECEIPT' AND f.source_id=s.purchase_receipt_id
  WHERE f.fact_type='PAYABLE' AND f.status IN ('POSTED','SETTLED') AND s.posted_at>f.created_at AND ($1=0 OR f.id=$1)
  AND NOT EXISTS(SELECT 1 FROM finance_credit_notes n WHERE n.finance_fact_id=f.id AND n.source_type=s.source_type AND n.source_id=s.source_id AND n.status='POSTED'
  AND NOT EXISTS(SELECT 1 FROM finance_credit_notes rev WHERE rev.reversal_of_credit_note_id=n.id))) `
-	var total int
-	if err := r.data.sqldb.QueryRowContext(ctx, candidates+"SELECT COUNT(*) FROM candidates", filter.FinanceFactID).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	rows, err := r.data.sqldb.QueryContext(ctx, candidates+"SELECT source_type,source_id,finance_fact_id FROM candidates ORDER BY finance_fact_id,source_type,source_id LIMIT $2 OFFSET $3", filter.FinanceFactID, filter.Limit, filter.Offset)
+
+func (r *operationalFactRepo) ListFinanceSourceAdjustments(ctx context.Context, filter biz.FinanceSourceAdjustmentFilter) ([]*biz.FinanceSourceAdjustment, int, error) {
+	const candidates = financeAdjustmentCandidates
+	// 候选、已核销余额与调整金额必须取自同一快照。经 Ent 事务执行原生查询，保留读取钩子和计数。
+	snap, err := beginClientReadSnapshot(ctx, r.data)
 	if err != nil {
 		return nil, 0, err
 	}
-	type key struct {
-		sourceType       string
-		sourceID, factID int
+	defer snap.Rollback()
+	client := snap.client
+	counts, err := client.QueryContext(ctx, candidates+"SELECT COUNT(*) FROM candidates", filter.FinanceFactID)
+	if err != nil {
+		return nil, 0, err
 	}
-	keys := []key{}
+	total, err := entsql.ScanInt(counts)
+	if closeErr := counts.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	rows, err := client.QueryContext(ctx, candidates+"SELECT source_type,source_id,finance_fact_id,source_no,purchase_receipt_id,occurred_at,suppliers.name FROM candidates LEFT JOIN suppliers ON suppliers.id=candidates.counterparty_id ORDER BY finance_fact_id,source_type,source_id LIMIT $2 OFFSET $3", filter.FinanceFactID, filter.Limit, filter.Offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]*biz.FinanceSourceAdjustment, 0)
+	var factIDs []int
+	receipts := map[adjustmentKey]int{}
 	for rows.Next() {
-		var k key
-		if err := rows.Scan(&k.sourceType, &k.sourceID, &k.factID); err != nil {
+		item := &biz.FinanceSourceAdjustment{}
+		var receiptID int
+		var name *string
+		if err := rows.Scan(&item.SourceType, &item.SourceID, &item.FinanceFactID, &item.SourceNo, &receiptID, &item.OccurredAt, &name); err != nil {
 			_ = rows.Close()
 			return nil, 0, err
 		}
-		keys = append(keys, k)
+		if name != nil {
+			item.CounterpartyName = *name
+		}
+		receipts[adjustmentKey{item.SourceType, item.SourceID}] = receiptID
+		factIDs = append(factIDs, item.FinanceFactID)
+		out = append(out, item)
 	}
 	err = rows.Err()
 	if closeErr := rows.Close(); err == nil {
@@ -293,34 +338,44 @@ func (r *operationalFactRepo) ListFinanceSourceAdjustments(ctx context.Context, 
 	if err != nil {
 		return nil, 0, err
 	}
-	out := make([]*biz.FinanceSourceAdjustment, 0, len(keys))
-	for _, k := range keys {
-		source, err := readFinanceAdjustmentSource(ctx, r.data.postgres, k.sourceType, k.sourceID)
-		if err != nil {
-			return nil, 0, err
-		}
-		fact, err := r.GetFinanceFact(ctx, k.factID)
-		if err != nil {
-			return nil, 0, err
-		}
-		delta, err := financeSourceAdjustmentAmount(ctx, r.data.postgres, k.sourceType, k.sourceID, source.receiptID)
-		if err != nil {
-			return nil, 0, err
-		}
-		direction := biz.FinanceAdjustmentIncrease
-		if delta.IsNegative() {
-			direction = biz.FinanceAdjustmentDecrease
-		}
-		item := &biz.FinanceSourceAdjustment{SourceType: k.sourceType, SourceID: k.sourceID, SourceNo: source.number, FinanceFactID: fact.ID, FinanceFactNo: fact.FactNo, Currency: fact.Currency, BalanceDirection: direction, Amount: delta.Abs(), OutstandingAmount: fact.OutstandingAmount, OccurredAt: source.occurredAt}
-		if fact.CounterpartyID != nil {
-			item.CounterpartyID = *fact.CounterpartyID
-			supplier, err := r.data.postgres.Supplier.Get(ctx, item.CounterpartyID)
-			if err != nil {
-				return nil, 0, err
-			}
-			item.CounterpartyName = supplier.Name
-		}
-		out = append(out, item)
+	if len(out) == 0 {
+		return out, total, snap.Commit()
 	}
-	return out, total, nil
+	facts, err := client.FinanceFact.Query().Where(financefact.IDIn(factIDs...)).All(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	outstanding, err := financeFactOutstandingAmounts(ctx, client, facts)
+	if err != nil {
+		return nil, 0, err
+	}
+	amounts, err := financeSourceAdjustmentAmounts(ctx, client, receipts)
+	if err != nil {
+		return nil, 0, err
+	}
+	byID := make(map[int]*ent.FinanceFact, len(facts))
+	for _, fact := range facts {
+		byID[fact.ID] = fact
+	}
+	for _, item := range out {
+		fact := byID[item.FinanceFactID]
+		if fact == nil {
+			return nil, 0, biz.ErrFinanceFactNotFound
+		}
+		item.FinanceFactNo, item.Currency = fact.FactNo, fact.Currency
+		item.OutstandingAmount = outstanding[fact.ID]
+		if fact.CounterpartyID != nil {
+			if item.CounterpartyName == "" {
+				return nil, 0, biz.ErrFinanceFactSourceInvalid
+			}
+			item.CounterpartyID = *fact.CounterpartyID
+		}
+		delta := amounts[adjustmentKey{item.SourceType, item.SourceID}]
+		item.Amount = delta.Abs()
+		item.BalanceDirection = biz.FinanceAdjustmentIncrease
+		if delta.IsNegative() {
+			item.BalanceDirection = biz.FinanceAdjustmentDecrease
+		}
+	}
+	return out, total, snap.Commit()
 }

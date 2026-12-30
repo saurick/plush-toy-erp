@@ -68,10 +68,12 @@
 
 ### 会话、表格与任务表单
 
+- [业务主表](business-list/BusinessListLayout.jsx)以 `SelectionActionBar` 集中展示记录动作。仅单选且按键读回当前行的列表可复用 [useBusinessSingleSelection](business-list/useBusinessSingleSelection.js)。双击入口与单选独立，确认、提交和移出仍需显式操作。参见[反馈、切换与选择](../../../../docs/engineering/前端实现与交互约定.md#business-record-actions)。
+
 - 桌面账号同步首次失败时不挂载业务页；已验证页面遇到临时断连时，由 `SessionRecoveryDialog` 保留本页内存中的编辑内容并隔离交互，JSON-RPC 暂停新的认证业务请求，不排队或重放写操作。恢复必须重新读取账号和有效业务配置；访问范围变化时重建业务页，登录失效或账号切换时清除旧页面。刷新、关闭或离开页面不属于内存保留范围；真实授权始终由后端校验。
 - 业务列表、弹窗明细与研发控制台的 Ant Design 表格共用 [`AppTable`](../../common/components/table/AppTable.jsx)；列对齐和序号规则见[表格对齐](../../../../docs/engineering/前端实现与交互约定.md#表格对齐--table-alignment)。
 - [分隔条与宽度偏好](../../common/components/layout/SplitDivider.jsx)提供文档、流程、记录查阅和工作区调宽，接入见[分隔条规范](../../../../docs/engineering/前端实现与交互约定.md#split-divider)。
-- [列表与详情分栏](business-list/RecordDetailLayout.jsx)供系统操作记录、历史记录中心和生产记录按容器宽度并排查阅。前两者用同一行入口处理点选、键盘与复制边界。当前页与选择归列表管理，详情复用对应面板的正文，生产办理仍走原确认入口。
+- [列表与详情分栏](business-list/RecordDetailLayout.jsx)供操作审计日志、业务历史查询和生产记录按容器宽度并排查阅。前两者用同一行入口处理点选、键盘与复制边界。当前页与选择归列表管理，详情复用对应面板的正文，生产办理仍走原确认入口。
 - 任务内的办理表单与记录核对复用 `business-list/BusinessFormPage.jsx`，共用操作栏、只读权限、忙碌状态和离开保护。`BusinessModal` 的 `taskInline` 与 `production-records/ProductionRecordDrawer.jsx` 均接入此容器；任务内不再叠加独立办理面板。业务页自动进入任务编辑器复用 `useTaskBusinessEditor`；完整来源详情留在任务信息中，预加载不自动弹出查看详情。业务列表通过 `taskDetailColumns` 把获准查看的详情字段交给任务信息。业务表单共用当前步骤的可见状态；表单实例外的输入通过 `hasChanges` 登记未保存修改。
 
 ### 弹窗尺寸与内容布局
@@ -103,7 +105,7 @@
 - 任务来源资料共用 `business-list/BusinessRecordDetails.jsx`。`taskDetailRole` 将单据身份、状态和图片分组，`taskDetailOrder` 排列其他字段。确认来源和显示单号都相同后，单号由任务摘要展示。`taskDetailValue` 可提供概况未覆盖的单据产品资料，图集通过共享单据类型和单据 ID 核对来源。字段和内容左右对应，容器宽度决定每行显示几组。复制、图片预览和业务入口沿用原实现。普通选填空值省略，来源列的 `taskDetailEmptyValue(record)` 在真实缺值时返回提示、已有原因和 `tone`，有值时返回 `null`。缺值使用同字号、中等字重的原位文字，需补齐或确认用深橙色，暂未生成和历史未记录用灰色。详见[前端实现约定](../../../../docs/engineering/前端实现与交互约定.md)。
 - 列配置、表单默认值、来源选择、导出 / 打印字段涉及业务字段链路时，必须检查新建、编辑、切换来源、清空来源、列表、详情、打印 / 导出和旧数据回补路径。
 - 打印组件只负责预览和模板渲染；打印留档、合同事实、采购 / 委外 / 出货 / 财务状态仍由后端和正式文档定义。
-- 打印模板与 Excel 格式图示共用 [`DocumentGuide.jsx`](DocumentGuide.jsx) 的编号、范围线、短引线和点击联动；可选 `summary` 展示在说明列顶部。打印中心将模板名与缩放工具条合为一行，启用 `fill`，默认按可用宽高适合整页，提供 25%–150% 页内缩放、比例显示与自动适配恢复，放大后只滚动纸面区域，切换模板保留缩放模式；纸面上下留白各 16px，窄屏说明移到下方，其他图示保持自然布局与原有留白。几何测量与窄图编号避让由 [`documentGuideGeometry.mjs`](documentGuideGeometry.mjs) 维护，标注样式只在 `documentGuide.css` 定义。边界见[图示标注规则](../../../../docs/design/可视化表达规范.md#验证与维护--validation)。
+- 打印模板与 Excel 格式图示共用 [`DocumentGuide.jsx`](DocumentGuide.jsx) 的编号、范围线、短引线和点击联动；可选 `summary` 展示在说明列顶部。打印中心将用途、模板名与缩放放在同一工具条，启用 `fill`，说明定位纸面区域，编号定位说明，手动缩放保留原阅读中心，默认按可用宽高适合整页，提供 25%–150% 页内缩放、比例显示与自动适配恢复，放大后只滚动纸面区域，切换模板保留缩放模式；纸面上下留白各 16px，窄屏说明移到下方，其他图示保持自然布局与原有留白。几何测量与窄图编号避让由 [`documentGuideGeometry.mjs`](documentGuideGeometry.mjs) 维护，标注样式只在 `documentGuide.css` 定义。边界见[图示标注规则](../../../../docs/design/可视化表达规范.md#验证与维护--validation)。
 - 合同条款共用 `print/ContractClauseTools.jsx`，支持分组增删、名称编辑与排序，以及组内条目操作；分组名称的左侧和纸面入口写入同一份有序草稿。明细和工程行共用 `PrintWorkspaceTools.jsx` 的调序与清空工具。结构操作只修改窗口草稿，清空保留条目，删除才移除条目；空组标题及编号规则见[打印字段与编辑清单](../../../../docs/design/打印模板字段与编辑行为清单.md#条目编辑)。工具和留白导航不进入纸面输出。
 - Workflow 组件只消费 `explain_action_access`、`explain_task_assignment` 和受控 action API；不能重新直连 raw workflow 写入口或把 task done 当成 Fact posted。
 

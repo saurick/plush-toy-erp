@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import FormulaDiagram from './FormulaDiagram.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import {
@@ -57,29 +58,52 @@ export function FinanceRuleStatementPreview() {
   )
 }
 
-function StatementEquation({ model }) {
-  const terms = [
-    ['期初净余额', net(model.opening), ''],
-    ['本期增加', model.increase, '+', 'positive'],
-    ['本期减少', model.decrease, '−', 'negative'],
-    ['期末净余额', net(model.closing), '=', 'total'],
-  ]
+const metrics = ['opening', 'increase', 'decrease', 'closing']
+const metricLabels = ['期初净余额', '本期增加', '本期减少', '期末净余额']
+
+function statementSelection(state) {
+  const { period } = state
+  return { model: FINANCE_STATEMENT_EXAMPLES[period], metric: state.metrics?.[period] || 'closing' }
+}
+
+export function statementFormulaContext(state) {
+  const { model, metric } = statementSelection(state)
+  const amounts = metrics.map((key) => net(model[key]))
+  const change = ['increase', 'decrease'].includes(metric)
+  const items = model.rows.filter(({ amount }) => metric === 'increase' ? amount > 0 : amount < 0)
+  const equation = change
+    ? `${items.map(({ amount }) => Math.abs(amount)).join(' + ') || '无发生额'} = ${net(model[metric])}`
+    : metric === 'opening' ? `${model.openingSource} = ${amounts[0]}`
+      : `${amounts[0]} + ${amounts[1]} − ${amounts[2]} = ${amounts[3]}`
+  return {
+    periodLabel: `${model.period.label} · ${metricLabels[metrics.indexOf(metric)]}（元）`,
+    equation,
+  }
+}
+
+function StatementEquation({ model, metric, choose }) {
   return (
-    <div className="erp-dev-finance-rules__equation" aria-label="期末净余额 = 期初净余额 + 本期增加 − 本期减少" aria-live="polite">
-      {terms.map(([label, amount, operator, variant]) => (
-        <div className="erp-dev-finance-rules__term" key={label}>
-          <span className="erp-dev-finance-rules__operator" aria-hidden="true">{operator}</span>
-          <div className="erp-dev-finance-rules__term-value" data-tone={variant}>
-            <span>{label}</span>
-            <strong>{amount}</strong>
-          </div>
+    <div className="erp-dev-finance-rules__equation" aria-label="期末净余额 = 期初净余额 + 本期增加 − 本期减少">
+      {metrics.map((key, index) => (
+        <div className="erp-dev-finance-rules__term" key={key}>
+          <span className="erp-dev-finance-rules__operator" aria-hidden="true">{['', '+', '−', '='][index]}</span>
+          <button
+            className="erp-dev-finance-rules__term-value"
+            type="button"
+            data-tone={[undefined, 'positive', 'negative', 'total'][index]}
+            aria-pressed={metric === key}
+            onClick={() => choose(key)}
+          >
+            <span>{metricLabels[index]}</span>
+            <strong>{net(model[key])}</strong>
+          </button>
         </div>
       ))}
     </div>
   )
 }
 
-function StatementWaterfall({ model, inspect }) {
+function StatementWaterfall({ model, inspect, metric }) {
   const columns = [
     { id: 'opening', label: '期初', before: 0, balance: model.opening, amount: model.opening, total: true },
     ...model.rows,
@@ -89,11 +113,6 @@ function StatementWaterfall({ model, inspect }) {
     <figure className="erp-dev-finance-rules__waterfall" data-finance-statement-chart aria-label="余额变化瀑布图">
       <figcaption className="erp-dev-finance-rules__chart-caption">
         <span>累计净余额（人民币元） · 实线为零线</span>
-        <span className="erp-dev-finance-rules__legend">
-          {[['positive', '增加'], ['negative', '减少'], ['total', '期初 / 期末']].map(([variant, label]) => (
-            <span key={variant} data-tone={variant}>{label}</span>
-          ))}
-        </span>
       </figcaption>
       <div className="erp-dev-finance-rules__plot" style={{ '--finance-rule-column-count': columns.length }}>
         <div className="erp-dev-finance-rules__axis" aria-hidden="true">
@@ -110,6 +129,7 @@ function StatementWaterfall({ model, inspect }) {
             <Column
               className="erp-dev-finance-rules__column"
               key={id}
+              data-metric-match={total && metric === id || undefined}
               {...(!total ? { type: 'button', ...inspect(column) } : {})}
             >
               <span className="erp-dev-finance-rules__chart-track" aria-hidden="true">
@@ -129,7 +149,7 @@ function StatementWaterfall({ model, inspect }) {
   )
 }
 
-function StatementTable({ model, inspect }) {
+function StatementTable({ model, inspect, metric }) {
   return (
     <div className="erp-dev-finance-rules__statement-table">
       <table data-table-lines="fixed" aria-label="模拟期间逐笔明细（人民币元）">
@@ -142,7 +162,7 @@ function StatementTable({ model, inspect }) {
           </tr>
         </thead>
         <tbody>
-          <tr><th scope="row">期初</th><td>{model.openingSource}</td><td>—</td><td>{net(model.opening)}</td></tr>
+          <tr data-metric-match={metric === 'opening' || undefined}><th scope="row">期初</th><td>{model.openingSource}</td><td>—</td><td>{net(model.opening)}</td></tr>
           {model.rows.map((row) => (
             <tr key={row.id} {...inspect(row, true)}>
               <td><time dateTime={row.date}>{row.date}</time></td>
@@ -151,7 +171,7 @@ function StatementTable({ model, inspect }) {
               <td>{net(row.balance)}</td>
             </tr>
           ))}
-          <tr><th scope="row">期末</th><td>期间净余额</td><td>—</td><td>{net(model.closing)}</td></tr>
+          <tr data-metric-match={metric === 'closing' || undefined}><th scope="row">期末</th><td>期间净余额</td><td>—</td><td>{net(model.closing)}</td></tr>
         </tbody>
       </table>
     </div>
@@ -161,13 +181,25 @@ function StatementTable({ model, inspect }) {
 export default function FinanceRuleStatement({ state, setState }) {
   const { period, view, selected } = state
   const [previewId, setPreviewId] = useState(null)
-  const model = FINANCE_STATEMENT_EXAMPLES[period]
+  const { model, metric } = statementSelection(state)
+  const setMetric = (current, value) => ({ ...current.metrics, [period]: value })
+  const choose = (next) => {
+    setPreviewId(null)
+    setState((current) => ({ ...current, metrics: setMetric(current, next), selected: { ...current.selected, [period]: null } }))
+  }
   const currentEvent = model.rows.find(({ id }) => id === (previewId ?? selected[period]))
   const changeView = (patch) => {
     setPreviewId(null)
     setState((current) => ({ ...current, ...patch }))
   }
-  const select = (id) => setState((current) => ({ ...current, selected: { ...current.selected, [period]: id } }))
+  const select = (id) => {
+    const row = model.rows.find((item) => item.id === id)
+    setState((current) => ({
+      ...current,
+      metrics: setMetric(current, row ? row.amount > 0 ? 'increase' : 'decrease' : 'closing'),
+      selected: { ...current.selected, [period]: id },
+    }))
+  }
   const inspect = ({ id, label, amount, balance }, table = false) => {
     const handlers = table ? recordRowAction(() => select(id), { popup: false }) : {
       'aria-label': `${label}，变动 ${signed(amount)} 元，累计余额 ${net(balance)} 元`,
@@ -178,6 +210,7 @@ export default function FinanceRuleStatement({ state, setState }) {
       ...handlers,
       'aria-current': table && selected[period] === id || undefined,
       'data-finance-statement-event': id,
+      'data-metric-match': metric === (amount > 0 ? 'increase' : 'decrease') || undefined,
       onMouseEnter: () => setPreviewId(id),
       onMouseLeave: () => setPreviewId(null),
       onFocus: () => setPreviewId(id),
@@ -195,7 +228,7 @@ export default function FinanceRuleStatement({ state, setState }) {
   const { billed, allocated, adjusted, outstanding, unallocatedAdvance } = model.comparison
   return (
     <div className="erp-dev-finance-rules__statement">
-      <StatementEquation model={model} />
+      <StatementEquation model={model} metric={metric} choose={choose} />
       <p className="erp-dev-finance-rules__scope">
         <span><b data-tone="positive">＋ 增加</b> 账款入账、调增、反方向退款</span>
         <span><b data-tone="negative">− 减少</b> 收付款（含预收预付）、调减、取消账款</span>
@@ -206,11 +239,32 @@ export default function FinanceRuleStatement({ state, setState }) {
           模拟客户 · CNY / 元 · {model.period.from}{model.period.from !== model.period.to ? ` 至 ${model.period.to}` : ''} · 北京时间
         </span>
         <div className="erp-dev-finance-rules__controls">
-          <SlidingSegmented aria-label="演示期间" value={period} options={FINANCE_STATEMENT_EXAMPLE_PERIODS} onChange={(next) => changeView({ period: next })} />
+          <SlidingSegmented
+            aria-label="演示期间"
+            value={period}
+            options={FINANCE_STATEMENT_EXAMPLE_PERIODS}
+            onChange={(next) => changeView({
+              period: next,
+              metrics: { ...state.metrics, [next]: state.metrics?.[next] || metric },
+            })}
+          />
           <SlidingSegmented aria-label="演示视图" value={view} options={STATEMENT_VIEWS} onChange={(next) => changeView({ view: next })} />
         </div>
       </div>
-      {view === 'chart' ? <StatementWaterfall model={model} inspect={inspect} /> : <StatementTable model={model} inspect={inspect} />}
+      {view === 'chart' ? (
+        <FormulaDiagram
+          title="期间余额变化"
+          notation="waterfall"
+          legendItems={[
+            ...(model.rows.some(({ amount }) => amount > 0) ? [{ color: 'var(--erp-visual-success-text)', label: '增加' }] : []),
+            ...(model.rows.some(({ amount }) => amount < 0) ? [{ color: 'var(--erp-warning-text)', label: '减少' }] : []),
+            { color: 'var(--erp-primary-strong)', label: '期初 / 期末' },
+            { label: '虚线 · 上一步余额' },
+          ]}
+        >
+          <StatementWaterfall model={model} inspect={inspect} metric={metric} />
+        </FormulaDiagram>
+      ) : <StatementTable model={model} inspect={inspect} metric={metric} />}
       <div className="erp-dev-finance-rules__readout" data-finance-statement-detail role="status">
         {currentEvent ? (
           <>

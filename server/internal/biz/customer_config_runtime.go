@@ -219,7 +219,7 @@ func (uc *CustomerConfigUsecase) ensureModuleKeysInStates(ctx context.Context, c
 	if customerKey == "" {
 		customerKey = DefaultCustomerKey
 	}
-	requiredModuleKeys := normalizeStringList(moduleKeys)
+	requiredModuleKeys := NormalizeConfigKeys(moduleKeys)
 	if len(requiredModuleKeys) == 0 {
 		return ErrBadParam
 	}
@@ -256,7 +256,7 @@ func (uc *CustomerConfigUsecase) ExplainModuleStatus(ctx context.Context, custom
 		ProductLayer:           catalog.Layer,
 		ProductMaturity:        catalog.Maturity,
 		CustomerState:          "not_configured",
-		Dependencies:           normalizeStringList(catalog.Dependencies),
+		Dependencies:           NormalizeConfigKeys(catalog.Dependencies),
 		DependenciesSatisfied:  productIncluded && len(catalog.Dependencies) == 0,
 		ReferencedRoleKeys:     []string{},
 		ReferencedWorkPoolKeys: []string{},
@@ -324,7 +324,7 @@ func (uc *CustomerConfigUsecase) ExplainModuleStatus(ctx context.Context, custom
 			poolKeys = append(poolKeys, strings.TrimSpace(item.PoolKey))
 		}
 	}
-	out.ReferencedWorkPoolKeys = normalizeStringList(poolKeys)
+	out.ReferencedWorkPoolKeys = NormalizeConfigKeys(poolKeys)
 	memberships, err := uc.repo.ListWorkPoolMembershipsByPools(ctx, customerKey, active.Revision, out.ReferencedWorkPoolKeys)
 	if err != nil {
 		return nil, err
@@ -420,8 +420,8 @@ func (uc *CustomerConfigUsecase) ExplainProcessDefinition(ctx context.Context, c
 		SourceWorkflowKey:      getStringFromAnyMap(definition, "source_workflow_key"),
 		SourceStatus:           getStringFromAnyMap(definition, "source_status"),
 		Nodes:                  nodes,
-		RuntimeLoaderBlockers:  sortedUniqueStrings(loaderBlockers),
-		RuntimeExecuteBlockers: sortedUniqueStrings(executeBlockers),
+		RuntimeLoaderBlockers:  NormalizeConfigKeys(loaderBlockers),
+		RuntimeExecuteBlockers: NormalizeConfigKeys(executeBlockers),
 		Source:                 "customer_config.explain_process_definition",
 	}
 	if out.ProcessKey == "" {
@@ -431,7 +431,7 @@ func (uc *CustomerConfigUsecase) ExplainProcessDefinition(ctx context.Context, c
 	approvalKey := approvalSettingKeyForProcessKey(processKey)
 	approvalEnabled, approvalConfigured := approvalSettingsEnabledMap(active.CompiledSnapshot)[approvalKey]
 	if approvalKey != "" && (!approvalConfigured || !approvalEnabled) {
-		out.StartBlockedReasons = sortedUniqueStrings(append(out.StartBlockedReasons, "approval_disabled"))
+		out.StartBlockedReasons = NormalizeConfigKeys(append(out.StartBlockedReasons, "approval_disabled"))
 	}
 	out.ExecuteBlockedReasons = processDefinitionExecuteBlockedReasons(out)
 	out.CanStartRuntime = len(out.StartBlockedReasons) == 0

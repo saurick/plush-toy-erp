@@ -2,9 +2,12 @@ import { MANUAL_ACCEPTANCE_DAILY_TASK_CONTRACT } from "./manual-acceptance-task-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { RpcInspection } from "../../web/src/dev-workbench/config/rpcInspection.generated.mjs";
 import { buildManualAcceptanceBusinessChainContract } from "./manual-acceptance-business-chain-contract.mjs";
 
 import {
@@ -35,6 +38,8 @@ import {
 import {
   MANUAL_ACCEPTANCE_DATASET_RUNNER_CONTRACT,
   MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_FINGERPRINT_CONTRACT,
+  MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES,
+  resolveManualAcceptanceDatasetStageLogicFiles,
   MANUAL_ACCEPTANCE_DATABASE_REBUILD_PROOF_CONTRACT,
   MANUAL_ACCEPTANCE_DATASET_STAGE_REGISTRY,
   MANUAL_ACCEPTANCE_EMPTY_BASELINE_PROBES,
@@ -73,6 +78,7 @@ import {
   TASK_PROFILE_LONG_LIVED_WORKBENCH,
   buildManualAcceptanceTaskSchedule,
 } from "./manual-acceptance-task-data.mjs";
+import { runtimeIdentityResponse } from "./test-fixtures/runtime-identity.mjs";
 
 const GENERATED_AT = "2026-07-15T01:02:03.000Z";
 const LOCAL_APPLY_BACKEND = "http://127.0.0.1:18376";
@@ -163,6 +169,12 @@ test("stage logic fingerprints are deterministic and isolate declared component 
     projectRoot,
     readFileImpl: (filePath) => readDependency(filePath),
   });
+  const matrixChanged = resolveManualAcceptanceDatasetStageLogicFingerprints({
+    projectRoot,
+    readFileImpl: (filePath) => Buffer.from(path.relative(projectRoot, filePath) +
+      (filePath.endsWith("roleFlowMatrix.mjs") ? ":changed" : ":current")),
+  });
+  assert.notEqual(matrixChanged.get("role"), first.get("role"));
   const sourceChanged = resolveManualAcceptanceDatasetStageLogicFingerprints({
     projectRoot,
     readFileImpl: (filePath) => Buffer.from(`${path.relative(projectRoot, filePath)}:${filePath.endsWith("manual-acceptance-source-data.mjs") ? "changed" : "current"}`),
@@ -188,7 +200,7 @@ test("stage logic fingerprints are deterministic and isolate declared component 
       assert.equal(quantityRulesChanged.get(stageKey), first.get(stageKey));
     }
   }
-  for (const helper of ["manual-acceptance-engineering-data.mjs", "manual-acceptance-form-coverage.mjs"]) {
+  for (const helper of ["manual-acceptance-engineering-data.mjs", "manual-acceptance-form-coverage.mjs", "manual-acceptance-business-samples.mjs"]) {
     const helperChanged = resolveManualAcceptanceDatasetStageLogicFingerprints({
       projectRoot,
       readFileImpl: (filePath) => Buffer.from(path.relative(projectRoot, filePath) +
@@ -218,6 +230,86 @@ test("stage logic fingerprints are deterministic and isolate declared component 
   }
 });
 
+test("阶段指纹文件精确覆盖各自的本地静态依赖和登记资源", () => {
+  const { parse } = createRequire(new URL("../../web/package.json", import.meta.url))("@babel/parser");
+  const root = path.resolve(import.meta.dirname, "../..");
+  const actual = resolveManualAcceptanceDatasetStageLogicFiles();
+  const modules = new Map();
+  for (const key of MANUAL_ACCEPTANCE_DATASET_STAGE_KEYS) {
+    const expected = new Set();
+    function visit(file) {
+      if (expected.has(file)) return;
+      expected.add(file);
+      if (!/\.m?js$/u.test(file)) return;
+      if (!modules.has(file)) {
+        const code = readFileSync(path.resolve(root, file), "utf8");
+        const { program } = parse(code, { sourceType: "module" });
+        modules.set(file, program.body
+          .filter(({ type }) => ["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"].includes(type))
+          .map((node) => node.source?.value)
+          .filter((specifier) => specifier?.startsWith(".")));
+      }
+      for (const specifier of modules.get(file)) {
+        const target = path.resolve(root, path.dirname(file), specifier.split(/[?#]/u)[0]);
+        const relative = path.relative(root, target).split(path.sep).join("/");
+        if (!relative.startsWith("../") && /\.(?:mjs|js|json)$/u.test(relative)) visit(relative);
+      }
+    }
+    MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES[key].forEach(visit);
+    assert.deepEqual(actual.get(key).map((file) => file.path), [...expected].sort(), key);
+  }
+  const readiness = actual.get("readiness").map((file) => file.path);
+  for (const file of [
+    "server/internal/manualacceptance/contract.json",
+    "web/src/common/consts/permissions.generated.mjs",
+    "web/src/common/consts/statuses.generated.mjs",
+    "web/src/common/consts/errorCodes.generated.js",
+  ]) assert.ok(readiness.includes(file), file);
+
+  const before = resolveManualAcceptanceDatasetStageLogicFingerprints();
+  for (const helper of ["scripts/qa/lib/unit-quantity.mjs", "scripts/qa/purchase-order-approval-process.mjs"]) {
+    const after = resolveManualAcceptanceDatasetStageLogicFingerprints({
+      readFileImpl(file) {
+        const bytes = readFileSync(file);
+        return file === path.resolve(root, helper) ? Buffer.concat([bytes, Buffer.from("\n")]) : bytes;
+      },
+    });
+    assert.notEqual(after.get("source"), before.get("source"));
+    assert.equal(after.get("baseline"), before.get("baseline"));
+    for (const [stage, files] of actual) {
+      assert.equal(after.get(stage) !== before.get(stage), files.some(({ path }) => path === helper), stage);
+    }
+  }
+});
+
+test("阶段依赖支持循环、转导出和 JSON，不读取动态、注释、包或仓库外路径", () => {
+  const projectRoot = "/virtual/plush-toy-erp";
+  const entry = "scripts/qa/manual-acceptance-fact-data.mjs";
+  const files = {
+    [entry]: `import "./sub/a.js"; export * from "./sub/../sub/a.js";
+      import "node:fs"; import("./unused.mjs"); // import "./comment.mjs"
+      export * from "../../../outside.js";`,
+    "scripts/qa/sub/a.js": 'export { x } from "./b.mjs";',
+    "scripts/qa/sub/b.mjs": 'import "../manual-acceptance-fact-data.mjs"; import json from "./data.json" with { type: "json" }; export const x = json;',
+    "scripts/qa/sub/data.json": "{}",
+  };
+  const stages = resolveManualAcceptanceDatasetStageLogicFiles({
+    projectRoot,
+    readFileImpl: (file) => files[path.relative(projectRoot, file)] ?? "",
+  });
+  const expected = new Set([...MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES.facts, ...Object.keys(files)]);
+  assert.deepEqual(stages.get("facts").map(({ path }) => path), [...expected].sort());
+  assert.ok(!stages.get("task").some(({ path }) => path.includes("/sub/")));
+  assert.throws(() => resolveManualAcceptanceDatasetStageLogicFiles({
+    projectRoot,
+    readFileImpl(file) {
+      if (file.endsWith("/sub/data.json")) throw new Error("missing");
+      return files[path.relative(projectRoot, file)] ?? "";
+    },
+  }), (error) => error.code === "stage_logic_dependency_unreadable" &&
+    error.details.stageKey === "facts" && error.details.relativePath === "scripts/qa/sub/data.json");
+});
+
 test("component report digest treats undefined object fields as omitted JSON fields", () => {
   assert.equal(
     digestManualAcceptanceDatasetComponentReport({ ready: true }),
@@ -243,14 +335,14 @@ test("default task runner binds the exact same-run source report", async () => {
   const sourceReport = {
     mode: "apply",
     datasetKey: "yoyoosun-manual-acceptance",
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
   };
   const sourceReportPath = path.join(outputRoot, "source-report.json");
   const invocation = {
     businessInput: {
-      dataVersion: "2026.11.07-v9",
-      runId: "20261107-V9",
+      dataVersion: "2026.12.29-v10",
+      runId: "20261229-V10",
       taskScheduleAnchorUtc: GENERATED_AT,
     },
     targetAdapter: {
@@ -302,8 +394,8 @@ test("default task runner binds the exact same-run source report", async () => {
         return {
           mode: "apply",
           datasetKey: "yoyoosun-manual-acceptance",
-          dataVersion: "2026.11.07-v9",
-          runId: "20261107-V9",
+          dataVersion: "2026.12.29-v10",
+          runId: "20261229-V10",
           summary: { persisted: 180 },
         };
       },
@@ -323,14 +415,14 @@ test("persistent task runner requires real source task proof instead of independ
   const sourceReport = {
     mode: "apply",
     datasetKey: "yoyoosun-manual-acceptance",
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
   };
   const sourceReportPath = path.join(outputRoot, "source-report.json");
   const invocation = {
     businessInput: {
-      dataVersion: "2026.11.07-v9",
-      runId: "20261107-V9",
+      dataVersion: "2026.12.29-v10",
+      runId: "20261229-V10",
       taskScheduleAnchorUtc: GENERATED_AT,
     },
     targetAdapter: {
@@ -396,7 +488,7 @@ function localApplyArgs() {
     "--database-name",
     LOCAL_APPLY_DATABASE,
     "--run-id",
-    "20261107-V9",
+    "20261229-V10",
     "--confirm",
     plan.target.expectedConfirmation,
   ];
@@ -516,10 +608,10 @@ function trialCoreComponentReport({ businessInput, targetAdapter }) {
       release: targetAdapter.attestation.release,
       migration: targetAdapter.attestation.migration,
     },
-    prefix: "YS9",
+    prefix: "YS10",
     businessCodes: {
       units: CORE_UNIT_CODES,
-      warehouses: ["YS9-CK-01", "YS9-CK-02", "YS9-CK-03", "YS9-CK-04"],
+      warehouses: ["YS10-CK-01", "YS10-CK-02", "YS10-CK-03", "YS10-CK-04"],
     },
     summary: { units: 8, warehouses: 4, seedExecuted: false },
   };
@@ -530,18 +622,7 @@ function trialBaselineFetch(nonEmptyKey = "") {
   const fetchImpl = async (_url, init) => {
     if (!init.body) {
       requests.push("runtime_identity");
-      return {
-        ok: true,
-        status: 200,
-        redirected: false,
-        headers: {
-          get: (name) =>
-            name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-        },
-        async text() {
-          return "runtime identity matched";
-        },
-      };
+      return runtimeIdentityResponse();
     }
     const request = JSON.parse(init.body);
     requests.push(request.method);
@@ -579,7 +660,7 @@ function trialBaselineFetch(nonEmptyKey = "") {
       };
     } else if (request.method === "list_warehouses") {
       data = {
-        warehouses: ["YS9-CK-01", "YS9-CK-02", "YS9-CK-03", "YS9-CK-04"].map(
+        warehouses: ["YS10-CK-01", "YS10-CK-02", "YS10-CK-03", "YS10-CK-04"].map(
           (code) => ({ code }),
         ),
         total: 4,
@@ -831,7 +912,7 @@ function durableComponentReport({
       configTarget: targetAdapter.policyTarget,
       businessCodes: {
         units: CORE_UNIT_CODES,
-        warehouses: ["YS9-CK-01", "YS9-CK-02", "YS9-CK-03", "YS9-CK-04"],
+        warehouses: ["YS10-CK-01", "YS10-CK-02", "YS10-CK-03", "YS10-CK-04"],
       },
     });
   }
@@ -860,7 +941,7 @@ function durableComponentReport({
         units: CORE_UNIT_CODES.length,
         warehouses: 4,
         unitCodes: [...CORE_UNIT_CODES].sort(),
-        warehouseCodes: ["YS9-CK-01", "YS9-CK-02", "YS9-CK-03", "YS9-CK-04"],
+        warehouseCodes: ["YS10-CK-01", "YS10-CK-02", "YS10-CK-03", "YS10-CK-04"],
       },
       zeroCounts,
       summary: {
@@ -907,7 +988,7 @@ function trialPersistentBaselineComponentReport({
       units: CORE_UNIT_CODES.length,
       warehouses: 4,
       unitCodes: [...CORE_UNIT_CODES].sort(),
-      warehouseCodes: ["YS9-CK-01", "YS9-CK-02", "YS9-CK-03", "YS9-CK-04"],
+      warehouseCodes: ["YS10-CK-01", "YS10-CK-02", "YS10-CK-03", "YS10-CK-04"],
     },
     summary: {
       exactEmptyBusinessBaseline: false,
@@ -1028,31 +1109,31 @@ test("a report without the current production recipe stops resume before any sta
 });
 
 test("dataset identity separates report version from safe script runId", () => {
-  assert.equal(DEFAULT_MANUAL_ACCEPTANCE_DATA_VERSION, "2026.11.07-v9");
+  assert.equal(DEFAULT_MANUAL_ACCEPTANCE_DATA_VERSION, "2026.12.29-v10");
   assert.equal(
-    normalizeManualAcceptanceDataVersion("2026.11.07-V9"),
-    "2026.11.07-v9",
+    normalizeManualAcceptanceDataVersion("2026.12.29-V10"),
+    "2026.12.29-v10",
   );
   const identity = deriveManualAcceptanceDatasetIdentity();
   assert.deepEqual(identity, {
     datasetKey: "yoyoosun-manual-acceptance",
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
-    dateAnchorUtc: "2026-11-07T12:00:00.000Z",
-    dateAnchorUnix: Date.parse("2026-11-07T12:00:00.000Z") / 1000,
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
+    dateAnchorUtc: "2026-12-29T12:00:00.000Z",
+    dateAnchorUnix: Date.parse("2026-12-29T12:00:00.000Z") / 1000,
     prefixes: {
-      core: "YS9",
-      source: "YS9",
-      task: "SIM-YOYOOSUN-UAT-TASK-20261107-V9",
-      purchaseQuality: "SIM-YOYOOSUN-PQ-20261107-V9",
-      facts: "SIM-YOYOOSUN-UAT-FACT-20261107-V9",
-      attachments: "SIM-YOYOOSUN-UAT-ATT-20261107-V9",
+      core: "YS10",
+      source: "YS10",
+      task: "SIM-YOYOOSUN-UAT-TASK-20261229-V10",
+      purchaseQuality: "SIM-YOYOOSUN-PQ-20261229-V10",
+      facts: "SIM-YOYOOSUN-UAT-FACT-20261229-V10",
+      attachments: "SIM-YOYOOSUN-UAT-ATT-20261229-V10",
     },
   });
 
   assert.throws(
     () => normalizeManualAcceptanceDataVersion("2026.07.15-v1"),
-    /unsupported dataVersion 2026\.07\.15-v1.*current.*2026\.11\.07-v9/u,
+    /unsupported dataVersion 2026\.07\.15-v1.*current.*2026\.12\.29-v10/u,
   );
 
   assert.throws(
@@ -1072,20 +1153,20 @@ test("dataset identity separates report version from safe script runId", () => {
     /YYYY\.MM\.DD-vN/u,
   );
   assert.equal(
-    normalizeManualAcceptanceRunId("2026.11.07-v9", "20261107-V9"),
-    "20261107-V9",
+    normalizeManualAcceptanceRunId("2026.12.29-v10", "20261229-V10"),
+    "20261229-V10",
   );
   assert.throws(
-    () => normalizeManualAcceptanceRunId("2026.11.07-v9", "20260716-V4"),
-    /runId must be 20261107-V9/u,
+    () => normalizeManualAcceptanceRunId("2026.12.29-v10", "20260716-V4"),
+    /runId must be 20261229-V10/u,
   );
   assert.throws(
     () =>
       buildManualAcceptanceSemanticPlan({
-        dataVersion: "2026.11.07-v9",
+        dataVersion: "2026.12.29-v10",
         runId: "20260716-V4",
       }),
-    /runId must be 20261107-V9/u,
+    /runId must be 20261229-V10/u,
   );
 });
 
@@ -1107,8 +1188,8 @@ test("bundle emits persistent local and 133 plans with identical target-free sem
   assert.equal(bundle.dryRun, true);
   assert.equal(bundle.writesBackend, false);
   assert.equal(bundle.datasetKey, "yoyoosun-manual-acceptance");
-  assert.equal(bundle.dataVersion, "2026.11.07-v9");
-  assert.equal(bundle.runId, "20261107-V9");
+  assert.equal(bundle.dataVersion, "2026.12.29-v10");
+  assert.equal(bundle.runId, "20261229-V10");
   assert.match(bundle.semanticDigest, /^[0-9a-f]{64}$/u);
   assert.equal(bundle.cleanup, "retire/forward-only");
   assert.deepEqual(
@@ -1116,7 +1197,7 @@ test("bundle emits persistent local and 133 plans with identical target-free sem
     [PERSISTENT_SCENARIO_DATASET_TARGET, CUSTOMER_TRIAL_133_TARGET],
   );
   assert.equal(bundle.targets[0].target.backendURL, SCENARIO_DEMO_ORIGIN);
-  assert.equal(bundle.targets[0].runId, "20261107-V9");
+  assert.equal(bundle.targets[0].runId, "20261229-V10");
   assert.equal(
     bundle.targets[0].target.databaseName,
     LOCAL_PERSISTENT_DATABASE,
@@ -1182,7 +1263,7 @@ test("bundle emits persistent local and 133 plans with identical target-free sem
 
 test("semantic digest is stable across targets and clocks and legacy versions fail closed", () => {
   const first = buildManualAcceptanceDatasetBundle({
-    dataVersion: "2026.11.07-v9",
+    dataVersion: "2026.12.29-v10",
     generatedAt: "2026-07-15T00:00:00.000Z",
     targetOverrides: {
       [PERSISTENT_SCENARIO_DATASET_TARGET]: {
@@ -1198,7 +1279,7 @@ test("semantic digest is stable across targets and clocks and legacy versions fa
     },
   });
   const second = buildManualAcceptanceDatasetBundle({
-    dataVersion: "2026.11.07-V9",
+    dataVersion: "2026.12.29-V10",
     generatedAt: "2030-01-01T00:00:00.000Z",
     targetOverrides: {
       [PERSISTENT_SCENARIO_DATASET_TARGET]: {
@@ -1218,7 +1299,7 @@ test("semantic digest is stable across targets and clocks and legacy versions fa
     first.targets[0].semanticPlan,
     second.targets[0].semanticPlan,
   );
-  assert.equal(first.targets[0].semanticPlan.runId, "20261107-V9");
+  assert.equal(first.targets[0].semanticPlan.runId, "20261229-V10");
   assert.throws(
     () =>
       buildManualAcceptanceDatasetBundle({
@@ -1366,7 +1447,7 @@ test("semantic plan locks the nine narrow stage contracts", () => {
     "--expected-database",
     "plush_erp_acceptance_20260728_delivery_dev",
     "--confirm",
-    "SEED_MANUAL_ACCEPTANCE_CORE_REFERENCES:local-dev:plush_erp_acceptance_20260728_delivery_dev:2026.11.07-v9:20261107-V9",
+    "SEED_MANUAL_ACCEPTANCE_CORE_REFERENCES:local-dev:plush_erp_acceptance_20260728_delivery_dev:2026.12.29-v10:20261229-V10",
   ]);
   assert.equal(
     core.targetExecution[CUSTOMER_TRIAL_133_TARGET].seedAllowed,
@@ -1409,6 +1490,11 @@ test("semantic plan locks the nine narrow stage contracts", () => {
     MANUAL_ACCEPTANCE_EMPTY_BASELINE_PROBES.map(({ key }) => key),
   );
   assert.equal(baseline.commands[0].adminQueriesReadOnly, true);
+  assert.deepEqual(Object.fromEntries(MANUAL_ACCEPTANCE_EMPTY_BASELINE_PROBES.filter((p) => p.parent)
+    .map((p) => [p.table, p.parent])), {
+    production_cost_reviews: "productionOrders", purchase_invoice_checks: "purchaseReceipts",
+    sales_order_delivery_changes: "salesOrders", production_packaging_confirmations: "productionOrders",
+  });
 
   const role = plan.stages.find((stage) => stage.key === "role");
   assert.equal(role.expected.formalAccounts.length, 10);
@@ -1442,9 +1528,9 @@ test("semantic plan locks the nine narrow stage contracts", () => {
     "--target",
     "${TARGET_POLICY_TARGET}",
     "--data-version",
-    "2026.11.07-v9",
+    "2026.12.29-v10",
     "--run-id",
-    "20261107-V9",
+    "20261229-V10",
     "--backend-url",
     "${TARGET_BACKEND_URL}",
     "--audit-minimum",
@@ -1455,7 +1541,7 @@ test("semantic plan locks the nine narrow stage contracts", () => {
   assert.equal(source.expected.scale.customers, 60);
   assert.equal(source.expected.scale.products, 20);
   assert.equal(source.expected.scale.salesOrders, 45);
-  assert.ok(source.commands[0].args.includes("20261107-V9"));
+  assert.ok(source.commands[0].args.includes("20261229-V10"));
   assert.equal(
     source.commands[0].args[source.commands[0].args.indexOf("--target") + 1],
     "${TARGET_POLICY_TARGET}",
@@ -1464,7 +1550,7 @@ test("semantic plan locks the nine narrow stage contracts", () => {
     source.commands[0].args[
       source.commands[0].args.indexOf("--data-version") + 1
     ],
-    "2026.11.07-v9",
+    "2026.12.29-v10",
   );
   assert.equal(source.commands[0].args.includes("--source-report"), false);
 
@@ -1486,7 +1572,7 @@ test("semantic plan locks the nine narrow stage contracts", () => {
     taskStage.commands[0].args[
       taskStage.commands[0].args.indexOf("--data-version") + 1
     ],
-    "2026.11.07-v9",
+    "2026.12.29-v10",
   );
   assert.equal(
     taskStage.commands[0].args[
@@ -1533,7 +1619,7 @@ test("semantic plan locks the nine narrow stage contracts", () => {
     "scripts/qa/manual-acceptance-fact-data.mjs",
   );
   assert.ok(facts.commands[0].args.includes("--apply"));
-  assert.ok(facts.commands[0].args.includes("2026.11.07-v9"));
+  assert.ok(facts.commands[0].args.includes("2026.12.29-v10"));
   assert.match(
     facts.commands[0].args[facts.commands[0].args.indexOf("--out") + 1],
     /\/facts$/u,
@@ -1575,7 +1661,7 @@ test("semantic plan locks the nine narrow stage contracts", () => {
   const readiness = plan.stages.find((stage) => stage.key === "readiness");
   assert.equal(readiness.writesBusinessData, false);
   assert.deepEqual(readiness.expected, {
-    componentDataVersion: "2026.11.07-v9",
+    componentDataVersion: "2026.12.29-v10",
     componentSemanticDigest: "${SEMANTIC_DIGEST}",
     queryChecksPassed: true,
     queryEvidenceComplete: false,
@@ -1904,8 +1990,8 @@ test("CLI defaults to a two-target dry-run and rejects implicit or production ap
   assert.deepEqual(parseManualAcceptanceDatasetArgs([]), {
     apply: false,
     help: false,
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
     target: "",
     backendURL: "",
     databaseName: "",
@@ -1965,21 +2051,21 @@ test("CLI defaults to a two-target dry-run and rejects implicit or production ap
   assert.equal(
     parseManualAcceptanceDatasetArgs([
       "--data-version",
-      "2026.11.07-v9",
+      "2026.12.29-v10",
       "--run-id",
-      "20261107-V9",
+      "20261229-V10",
     ]).runId,
-    "20261107-V9",
+    "20261229-V10",
   );
   assert.throws(
     () =>
       parseManualAcceptanceDatasetArgs([
         "--data-version",
-        "2026.11.07-v9",
+        "2026.12.29-v10",
         "--run-id",
         "20260716-V4",
       ]),
-    /runId must be 20261107-V9/u,
+    /runId must be 20261229-V10/u,
   );
   assert.throws(
     () => parseManualAcceptanceDatasetArgs(["--apply", "--target", "local"]),
@@ -2043,10 +2129,10 @@ test("an executable plan records strict stage receipts serially", async () => {
       },
       onCall(stageKey, invocation) {
         assert.equal(invocation.targetAdapter.alias, "local");
-        assert.equal(invocation.businessInput.dataVersion, "2026.11.07-v9");
+        assert.equal(invocation.businessInput.dataVersion, "2026.12.29-v10");
         assert.equal(
           invocation.businessInput.dateAnchorUtc,
-          "2026-11-07T12:00:00.000Z",
+          "2026-12-29T12:00:00.000Z",
         );
         calls.push(stageKey);
       },
@@ -3479,7 +3565,7 @@ test("apply requires exact target binding and forbids remote core or role seed",
   assert.equal(trialPlan.target.applyReady, true);
   assert.equal(
     trialPlan.target.expectedConfirmation,
-    "APPLY_SIMULATED_MANUAL_ACCEPTANCE_DATA:customer-trial-133:2026.11.07-v9:20261107-V9",
+    "APPLY_SIMULATED_MANUAL_ACCEPTANCE_DATA:customer-trial-133:2026.12.29-v10:20261229-V10",
   );
   await assert.rejects(
     () =>
@@ -3604,8 +3690,8 @@ test("core RPC verifier uses one admin read-only preflight and returns only stab
     backendURL: CUSTOMER_TRIAL_133_ORIGIN,
     policyTarget: CUSTOMER_TRIAL_133_TARGET,
     datasetKey: "yoyoosun-manual-acceptance",
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
     targetAttestation: trialAttestation(),
     adminPassword: "admin-password",
   };
@@ -3628,7 +3714,7 @@ test("core RPC verifier uses one admin read-only preflight and returns only stab
       migration: binding.targetAttestation.migration,
     },
     unitCodes: CORE_UNIT_CODES,
-    warehouseCodes: ["YS9-CK-01", "YS9-CK-02", "YS9-CK-03", "YS9-CK-04"],
+    warehouseCodes: ["YS10-CK-01", "YS10-CK-02", "YS10-CK-03", "YS10-CK-04"],
     summary: { units: 8, warehouses: 4 },
   });
   assert.deepEqual(
@@ -3676,9 +3762,9 @@ test("core RPC verifier uses one admin read-only preflight and returns only stab
     () =>
       verifyManualAcceptanceCoreReferences({
         ...binding,
-        fetchImpl: makeFetch("YS9-CK-04"),
+        fetchImpl: makeFetch("YS10-CK-04"),
       }),
-    /YS9-CK-04/u,
+    /YS10-CK-04/u,
   );
   await assert.rejects(
     () =>
@@ -3765,8 +3851,8 @@ test("empty baseline verifier binds runtime and config, proves exact core, and r
     policyTarget: CUSTOMER_TRIAL_133_TARGET,
     databaseName: "plush_erp_demo_v1",
     datasetKey: "yoyoosun-manual-acceptance",
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
     targetAttestation: trialAttestation(),
     adminPassword: "admin-password",
     coreReport: {
@@ -3783,18 +3869,7 @@ test("empty baseline verifier binds runtime and config, proves exact core, and r
     const fetchImpl = async (_url, init) => {
       if (!init.body) {
         requests.push({ method: "runtime_identity", params: null });
-        return {
-          ok: true,
-          status: 200,
-          redirected: false,
-          headers: {
-            get: (name) =>
-              name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-          },
-          async text() {
-            return "runtime identity matched";
-          },
-        };
+        return runtimeIdentityResponse();
       }
       const request = JSON.parse(init.body);
       requests.push({ method: request.method, params: request.params });
@@ -3832,7 +3907,7 @@ test("empty baseline verifier binds runtime and config, proves exact core, and r
         };
       } else if (request.method === "list_warehouses") {
         data = {
-          warehouses: ["YS9-CK-01", "YS9-CK-02", "YS9-CK-03", "YS9-CK-04"].map(
+          warehouses: ["YS10-CK-01", "YS10-CK-02", "YS10-CK-03", "YS10-CK-04"].map(
             (code) => ({ code }),
           ),
           total: 4,
@@ -3870,7 +3945,7 @@ test("empty baseline verifier binds runtime and config, proves exact core, and r
     units: 8,
     warehouses: 4,
     unitCodes: [...CORE_UNIT_CODES].sort(),
-    warehouseCodes: ["YS9-CK-01", "YS9-CK-02", "YS9-CK-03", "YS9-CK-04"],
+    warehouseCodes: ["YS10-CK-01", "YS10-CK-02", "YS10-CK-03", "YS10-CK-04"],
   });
   assert.equal(
     Object.keys(verified.zeroCounts).length,
@@ -3921,7 +3996,36 @@ test("empty baseline verifier binds runtime and config, proves exact core, and r
       error?.code === "empty_baseline_total_missing" &&
       error?.details?.objectKey === "products",
   );
-  for (const objectKey of ["financePayments", "financeCreditNotes"]) {
+  const examples = JSON.parse(await fs.readFile(
+    new URL("../../server/cmd/public-contracts/testdata/rpc_examples.json", import.meta.url), "utf8",
+  ));
+  for (const probe of MANUAL_ACCEPTANCE_EMPTY_BASELINE_PROBES) {
+    if (probe.parent) {
+      assert.equal(verified.zeroCounts[probe.parent], 0);
+      assert.equal(verified.zeroCounts[probe.key], 0);
+      continue;
+    }
+    const rpc = `${probe.domain}.${probe.method}`;
+    assert.ok(Array.isArray(examples[rpc]?.data?.[probe.listKey]), rpc);
+    assert.ok(Number.isInteger(examples[rpc].data.total), rpc);
+    const parameters = RpcInspection[probe.domain][probe.method].parameters.map(({ name }) => name);
+    const request = passing.requests.find(({ method }) => method === probe.method);
+    assert.deepEqual(request.params, {
+      ...(parameters.includes("customer_key") ? { customer_key: "yoyoosun" } : {}),
+      limit: 1,
+      ...(probe.allLifecycles ? { lifecycle_scope: "all" } : {}),
+      ...(parameters.includes("page") ? { page: 1 } : { offset: 0 }),
+    }, rpc);
+  }
+  for (const objectKey of [
+    "productionOrders", "purchaseReceipts", "salesOrders",
+    "financePayments", "financeCreditNotes", "engineeringMaterialRequests",
+    "purchaseRejectionDispositions", "inventoryOperations", "productionExceptions",
+    "outsourcingReturnDispositions", "financeSourceAdjustments", "workflowBusinessStates",
+    "purchaseFollowups", "workflowTracking", "workflowExceptions",
+    "finishedGoodsQualityInspections", "productionStageQualityInspections",
+    "outsourcingReturnQualityInspections",
+  ]) {
     const existing = makeFetch({ nonEmptyKey: objectKey });
     await assert.rejects(
       () =>
@@ -3997,8 +4101,8 @@ test("core preflight rejects a shared local database before authentication", asy
         policyTarget: "local-dev",
         databaseName: LOCAL_APPLY_DATABASE,
         datasetKey: "yoyoosun-manual-acceptance",
-        dataVersion: "2026.11.07-v9",
-        runId: "20261107-V9",
+        dataVersion: "2026.12.29-v10",
+        runId: "20261229-V10",
         adminPassword: "admin-password",
         fetchImpl,
       }),
@@ -4015,8 +4119,8 @@ test("core preflight rejects an old readyz-style 200 without the identity proof 
         backendURL: CUSTOMER_TRIAL_133_ORIGIN,
         policyTarget: CUSTOMER_TRIAL_133_TARGET,
         datasetKey: "yoyoosun-manual-acceptance",
-        dataVersion: "2026.11.07-v9",
-        runId: "20261107-V9",
+        dataVersion: "2026.12.29-v10",
+        runId: "20261229-V10",
         targetAttestation: trialAttestation(),
         adminPassword: "admin-password",
         fetchImpl: async (_url, init) => {
@@ -4042,18 +4146,7 @@ test("core preflight uses live debug capabilities and stops before business-code
   const fetchImpl = async (_url, init) => {
     if (!init.body) {
       methods.push("runtime_identity");
-      return {
-        ok: true,
-        status: 200,
-        redirected: false,
-        headers: {
-          get: (name) =>
-            name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-        },
-        async text() {
-          return "runtime identity matched";
-        },
-      };
+      return runtimeIdentityResponse();
     }
     const request = JSON.parse(init.body);
     methods.push(request.method);
@@ -4085,8 +4178,8 @@ test("core preflight uses live debug capabilities and stops before business-code
         backendURL: CUSTOMER_TRIAL_133_ORIGIN,
         policyTarget: CUSTOMER_TRIAL_133_TARGET,
         datasetKey: "yoyoosun-manual-acceptance",
-        dataVersion: "2026.11.07-v9",
-        runId: "20261107-V9",
+        dataVersion: "2026.12.29-v10",
+        runId: "20261229-V10",
         targetAttestation: trialAttestation(),
         adminPassword: "admin-password",
         fetchImpl,
@@ -4134,7 +4227,7 @@ test("CLI apply uses one registry and target-free business inputs for both targe
       "--backend-url",
       CUSTOMER_TRIAL_133_ORIGIN,
       "--data-version",
-      "2026.11.07-v9",
+      "2026.12.29-v10",
       "--confirm",
       trialPlan.target.expectedConfirmation,
       "--target-attestation-json",

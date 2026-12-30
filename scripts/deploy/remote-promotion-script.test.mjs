@@ -4,6 +4,7 @@ import os from "node:os";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import test from "node:test";
+import { runEpochMillis } from "./remote-linux-script.test-support.mjs";
 
 const script = path.join(import.meta.dirname, "remote-promotion.sh");
 const source = readFileSync(script, "utf8");
@@ -48,27 +49,6 @@ ${finish}`], {
     assert.notEqual(result.status, 0);
     assert.equal(readFileSync(saved, "utf8").trim(), cleanupProven ? "passed" : "not_proven");
   });
-}
-
-function runEpochMillis(dateOutput) {
-  const functionSource = source.match(/epoch_millis\(\) \{[\s\S]*?\n\}/u)?.[0];
-  assert.ok(functionSource, "epoch_millis function is missing");
-  const result = spawnSync(
-    "bash",
-    [
-      "-c",
-      `fail() { return 1; }
-date() { printf '%s\\n' "$CLOCK_SAMPLE"; }
-${functionSource}
-epoch_millis`,
-    ],
-    {
-      encoding: "utf8",
-      env: { ...process.env, CLOCK_SAMPLE: dateOutput },
-    },
-  );
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trim();
 }
 
 test("remote promotion accepts only the registered demo and customer-test contracts", () => {
@@ -265,8 +245,8 @@ test("remote promotion restores only trusted runtime file modes after safe extra
 
 test("remote promotion normalizes full nanoseconds to portable milliseconds", () => {
   assert.doesNotMatch(source, /date \+%s%3N/u);
-  assert.equal(runEpochMillis("1786145037 839556629"), "1786145037839");
-  assert.equal(runEpochMillis("1786145037 %N"), "1786145037000");
+  assert.equal(runEpochMillis(source, "1786145037 839556629"), "1786145037839");
+  assert.equal(runEpochMillis(source, "1786145037 %N"), "1786145037000");
 });
 
 test("remote promotion accepts only OCI config or archive manifest image identities", () => {

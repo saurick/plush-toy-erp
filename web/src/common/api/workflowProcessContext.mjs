@@ -24,8 +24,10 @@ const NODE_TYPE_KEYS = new Set([
   ProcessNodeType.END,
 ])
 
+export const INVALID_PROCESS_CONTEXT = '业务轨迹暂时无法确认，请刷新后重试'
+
 function invalidProcessContext() {
-  throw new Error('业务轨迹暂时无法确认，请刷新后重试')
+  throw new Error(INVALID_PROCESS_CONTEXT)
 }
 
 export function requireWorkflowProcessContext(value) {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { observeRpcContractFailures, rememberRpcResponse } from '../../common/utils/rpcError.js'
 
 import { workflowOrderScopeFixture } from '../../../scripts/test/workflowOrderScopeFixture.mjs'
 import {
@@ -399,7 +400,9 @@ test('workflowApi: source process reads stay bound to the task source', async (t
   const calls = []
   const api = await loadWorkflowApi(t, async (method, params) => {
     calls.push({ method, params })
-    return { data: { source_process: sourceProcess } }
+    const result = { data: { source_process: sourceProcess } }
+    rememberRpcResponse(result, 200, 'source-request', true)
+    return result
   })
   assert.equal(await api.getWorkflowTaskSourceProcess(task), sourceProcess)
   assert.deepEqual(calls, [
@@ -408,6 +411,8 @@ test('workflowApi: source process reads stay bound to the task source', async (t
       params: { task_id: 42, scope: 'source' },
     },
   ])
+  const reports = []
+  t.after(observeRpcContractFailures((error) => reports.push(error.requestId)))
   const { warn } = console
   try {
     console.warn = () => {}
@@ -415,6 +420,7 @@ test('workflowApi: source process reads stay bound to the task source', async (t
       api.getWorkflowTaskSourceProcess({ ...task, source_id: 72 }),
       /任务进度暂时无法读取/
     )
+    assert.deepEqual(reports, ['source-request'])
   } finally {
     console.warn = warn
   }

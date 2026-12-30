@@ -15,6 +15,7 @@ import {
   compactParams,
   trimOptional,
 } from '../../utils/sourceDocumentValues.mjs'
+import { loadReferenceIDs } from '../../utils/remoteReferences.mjs'
 import { inspectionGroupUsesStock } from './qualityInspectionGroups.mjs'
 import { getBusinessPaginationParams } from '../../utils/businessPagination.mjs'
 import { linkedDocumentRequestKeyword } from '../../utils/relatedDocumentNavigation.mjs'
@@ -146,7 +147,19 @@ export function loadQualityInspectionList({
   return request
 }
 
-export async function loadQualityInspectionExport(query, { signal } = {}) {
+export async function loadQualityInspectionExport(query, { signal, lotNumbers } = {}) {
   const data = await loadQualityInspectionList({ ...query, signal, all: true })
-  return data?.quality_inspections
+  const rows = data?.quality_inspections
+  if (!Array.isArray(rows) || !lotNumbers) return rows
+
+  // 全量导出可能包含尚未翻到的页，只查当前未加载的库存批次。
+  const ids = rows
+    .filter((row) => row.inventory_lot_id && !row.lot_no && !lotNumbers.has(Number(row.inventory_lot_id)))
+    .map((row) => row.inventory_lot_id)
+  if (!ids.length) return rows
+  const { inventory_lots: lots } = await loadReferenceIDs('inventory_lots', ids, { signal })
+  const numbers = new Map(lots.map((lot) => [Number(lot.id), lot.lot_no]))
+  return rows.map((row) => numbers.has(Number(row.inventory_lot_id))
+    ? { ...row, lot_no: numbers.get(Number(row.inventory_lot_id)) }
+    : row)
 }

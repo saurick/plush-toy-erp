@@ -1,4 +1,5 @@
 import { expect } from 'playwright/test'
+import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import {
   compareProductionWipQuantity,
   validateProductionWipAggregate,
@@ -183,16 +184,32 @@ export function createWarehouseProductionWorkScenarios(deps) {
           await page.route('**/rpc/*', async (route) => {
             const { method, params = {}, id } = route.request().postDataJSON()
             if (method === 'list_warehouse_production_work') {
-              return fulfill(route, id, workPage([receipt], params))
+              const rows = [receipt]
+              if (receipt.fact_version === 2 && receipt.fact_status === 'DRAFT') {
+                rows.push(workRow({
+                  id: 902,
+                  fact_id: 902,
+                  fact_no: 'FG-WAREHOUSE-B',
+                  quantity: '48',
+                  lot_no: 'LOT-B',
+                  production_wip_batch_id: 91004,
+                }))
+              }
+              return fulfill(route, id, workPage(rows, params))
             }
             if (method === 'post_production_fact') {
               posts.push(params)
+              if (width === 1920 && posts.length === 1) {
+                receipt = workRow({ quantity: '32', fact_version: 2, lot_no: 'FG-WH-UPDATED' })
+                const result = { code: RpcErrorCode.RESOURCE_VERSION_CONFLICT, message: '单据已变化' }
+                return route.fulfill({ json: { jsonrpc: '2.0', id, result } })
+              }
               receipt = {
                 ...receipt,
                 fact_status: 'POSTED',
-                fact_version: 2,
+                fact_version: receipt.fact_version + 1,
                 stage: 'AWAITING_QUALITY',
-                pending_inspection_quantity: '30',
+                pending_inspection_quantity: receipt.quantity,
               }
               return fulfill(route, id, {
                 production_fact: {
@@ -216,6 +233,30 @@ export function createWarehouseProductionWorkScenarios(deps) {
           await page.getByRole('button', { name: '关闭图片预览', exact: true }).click()
           await expect(table.locator('.ant-table-row-selected')).toHaveCount(0)
           await table.getByText('FG-WAREHOUSE-TEST', { exact: true }).click()
+          const denyThenReload = async (factID, quantity) => {
+            const denyPost = async (route) => {
+              const { id, method, params } = route.request().postDataJSON()
+              if (method !== 'post_production_fact') return route.fallback()
+              deps.assert.equal(params.id, factID)
+              const result = { code: RpcErrorCode.PERMISSION_DENIED, message: '入库权限已变化' }
+              return route.fulfill({ json: { jsonrpc: '2.0', id, result } })
+            }
+            await page.route('**/rpc/*', denyPost)
+            await table.getByRole('button', { name: '确认成品入库', exact: true }).click()
+            const review = page.getByRole('dialog', { name: '确认成品入库', exact: true })
+            await expect(review.getByLabel(/^仓库实收数量/u)).toHaveValue(quantity)
+            await expect(review.getByRole('checkbox')).not.toBeChecked()
+            await review.getByRole('checkbox').check()
+            await review.getByRole('button', { name: '确认成品入库', exact: true }).click()
+            await page.getByText('当前账号权限已变化，请重新读取。', { exact: true }).waitFor()
+            await expect(page.getByText('FG-WAREHOUSE-TEST', { exact: true })).toHaveCount(0)
+            await expect(page.getByText('FG-WAREHOUSE-B', { exact: true })).toHaveCount(0)
+            await expect(table.locator('.ant-table-row-selected')).toHaveCount(0)
+            await page.unroute('**/rpc/*', denyPost)
+            await page.getByRole('button', { name: '重新读取', exact: true }).click()
+            await table.getByText('FG-WAREHOUSE-TEST', { exact: true }).click()
+          }
+          if (width === 1920) await denyThenReload(901, '30')
           await verifyWorkProgressClose(page, table, '成品入库处理进度')
           await table
             .getByRole('button', { name: '确认成品入库', exact: true })
@@ -223,6 +264,7 @@ export function createWarehouseProductionWorkScenarios(deps) {
           const dialog = page.getByRole('dialog').last()
           const quantity = dialog.getByLabel(/^仓库实收数量\s*（只）$/u)
           const checked = dialog.getByRole('checkbox', { name: '实物、仓库、批次与本次来源一致', exact: true })
+          await expect(checked).not.toBeChecked()
           await checked.check()
           if (width === 1920) {
             await page.screenshot({ path: deps.path.join(deps.outputDir, 'warehouse-receipt-confirm-4k.png') })
@@ -243,14 +285,46 @@ export function createWarehouseProductionWorkScenarios(deps) {
           ).toBeVisible()
           deps.assert.equal(posts.length, 0)
           await quantity.fill('30')
-          await dialog
-            .getByRole('button', { name: '确认成品入库', exact: true })
-            .click()
+          const submit = dialog.getByRole('button', { name: '确认成品入库', exact: true })
+          await submit.click()
+          if (width === 1920) {
+            await expect(dialog).toContainText('FG-WH-UPDATED')
+            await expect(dialog).toContainText('上次核对 30 只 → 最新 32 只')
+            await expect(quantity).toHaveValue('')
+            await expect(checked).not.toBeChecked()
+            await expect(submit).toBeDisabled()
+            await dialog.getByRole('button', { name: /^取\s*消$/u }).click()
+            await expect(dialog).not.toBeVisible()
+            await table.getByRole('button', { name: '确认成品入库', exact: true }).click()
+            await expect(dialog).toContainText('上次核对 30 只 → 最新 32 只')
+            await expect(quantity).toHaveValue('')
+            await checked.check()
+            await expect(submit).toBeDisabled()
+            await dialog.getByRole('button', { name: /^取\s*消$/u }).click()
+            await expect(dialog).not.toBeVisible()
+            await table.getByText('FG-WAREHOUSE-B', { exact: true }).click()
+            await denyThenReload(902, '48')
+            await table.getByRole('button', { name: '确认成品入库', exact: true }).click()
+            await expect(dialog).toContainText('重新实点并手填实收数量')
+            await expect(dialog).not.toContainText('上次核对 30')
+            await expect(dialog).toContainText('FG-WH-UPDATED')
+            await expect(quantity).toHaveValue('')
+            await expect(checked).not.toBeChecked()
+            await checked.check()
+            await expect(submit).toBeDisabled()
+            await checked.uncheck()
+            await quantity.fill('32')
+            await expect(submit).toBeDisabled()
+            await checked.check()
+            await submit.click()
+          }
           await expect(dialog).not.toBeVisible()
           await expect(
             table.getByText('待检', { exact: true }).last()
           ).toBeVisible()
-          deps.assert.deepEqual(posts, [{ id: 901, expected_version: 1 }])
+          deps.assert.deepEqual(posts, (width === 1920 ? [1, 2] : [1]).map((version) =>
+            ({ id: 901, expected_version: version })
+          ))
           await table
             .getByRole('button', { name: '查看处理进度', exact: true })
             .click()
@@ -258,7 +332,7 @@ export function createWarehouseProductionWorkScenarios(deps) {
             page
               .getByRole('dialog')
               .last()
-              .getByText('30 只', { exact: true })
+              .getByText(width === 1920 ? '32 只' : '30 只', { exact: true })
               .first()
           ).toBeVisible()
           await deps.assertNoHorizontalOverflow(

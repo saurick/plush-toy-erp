@@ -124,8 +124,8 @@ test('stock reservation columns display readable references without exposing tec
   for (const title of [
     '销售订单',
     '来源行',
-    '产品 / 规格',
-    '仓库 / 批次',
+    '产品与规格',
+    '仓库与批次',
     '单位',
     '预留日期',
     '备注',

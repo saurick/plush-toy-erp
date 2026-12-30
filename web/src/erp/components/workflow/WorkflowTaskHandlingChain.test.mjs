@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { workflowOrderScopeFixture } from '../../../../scripts/test/workflowOrderScopeFixture.mjs'
 import {
+  createReactTestHarness,
   registerJSXTestLoader,
   installTestDOM,
 } from '../../../../scripts/test/reactRuntime.mjs'
@@ -49,6 +50,65 @@ const profile = {
     actions: ['sales_order.read', 'engineering.material.read'],
   },
 }
+
+test('路线标签按任务组或真实环节显示，切换到缺字段的事项时清掉旧标签', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: Tag } = await import('./WorkflowTaskRouteTag.jsx')
+  for (const [task, expected] of [
+    [{ task_group: 'order_approval' }, 'blocking_branch'],
+    [{ source_type: 'sales_order', discovery: { path: '订单审批' } }, undefined],
+    [{ discovery: { stage_key: 'finished_goods_rework' } }, 'exception_route'],
+    [{ task_group: 'business_followup', discovery: { stage_key: 'shipment' } }, 'non_blocking_branch'],
+    [{ discovery: { stage_key: 'shipment' } }, 'mainline'],
+    [undefined, undefined],
+  ]) {
+    await ui.render(createElement(Tag, { task }))
+    assert.equal(ui.container.querySelector('[data-route-role]')?.dataset.routeRole, expected)
+    if (!expected) assert.equal(ui.container.textContent, '')
+  }
+  await ui.render(createElement(Tag, { task: { critical_path: true } }))
+  assert.equal(ui.container.textContent, '关键路径')
+  assert.equal(ui.container.querySelector('[data-route-role]'), null)
+})
+
+test('同单事项与直接关联任务合并保留真实路线，缺少任务依据时不继承其他行', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: Related } = await import('./TrackingRelatedWork.jsx')
+  const { JsonRpc } = await import('../../../common/utils/jsonRpc.js')
+  const summary = { kind: 'task', id: 10, source_type: 'purchase_order', source_id: 71 }
+  const task = { id: 11, task_name: '核对到货', task_group: 'business_followup', task_status_key: 'done', owner_role_key: 'purchase' }
+  const now = 1791367200
+  const original = JsonRpc.prototype.call
+  t.after(() => { JsonRpc.prototype.call = original })
+  JsonRpc.prototype.call = async (method, params) => {
+    if (method === 'get_task_handling_chain') return { data: { items: [task], truncated: false } }
+    assert.equal(method, 'list_tracking')
+    const items = [11, 12].map((id) => ({
+      ...summary,
+      id,
+      title: id === 11 ? task.task_name : '核对单据',
+      process_key: '',
+      source_no: 'PO-71',
+      display_context: null,
+      status: 'done',
+      resolution_kind: null,
+      started_at: now,
+      updated_at: now,
+      completed_at: now,
+      initiator_name: '采购',
+      current_tasks: [],
+    }))
+    return { data: { items, limit: params.limit, offset: 0, total: 2, status_counts: { completed: 2 } } }
+  }
+  const user = { permissions: ['workflow.task.read'], effective_session: { actions: ['workflow.task.read'] } }
+  await ui.render(createElement(Related, { summary, profile: user, readable: true }))
+  await ui.flush()
+  const rows = [...ui.container.querySelectorAll('tbody tr')]
+  assert.equal(rows.length, 2)
+  assert.match(rows[0].textContent, /直接关联 · 同单/u)
+  assert.equal(rows[0].querySelector('[data-route-role]')?.dataset.routeRole, 'non_blocking_branch')
+  assert.equal(rows[1].querySelector('[data-route-role]'), null)
+})
 
 test('material chain uses recorded approvals and identifies the selected task without inventing future stages', () => {
   const model = buildEngineeringMaterialStageModel(taskFor(), request)
@@ -359,6 +419,8 @@ test('source and linked process views both keep related task progress on the sam
   assert.ok(container.querySelector('[aria-label="相关工作"] [role="tabpanel"]'))
   const peer = () => container.querySelector('[data-task-row="43"]')
   assert.ok(peer())
+  assert.equal(peer().querySelector('[data-route-role]')?.dataset.routeRole, 'non_blocking_branch')
+  assert.equal(container.querySelectorAll('.workflow-task-steps [data-route-role]').length, 0, '来源审批不沿用跟进任务路线')
   assert.match(container.textContent, /任务进度.*待办 1/su)
   assert.equal(calls.filter(({ method }) => method === 'get_task_process_context').length, 1)
   await refreshFlow()
@@ -394,6 +456,7 @@ test('source and linked process views both keep related task progress on the sam
   assert.ok(container.querySelector('[aria-label="流程详情"]'))
   assert.match(container.textContent, /任务进度.*待办 2/su)
   assert.ok(container.querySelector('.workflow-task-steps [aria-current="step"]'))
+  assert.equal(container.querySelector('.workflow-task-steps [data-linked-task] [data-route-role]')?.dataset.routeRole, 'blocking_branch')
   assert.ok(container.querySelector('[aria-label="相关工作"] [role="tabpanel"]'))
   assert.ok(peer())
   assert.equal(calls.filter(({ method }) => method === 'get_task_process_context').length, 3)

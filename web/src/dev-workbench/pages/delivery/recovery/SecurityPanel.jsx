@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Grid, Space, Tag } from 'antd'
 import { AuditOutlined, CloudServerOutlined, DatabaseOutlined, FileDoneOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import WorkbenchTopology from '../../../components/WorkbenchTopology.jsx'
 import { checkTopologies } from '../../../config/devWorkbenchTopology.mjs'
@@ -10,11 +11,11 @@ import Segmented from '@/common/components/navigation/SlidingSegmented'
 import WorkbenchObject from '../../../components/WorkbenchObject.jsx'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
 import { DevReferenceLink, DevDocumentReferenceLink } from '../../../components/DevReadingNavigation.jsx'
-import { WorkbenchFacts, WorkbenchSection, WorkbenchSectionHeading, WorkbenchSurface } from '../../../components/WorkbenchPattern.jsx'
-import { DEV_DELIVERY_TARGETS, deliveryReleaseEvidenceDescription, shortGitSha } from '../../../config/devDelivery.mjs'
+import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar, WorkbenchSurface } from '../../../components/WorkbenchPattern.jsx'
+import { DEV_DELIVERY_TARGETS, deliveryVersionsUnavailable, deliveryReleaseEvidenceDescription, shortGitSha } from '../../../config/devDelivery.mjs'
 import { versionRetention } from '../../../config/devRetention.mjs'
 import { DEV_DRILL_RECOVERY_SOURCE_PATH, recoveryVerification } from '../../../config/devRecovery.mjs'
-import { DEV_CUSTOMER_CONFIG_ROUTE, DEV_DRILL_RECOVERY_ROUTE, DEV_TESTING_ROUTE, DEV_VERSION_CENTER_ROUTE } from '../../../config/devRoutes.mjs'
+import { DEV_CUSTOMER_CONFIG_ROUTE, DEV_DRILL_RECOVERY_ROUTE, DEV_DELIVERY_ROUTE, DEV_VERSION_CENTER_ROUTE } from '../../../config/devRoutes.mjs'
 
 const icons = {
   access: SafetyCertificateOutlined,
@@ -64,14 +65,16 @@ function RecoveryGraph({ steps, selectView, selected, select }) {
   )
 }
 
-export function SecurityPanel({ children, activeView, selectView, customerKey, overview, stale, summary }) {
+export function SecurityPanel({ scope, children, activeView, selectView, customerKey, overview, stale, summary }) {
   const [selected, select] = useState('access')
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
-  const showDetails = params.get('format') === 'table'
+  const format = ['table', 'paths', 'status'].includes(params.get('format')) ? params.get('format') : 'graph'
+  const showDetails = format === 'table'
+  const showChecks = showDetails || format === 'status'
   const setFormat = (format) => {
     const next = new URLSearchParams(params)
-    if (format === 'table') next.set('format', format)
+    if (format !== 'graph') next.set('format', format)
     else next.delete('format')
     setParams(next, { replace: true, preventScrollReset: true, state })
   }
@@ -87,11 +90,12 @@ export function SecurityPanel({ children, activeView, selectView, customerKey, o
     {
       label: '目标身份',
       value: overview.currentSha ? `${overview.target.label} · ${shortGitSha(overview.currentSha)}` : '运行版本尚未读回',
-      to: targetQuery && `${DEV_TESTING_ROUTE}?${new URLSearchParams({ ...targetQuery, view: 'server', section: 'targets' })}`,
+      to: targetQuery && `${DEV_DELIVERY_ROUTE}?${new URLSearchParams({ ...targetQuery, view: 'environments' })}`,
     },
     {
       label: '制品完整性',
-      value: retention?.state === 'cleaned' ? '制品文件已清理'
+      value: deliveryVersionsUnavailable(summary) ? '版本目录未读回，制品待核对'
+        : retention?.state === 'cleaned' ? '制品文件已清理'
         : retention?.state === 'cleaning' ? '清理结果待核对'
           : release ? `${release.version} · ${deliveryReleaseEvidenceDescription(release)}` : '尚无同版本制品证据',
     },
@@ -149,17 +153,23 @@ export function SecurityPanel({ children, activeView, selectView, customerKey, o
     >
       <WorkbenchSection flat aria-label="安全检查" className="erp-dev-security-checks">
         <WorkbenchSurface kind="operations">
-          <WorkbenchSectionHeading
-            title="安全检查"
-            tools={(
+          <WorkbenchToolbar
+            view={(
               <Segmented
                 aria-label="安全检查视图"
-                value={showDetails ? 'table' : 'summary'}
-                options={[{ value: 'summary', label: '核验状态' }, { value: 'table', label: '核验明细' }]}
+                value={format}
+                options={[
+                  { value: 'graph', label: '核验流程' },
+                  { value: 'status', label: '核验状态' },
+                  { value: 'table', label: '核验明细' },
+                  { value: 'paths', label: '恢复路径' },
+                ]}
                 onChange={setFormat}
               />
             )}
-          />
+          >
+            {scope}
+          </WorkbenchToolbar>
           {check && (
             <WorkbenchObject
               embedded
@@ -180,73 +190,76 @@ export function SecurityPanel({ children, activeView, selectView, customerKey, o
           )}
         </WorkbenchSurface>
         <WorkbenchSurface className="erp-workbench-stack">
-          {!showDetails && activeView === 'security' && (
+          {format === 'graph' && activeView === 'security' && (
             <RecoveryGraph steps={steps} selectView={selectView} selected={selected} select={select} />
           )}
           {children}
-          <div className="erp-dev-tool-table-wrap">
-            <table
-              className="erp-dev-tool-table erp-dev-security-table"
-              data-table-lines="appearance"
-              aria-label="安全检查"
-            >
-              <thead>
-                <tr>
-                  <th scope="col">核验对象</th>
-                  {showDetails && <th scope="col">核验要求</th>}
-                  <th scope="col">{showDetails ? '现有证明' : '状态'}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {overview.securityChecks.map((item) => (
-                  <tr key={item.key} aria-selected={item === check} {...recordRowAction(() => selectCheck(item.key), { popup: false })}>
-                    <th scope="row">{item.title}</th>
-                    {showDetails && <td>{item.next}</td>}
-                    <td>
-                      <Tag
-                        color={!stale && item.status === 'partial' ? 'blue' : undefined}
-                      >
-                        {stale && item.status === 'partial' ? `上次：${item.statusLabel}` : item.statusLabel}
-                      </Tag>
-                      {showDetails && (
-                        <div className="erp-dev-security-checks__evidence">
-                          {item.evidence}
-                          {item.verifiedAt ? (
-                            <>
-                              <DevTimestamp
-                                missing="完成时间未证明"
-                                value={item.verifiedAt}
-                                action="核验于"
-                              />
-                              <small>回执：{item.evidenceId}</small>
-                            </>
-                          ) : null}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <WorkbenchSection flat title="恢复路径与适用范围">
+          {showChecks && (
             <div className="erp-dev-tool-table-wrap">
-              <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="恢复路径与适用范围">
-                <thead><tr><th scope="col">恢复路径</th>{showDetails && <th scope="col">适用范围</th>}<th scope="col">不自动恢复的内容</th><th scope="col">查看入口</th></tr></thead>
+              <AppReadTable
+                className="erp-dev-tool-table erp-dev-security-table"
+                aria-label="安全检查"
+              >
+                <thead>
+                  <tr>
+                    <th scope="col">核验对象</th>
+                    {showDetails && <th scope="col">核验要求</th>}
+                    <th scope="col">{showDetails ? '现有证明' : '状态'}</th>
+                  </tr>
+                </thead>
                 <tbody>
-                  {paths.map(({ title, scope, retained, to, label }) => (
-                    <tr key={title}>
-                      <th scope="row">{title}</th>
-                      {showDetails && <td>{scope}</td>}
-                      <td>{retained}</td>
-                      <td>{to ? <DevReferenceLink to={to}>{label}</DevReferenceLink> : label}</td>
+                  {overview.securityChecks.map((item) => (
+                    <tr key={item.key} aria-selected={item === check} {...recordRowAction(() => selectCheck(item.key), { popup: false })}>
+                      <th scope="row">{item.title}</th>
+                      {showDetails && <td>{item.next}</td>}
+                      <td>
+                        <Tag
+                          color={!stale && item.status === 'partial' ? 'blue' : undefined}
+                        >
+                          {stale && item.status === 'partial' ? `上次：${item.statusLabel}` : item.statusLabel}
+                        </Tag>
+                        {showDetails && (
+                          <div className="erp-dev-security-checks__evidence">
+                            {item.evidence}
+                            {item.verifiedAt ? (
+                              <>
+                                <DevTimestamp
+                                  missing="完成时间未证明"
+                                  value={item.verifiedAt}
+                                  action="核验于"
+                                />
+                                <small>回执：{item.evidenceId}</small>
+                              </>
+                            ) : null}
+                          </div>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </AppReadTable>
             </div>
-          </WorkbenchSection>
-          {showDetails && (
+          )}
+          {format === 'paths' && (
+            <WorkbenchSection flat title="恢复路径与适用范围">
+              <div className="erp-dev-tool-table-wrap">
+                <AppReadTable className="erp-dev-tool-table" aria-label="恢复路径与适用范围">
+                  <thead><tr><th scope="col">恢复路径</th><th scope="col">适用范围</th><th scope="col">不自动恢复的内容</th><th scope="col">查看入口</th></tr></thead>
+                  <tbody>
+                    {paths.map(({ title, scope, retained, to, label }) => (
+                      <tr key={title}>
+                        <th scope="row">{title}</th>
+                        <td>{scope}</td>
+                        <td>{retained}</td>
+                        <td>{to ? <DevReferenceLink to={to}>{label}</DevReferenceLink> : label}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </AppReadTable>
+              </div>
+            </WorkbenchSection>
+          )}
+          {format === 'paths' && (
             <WorkbenchSection flat title="恢复证据核对" description={stale ? '上次读取的目标与回执供追溯。' : undefined}>
               <WorkbenchFacts
                 className="erp-dev-delivery-summary"

@@ -120,7 +120,7 @@ func (uc *CustomerConfigUsecase) CheckCustomerConfigTransition(
 		out.addBlocker(
 			"active_revision_changed",
 			"revision",
-			normalizeStringList([]string{expectedActiveRevision, out.ObservedActiveRevision}),
+			NormalizeConfigKeys([]string{expectedActiveRevision, out.ObservedActiveRevision}),
 			0,
 		)
 	}
@@ -167,7 +167,7 @@ func (out *CustomerConfigTransitionCheck) addBlocker(code, scopeType string, sco
 	out.Blockers = append(out.Blockers, CustomerConfigTransitionBlocker{
 		Code:      code,
 		ScopeType: scopeType,
-		ScopeKeys: normalizeStringList(scopeKeys),
+		ScopeKeys: NormalizeConfigKeys(scopeKeys),
 		Count:     count,
 	})
 }
@@ -222,5 +222,5 @@ func customerConfigTransitionDisabledModules(active, target []DeploymentModuleSt
 		}
 		out = append(out, moduleKey)
 	}
-	return normalizeStringList(out)
+	return NormalizeConfigKeys(out)
 }

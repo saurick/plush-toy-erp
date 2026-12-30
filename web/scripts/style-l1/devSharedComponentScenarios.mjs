@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
+import { assertReadingView } from './diagramViewControlsAssertions.mjs'
 import { canPlaySimulation, localSimulationChecks, simulationTopics } from '../../src/dev-workbench/config/devControlSimulation.mjs'
 import { assertStraightWires } from './diagramRoutingAssertions.mjs'
 import { chooseUIDesignReading } from './devUIDesignNavigation.mjs'
@@ -93,7 +94,7 @@ async function verifyControlDevices(page, assert, assertNoHorizontalOverflow) {
   const buttons = directory.locator('[data-control-group] button[data-control-entry]')
   const selectDevice = (label) => page.getByLabel('样例适用端', { exact: true }).getByText(label, { exact: true }).click()
   const entry = (title) => directory.getByRole('button', { name: title, exact: true })
-  const catalog = page.getByRole('region', { name: '组件使用指南', exact: true })
+  const catalog = page.getByRole('document', { name: '组件使用指南', exact: true })
   const stage = page.getByRole('region', { name: '交互样例', exact: true })
   const checkGroupCounts = async () => {
     const groups = directory.locator('[data-control-group]')
@@ -209,12 +210,12 @@ async function verifyControlDevices(page, assert, assertNoHorizontalOverflow) {
     else await stage.getByRole('button', { name: '返回我的' }).click()
     await expect(about).toBeFocused()
   }
-  await entry('任务处理三步').click()
+  await entry('任务详情页签').click()
   await stage.getByTestId('mobile-task-flow-steps').waitFor()
-  await usageRow(page.getByRole('region', { name: '用法要求', exact: true }), '回执开放条件').click()
-  await stage.locator('[data-step-key="result"][data-sample-usage-highlight]').waitFor()
+  await usageRow(page.getByRole('region', { name: '用法要求', exact: true }), '原位置顶回执').click()
+  await stage.locator('[data-part="task-receipt"][data-sample-usage-highlight]').waitFor()
   await selectDevice('电脑版')
-  await stage.locator('[data-step-key="confirm"]').waitFor()
+  await stage.locator('[data-step-key="history"]').waitFor()
   await entry('页面状态').click()
   await stage.getByRole('region', { name: '电脑切页样例' }).waitFor()
   await selectDevice('手机版')
@@ -508,6 +509,95 @@ export function createDevSharedComponentScenarios({
       },
     },
     {
+      name: 'dev-ui-content-composition',
+      path: '/__dev/ui-design?page=controls&control=workbench-layout&example=composition',
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+      verify: async (page) => {
+        const sample = page.getByRole('region', { name: '内容组合样例' })
+        const button = (name) => sample.getByRole('button', { name, exact: true })
+        const pick = async (label) => {
+          await sample.getByRole('button', { name: /^内容组合：/u }).click()
+          await page.getByRole('dialog', { name: '选择内容组合' }).getByRole('button', { name: label, exact: true }).click()
+          await expect(button(`内容组合：${label}`)).toBeVisible()
+        }
+        const radio = (name) => sample.locator('.ant-segmented-item').filter({ has: page.getByRole('radio', { name, exact: true }) }).click()
+        const tables = sample.getByRole('table')
+        const narrow = async () => page.setViewportSize({ width: 820, height: 900 })
+        const wide = async () => page.setViewportSize({ width: 1920, height: 1080 })
+        await expect(tables.locator('tbody tr')).toHaveCount(4)
+        await radio('80 笔')
+        await button('数量不符 20').click()
+        await expect(sample).toContainText('数量不符 · 20 笔')
+        await button('下一页').click()
+        await expect(tables).toContainText('CG-127')
+        await button('模拟读取失败').click()
+        await expect(tables).toHaveCount(0)
+        await button('重试').click()
+        await expect(tables).toContainText('CG-127')
+        await page.screenshot({ path: `${outputDir}/composition-chart.png` })
+        await pick('流程查证')
+        const station = sample.locator('[data-station="receive"]')
+        await expect(sample.locator('svg g[data-graph-edge]')).toHaveCount(2)
+        await station.click()
+        await expect(sample).toContainText('到货签收 · 60 笔')
+        await narrow()
+        await radio('明细')
+        await expect(station).toBeHidden()
+        await expect(tables).toContainText('CG-102')
+        await wide()
+        await expect(station).toBeVisible()
+        await expect(station).toHaveAttribute('aria-pressed', 'true')
+        await expect.poll(() => tables.evaluate((table) => table.parentElement.scrollWidth - table.parentElement.clientWidth)).toBe(0)
+        await page.screenshot({ path: `${outputDir}/composition-flow.png` })
+        await pick('双表对照')
+        await expect(tables).toHaveCount(2)
+        await button('只看实收差异').click()
+        await button('交换顺序').click()
+        await button('下一页').click()
+        for (const table of [tables.first(), tables.last()]) await expect(table).toContainText('CG-127')
+        await narrow()
+        await expect(tables).toHaveCount(1)
+        await expect(tables.getByRole('columnheader')).toHaveText(['采购单号', '材料', '实收量（米）', '采购量（米）'])
+        await wide()
+        await pick('列表与详情')
+        await expect(sample.getByRole('complementary')).toHaveCount(0)
+        await sample.getByRole('button', { name: /CG-018/u }).press('Space')
+        await expect(sample.getByRole('complementary')).toBeVisible()
+        await pick('独立双栏')
+        await expect(sample.getByRole('searchbox')).toHaveCount(1)
+        await button('打开收货记录').click()
+        await expect(sample.getByRole('searchbox')).toHaveCount(2)
+        await pick('独立清单')
+        await button('下一页').click()
+        await radio('收货')
+        await expect(tables).toContainText('SH-102')
+        await radio('采购')
+        await expect(tables).toContainText('CG-107')
+        await sample.locator('.ant-pagination-options-size-changer .ant-select-selector').click()
+        await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText('12 条/页', { exact: true }).click()
+        await expect(tables.locator('tbody tr')).toHaveCount(12)
+        await expect(tables).toContainText('CG-101')
+        await radio('收货')
+        await expect(tables.locator('tbody tr')).toHaveCount(6)
+        await radio('采购')
+        await expect(tables.locator('tbody tr')).toHaveCount(12)
+        await pick('同类分组')
+        await expect(tables).toHaveCount(1)
+        await expect(tables.locator('tbody')).toHaveCount(3)
+        await pick('独立图形')
+        await radio('收货流程')
+        await station.click()
+        await radio('到货分布')
+        await expect(station).toHaveCount(0)
+        await radio('收货流程')
+        await expect(station).toHaveAttribute('aria-pressed', 'true')
+        await pick('固定摘要')
+        await expect(tables.locator('tbody tr')).toHaveCount(4)
+        await expect(sample).toContainText('已到货 3 笔')
+      },
+    },
+    {
       name: 'dev-ui-split-divider',
       path: '/__dev/ui-design?page=controls&control=components',
       viewport: { width: 1920, height: 1080 },
@@ -603,6 +693,13 @@ export function createDevSharedComponentScenarios({
         await open('逐条核对', '列表与详情')
         await open('RecordDetailLayout', '列表与详情')
         const detail = sample.getByRole('complementary', { name: '采购记录' })
+        const firstRecord = sample.getByRole('button', { name: /CG-018/u })
+        await expect(firstRecord).toHaveAttribute('aria-pressed', 'false')
+        await firstRecord.focus()
+        await expect(detail).toHaveCount(0)
+        await expect(sample.getByRole('slider')).toHaveCount(0)
+        await firstRecord.press('Enter')
+        await expect(detail).toContainText('已收齐，核对收货单。')
         await detail.getByRole('button', { name: '下一条' }).click()
         await verifyColumnDivider(page, detail)
         const recordBox = await sample.locator('.erp-record-layout:visible').boundingBox()
@@ -614,6 +711,8 @@ export function createDevSharedComponentScenarios({
         await expect(detail.getByRole('button', { name: '下一条' })).toBeDisabled()
         await detail.getByRole('button', { name: '关闭详情' }).press('Escape')
         await expect(sample.getByRole('button', { name: /CG-020/u })).toBeFocused()
+        await expect(detail).toHaveCount(0)
+        await expect(sample.getByRole('slider')).toHaveCount(0)
         await usageRow(usage, '详情宽度').click()
         await expect(sample.locator('[data-row-key="CG-018"]')).toHaveAttribute('data-sample-usage-highlight', '')
         await sample.getByRole('button', { name: /CG-018/u }).click()
@@ -639,7 +738,15 @@ export function createDevSharedComponentScenarios({
         await page.setViewportSize({ width: 820, height: 900 })
         await expect(workspace.locator('.ant-splitter-bar-dragger')).toBeHidden()
         await usageRow(usage, '工作区比例').click()
-        await expect(sample.locator('strong[data-sample-usage-highlight]')).toHaveText(['采购订单', '收货记录'])
+        await expect(sample.locator('strong[data-sample-usage-highlight]:visible')).toHaveText('采购订单')
+        await expect(receiptsQuery).toBeHidden()
+        await sample.getByText('收货记录', { exact: true }).filter({ visible: true }).click()
+        await expect(receiptsQuery).toBeVisible()
+        await expect(sample.getByRole('status')).toHaveText('当前单号 SH-103')
+        await sample.getByRole('button', { name: '收起第二页' }).click()
+        await expect(sample.getByRole('status')).toHaveText('当前单号 CG-020')
+        await sample.getByRole('button', { name: '打开收货记录' }).click()
+        await expect(sample.getByRole('status')).toHaveText('当前单号 SH-103')
         await page.setViewportSize({ width: 1920, height: 1080 })
         await expect(workspace.locator('.ant-splitter-bar-dragger')).toBeVisible()
         await expect(sample.getByRole('status')).toHaveText(['当前单号 CG-020', '当前单号 SH-103'])
@@ -795,6 +902,8 @@ export function createDevSharedComponentScenarios({
         await returnToResults(dateResult, '行交期沿用整单')
 
         for (const [query, label, control, variant, ready] of [
+          ['AppReadTable', '数据表格 · 只读表', 'table', 'read', () => stage.getByRole('table', { name: '材料对照示例' })],
+          ['AppMatrixTable', '数据表格 · 矩阵表', 'table', 'matrix', () => stage.getByRole('table', { name: '场景核对示例' })],
           ['复制单号或收货信息', '数据表格 · 单项与整组复制', 'table', 'copy', () => stage.getByRole('button', { name: '复制物流单号', exact: true }).first()],
           ['单选供应商', '来源选择 · 单选供应商', 'source-picker', 'supplier', () => stage.getByRole('combobox', { name: '演示供应商', exact: true })],
           ['批量选料', '来源选择 · 批量选料', 'source-picker', 'materials', () => stage.getByRole('button', { name: '选择演示材料', exact: true })],
@@ -803,6 +912,20 @@ export function createDevSharedComponentScenarios({
         ]) {
           const result = await openResult(query, label, control, variant)
           await ready().waitFor()
+          if (control === 'table' && ['read', 'matrix'].includes(variant)) {
+            const table = ready()
+            await expect(table).toHaveAttribute('data-table-kind', variant)
+            await expect(table).toHaveAttribute('data-table-lines', 'appearance')
+            await expect(table.getByRole('columnheader').first()).toHaveCSS('font-weight', '650')
+            if (variant === 'matrix') {
+              const pending = table.getByRole('button', { name: '检验 · 无权限 · 待补证据' })
+              await pending.press('Enter')
+              await expect(pending).toHaveAttribute('aria-pressed', 'true')
+              await expect(stage.getByRole('status')).toHaveText('检验 · 无权限 · 暂无执行记录')
+            } else {
+              await expect(table.getByRole('row', { name: /白色填充棉/u })).toContainText('DEMO-001')
+            }
+          }
           await returnToResults(result, query)
         }
 
@@ -901,7 +1024,7 @@ export function createDevSharedComponentScenarios({
         await expect(whole).toBeVisible()
         await mermaid.getByRole('button', { name: '退出示例审核流程全屏', exact: true }).press('Escape')
         await expect(fullscreen).toBeFocused()
-        await assertMermaidZoomMode(mermaid, assert, 'fit-all')
+        await assertReadingView(mermaid.locator('[data-diagram-zoom-action="fit-all"]'))
 
         const exportButton = mermaid.getByRole('button', { name: '导出 SVG', exact: true })
         await usageRow(usage, '导出 SVG').click()
@@ -955,7 +1078,7 @@ export function createDevSharedComponentScenarios({
         await expect(search).toHaveValue('')
         await expect(search).toBeFocused()
         assert.equal(await directory.locator('[data-control-group]').count(), 7)
-        const catalog = layout.getByRole('region', { name: '组件使用指南', exact: true })
+        const catalog = layout.getByRole('document', { name: '组件使用指南', exact: true })
         const dates = catalog.getByRole('region', { name: '日期控件选用', exact: true })
         assert.deepEqual(await dates.locator('tbody tr').allTextContents(), comparisonText, '样例旁与指南共用日期选择规则')
         const pane = layout.locator('.erp-control-library-content')
@@ -1029,7 +1152,7 @@ export function createDevSharedComponentScenarios({
         })
       }),
       verify: async (page) => {
-        await page.locator('.erp-control-library-content > header:first-child')
+        await page.locator('.erp-control-library-heading')
           .getByRole('heading', { name: '整单与行交期', exact: true }).waitFor()
         const stage = page.getByRole('region', { name: '交互样例', exact: true })
         const requests = []
@@ -1062,7 +1185,7 @@ export function createDevSharedComponentScenarios({
 
         await page.goto(new URL('/__dev/ui-design?page=controls&control=table', page.url()).href)
         await page.setViewportSize({ width: 1280, height: 720 })
-        await page.getByRole('button', { name: '排序、选行与分页', exact: true }).click()
+        await usageRow(page.getByRole('region', { name: '用法要求', exact: true }), '排序、选行与分页').click()
         const marker = stage.locator('.ant-table-column-sorters[data-sample-usage-highlight]')
         const outlineFits = await marker.evaluate((element) => {
           const content = element.closest('.erp-control-library-content').getBoundingClientRect()
@@ -1103,14 +1226,17 @@ export function createDevSharedComponentScenarios({
         await stage.locator('.ant-select-clear').click()
         assert.equal(await stage.getByLabel('供应商选择结果').innerText(), '尚未选择供应商')
         await stage.getByRole('radio', { name: '批量选料', exact: true }).locator('..').click()
-        const searchRule = usageRow(page.getByRole('region', { name: '用法要求', exact: true }), '搜索与分页')
+        // 弹窗打开后背景会从可访问树隐藏，仍需核对触发行的定位状态。
+        const searchRule = usageRow(page.locator('.erp-control-usage[aria-label="用法要求"]'), '搜索与分页')
         const dialog = page.getByRole('dialog', { name: /从演示材料库添加/u })
         for (let index = 0; index < 2; index += 1) {
           await searchRule.click()
           await dialog.waitFor()
+          await expect(searchRule).toHaveAttribute('aria-current', 'true')
           await dialog.getByRole('button', { name: '取消', exact: true }).click()
           await dialog.waitFor({ state: 'hidden' })
-          assert.equal(await searchRule.getAttribute('aria-current'), null)
+          await expect(searchRule).toHaveAttribute('aria-current', 'false')
+          assert.equal(await searchRule.getAttribute('data-usage-selected'), null)
         }
         assert.deepEqual(requests, [])
         await assertNoHorizontalOverflow(page)
@@ -1283,14 +1409,14 @@ export function createDevSharedComponentScenarios({
         await state('无权限').click()
         await expect(stage.locator('table')).toHaveCount(0)
         await tab('审批任务').click()
-        await expect(stage.getByRole('tab', { name: /结果回执/u })).toBeDisabled()
+        await expect(stage.getByRole('tab', { name: /结果回执/u })).toHaveCount(0)
         await button('退回').click()
         await button('确认退回').click()
         await expect(text('请填写退回原因')).toBeVisible()
         await stage.getByLabel('处理意见').fill('请补充材料色卡')
         await button('确认退回').click()
         await expect(text('材料申请已退回')).toBeVisible()
-        await expect(stage.getByRole('tabpanel', { name: '结果回执', exact: true })).toContainText('请补充材料色卡')
+        await expect(stage.locator('.erp-sim-receipt')).toContainText('请补充材料色卡')
         await state('待确认').click()
         await button('查询结果').click()
         await expect(text('材料申请已通过')).toBeVisible()
@@ -1303,12 +1429,12 @@ export function createDevSharedComponentScenarios({
         await checkState('提交中')
         await expect(text('材料申请已通过')).toBeVisible()
         await expect(button('返回任务信息')).toHaveCount(0)
-        await stage.getByRole('tab', { name: '任务信息' }).click()
+        await stage.getByRole('tab', { name: '任务资料' }).click()
         await expect(button('查看结果回执')).toHaveCount(0)
-        await stage.getByRole('tab', { name: '结果回执' }).click()
+        await stage.getByRole('tab', { name: '处理记录' }).click()
         await expect(text('材料申请已通过')).toBeVisible()
         await state('只读').click()
-        await expect(stage.getByRole('tab', { name: /任务办理/u })).toBeDisabled()
+        await expect(stage.getByRole('tab', { name: /任务办理/u })).toHaveCount(0)
         await expect(button('通过')).toHaveCount(0)
         await page.getByRole('radiogroup', { name: '组件样例主题' }).getByText('深色', { exact: true }).click()
         await page.setViewportSize({ width: 390, height: 844 })
@@ -1340,7 +1466,7 @@ export function createDevSharedComponentScenarios({
         const results = page.locator('[data-control-entry^="result:"]')
         await expect(results).toHaveCount(5)
         await expect(page.getByRole('button', { name: '查看样例：附件上传', exact: true })).toBeVisible()
-        await page.getByRole('button', { name: '查看样例：任务处理三步', exact: true }).click()
+        await page.getByRole('button', { name: '查看样例：任务详情页签', exact: true }).click()
         await checkState('待审批')
         const usage = page.getByRole('region', { name: '用法要求', exact: true })
         await usageRow(usage, '模拟状态').click()
@@ -1555,7 +1681,7 @@ export function createDevSharedComponentScenarios({
       path: '/__dev/ui-design?page=controls&control=components',
       viewport: { width: 1920, height: 1080 },
       verify: async (page) => {
-        const catalog = page.getByRole('region', {
+        const catalog = page.getByRole('document', {
           name: '组件使用指南',
           exact: true,
         })
@@ -1724,7 +1850,7 @@ export function createDevSharedComponentScenarios({
         await paginationEntry.waitFor()
         await paginationEntry.focus()
         await page.keyboard.press('Enter')
-        await page.locator('.erp-control-library-content > header:first-child')
+        await page.locator('.erp-control-library-heading')
           .getByRole('heading', { name: '分页', exact: true }).waitFor()
         assert.equal(await componentName.textContent(), 'AppPagination')
         assert.equal(await search.inputValue(), 'AppPagination', '打开结果后保留搜索词')
@@ -2041,6 +2167,26 @@ export function createDevSharedComponentScenarios({
         await popup.waitFor({ state: 'hidden' })
         assert(await resetAll.evaluate((node) => node === document.activeElement), '重建示例关闭旧弹层且保留工具栏焦点')
         assert.equal(await deadline.inputValue(), '2026/10/08 09:00')
+        await inputs.click()
+        await expect(inputs).toHaveAttribute('aria-current', 'page')
+        const inputGroup = directory.locator('[data-control-group]').filter({ has: page.locator('[data-control-entry="directory:input"]') })
+        const states = directory.locator('[data-control-entry="directory:empty"]')
+        for (const collapse of [false, true]) {
+          await states.click()
+          await expect(states).toHaveAttribute('aria-current', 'page')
+          if (collapse) {
+            await inputGroup.locator('button[aria-expanded]').click()
+            await expect(inputs).toBeHidden()
+          }
+          await page.getByRole('button', { name: /^查看引用（/u }).click()
+          const references = page.getByRole('dialog', { name: '引用位置 · 页面状态' })
+          await expect(references).toBeVisible()
+          await page.goBack()
+          await expect(references).toHaveCount(0)
+          await expect(inputs).toHaveAttribute('aria-current', 'page')
+          await expect(inputs).toBeVisible()
+          await expect(inputs).toBeFocused()
+        }
         await assertNoHorizontalOverflow(page)
       },
     },
@@ -2116,13 +2262,13 @@ export function createDevSharedComponentScenarios({
         await page.getByRole('heading', { name: '流程范围选择', exact: true }).waitFor()
 
         await searchFor('WorkflowTaskStepNavigation')
-        await directory.getByRole('button', { name: '任务处理三步', exact: true }).click()
+        await directory.getByRole('button', { name: '任务详情页签', exact: true }).click()
         const steps = stage.getByRole('tablist', { name: '任务处理步骤', exact: true })
-        assert(await steps.getByRole('tab', { name: /结果回执/u }).isDisabled())
-        await steps.getByRole('tab', { name: '任务信息', exact: true }).press('ArrowRight')
+        assert.deepEqual(await steps.getByRole('tab').allTextContents(), ['任务办理', '任务资料', '同单关联', '处理记录'])
+        await steps.getByRole('tab', { name: '任务资料', exact: true }).press('ArrowLeft')
         await stage.getByRole('button', { name: '模拟取得办理结果', exact: true }).click()
-        await steps.getByRole('tab', { name: '结果回执', exact: true }).click()
-        await stage.getByText('样例回执：已核对采购资料。', { exact: true }).waitFor()
+        await steps.getByRole('tab', { name: '处理记录', exact: true }).click()
+        await stage.getByText('样例回执 · 已核对采购资料', { exact: true }).waitFor()
 
         await searchFor('BusinessFormModal')
         await directory.getByRole('button', { name: '业务编辑弹窗', exact: true }).click()
@@ -2512,7 +2658,7 @@ export function createDevSharedComponentScenarios({
       deviceScaleFactor: 2,
       verify: async (page) => {
         const directory = page.getByRole('navigation', { name: '组件设计目录', exact: true })
-        const catalog = page.getByRole('region', { name: '组件使用指南', exact: true })
+        const catalog = page.getByRole('document', { name: '组件使用指南', exact: true })
         await catalog.waitFor()
         await catalog.getByRole('heading', { name: '操作样例与真实页面', exact: true }).waitFor()
         const entries = await catalog.getByRole('link', { name: /^操作.+示例$/u })
@@ -2536,7 +2682,7 @@ export function createDevSharedComponentScenarios({
       path: '/__dev/ui-design?page=controls&control=components',
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        const catalog = page.getByRole('region', { name: '组件使用指南', exact: true })
+        const catalog = page.getByRole('document', { name: '组件使用指南', exact: true })
         await catalog.getByRole('heading', { name: '操作样例与真实页面', exact: true }).waitFor()
         const samples = await catalog.getByRole('link', { name: /^操作.+示例$/u }).evaluateAll((links) => links.map((link) => ({
           href: link.href,

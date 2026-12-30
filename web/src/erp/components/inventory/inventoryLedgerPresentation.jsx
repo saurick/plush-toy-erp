@@ -1,8 +1,8 @@
 import React from 'react'
 import { Tag } from 'antd'
-import BusinessCellStack from '../business-list/BusinessCellStack.jsx'
 import { InventoryLotStatus } from '../../../common/consts/statuses.generated.mjs'
 import { materialStockCategoryLabel } from '../../utils/warehouseClassification.mjs'
+import BusinessSourceDocument from '../business-list/BusinessSourceDocument.jsx'
 import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
 import {
   formatUnixDate,
@@ -236,6 +236,7 @@ export function canOpenSourceDocument(record = {}) {
 const unitQuantitySortTooltip = { title: '同单位内按数量排序', target: 'sorter-icon' }
 
 export function createInventoryLedgerColumns({
+  subjectType,
   activeView,
   renderLotReference,
   renderProductSKUReference,
@@ -244,6 +245,7 @@ export function createInventoryLedgerColumns({
   renderUnitReference,
   renderWarehouseReference,
 }) {
+  const subjectTitle = businessSubjectLabel(subjectType, '存货')
   const subjectLabel = (record) => businessSubjectLabel(record?.subject_type, '存货')
   const subjectCopy = {
     label: subjectLabel,
@@ -278,7 +280,7 @@ export function createInventoryLedgerColumns({
       {
         align: 'left',
         defaultPriority: 30,
-        title: '材料 / 产品',
+        title: subjectTitle,
         dataIndex: 'subject_id',
         copyable: subjectCopy,
         detailLabel: subjectLabel,
@@ -406,7 +408,7 @@ export function createInventoryLedgerColumns({
       {
         align: 'left',
         defaultPriority: 20,
-        title: '材料 / 产品',
+        title: subjectTitle,
         dataIndex: 'subject_id',
         copyable: subjectCopy,
         detailLabel: subjectLabel,
@@ -501,9 +503,13 @@ export function createInventoryLedgerColumns({
         detailCopyable: true,
         width: 180,
         render: (_, record) => (
-          <BusinessCellStack
-            primary={formatSourceDocumentRef(record)}
-            secondary={sourceTypeText(record?.source_type)}
+          <BusinessSourceDocument
+            type={record.source_document_type}
+            id={record.source_document_id}
+            number={record.source_no}
+            label={sourceTypeText(record.source_type)}
+            fallback={formatSourceDocumentRef(record)}
+            source="inventory-ledger"
           />
         ),
         exportValue: (record) => formatSourceDocumentRef(record, { emptyText: '' }),
@@ -573,7 +579,7 @@ export function createInventoryLedgerColumns({
     {
       align: 'left',
       defaultPriority: 10,
-      title: '材料 / 产品',
+      title: subjectTitle,
       dataIndex: 'subject_id',
       copyable: subjectCopy,
       detailLabel: subjectLabel,

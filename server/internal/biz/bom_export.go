@@ -19,8 +19,8 @@ func (uc *BOMUsecase) BeginBOMUsageExport(ctx context.Context) (context.Context,
 }
 
 func (uc *BOMUsecase) ExportBOMUsage(ctx context.Context, filter BOMHeaderFilter) (_ *BOMUsageExport, resultErr error) {
-	ctx, finish := startBusinessTrace(ctx, AuditBOMUsageExport)
-	defer func() { finish(resultErr) }()
+	ctx, span := startBusinessTrace(ctx, AuditBOMUsageExport)
+	defer endBusinessTrace(span, &resultErr)
 	repo, ok := uc.repo.(BOMUsageExportRepo)
 	if !ok || filter.ProductID < 0 {
 		return nil, ErrBadParam

@@ -54,6 +54,9 @@ type FinanceCreditNote func(*sql.Selector)
 // FinanceFact is the predicate function for financefact builders.
 type FinanceFact func(*sql.Selector)
 
+// FinanceMonthReview is the predicate function for financemonthreview builders.
+type FinanceMonthReview func(*sql.Selector)
+
 // FinancePayment is the predicate function for financepayment builders.
 type FinancePayment func(*sql.Selector)
 
@@ -119,6 +122,9 @@ type Product func(*sql.Selector)
 
 // ProductSKU is the predicate function for productsku builders.
 type ProductSKU func(*sql.Selector)
+
+// ProductionCostReview is the predicate function for productioncostreview builders.
+type ProductionCostReview func(*sql.Selector)
 
 // ProductionExceptionDecision is the predicate function for productionexceptiondecision builders.
 type ProductionExceptionDecision func(*sql.Selector)

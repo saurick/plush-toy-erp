@@ -1,6 +1,7 @@
 import React from 'react'
 import { ProfileOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll.jsx'
 import {
   MaterialRequestStatus,
@@ -87,8 +88,7 @@ export default function MaterialCheck({
           role="region"
           aria-label="用量比较"
         >
-          <table
-            data-table-lines="appearance"
+          <AppReadTable
             aria-label="按申请时的生产数量和 BOM 单耗核对净用量"
           >
             <thead>
@@ -150,7 +150,7 @@ export default function MaterialCheck({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AppReadTable>
         </HorizontalScroll>
       ) : (
         <p>暂无可核对的材料</p>

@@ -279,3 +279,22 @@ test('exact inspection opens its own tab even when production and shipment use t
     assert.equal(inspectionGroupForRecord({ inspection_type: 'PRODUCTION_STAGE', gate_code }), expected)
   }
 })
+
+test('筛选导出只补读缺失的库存批次号，不拼接供应商批次和状态', async (t) => {
+  const rows = [{ id: 1, inventory_lot_id: 11 }, { id: 2, inventory_lot_id: 22 }, { id: 3, inventory_lot_id: 22 }]
+  const calls = await rpcHarness(t, (method, params) => {
+    const page = { limit: params.limit, offset: params.offset }
+    if (method === 'list_inventory_lots') {
+      return { ...page, total: 1, inventory_lots: [{ id: 22, lot_no: 'LOT 22', supplier_lot_no: 'S-22', status: 'HOLD' }] }
+    }
+    return { ...page, total: rows.length, quality_inspections: rows }
+  })
+  const { signal } = new AbortController()
+  const records = await loadQualityInspectionExport(query(), { signal, lotNumbers: new Map([[11, 'LOT 11']]) })
+  assert.deepEqual(calls.map((call) => call.method), ['list_quality_inspections', 'list_inventory_lots'])
+  assert.deepEqual(calls[1].params.ids, [22])
+  assert.equal(calls[1].signal, signal)
+  assert.deepEqual(records, [rows[0], { ...rows[1], lot_no: 'LOT 22' }, { ...rows[2], lot_no: 'LOT 22' }])
+  assert.deepEqual(await loadQualityInspectionExport(query(), { signal }), rows)
+  assert.equal(calls.length, 3)
+})

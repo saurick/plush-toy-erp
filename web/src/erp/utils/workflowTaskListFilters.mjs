@@ -1,4 +1,11 @@
 import { getBusinessDocumentTypeKey } from '../config/businessModules.mjs'
+import { WorkflowTaskDiscoveryCatalog as catalog } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
+import { routeRoleLabel } from '../../common/utils/workflowRouteRole.mjs'
+
+export const WORKFLOW_TASK_ROUTE_OPTIONS = Object.freeze([
+  { value: 'all', label: '全部路线' },
+  ...catalog.route_roles.map(({ key, label }) => ({ value: key, label })),
+])
 
 export const WORKFLOW_TASK_DUE_OPTIONS = Object.freeze([
   { value: 'all', label: '全部截止时间' },
@@ -9,6 +16,7 @@ export const WORKFLOW_TASK_DUE_OPTIONS = Object.freeze([
 
 export function normalizeTaskListFilters(value = {}) {
   return {
+    ...(routeRoleLabel(value.routeRole) ? { routeRole: value.routeRole } : {}),
     ...(WORKFLOW_TASK_DUE_OPTIONS.some(({ value: key }) => key === value.due) &&
     value.due !== 'all'
       ? { due: value.due }
@@ -22,8 +30,9 @@ export function normalizeTaskListFilters(value = {}) {
 }
 
 export function taskListFilterRequest(value = {}) {
-  const { due, sourceType } = normalizeTaskListFilters(value)
+  const { due, sourceType, routeRole } = normalizeTaskListFilters(value)
   return {
+    ...(routeRole ? { route_role: routeRole } : {}),
     ...(due ? { due } : {}),
     ...(sourceType ? { source_type: sourceType } : {}),
   }

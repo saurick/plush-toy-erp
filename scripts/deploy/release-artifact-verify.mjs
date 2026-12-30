@@ -3,7 +3,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 
 import { sha256File } from "../lib/file-digest.mjs";
 import {
@@ -11,6 +10,7 @@ import {
   inspectPortableImageArchiveIdentity,
   runArtifactCommand,
 } from "./release-artifact-bundle.mjs";
+import { isMainModule } from "../lib/cli.mjs";
 
 class VerificationError extends Error {}
 
@@ -188,18 +188,7 @@ Without --load, verifies the manifest, SBOM and archive checksums. With --load,
 also loads both archives and proves image content IDs, linux/amd64 platform,
 embedded release version and GIT_SHA. It does not start services or contact a target environment.`;
 
-function isMainModule() {
-  try {
-    return (
-      realpathSync(fileURLToPath(import.meta.url)) ===
-      realpathSync(process.argv[1])
-    );
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
     if (options.help) {

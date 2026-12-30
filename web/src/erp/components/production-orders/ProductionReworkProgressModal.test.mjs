@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
+import { createElement } from 'react'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { businessFormHarness } from '../../../../scripts/test/businessFormHarness.mjs'
 
 const source = readFileSync(
   new URL('./ProductionReworkProgressModal.jsx', import.meta.url),
@@ -43,4 +45,22 @@ test('rework progress presents business labels without exposing lineage identifi
   assert.doesNotMatch(source, />\s*origin_rework_fact_id\s*</u)
   assert.doesNotMatch(source, />\s*production_wip_batch_id\s*</u)
   assert.doesNotMatch(source, />\s*(?:订单|批次|事实)\s*ID\s*</u)
+})
+
+test('返工进度按产品和数量分列，单位跟随右对齐的数量', async (t) => {
+  const ui = await businessFormHarness(t)
+  const { default: Modal } = await import('./ProductionReworkProgressModal.jsx')
+  const aggregate = {
+    batches: [{ id: 1, origin_rework_fact_id: 8, production_order_item_id: 5, quantity: '2.5', status: 'CANCELLED' }],
+    items: [{ id: 5, product_name_snapshot: '小熊', unit_name_snapshot: '件' }],
+    operations: [],
+  }
+  await ui.render(createElement(Modal, { open: true, aggregate }))
+  const headers = [...document.querySelectorAll('thead th')]
+  assert.deepEqual(headers.map((cell) => cell.textContent.trim()), ['返工记录', '产品', '返工数量', '当前环节', '进度', '返工原因'])
+  assert.equal(headers[2].getAttribute('data-column-align'), 'right')
+  const cells = document.querySelector('tbody tr[data-row-key]').querySelectorAll('td')
+  assert.match(cells[1].textContent, /小熊/u)
+  assert.doesNotMatch(cells[1].textContent, /2\.5/u)
+  assert.equal(cells[2].textContent.trim(), '2.5 件')
 })

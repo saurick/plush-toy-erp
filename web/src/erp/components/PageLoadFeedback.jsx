@@ -13,6 +13,13 @@ import { getPageLoadErrorMessage } from '@/common/utils/errorMessage'
 
 const LoadFeedbackContext = createContext(null)
 
+// 并行读取只有全部明确成功才能报成功。失败由原读取反馈，过期和取消保持静默。
+export async function refreshPageReads(...reads) {
+  const results = await Promise.all(reads)
+  if (results.includes(false)) return false
+  return results.every((result) => result === true) ? true : null
+}
+
 // 单据页并行加载列表与基础资料时共用一条浮动提示，业务写入继续使用独立反馈。
 export function showPageLoadError(error, action) {
   return message.error({

@@ -15,8 +15,10 @@
   min-width: 0;
 }
 .erp-dev-task-matrix__scope {
-  flex: 1 1 100%;
-  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
   color: var(--erp-text-muted);
 }
 .erp-dev-task-filters > .erp-workbench-toolbar__controls {

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
+import fs from "node:fs";
+import os from "node:os";
 import test from "node:test";
 
 import {
@@ -13,6 +15,7 @@ import {
   allocateLocalAcceptancePorts,
   assertLoggedServiceAlive,
   buildLocalAcceptanceLifecycleIdentity,
+  buildAcceptanceProgram,
   inspectLocalAcceptanceBackendLog,
   localAcceptanceExceptionReportPath,
   parseManualAcceptanceCoreReferenceSeedReadback,
@@ -23,7 +26,7 @@ const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
 test("local acceptance lifecycle reads the exact V7 core reference contract", () => {
   const output = [
-    "core demo seed completed prefix=YS9 units=8 materials=0 products=0 warehouses=4 processes=0 bom_headers=0",
+    "core demo seed completed prefix=YS10 units=8 materials=0 products=0 warehouses=4 processes=0 bom_headers=0",
     "simulated_only=true real_customer_import=false no_direct_fact_posting=true",
     "references_only=true scenario_references=false exact_allowlist=true materials=0 products=0 processes=0 bom_headers=0",
   ].join("\n");
@@ -103,7 +106,7 @@ test("local acceptance lifecycle keeps the cloned-write report inside the except
   assert.equal(options.databaseName, identity.browserActionsDatabase);
   assert.equal(
     path.relative(datasetOutputRoot, reportPath),
-    "2026.11.07-v9/local/browser-actions/report.json",
+    "2026.12.29-v10/local/browser-actions/report.json",
   );
 });
 
@@ -219,7 +222,7 @@ function fakeRuntime({ failAt = "", residual = "" } = {}) {
         ok: true,
         completedStages: 9,
         report: "output/dataset.json",
-        dataVersion: "2026.11.07-v9",
+        dataVersion: "2026.12.29-v10",
         chainDataDigest: "a".repeat(64),
         chainVerificationDigest: "b".repeat(64),
         startedAt: "2026-07-28T00:01:00.000Z",
@@ -517,4 +520,30 @@ test("local acceptance lifecycle reports one exact residual database and fails c
     identity.browserActionsDatabase,
   ]);
   assert.match(report.failure, /cleanup|residual/u);
+});
+
+test("成功只回收本次验收程序，失败、残留和替换均保留现场", (t) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "plush-acceptance-program-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const previous = path.join(dir, "plush-acceptance-server");
+  fs.writeFileSync(previous, "previous");
+  const build = () => buildAcceptanceProgram(dir, file => fs.writeFileSync(file, "new"));
+  const success = {status: "passed", cleanup: {complete: true}};
+  const dirs = fs.readdirSync(dir);
+  assert.throws(() => buildAcceptanceProgram(dir, () => { throw new Error("interrupted"); }), /interrupted/u);
+  assert.deepEqual(fs.readdirSync(dir), dirs);
+  const one = build();
+  assert.equal(one.finish(success), true);
+  assert.equal(fs.existsSync(path.dirname(one.binary)), false);
+  assert.equal(fs.readFileSync(previous, "utf8"), "previous");
+  const two = build();
+  assert.equal(two.finish({...success,status:"failed"}),false);
+  assert.equal(two.finish({...success,cleanup:{complete:false}}),false);
+  assert.equal(fs.existsSync(two.binary),true);
+  fs.renameSync(two.binary, path.join(dir,"saved"));
+  fs.writeFileSync(two.binary,"new");
+  assert.throws(()=>two.finish(success),/发生变化/u);
+  const three = build();
+  fs.writeFileSync(path.join(path.dirname(three.binary),"evidence"),"keep");
+  assert.throws(()=>three.finish(success),/发生变化/u);
 });

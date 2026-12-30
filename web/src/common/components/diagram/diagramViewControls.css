@@ -27,6 +27,22 @@
   flex: 0 0 auto;
 }
 
+.erp-diagram-view-controls__read {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--erp-primary);
+  color: var(--erp-primary-strong);
+  background: var(--erp-primary-soft);
+  font: inherit;
+  cursor: pointer;
+}
+
+.erp-diagram-view-controls__read[aria-hidden="true"] {
+  visibility: hidden;
+}
+
 .erp-diagram-view-controls__trigger .ant-tooltip {
   pointer-events: none;
 }
@@ -138,6 +154,11 @@
   gap: 6px 10px;
   min-width: 0;
   color: var(--erp-text);
+}
+
+/* 与阅读按钮等高，增减关系标签时画布不随按钮显隐上下移动。 */
+.erp-diagram-view-controls > .erp-diagram-view-controls__heading {
+  min-height: 32px;
 }
 
 .erp-diagram-view-controls__heading > :is(h2, h3) {

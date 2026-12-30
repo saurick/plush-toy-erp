@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ConnectionProvider, ConnectionToolbar, DiagramLegendProvider } from './DiagramConnections.jsx'
-import { useConnectionLegendId, useDiagramLegendVisibility } from './useDiagramLegend.mjs'
+import { useDiagramLegendVisibility } from './useDiagramLegend.mjs'
 import { viewerConnectionLegend } from './diagramConnections.mjs'
 import { resolveDiagramNotation, mermaidSourceType } from './diagramNotation.mjs'
 import DiagramViewControls from './DiagramViewControls.jsx'
@@ -8,16 +8,15 @@ import { MermaidRenderer } from './MermaidRenderer.jsx'
 
 const COMPACT_DIAGRAM_WIDTH = 820
 
-function ViewerControls({ legendId, sourceType, ...props }) {
-  const connectionId = useConnectionLegendId()
+function ViewerControls({ sourceType, ...props }) {
   const visibility = useDiagramLegendVisibility()
-  const target = connectionId ?? legendId
+  if ('legendId' in props || 'legend' in props) throw new Error('图例开关由查看器绑定，不能指定外部目标')
   const notation = sourceType && visibility?.notation === 'flowchart'
     ? resolveDiagramNotation({ sourceType })
     : visibility?.notation
   return (
     <ConnectionToolbar>
-      <DiagramViewControls {...props} notation={notation} legend={target ? { id: target, ...visibility } : undefined} />
+      <DiagramViewControls {...props} notation={notation} />
     </ConnectionToolbar>
   )
 }
@@ -61,8 +60,13 @@ export function DiagramViewer({ connectionLegend, connectionScope, diagramKind, 
     diagramKind,
     legend: connectionLegend,
   })
+  // 单独显示的节点仍有业务含义。只有图源明确提供节点且没有边时才使用节点图例。
+  const nodes = connectionLegend?.nodes ?? graph?.nodes ?? diagram?.legend?.nodes
+  const nodeItems = !legend && nodes?.length
+    ? [{ label: `独立节点 · ${nodes.length} 个对象，排列不表示先后` }]
+    : undefined
   return (
-    <DiagramLegendProvider notation={type}>
+    <DiagramLegendProvider notation={type} nodeItems={nodeItems} native={Boolean(renderer)} editor={diagramKind === 'editor'}>
       <ConnectionProvider legend={legend} native={Boolean(renderer)}>
         <DiagramRenderer {...props} />
       </ConnectionProvider>

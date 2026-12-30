@@ -944,8 +944,14 @@ export function createBusinessFormInteractionScenarios({
         await assertBusinessMainTableInitialSelectionEmpty(page, {
           scenarioName: 'purchase-order-date-filter-desktop',
         })
+        // 收货进度是打开明细的跨行汇总，列合同明确关闭排序。
+        const progressHeader = page.locator('.erp-business-data-table-card .ant-table-thead th')
+          .filter({ hasText: /^收货进度$/u }).first()
+        await progressHeader.waitFor()
+        assert.equal(await progressHeader.locator('.ant-table-column-sorters').count(), 0)
         await assertBusinessMainTableSortableColumns(page, {
           scenarioName: 'purchase-order-date-filter-desktop',
+          unsortableHeaders: ['收货进度'],
         })
         await assertBusinessModuleToolbarControlStyle(page, {
           scenarioName: 'purchase-order-date-filter-desktop',
@@ -1879,7 +1885,7 @@ export function createBusinessFormInteractionScenarios({
         await allocationDialog.waitFor({ state: 'visible', timeout: 10_000 })
         await expectText(allocationDialog, '收付款单号 PAY-STYLE-L1')
         const allocationLabel = await allocationDialog
-          .getByLabel('应收 / 应付')
+          .getByLabel('应收单')
           .inputValue()
         assert.match(allocationLabel, /AR-STYLE-L1/)
         assert.equal(

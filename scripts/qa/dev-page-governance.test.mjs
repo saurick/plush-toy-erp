@@ -18,7 +18,7 @@ const ORDINARY_DESKTOP_SCENARIO_MODULE =
 const DEV_LAYOUT_CONTRACT_TESTS = Object.freeze([
   "web/src/dev-workbench/styles/dev-quality-gates.test.mjs",
   "web/src/dev-workbench/styles/dev-version-center.test.mjs",
-  "web/src/dev-workbench/config/devHub.test.mjs",
+  "web/src/dev-workbench/config/devWorkspaceTools.test.mjs",
 ]);
 const SPECIALIZED_DESKTOP_CONTRACTS = Object.freeze([
   Object.freeze({
@@ -28,7 +28,7 @@ const SPECIALIZED_DESKTOP_CONTRACTS = Object.freeze([
     evidence: { name: "dev-drill-recovery-backup-evidence-desktop", width: 1280, height: 850 },
   }),
   Object.freeze({
-    route: "/__dev/status-flows",
+    route: "/__dev/flow-explorer",
     scenarioFile: "web/scripts/style-l1/devFlowStateObservatoryScenarios.mjs",
     scenarioName: "dev-flow-state-observatory-desktop-light",
   }),

@@ -426,3 +426,21 @@ test('chart details keep exact units, denominators, zero, missing values and per
   assert.equal(progressMetricDetails(progressFixtureRow(0, 'production'), 'production', access).value, '560 / 800 只')
   assert.equal(progressMetricDetails(row, 'quality', access).percent, undefined)
 })
+
+test('单据血缘拒绝越权段、无权金额、错单与截断计数失配', () => {
+  const full = progressFixtureData({ id: 1 }, { detail: true })
+  const restricted = progressFixtureData({ id: 1 }, { detail: true, restricted: true })
+  for (const patch of [
+    (d) => { delete d.lineage },
+    (d) => { delete d.sections.lines[0].sample_quantity },
+    (d) => { d.lineage.stages[4].documents[0].unit_price_text = 'CNY 1' },
+    (d) => { d.lineage.stages.push(full.lineage.stages.at(-1)) },
+    (d) => { d.lineage.stages[0].documents[0].amount_text = 'CNY 12' },
+    (d) => { d.lineage.stages[0].documents[0].id = 9 },
+    (d) => { d.lineage.stages[0].document_count = 2 },
+  ]) {
+    const invalid = structuredClone(restricted)
+    patch(invalid)
+    assert.throws(() => requireProgressDetail(invalid), /进度数据暂不可用/u)
+  }
+})

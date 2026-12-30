@@ -21,6 +21,7 @@ import process from "node:process";
 import { MANUAL_ACCEPTANCE_CORE_CONTRACT } from "./manual-acceptance-core-contract.mjs";
 import { assertExactKeys } from "./lib/dev-operation-record.mjs";
 import { stableSha256 } from "../lib/stable-json.mjs";
+import { UUID_PATTERN, operationFile, idempotencyFile } from "./lib/dev-operation-files.mjs";
 
 export const DATA_PREPARATION_OPERATION_SCHEMA =
   "plush.dev-data-preparation-operation/v1";
@@ -41,8 +42,6 @@ export const DATA_PREPARATION_TERMINAL_STATUSES = Object.freeze([
   "not_proven",
 ]);
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const IDEMPOTENCY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/u;
 const HASH_PATTERN = /^[0-9a-f]{64}$/u;
 const RUN_ID_PATTERN = /^[a-z0-9][a-z0-9_]{2,39}$/u;
@@ -704,24 +703,6 @@ export function releaseDataPreparationExecutionLock(store, operationId) {
   return true;
 }
 
-function operationFile(store, operationId) {
-  if (!UUID_PATTERN.test(String(operationId || ""))) {
-    throw new Error("operation id is invalid");
-  }
-  return path.join(store, "operations", `${operationId}.json`);
-}
-
-function idempotencyFile(store, idempotencyKey) {
-  if (!IDEMPOTENCY_PATTERN.test(String(idempotencyKey || ""))) {
-    throw new Error("idempotency key is invalid");
-  }
-  return path.join(
-    store,
-    "idempotency",
-    `${createHash("sha256").update(idempotencyKey).digest("hex")}.json`,
-  );
-}
-
 function idempotencyLockFile(store, idempotencyKey) {
   if (!IDEMPOTENCY_PATTERN.test(String(idempotencyKey || ""))) {
     throw new Error("idempotency key is invalid");
@@ -826,7 +807,7 @@ export function readDataPreparationOperationByIdempotencyKey(
   idempotencyKey,
   profileKey,
 ) {
-  const file = idempotencyFile(store, idempotencyKey);
+  const file = idempotencyFile(store, idempotencyKey, IDEMPOTENCY_PATTERN);
   if (!existsSync(file)) return null;
   const index = readPrivateJSON(file);
   if (
@@ -878,7 +859,7 @@ export function createOrReuseDataPreparationOperation(
   if (!IDEMPOTENCY_PATTERN.test(String(idempotencyKey || ""))) {
     throw new Error("idempotency key is invalid");
   }
-  const indexPath = idempotencyFile(store, idempotencyKey);
+  const indexPath = idempotencyFile(store, idempotencyKey, IDEMPOTENCY_PATTERN);
   if (existsSync(indexPath)) {
     const index = readPrivateJSON(indexPath);
     if (

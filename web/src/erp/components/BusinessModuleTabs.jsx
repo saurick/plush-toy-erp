@@ -1,4 +1,4 @@
-import React, { useLayoutEffect } from 'react'
+import React, { useLayoutEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Tabs from '@/common/components/navigation/SlidingTabs'
 import TabList from '@/common/components/navigation/SlidingTabList'
@@ -8,7 +8,7 @@ import { warehouseViewPath } from '../utils/warehouseViews.mjs'
 import { useBusinessSplit } from './business-list/BusinessSplitContext.jsx'
 import './businessModuleTabs.css'
 import useResponsiveSwitch from '@/common/components/navigation/useResponsiveSwitch.js'
-import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
+import useBusinessPageContext, { BusinessPageContext } from '../hooks/useBusinessPageContext.js'
 
 export function BusinessModuleViewTabs({ navigation, onPendingChange }) {
   const navigate = useNavigate()
@@ -43,31 +43,34 @@ export function BusinessModuleViewTabs({ navigation, onPendingChange }) {
   )
 }
 
-export default function BusinessModuleTabs({ workspace, cache, onNavigate, helpKey }) {
+export default function BusinessModuleTabs({ workspace, cache, onNavigate, helpKey, pageContext }) {
   const split = useBusinessSplit()
+  const headerContext = useMemo(() => ({ ...pageContext, moduleWorkspace: null }), [pageContext])
   if (!workspace || workspace.tabs.length === 0) return null
   const activeTab = workspace.tabs.find((tab) => tab.key === workspace.activeKey)
   return (
-    <PageHeaderCard
-      compact
-      className="erp-business-module-header"
-      title={split?.open ? activeTab?.label || workspace.group.label : workspace.group.label}
-      helpKey={helpKey || workspace.activeKey}
-      helpViewKey={workspace.secondaryNavigation?.activeKey}
-      viewSwitch={
-        workspace.tabs.length > 1 || workspace.group.key !== 'production' ? (
-          <Tabs
-            className="erp-business-module-tabs"
-            aria-label={`${workspace.group.label}页面`}
-            activeKey={workspace.activeKey}
-            items={workspace.tabs.map(({ key, label }) => ({ key, label }))}
-            onTabClick={(key) => {
-              const tab = workspace.tabs.find((item) => item.key === key)
-              if (tab) onNavigate(restoreBusinessModuleTabPath(tab, cache))
-            }}
-          />
-        ) : null
-      }
-    />
+    <BusinessPageContext.Provider value={headerContext}>
+      <PageHeaderCard
+        compact
+        className="erp-business-module-header"
+        title={split?.open ? activeTab?.label || workspace.group.label : workspace.group.label}
+        helpKey={helpKey || workspace.activeKey}
+        helpViewKey={workspace.secondaryNavigation?.activeKey}
+        viewSwitch={
+          workspace.tabs.length > 1 || workspace.group.key !== 'production' ? (
+            <Tabs
+              className="erp-business-module-tabs"
+              aria-label={`${workspace.group.label}页面`}
+              activeKey={workspace.activeKey}
+              items={workspace.tabs.map(({ key, label }) => ({ key, label }))}
+              onTabClick={(key) => {
+                const tab = workspace.tabs.find((item) => item.key === key)
+                if (tab) onNavigate(restoreBusinessModuleTabPath(tab, cache))
+              }}
+            />
+          ) : null
+        }
+      />
+    </BusinessPageContext.Provider>
   )
 }

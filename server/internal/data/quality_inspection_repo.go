@@ -1699,16 +1699,7 @@ func validateIncomingQualityInspectionReferences(ctx context.Context, client *en
 	if err := validateQualityInspectionLot(lot, in.MaterialID); err != nil {
 		return err
 	}
-	if _, err := client.Material.Get(ctx, in.MaterialID); err != nil {
-		if ent.IsNotFound(err) {
-			return biz.ErrBadParam
-		}
-		return err
-	}
-	if _, err := client.Warehouse.Get(ctx, in.WarehouseID); err != nil {
-		if ent.IsNotFound(err) {
-			return biz.ErrBadParam
-		}
+	if err := validateMaterialAndWarehouse(ctx, client, in.MaterialID, in.WarehouseID); err != nil {
 		return err
 	}
 	if in.PurchaseReceiptItemID == nil {

@@ -8,8 +8,14 @@ import (
 
 const (
 	BusinessAuditSource     = "business"
+	SecurityAuditSource     = "security"
+	AuditLoginSuccess       = "auth.login_success"
+	AuditLoginFailure       = "auth.login_failure"
+	AuditPermissionDenied   = "auth.permission_denied"
 	AuditAttachmentDownload = "attachment.download"
 	AuditBOMUsageExport     = "bom.export_usage"
+	AuditFinanceMonthReview = "finance.month_review"
+	AuditProductionCost     = "production_order.cost_review"
 	AuditSalesExport        = "sales_order.export"
 )
 
@@ -262,12 +268,29 @@ func documentAuditAction(kind, key string) auditAction {
 
 // RecordSensitiveRead runs after authorization, content validation and size
 // limits. It records the server result, not delivery to the user's device.
-func (uc *AdminManageUsecase) RecordSensitiveRead(ctx context.Context, admin *AdminUser, action string, id, count int) error {
+func (uc *AdminManageUsecase) RecordSensitiveRead(ctx context.Context, admin *AdminUser, read SensitiveRead) error {
+	action, id, count := read.Action, read.ID, read.Count
 	if uc == nil || uc.repo == nil || admin == nil || !admin.IsActive() || !admin.IsEmployee() || admin.ID <= 0 {
 		return ErrForbidden
 	}
 	target := map[string]any{}
+	actor := map[string]any{"id": admin.ID}
+	after := read.after
 	switch action {
+	case AuditListExport, AuditOperationalListExport:
+		if after == nil || read.targetType == "" || after["row_count"] != count {
+			return ErrBadParam
+		}
+		target["type"], target["name"] = read.targetType, read.label
+	case AuditTemplatePDF:
+		if read.PDFBytes <= 0 || count != 1 || !AdminHasPermission(admin, PermissionERPPrintTemplateRead) {
+			return ErrForbidden
+		}
+		if _, known := TemplatePDFModule(read.TemplateKey); !known {
+			return ErrBadParam
+		}
+		target["type"], target["name"] = "print_template", "模板 PDF"
+		after = map[string]any{"template_key": read.TemplateKey, "pdf_bytes": read.PDFBytes}
 	case AuditAttachmentDownload:
 		if id <= 0 || count != 1 {
 			return ErrBadParam
@@ -280,6 +303,18 @@ func (uc *AdminManageUsecase) RecordSensitiveRead(ctx context.Context, admin *Ad
 		}
 		target["type"] = "bom_usage_export"
 		target["name"] = "BOM 用料明细"
+	case AuditFinanceMonthReview:
+		if id != 0 || count < 0 {
+			return ErrBadParam
+		}
+		target["type"] = "finance_month_review"
+		target["name"] = "月末核对记录"
+	case AuditProductionCost:
+		if id < 0 || count < 0 {
+			return ErrBadParam
+		}
+		target["type"] = "production_order"
+		target["name"] = "工单成本与毛利"
 	case AuditSalesExport:
 		if id < 0 || count < 0 {
 			return ErrBadParam
@@ -292,8 +327,11 @@ func (uc *AdminManageUsecase) RecordSensitiveRead(ctx context.Context, admin *Ad
 	if id > 0 {
 		target["id"] = id
 	}
-	return uc.repo.RecordRuntimeAuditEvent(ctx, &RuntimeAuditEventCreate{Source: "sensitive_access", EventType: "sensitive_read", EventKey: action, Payload: map[string]any{
-		"actor":  map[string]any{"id": admin.ID, "username": admin.Username, "display_name": admin.DisplayName},
-		"target": target, "record_count": count,
-	}})
+	payload := map[string]any{"actor": actor, "target": target, "record_count": count}
+	if after != nil {
+		payload["after"] = after
+	} else {
+		actor["username"], actor["display_name"] = admin.Username, admin.DisplayName
+	}
+	return uc.repo.RecordRuntimeAuditEvent(ctx, &RuntimeAuditEventCreate{Source: "sensitive_access", EventType: "sensitive_read", EventKey: action, Payload: payload})
 }

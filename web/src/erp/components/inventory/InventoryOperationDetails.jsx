@@ -17,7 +17,7 @@ export default function InventoryOperationDetails({ operation, overviewTask, dia
   const fields = [
     { key: 'number', title: '作业单号', detailValue: (row) => row.operation_no },
     { key: 'reason', title: '业务原因', detailValue: (row) => row.reason },
-    { key: 'scope', title: '盘点 / 作业范围', detailValue: (row) => `${row.items?.length || 0} 行库存` },
+    { key: 'scope', title: '作业范围', detailValue: (row) => `${row.items?.length || 0} 行库存` },
   ]
   const lines = (
     <>

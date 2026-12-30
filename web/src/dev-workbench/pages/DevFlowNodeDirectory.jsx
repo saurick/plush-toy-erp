@@ -1,14 +1,15 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
-import { LeftOutlined, RightOutlined } from '@ant-design/icons'
 import { Tag } from 'antd'
+import { AppAdjacentPagination } from '@/common/components/pagination/AppPagination.jsx'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
-import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { standardActionKey } from '../config/devBusinessComposition.mjs'
 import { directoryKinds, directorySelection, firstReceiptAction } from '../config/devModelWorkspace.mjs'
 import { BusinessMapToolbar } from '../components/flow-state/BusinessMapViewSwitch.jsx'
 import { Split } from './modeling/ModelParts.jsx'
+import { archiveDetail } from '../config/devNodeArchive.mjs'
 import NodeReader from './modeling/NodeReader.jsx'
 import { ownerText } from '../components/flow-state/BusinessNodeFlow.jsx'
 import SearchInput from '@/common/components/SearchInput.jsx'
@@ -19,10 +20,10 @@ import {
 } from '../components/WorkbenchPattern.jsx'
 import { CHAIN_DESIGN_TYPES, CHAIN_DESIGN_DOMAINS } from '../config/devBusinessChainDesign.mjs'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
-import { PlanAction } from './modeling/ModelPlan.jsx'
 import './modeling/nodeArchive.css'
 import {
   DEFAULT_BUSINESS_PAGE_SIZE,
+  formatPaginationTotal,
   BUSINESS_PAGE_SIZE_OPTIONS,
 } from '@/common/utils/pagination.mjs'
 
@@ -36,7 +37,6 @@ export default function DevFlowNodeDirectory({
   library,
   params,
   onChange,
-  scenes,
 }) {
   const { key: locationKey } = useLocation()
   const selectedId = params.get('node') || ''
@@ -53,6 +53,8 @@ export default function DevFlowNodeDirectory({
   const pageSize = Number(params.get('pageSize') ?? DEFAULT_BUSINESS_PAGE_SIZE)
   const requestedPage = params.get('page') || ''
   const page = /^[1-9]\d{0,5}$/u.test(requestedPage) ? Number(requestedPage) : 1
+  const registered = library.nodes.length
+  const definitions = library.entries.reduce((total, entry) => total + entry.nodes.length, 0)
   const scopeOptions = library.chains.filter(({ value }) => value !== 'all')
   const { rows, counts, variants, types } = useMemo(
     () => directorySelection(library, { chain: scope, search, type, role, kind, domain, selectedId }),
@@ -105,6 +107,11 @@ export default function DevFlowNodeDirectory({
   const filter = (patch) => onChange({ ...patch, page: 1, node: '' })
   const reset = () =>
     filter({ chain: '', q: '', type: '', role: '', kind: '', ...(domain ? { domain: '' } : {}) })
+  const entry = active && !outside ? composition.get(active.id) : null
+  const detail = useMemo(
+    () => entry && archiveDetail(catalog, library, composition, entry),
+    [catalog, library, composition, entry]
+  )
   const filters = (
     <BusinessMapToolbar
       className="erp-archive-filters"
@@ -114,6 +121,17 @@ export default function DevFlowNodeDirectory({
         <ToolbarButton onClick={reset}>清除筛选</ToolbarButton>
       )}
     >
+      <div className="erp-archive-kinds">
+        <FixedFilterPicker
+          label="建模分类"
+          value={kind || 'all'}
+          options={Object.entries(directoryKinds).map(([value, label]) => ({
+            value,
+            label: `${label} (${counts[value]})`,
+          }))}
+          onChange={(value) => filter({ kind: value === 'all' ? '' : value, type: '', pane: '' })}
+        />
+      </div>
       <div className="erp-archive-search">
         <SearchInput
           value={search}
@@ -123,26 +141,15 @@ export default function DevFlowNodeDirectory({
           onFilter={(q) => filter({ q })}
         />
       </div>
-      <div className="erp-archive-kinds">
-        <SlidingSegmented
-          aria-label="建模分类"
-          value={kind || 'all'}
-          options={Object.entries(directoryKinds).map(([value, label]) => ({
-            value,
-            label: `${label} (${counts[value]})`,
-          }))}
-          onChange={(value) => filter({ kind: value === 'all' ? '' : value, type: '', pane: '' })}
-        />
-      </div>
       <FixedFilterPicker
-        label="业务领域"
+        label="领域"
         value={domain}
         emptyLabel="全部领域"
         options={Object.entries(CHAIN_DESIGN_DOMAINS).map(([value, label]) => ({ value, label }))}
         onChange={(domain) => filter({ domain })}
       />
       <FixedFilterPicker
-        label="登记类型"
+        label="类型"
         value={type}
         emptyLabel="全部类型"
         placeholder={CHAIN_DESIGN_TYPES[type]}
@@ -152,7 +159,7 @@ export default function DevFlowNodeDirectory({
         onChange={(type) => filter({ type })}
       />
       <FixedFilterPicker
-        label="办理岗位"
+        label="岗位"
         value={role}
         emptyLabel="全部岗位"
         options={library.roles}
@@ -186,14 +193,14 @@ export default function DevFlowNodeDirectory({
                   <h2>
                     {directoryKinds[kind] || '建模清单'}（{rows.length}）
                   </h2>
+                  <div>全库登记 {registered} · 排除 {registered - definitions} 个引用后 {definitions} · 标准概念 {library.entries.length}（合并变体）</div>
                   <span>{kind === 'standard' ? '同一动作归并展示，按适用流程查阅交接' : '按登记位置列出，引用次数按业务场景统计'}</span>
                 </div>
               </div>
               <div ref={area} className="erp-archive-scroll">
-                <table
+                <AppReadTable
                   className="erp-archive-catalog"
                   aria-label="建模清单"
-                  data-table-lines="appearance"
                 >
                   <colgroup>
                     <col />
@@ -250,28 +257,15 @@ export default function DevFlowNodeDirectory({
                       )
                     })}
                   </tbody>
-                </table>
+                </AppReadTable>
               </div>
               <div className="erp-model-row erp-model-apart erp-model-pager" aria-label="建模目录分页">
-                <span role="status">
-                  {start + 1}–{start + pageRows.length} / {rows.length}
-                </span>
-                <div className="erp-model-row">
-                  <ToolbarButton
-                    size="small"
-                    icon={<LeftOutlined />}
-                    aria-label="上一页"
-                    disabled={!start}
-                    onClick={() => turnPage(-1)}
-                  />
-                  <ToolbarButton
-                    size="small"
-                    icon={<RightOutlined />}
-                    aria-label="下一页"
-                    disabled={start + pageSize >= rows.length}
-                    onClick={() => turnPage(1)}
-                  />
-                </div>
+                <AppAdjacentPagination
+                  label="建模目录翻页"
+                  statusText={formatPaginationTotal(rows.length, [start + 1, start + pageRows.length])}
+                  previous={{ disabled: !start, onClick: () => turnPage(-1) }}
+                  next={{ disabled: start + pageSize >= rows.length, onClick: () => turnPage(1) }}
+                />
                 <FixedFilterPicker
                   label="每页"
                   value={pageSize}
@@ -300,10 +294,10 @@ export default function DevFlowNodeDirectory({
           ) : (
             <NodeReader
               key={active.id}
-              entry={composition.get(active.id)}
+              entry={entry}
+              detail={detail}
               variants={variants.get(standardActionKey(active, library.byId))}
               onVariant={(node) => onChange({ node, page: visiblePage })}
-              composition={composition}
               library={library}
               catalog={catalog}
               position={position}
@@ -311,7 +305,6 @@ export default function DevFlowNodeDirectory({
               move={(offset) => select(requestedPosition.current + offset)}
               pane={pane}
               onPane={setPane}
-              plan={<PlanAction node={active} library={library} scenes={scenes} />}
             />
           )}
         </Split>

@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { ConnectionPath, ConnectionTarget } from '@/common/components/diagram/DiagramConnections.jsx'
 import { WorkbenchDiagramCanvas } from '../../components/WorkbenchDiagramCanvas.jsx'
@@ -9,13 +8,17 @@ const short = (label, length) => {
   let prefix = ''
   for (const char of label) {
     used += char === ' ' ? 0.3 : char.codePointAt(0) <= 0xff ? 0.62 : 1
-    if (used > length) return `${prefix.trimEnd()}…`
-    if (used <= length - 1) prefix += char
+    if (used > length) {
+      return `${prefix.trimEnd()}…`
+    }
+    if (used <= length - 1) {
+      prefix += char
+    }
   }
   return label
 }
 
-function ChartCanvas({ graph, layout, active, select }) {
+export function ModelPlot({ graph, layout, active, select }) {
   const { width, height, boxes, paths, bands } = layout
   return (
     <svg
@@ -36,14 +39,43 @@ function ChartCanvas({ graph, layout, active, select }) {
       ))}
       {graph.edges.map((e, i) => (
         <ConnectionTarget key={e.key} edgeKey={e.key} onActivate={() => select(e.item || e.to)}>
-          <ConnectionPath edge={e} d={paths[i]} />
+          <ConnectionPath edge={e} d={paths[i]} data-route-active={e.lit} strokeWidth={e.lit ? 3 : undefined} />
+          {layout.captions && (
+            <text
+              x={layout.captions[i][0]}
+              y={layout.captions[i][1]}
+              textAnchor="middle"
+              fontSize="13"
+              fontWeight={e.lit ? 700 : 400}
+              fill="var(--erp-text)"
+            >
+              {e.caption}
+            </text>
+          )}
         </ConnectionTarget>
       ))}
       {graph.nodes.map((n, i) => {
         const [x, y, w, h] = boxes[i]
         const center = n.key === 'center'
-        const chosen = n.key === active
-        const label = [n.label, n.sub].filter(Boolean).join(' · ')
+        const chosen = n.pressed ?? (n.key === active)
+        if (n.result) {
+          return (
+            <g key={n.key} data-graph-node={n.key} data-verdict={chosen} transform={`translate(${x} ${y})`}>
+              <rect
+                width={w}
+                height={h}
+                rx="9"
+                fill={chosen ? 'var(--erp-primary-soft)' : 'var(--erp-surface-bg)'}
+                stroke={chosen ? 'var(--erp-primary-strong)' : 'var(--erp-border)'}
+                strokeWidth={chosen ? 2.6 : 1.4}
+              />
+              <text x={w / 2} y={h / 2 + 5} textAnchor="middle" fill="var(--erp-text)" fontSize="14" fontWeight={chosen ? 700 : 400}>
+                {chosen && '✓ '}{n.label}
+              </text>
+            </g>
+          )
+        }
+        const label = [n.label, n.highlighted && '岗位参与', n.sub].filter(Boolean).join(' · ')
         const click = () => select(n.key)
         const titleLength = bands ? (w - 24) / 14 : Math.floor((w - 20) / (center ? 16 : 14))
         const title = short(n.label, titleLength)
@@ -60,10 +92,11 @@ function ChartCanvas({ graph, layout, active, select }) {
             transform={`translate(${x} ${y})`}
             role="button"
             tabIndex={0}
-            aria-label={n.label}
+            aria-label={n.question ?? (n.highlighted ? `${n.label} · 所选岗位参与` : n.label)}
             aria-pressed={chosen}
             data-graph-node={n.key}
             data-map-node={n.key}
+            data-highlight={n.highlighted || undefined}
             data-tone={n.tone}
             data-change={n.key === 'before' ? 'removed' : undefined}
             className="erp-model-plot-item"
@@ -71,12 +104,15 @@ function ChartCanvas({ graph, layout, active, select }) {
             onKeyDown={(e) => {
               if (['Enter', ' '].includes(e.key)) {
                 e.preventDefault()
-                if (!e.repeat) click()
+                if (!e.repeat) {
+                  click()
+                }
               }
             }}
           >
             <title>{label}</title>
             <rect width={w} height={h} rx="9" />
+            {n.highlighted && <path d={`M${w - 17} 8l4 4 8 -8`} fill="none" stroke="currentColor" strokeWidth="2.5" />}
             <g
               textAnchor={center ? 'middle' : 'start'}
               transform={`translate(${center ? w / 2 : 12} ${h / 2})`}
@@ -104,14 +140,7 @@ function ChartCanvas({ graph, layout, active, select }) {
   )
 }
 
-export function ModelChart({ graph, active, select, kind = 'overview' }) {
-  const sizes = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(graph.layouts).map(([k, g]) => [k, { width: g.width, height: g.height }])
-      ),
-    [graph]
-  )
+export function ModelChart({ graph, active, select, kind = 'overview', selectedEdgeKey }) {
   return (
     <div className="erp-model-chart" data-chart={kind}>
       <DiagramViewer
@@ -120,86 +149,17 @@ export function ModelChart({ graph, active, select, kind = 'overview' }) {
         renderer={WorkbenchDiagramCanvas}
         title={graph.title}
         layout="relations"
-        layoutSizes={sizes}
+        layoutSizes={graph.layouts}
         connectionLegend={graph}
         connectionScope={graph.id}
+        selectedEdgeKey={selectedEdgeKey}
       >
         {(direction) => (
-          <ChartCanvas graph={graph} active={active} select={select} layout={graph.layouts[direction]} />
+          <ModelPlot graph={graph} active={active} select={select} layout={graph.layouts[direction]} />
         )}
       </DiagramViewer>
     </div>
   )
-}
-
-// 七个维度均为当前动作的核对依据，连线不表示办理顺序。
-export function starGraph(node, items) {
-  const edges = items.slice(0, -1).map((n) => {
-    const input = n.key === 'input'
-    return {
-      key: `to-${n.key}`,
-      from: input ? n.key : 'center',
-      to: input ? 'center' : n.key,
-      item: n.key,
-      kind: 'association',
-      label: n.label,
-      accessibleLabel: `${node.label} 与 ${n.label}`,
-    }
-  })
-  const LR = {
-    width: 862,
-    height: 340,
-    boxes: [
-      [165, 16, 210, 58],
-      [487, 16, 210, 58],
-      [8, 137, 204, 66],
-      [650, 137, 204, 66],
-      [46, 266, 210, 58],
-      [326, 266, 210, 58],
-      [606, 266, 210, 58],
-      [286, 130, 290, 80],
-    ],
-    paths: [
-      'M376 130V100H270V74',
-      'M486 130V100H592V74',
-      'M212 170H286',
-      'M576 170H650',
-      'M356 210V238H151V266',
-      'M431 210V266',
-      'M506 210V238H711V266',
-    ],
-  }
-  const TB = {
-    width: 520,
-    height: 480,
-    boxes: [
-      [15, 103, 207, 56],
-      [298, 103, 207, 56],
-      [152, 4, 216, 56],
-      [152, 419, 216, 56],
-      [15, 321, 158, 56],
-      [181, 321, 158, 56],
-      [347, 321, 158, 56],
-      [117, 200, 286, 80],
-    ],
-    paths: [
-      'M171 200V159',
-      'M349 200V159',
-      'M260 60V200',
-      'M403 240H514V447H368',
-      'M153 280V300H94V321',
-      'M260 280V321',
-      'M368 280V300H426V321',
-    ],
-  }
-  return {
-    id: `node-dossier:${node.id}`,
-    title: `${node.label} · 契约关联`,
-    notation: 'association',
-    nodes: items,
-    edges,
-    layouts: { LR, TB },
-  }
 }
 
 export function sequenceGraph(id, title, nodes, nodeWidth = 179) {
@@ -225,5 +185,5 @@ export function sequenceGraph(id, title, nodes, nodeWidth = 179) {
     boxes: nodes.map((_, i) => [i * step + 8, 8, nodeWidth, 64]),
     paths: edges.map((_, i) => `M${i * step + nodeWidth + 8} 40h33`),
   }
-  return { id, title, nodes, edges, layouts: { LR, TB } }
+  return { id, title, notation: 'lineage', labels: { main: '层间引用' }, nodes, edges, layouts: { LR, TB } }
 }

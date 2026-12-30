@@ -38,20 +38,30 @@ test('customer preview shows the complete primary lists and opens the requested 
       [...menu.querySelectorAll('code')].map((item) => item.textContent),
       overview.menuSummary.sections.flatMap((section) => section.items)
     )
-    for (const label of ['字段显示候选', '编号规则候选', '打印模板清单']) {
-      const table = container.querySelector(`table[aria-label="${label}"]`)
-      assert(table && !table.closest('details'), `${label} is readable immediately`)
+    const choose = async (label) => {
+      const tabs = [...container.querySelectorAll('[role="tab"]')]
+      assert.equal(tabs.length, 4)
+      await act(() => tabs.find((tab) => tab.textContent.startsWith(label)).click())
+      assert.equal(container.querySelectorAll('table').length, 1)
+      const panel = container.querySelector('[role="tabpanel"]')
+      assert.equal(panel.getAttribute('aria-labelledby'), container.querySelector('[aria-selected=true]').id)
+      assert(!panel.closest('details'))
     }
+    await choose('字段显示')
+    assert.equal(container.querySelector('table').getAttribute('aria-label'), '字段显示候选')
     for (const candidate of overview.fieldNumberingSummary.fieldCandidates) {
       for (const value of [candidate.label, candidate.moduleLabel, candidate.decisionLabel, candidate.fieldKeyLabel, candidate.sourceLabel, candidate.note]) {
         assert(container.textContent.includes(value), `field content retained: ${value}`)
       }
     }
+    await choose('编号规则')
+    assert.equal(container.querySelector('table').getAttribute('aria-label'), '编号规则候选')
     for (const rule of overview.fieldNumberingSummary.numberingRules) {
       for (const value of [rule.label, rule.domain, rule.decisionLabel, rule.unresolvedQuestion]) {
         assert(container.textContent.includes(value), `numbering content retained: ${value}`)
       }
     }
+    await choose('打印模板')
     const prints = container.querySelector('table[aria-label="打印模板清单"]')
     assert.equal(prints.querySelectorAll('tbody tr').length, overview.printTemplateSummary.templates.length)
     assert.equal(prints.querySelectorAll('section').length, 0)
@@ -179,5 +189,28 @@ test('configuration comparison shows paths, record selectors and falsy values fr
     await update(compare(reference, 'all'))
     const inherited = [...values().querySelectorAll('tr')].find((item) => item.textContent.includes('expected_ship_date'))
     assert.equal(previewValue(inherited), '沿用系统默认true')
+  })
+})
+
+test('声明表原样呈现长数组，续行不占分页条数，短值在原列内', async () => {
+  const { default: DeclarationTable } = await import('./CustomerConfigDeclarationTable.jsx')
+  const list = Array.from({ length: 60 }, (_, i) => `group.${i}`)
+  const rows = Array.from({ length: 51 }, (_, index) => ({
+    sourcePath: 'example',
+    path: `part.${index}`,
+    conditions: [],
+    value: index ? 'false' : JSON.stringify(list),
+    itemCount: index ? undefined : list.length,
+  }))
+  await render(async ({ container, update }) => {
+    await update(h(DeclarationTable, { sources: ['example'], rows }))
+    const values = container.querySelectorAll('td[data-customer-value-label="声明值"]')
+    assert.equal(values.length, 50)
+    assert.match(values[0].textContent, /60 项/u)
+    const continuation = values[0].closest('tr').nextElementSibling.querySelector('td')
+    assert.equal(continuation.colSpan, 4)
+    assert.equal(continuation.querySelector('code').textContent, rows[0].value)
+    assert.equal(values[1].querySelector('code').textContent, 'false')
+    assert.match(container.querySelector('.app-pagination').textContent, /共 51 条/u)
   })
 })

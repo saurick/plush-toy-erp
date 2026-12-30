@@ -52,8 +52,8 @@ func (uc *FinanceFactUsecase) ListFinanceSourceAdjustments(ctx context.Context, 
 }
 
 func (uc *FinanceFactUsecase) CreateFinanceSourceAdjustment(ctx context.Context, in *FinanceSourceAdjustmentCreate, actorID int) (_ *FinanceCreditNote, err error) {
-	ctx, finish := startBusinessTrace(ctx, "finance.adjust_payable_from_source")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "finance.adjust_payable_from_source")
+	defer endBusinessTrace(span, &err)
 	repo, ok := uc.repo.(FinanceSourceAdjustmentRepo)
 	if !ok || in == nil || actorID <= 0 {
 		return nil, ErrBadParam

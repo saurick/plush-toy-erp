@@ -1,6 +1,6 @@
 # 项目 Skills / Project Skills
 
-按任务选一个主入口。跨边界才补读专项，继续同一授权目标。已能定位时直接用对应 Skill。
+按任务选主入口。已知对应 Skill 就直接使用，按实际风险和证据需要补读相关专项，沿用原授权范围。
 
 <!-- dev-docs:overview -->
 
@@ -16,7 +16,7 @@
 | `$plush-manual-acceptance-governance` | 试用目录、账号、浏览器、PDF 与签收 | 岗位、任务和同批验收证据 |
 | `$plush-operations-governance` | 实时诊断、日志、隐私、发布、迁移与恢复 | 首个异常或计划与目标读回的差异 |
 | `$plush-git-conflict-coordination` | 已授权提交遇混合改动、依赖或冲突 | 分片归属、可独立候选与保留项 |
-| `$plush-chat-collaboration` | Codex 与网页版 ChatGPT 按授权协作，本地实施和验收 | 同例对照与反例、送达及图示读回、[重试与续接](plush-chat-collaboration/SKILL.md#chat-exception)、同版实证与复验 |
+| `$plush-chat-collaboration` | 双端起手协作：Codex 本地执行并按授权与网页 ChatGPT 协作；Gemini（Carbon/Neon 主脑）定界验收并分层卸载执行 | 同例对照与反例、送达及图示读回、[重试与续接](plush-chat-collaboration/SKILL.md#chat-exception)、同版实证与复验 |
 
 <a id="visual-delivery"></a>
 
@@ -45,7 +45,7 @@ Codex 自答、备稿和获准的 GPT 协作都按[可视化表达规范](../../
 | 审查改动 | 走全局 `$code-review-governance`，按[项目审查风险表](../../docs/engineering/模块实施治理.md#project-review-risks)查领域、页面和交付合同 |
 | 只核已有结果 | 直接用[产品能力证据表](../../docs/product/产品能力进度台账.md#capability-evidence)查同版原证。获准实时核验交给 Operations |
 | 设计与运行 | Domain 负责 schema、迁移生成与领域合同。目标访问、迁移执行、发布、回滚归 Operations |
-| 协作与提示词 | Codex 和 Gemini 均可从产品与工程全场景起手，各自可独立完成高保真原型。按起手路线确定执行与复核分工，网页 ChatGPT 聚焦规划、领域边界评审与固定版本正式验收。按[项目预授权](plush-chat-collaboration/SKILL.md#chat-preauthorization)主动讨论、评审和送验，核实[目标会话](plush-chat-collaboration/SKILL.md#chat-target)与[场景档位](plush-chat-collaboration/SKILL.md#chat-effort)。显式提示词任务用 `$prompt-governance` |
+| 协作与提示词 | Codex 和 Gemini 均可从产品与工程全场景起手，Codex 本地单代理实测并按风险扩查，Gemini（Carbon/Neon 主脑）统筹定界与验收（Neon 起手可直出高保真免套娃）并按起手路线将多轮重活分派本机 Codex 或轻量模型执行，网页 ChatGPT 聚焦规划、领域边界评审与固定版本正式验收。按[项目预授权](plush-chat-collaboration/SKILL.md#chat-preauthorization)主动讨论、评审和送验，核实[目标会话](plush-chat-collaboration/SKILL.md#chat-target)与[场景档位](plush-chat-collaboration/SKILL.md#chat-effort)。显式提示词任务用 `$prompt-governance` |
 
 有待提交或交接改动时按 AGENTS 留被动 `Git handoff record`。获准提交、推送或锁修复后按 `$git-closeout-coordination` 核对授权、范围和锁。暂存及提交只走[项目入口](../../scripts/README.md#git-commit-entry)。混合改动传精确补丁，冲突由[当前提交会话](plush-git-conflict-coordination/SKILL.md)核清并保留暂缓项。
 
@@ -61,7 +61,7 @@ Codex 自答、备稿和获准的 GPT 协作都按[可视化表达规范](../../
 
 项目 Skill 的执行指引与结构检查使用同一批 `SKILL.md`。在[工程规范](/__dev/project-skills)查当前图、步骤及原文。
 
-[Agent 分工](/__dev/project-skills?view=agent-roles)直接读取协作 Skill 的[场景选档](plush-chat-collaboration/SKILL.md#chat-effort)、[起手路线](plush-chat-collaboration/SKILL.md#entry-routes)和[分工表](plush-chat-collaboration/SKILL.md#agent-roles)，展示 Gemini / Codex 双起手闭环、三方职责、选档及调用边界。只升级版本时修改「场景选档」中的「网页模型」一项。换起手路线、任务类别、档位、调用边界或职责时修改对应表格。保留表头和纯文本单元格，重新读取控制台核对结果。
+[Agent 分工](/__dev/project-skills?view=agent-roles)直接读取协作 Skill 的[场景选档](plush-chat-collaboration/SKILL.md#chat-effort)、[起手路线](plush-chat-collaboration/SKILL.md#entry-routes)和[分工表](plush-chat-collaboration/SKILL.md#agent-roles)，展示 Gemini / Codex 双起手闭环、三方职责、选档及调用边界。在「场景选档」分别维护「网页模型」和「网页默认档」。分工表用「默认」引用默认档，按需介入时也沿用该档。换起手路线、任务类别、档位、调用边界或职责时修改对应表格。保留表头和纯文本单元格，重新读取控制台核对结果。
 
 <a id="skill-execution-guides"></a>
 

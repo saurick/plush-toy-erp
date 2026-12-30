@@ -69,8 +69,33 @@ func workflowTaskStageIn(s *entsql.Selector, keys []any) *entsql.Predicate {
 	})
 }
 
+// 独立匹配任务组与剩余环节，保留既有可见范围、统计和分页顺序。
+func workflowTaskRoutePredicate(key string) predicate.WorkflowTask {
+	return func(s *entsql.Selector) {
+		var groups, selected, stages []any
+		for _, role := range biz.WorkflowTaskRouteRoles() {
+			for _, group := range role.Groups {
+				groups = append(groups, group)
+				if role.Key == key {
+					selected = append(selected, group)
+				}
+			}
+		}
+		for _, stage := range biz.WorkflowTaskStages() {
+			if stage.RouteRole == key {
+				stages = append(stages, stage.Key)
+			}
+		}
+		group := s.C(workflowtask.FieldTaskGroup)
+		s.Where(entsql.Or(entsql.In(group, selected...), entsql.And(entsql.NotIn(group, groups...), workflowTaskStageIn(s, stages))))
+	}
+}
+
 func workflowTaskDiscoveryPredicate(filter biz.WorkflowTaskDiscoveryFilter) predicate.WorkflowTask {
 	return func(s *entsql.Selector) {
+		if filter.RouteRole != "" {
+			workflowTaskRoutePredicate(filter.RouteRole)(s)
+		}
 		if filter.Assignee == "unassigned" {
 			s.Where(entsql.IsNull(s.C(workflowtask.FieldAssigneeID)))
 		} else if filter.Assignee != "" {

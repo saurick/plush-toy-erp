@@ -118,3 +118,11 @@ test('流程与异常来回切换保留范围和分页，不保留原详情', ()
   assert.equal(all.has('track_page_started'), false)
   assert.equal(switchTrackingView(new URLSearchParams('view=exceptions'), 'flow').get('tracking'), 'visible')
 })
+
+test('同号任务、正式流程和送审轮次按身份进入不同固定页签', () => {
+  for (const [kind, expected] of [['task', 'task'], ['process', 'flow'], ['material_review', 'flow']]) {
+    const params = new URLSearchParams({ tracking: 'visible', track_kind: kind, track_id: '41' })
+    assert.equal(resolveTrackingRoute(params).view, expected)
+    assert.equal(resolveTrackingRoute(params, false).view, null)
+  }
+})

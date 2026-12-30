@@ -1,16 +1,11 @@
 import { ReloadOutlined } from '@ant-design/icons'
 import { Button, Space, Tag, Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import { restoreCoverage } from '../../../config/devRecovery.mjs'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
 
 const { Text } = Typography
-
-export const RECOVERY_VIEWS = [
-  { value: 'security', label: '安全核验' },
-  { value: 'drills', label: '恢复演练' },
-  { value: 'backups', label: '备份记录' },
-]
 
 export function DrillAction({
   action,
@@ -33,13 +28,14 @@ export function DrillAction({
   return <Text type="secondary">{action.label}</Text>
 }
 
-function DrillStatusTag({ drill, stale }) {
+function DrillStatusTag({ drill, stale, reading }) {
+  if (reading) return <Tag color="processing">正在核验</Tag>
   const { label, color } = drill.statusPresentation
-  const historical = stale && ['current', 'available', 'guarded', 'blocked'].includes(drill.status)
+  const historical = stale && drill.status !== 'planned'
   return <Tag color={historical ? 'default' : color}>{historical ? `上次：${label}` : label}</Tag>
 }
 
-export function DrillRow({ drill, recommended, onOpen, stale }) {
+export function DrillRow({ drill, recommended, onOpen, stale, reading }) {
   return (
     <tr className="erp-dev-recovery-row" data-priority={drill.priority} {...recordRowAction((trigger) => onOpen(drill.key, trigger))}>
       <td>
@@ -50,7 +46,7 @@ export function DrillRow({ drill, recommended, onOpen, stale }) {
         {recommended ? <Tag className="erp-dev-accent-tag">当前建议</Tag> : null}
       </th>
       <td>
-        <DrillStatusTag drill={drill} stale={stale} />
+        <DrillStatusTag drill={drill} stale={stale} reading={reading} />
         <Tag color={drill.riskPresentation.color}>
           {drill.riskPresentation.label}
         </Tag>
@@ -69,7 +65,7 @@ export function RestoreEvidence({ evidence, stale, refreshing }) {
   const pending = stale || refreshing
   return (
     <div className="erp-dev-tool-table-wrap">
-      <table className="erp-dev-tool-table erp-dev-restore-evidence" data-table-lines="appearance" aria-label="成套恢复证据">
+      <AppReadTable className="erp-dev-tool-table erp-dev-restore-evidence" aria-label="成套恢复证据">
         <caption>
           {pending ? '当前状态待核对，暂停切回' : business
             ? '三项核验通过，仍需核对业务对账、数据损失和切回授权'
@@ -90,7 +86,7 @@ export function RestoreEvidence({ evidence, stale, refreshing }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </AppReadTable>
     </div>
   )
 }
@@ -106,7 +102,7 @@ export function DrillDetail({
     <div className="erp-dev-recovery-row__detail">
       <Space wrap>
         <Tag>{drill.priority}</Tag>
-        <DrillStatusTag drill={drill} stale={stale} />
+        <DrillStatusTag drill={drill} stale={stale} reading={refreshing} />
         <Tag color={drill.riskPresentation.color}>
           {drill.riskPresentation.label}
         </Tag>
@@ -125,7 +121,7 @@ export function DrillDetail({
             />
           ) : null}
         </Space>
-        <div>{drill.evidenceState.note}</div>
+        <div>{refreshing && !stale ? '核验完成后显示证据。' : drill.evidenceState.note}</div>
         {drill.evidenceState.operationId && (drill.key !== 'backup-restore-isolated' || !restoreCoverage(drill.evidenceState).database) ? (
           <Text type="secondary">回执：{drill.evidenceState.operationId}</Text>
         ) : null}

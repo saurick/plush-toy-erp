@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createElement as h, useEffect, useState } from 'react'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 
-test('三步往返保留输入，版本更新保留当前办理并清除隐藏快照，换账号或任务重置', async (t) => {
+test('页签往返保留输入，版本更新保留当前办理并清除隐藏快照，换账号或任务重置', async (t) => {
   const ui = await createReactTestHarness(t)
   const { default: Panels } = await import('./MobileTaskStepPanels.jsx')
   const reads = { detail: 0, action: 0, receipt: 0 }
@@ -42,7 +42,7 @@ test('三步往返保留输入，版本更新保留当前办理并清除隐藏�
   }
 })
 
-test('the same source editor projects its information into step one and retains input across steps', async (t) => {
+test('the same source editor projects its information into task information and retains drafts across tabs', async (t) => {
   const ui = await createReactTestHarness(t)
   const [{ default: Panels }, { TaskBusinessInformationContext }, { createPortal }, React] = await Promise.all([import('./MobileTaskStepPanels.jsx'), import('../../hooks/useBusinessPageContext.js'), import('react-dom'), import('react')])
   let mounts = 0

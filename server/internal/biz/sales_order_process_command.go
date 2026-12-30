@@ -2,7 +2,6 @@ package biz
 
 import (
 	"context"
-	"math"
 	"strings"
 )
 
@@ -217,29 +216,7 @@ func (h *salesOrderSubmitProcessCommandHandler) ExecuteProcessDomainCommand(ctx 
 }
 
 func salesOrderIDFromProcessCommandPayload(payload map[string]any) (int, bool, error) {
-	raw, ok := payload[salesOrderProcessCommandPayloadSalesOrderID]
-	if !ok || raw == nil {
-		return 0, false, nil
-	}
-	switch value := raw.(type) {
-	case int:
-		if value <= 0 {
-			return 0, true, ErrBadParam
-		}
-		return value, true, nil
-	case int64:
-		if value <= 0 || value > int64(maxProcessCommandInt()) {
-			return 0, true, ErrBadParam
-		}
-		return int(value), true, nil
-	case float64:
-		if value <= 0 || math.Trunc(value) != value || value > float64(maxProcessCommandInt()) {
-			return 0, true, ErrBadParam
-		}
-		return int(value), true, nil
-	default:
-		return 0, true, ErrBadParam
-	}
+	return processCommandPositiveIntFromPayload(payload, salesOrderProcessCommandPayloadSalesOrderID)
 }
 
 func maxProcessCommandInt() int {

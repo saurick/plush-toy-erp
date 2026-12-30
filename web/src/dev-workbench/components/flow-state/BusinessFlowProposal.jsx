@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Button } from 'antd'
 import { QuestionCircleOutlined } from '@ant-design/icons'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
@@ -40,24 +41,17 @@ export function ReadingHelp() {
         <div className="erp-proposal__help">
           <section>
             <strong>BPMN 生产流程 · 环节与分支</strong>
-            <p>方框加号表示子流程，点选可查看具体步骤。顺序流用实线箭头。起点带空心菱形的线按条件进入，带斜线的是默认路径。余料退仓可单独办理。</p>
+            <p>方框加号表示子流程，点选后可在右栏查步骤，窄屏用「返回阶段图」切回。顺序流用实线箭头。起点带空心菱形的线按条件进入，带斜线的是默认路径。余料退仓可单独办理。</p>
             <p>逐步试走只演示办理顺序，实际进度请在 ERP 中查看。</p>
           </section>
           <section>
             <strong>按岗位看交接</strong>
             <p>打开「岗位分工」逐岗查找动作，或用「全部步骤」对照输入、结果和来源。「动作对应表」按环节对照登记入口、决策和用例，可选一个实测批次核对。选中表内动作后回到对应环节。</p>
-            <p>有登记流程的动作可切换到「岗位交接」。在制变更与整批异常的审批图在环节详情下方。沿实线箭头看下一步，按网关出口文字区分通过、驳回和撤回。</p>
+            <p>有登记流程的动作可切换到「岗位交接」。在制变更与整批异常可在当前环节中切换「办理步骤」和「岗位泳道」。沿实线箭头看下一步，按网关出口文字区分通过、驳回和撤回。</p>
           </section>
           <section>
-            <strong>例 · 收仓后发现 3 只需返工</strong>
-            <p>
-              生产登记返工，仓库核对原收仓单、原批和实物 3 只，库存仍为 100 只。
-              生产再确认，原批扣回 3 只并建立补制批，不再另办出库。
-            </p>
-            <p>
-              补制批还没收仓时复检失败，保留不合格记录。业务提方案，老板审批，生产另行执行。只有新批合格并补收 3
-              只后，库存才从 97 恢复到 100。
-            </p>
+            <strong>收仓后按量返工</strong>
+            <p>登记返工后，仓库核对原收仓单、原批和实物。生产确认后才扣回原批并建立补制批，复检合格后再补收入库。</p>
           </section>
           <BpmnLegend references={false} />
         </div>
@@ -96,7 +90,7 @@ function Matching({ data, model }) {
         ))}
       </div>
       <div className="erp-scene__scroll erp-proposal__table" role="region" aria-label="原图与业务步骤对照">
-        <table data-table-lines="appearance" className="erp-scene__grid">
+        <AppReadTable className="erp-scene__grid">
           <thead>
             <tr>
               {['序号', '图中原话', '判断', '匹配到 ERP', '匹配理由与差异'].map((v) => (
@@ -124,7 +118,7 @@ function Matching({ data, model }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </AppReadTable>
       </div>
       {model.questions.length > 0 && (
         <section data-reading-group>
@@ -150,7 +144,7 @@ function Assembly({ data }) {
           <h2>主线与条件分支</h2>
           <span>
             {data.cycle
-              ? '试跑使用已登记的 100 只毛绒熊用例。“验收补充”标明用例中原图未提到的部分。'
+              ? '试跑使用已登记的生产整单用例。“验收补充”标明用例中原图未提到的部分。'
               : '当前没有匹配的整单用例，可逐项核对原图与已登记动作。'}
           </span>
         </div>

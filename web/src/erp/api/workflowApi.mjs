@@ -5,11 +5,12 @@ import {
 import { AUTH_SCOPE } from '../../common/auth/auth.js'
 import { ADMIN_BASE_PATH } from '../../common/utils/adminRpc.js'
 import { JsonRpc, requireRpcData as dataOf } from '../../common/utils/jsonRpc.js'
-import { reportWorkflowProcessContextContractFailure } from '../../common/api/workflowReadApi.mjs'
+import { workflowProcessContextError } from '../../common/api/workflowReadApi.mjs'
 import { requireWorkflowTaskMutationParams } from '../utils/workflowTaskMutation.mjs'
 import { requireWorkflowTaskBoardResponse, requireWorkflowTaskDocumentResponse } from '../utils/workflowTaskBoardContract.mjs'
 import { notifyWorkflowTasksChanged } from '../utils/workflowTaskChanges.mjs'
 import {
+  INVALID_TRACKING_RESPONSE,
   requireTaskSourceProcess,
   requireTrackingDetail,
   requireTrackingPage,
@@ -81,11 +82,11 @@ export async function getWorkflowTracking(ref, options = {}) {
 export async function getWorkflowTaskSourceProcess(task, options = {}) {
   if (!Number.isSafeInteger(task?.id) || task.id <= 0) throw new TypeError('任务流程参数无效')
   const result = await workflowRpc.call(RpcMethod.workflow.GET_TASK_PROCESS_CONTEXT, { task_id: task.id, scope: 'source' }, options)
+  const data = dataOf(result)
   try {
-    return requireTaskSourceProcess(dataOf(result), task)
-  } catch (error) {
-    reportWorkflowProcessContextContractFailure()
-    throw error
+    return requireTaskSourceProcess(data, task)
+  } catch {
+    throw workflowProcessContextError(result, INVALID_TRACKING_RESPONSE)
   }
 }
 

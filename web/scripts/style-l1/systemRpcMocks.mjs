@@ -1,5 +1,5 @@
 import { normalizeERPAccountAppearance } from '../../src/common/theme/erpAppearance.mjs'
-import { delay, styleRpcResult, unsupportedRpcMethod } from './rpcMockResult.mjs'
+import { delay, fulfillStyleRpc, styleRpcResult, unsupportedRpcMethod } from './rpcMockResult.mjs'
 import {
   compareBuildIdentities,
   formatBuildCode,
@@ -112,15 +112,7 @@ export async function installSystemRpcMocks(page, context) {
         : method === 'ping'
           ? { pong: 'pong' }
           : unsupportedRpcMethod('system', method)
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
 
   const assistantAdmin = {
@@ -475,6 +467,14 @@ export async function installSystemRpcMocks(page, context) {
         )
         break
       }
+      case 'record_list_export':
+        data = typeof params.export_key === 'string' && params.export_key.trim() &&
+          typeof params.filename === 'string' && params.filename.trim() &&
+          Number.isSafeInteger(params.row_count) && params.row_count > 0 &&
+          Number.isSafeInteger(params.column_count) && params.column_count > 0
+          ? { recorded: true }
+          : unsupportedRpcMethod('admin', 'record_list_export invalid params')
+        break
       case 'audit_logs':
         data = {
           total: 2,
@@ -537,15 +537,7 @@ export async function installSystemRpcMocks(page, context) {
       await delay(responseDelayMs)
     }
 
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
 
   await page.route('**/rpc/auth', async (route) => {

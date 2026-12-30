@@ -9,6 +9,7 @@ import {
   PRODUCTION_WIP_QUALITY_GATE_LABELS as PRODUCTION_QUALITY_GATE_LABELS,
 } from './productionWipModel.mjs'
 import { currentBusinessDate } from './businessDate.mjs'
+import { VISUALIZATION_PAGE_SIZE_OPTIONS } from '../../common/utils/pagination.mjs'
 import { unixToDateInputValue } from './masterDataOrderView.mjs'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -52,9 +53,9 @@ export function moveBusinessDate(dateKey, delta) {
 export function paginateVisualizationRows(
   rows,
   requestedPage = 1,
-  pageSize = 25
+  pageSize = VISUALIZATION_PAGE_SIZE_OPTIONS[0]
 ) {
-  const size = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : 25
+  const size = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : VISUALIZATION_PAGE_SIZE_OPTIONS[0]
   const pageCount = Math.max(1, Math.ceil(rows.length / size))
   const page = Math.min(
     pageCount,

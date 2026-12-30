@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { integrationBoundaryGraph } from '../config/devProjectGraph.mjs'
-import { DEV_DEVELOPMENT_RESOURCES_ROUTE } from '../config/devRoutes.mjs'
+import { DEV_INTEGRATION_ROUTE } from '../config/devRoutes.mjs'
 import { DevReadingLink } from './DevReadingNavigation.jsx'
 import { WorkbenchSection } from './WorkbenchPattern.jsx'
 import '../styles/dev-project-relationships.css'
@@ -9,9 +9,9 @@ import '../styles/dev-project-relationships.css'
 export default function DevProjectGraphView({ selectedNodeId, onNodeSelect }) {
   const graph = useMemo(() => integrationBoundaryGraph(selectedNodeId), [selectedNodeId])
   const node = graph?.nodes.find(({ id }) => id === graph.focus)
-  const params = new URLSearchParams({ view: 'relationships', model: 'dag', example: 'integration' })
+  const params = new URLSearchParams({ view: 'architecture', architectureTab: 'relationships', model: 'dag', example: 'integration' })
   if (node) params.set('node', node.id)
-  const to = `${DEV_DEVELOPMENT_RESOURCES_ROUTE}?${params}`
+  const to = `${DEV_INTEGRATION_ROUTE}?${params}`
   return (
     <WorkbenchSection
       className="erp-dev-project-relationships"

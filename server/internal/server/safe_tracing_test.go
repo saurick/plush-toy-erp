@@ -3,14 +3,18 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	v1 "server/api/jsonrpc/v1"
 	"server/internal/errcode"
 
+	"github.com/go-kratos/kratos/v2/log"
 	httpx "github.com/go-kratos/kratos/v2/transport/http"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -68,7 +72,7 @@ func TestSafeServerTracingClassifiesRPCEnvelopeAndPreservesReply(t *testing.T) {
 			reply := &v1.PostJsonrpcReply{Jsonrpc: "2.0", Id: "trace-test", Result: &v1.JsonrpcResult{Code: tc.code, Message: "private-message"}, Error: tc.replyError}
 			srv := httpx.NewServer(httpx.Filter(RequestIDFilter()), httpx.Middleware(safeServerTracing(tp)))
 			v1.RegisterJsonrpcHTTPServer(srv, &observedRPCStub{tp: tp, reply: reply})
-			req := httptest.NewRequest(http.MethodPost, "/rpc/inventory", strings.NewReader(`{"jsonrpc":"2.0","id":"trace-test","method":"post_purchase_receipt","params":{"password":"private-password"}}`))
+			req := httptest.NewRequest(http.MethodPost, "/rpc/purchase", strings.NewReader(`{"jsonrpc":"2.0","id":"trace-test","method":"post_purchase_receipt","params":{"password":"private-password"}}`))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("X-Request-Id", "trace-request")
 			req.Header.Set("traceparent", "00-11111111111111111111111111111111-2222222222222222-01")
@@ -106,7 +110,7 @@ func TestSafeServerTracingClassifiesRPCEnvelopeAndPreservesReply(t *testing.T) {
 					}
 				}
 			}
-			if root == nil || child == nil || root.Name() != "rpc.inventory.post_purchase_receipt" || root.Status().Code != tc.status {
+			if root == nil || child == nil || root.Name() != "rpc.purchase.post_purchase_receipt" || root.Status().Code != tc.status {
 				t.Fatalf("RPC span does not describe %s", tc.name)
 			}
 			if child.Parent().SpanID() != root.SpanContext().SpanID() || root.SpanContext().TraceID().String() != "11111111111111111111111111111111" || root.Parent().SpanID().String() != "2222222222222222" {
@@ -130,9 +134,87 @@ func TestRPCTraceOperationBoundsUnknownInput(t *testing.T) {
 			t.Fatal("unbounded input reached trace names")
 		}
 	}
+	if _, method := rpcTraceOperation(&v1.PostJsonrpcRequest{Url: "inventory", Method: "post_purchase_receipt"}, nil); method != "unknown" {
+		t.Fatal("method belongs to purchase, not inventory")
+	}
 	req := &v1.PostJsonrpcRequest{Url: "inventory", Method: "caller_defined_method"}
+	if _, name := rpcTraceOperation(req, &v1.PostJsonrpcReply{Result: &v1.JsonrpcResult{Code: errcode.AuthRequired.Code}}); name != "unknown" {
+		t.Fatal("unregistered name survived early auth rejection")
+	}
 	_, method := rpcTraceOperation(req, &v1.PostJsonrpcReply{Result: &v1.JsonrpcResult{Code: errcode.UnknownMethod.Code}})
 	if method != "unknown" {
 		t.Fatal("unknown RPC name became a trace operation")
+	}
+}
+
+func TestPDFUsesOneServerSpanIncludingAuthentication(t *testing.T) {
+	for _, upstream := range []string{"", "00-11111111111111111111111111111111-2222222222222222-01"} {
+		recorder := tracetest.NewSpanRecorder()
+		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+		logger := log.NewStdLogger(io.Discard)
+		srv := httpx.NewServer(httpx.Filter(RequestIDFilter()), httpx.Middleware(safeServerTracing(tp), safeServerLogging(logger), AuthClaimsMiddleware(nil, logger)))
+		registerTemplatePDFHandler(srv, logger, nil, nil)
+		req := httptest.NewRequest(http.MethodPost, "/templates/render-pdf", nil)
+		req.Header.Set("traceparent", upstream)
+		res := httptest.NewRecorder()
+		srv.ServeHTTP(res, req)
+		spans := recorder.Ended()
+		if res.Code != http.StatusUnauthorized || len(spans) != 1 {
+			t.Fatalf("http=%d spans=%d", res.Code, len(spans))
+		}
+		root := spans[0]
+		if root.SpanKind() != oteltrace.SpanKindServer || root.Name() != "server.http.template_pdf.render" || root.Status().Code != codes.Ok {
+			t.Fatal("unexpected PDF request span")
+		}
+		if (upstream == "" && root.Parent().IsValid()) || (upstream != "" && root.Parent().SpanID().String() != "2222222222222222") {
+			t.Fatal("PDF request lost parent")
+		}
+		attrs := map[attribute.Key]attribute.Value{}
+		for _, a := range root.Attributes() {
+			attrs[a.Key] = a.Value
+		}
+		if attrs["outcome"].AsString() != "rejected" || attrs["http.status_code"].AsInt64() != 401 || attrs["http.request_id"].AsString() != res.Header().Get("X-Request-Id") {
+			t.Fatal("PDF observation disagrees with response")
+		}
+		_ = tp.Shutdown(t.Context())
+	}
+}
+
+func TestPDFSessionLookupFailureIsNotPermissionDenial(t *testing.T) {
+	for _, tc := range []struct {
+		err     error
+		outcome string
+		status  codes.Code
+	}{
+		{context.Canceled, "canceled", codes.Ok},
+		{errors.Join(context.Canceled, errors.New("private-storage")), "error", codes.Error},
+	} {
+		fixture := newAuthMiddlewareFixture(t, time.Now().Add(-time.Minute), time.Now().Add(time.Hour))
+		fixture.repo.sessionErr = tc.err
+		recorder := tracetest.NewSpanRecorder()
+		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+		logger := log.NewStdLogger(io.Discard)
+		srv := httpx.NewServer(httpx.Middleware(safeServerTracing(tp), AuthClaimsMiddleware(fixture.auth, logger)))
+		registerTemplatePDFHandler(srv, logger, nil, nil)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/templates/render-pdf", nil)
+		req.Header.Set("Authorization", "Bearer "+fixture.token)
+		res := httptest.NewRecorder()
+		srv.ServeHTTP(res, req)
+		spans := recorder.Ended()
+		if res.Code != http.StatusUnauthorized || len(spans) != 1 || spans[0].Status().Code != tc.status {
+			t.Fatalf("lookup failure: http=%d spans=%d", res.Code, len(spans))
+		}
+		var outcome string
+		for _, v := range spans[0].Attributes() {
+			if v.Key == "outcome" {
+				outcome = v.Value.AsString()
+			}
+		}
+		if outcome != tc.outcome {
+			t.Fatalf("got %s want %s", outcome, tc.outcome)
+		}
+		_ = tp.Shutdown(t.Context())
 	}
 }

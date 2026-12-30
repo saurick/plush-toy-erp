@@ -176,7 +176,7 @@ export function workflowMockActionDecision({
   )
   let allowed = false
   let reasonCode = 'not_owner_or_assignee'
-  let reason = '当前账号不属于任务责任角色，也不是该任务的指定处理人。'
+  let reason = '当前账号不属于任务责任角色，也不是该任务的指定办理人。'
 
   if (!adminProfile || adminProfile.disabled === true) {
     reasonCode = 'admin_disabled'

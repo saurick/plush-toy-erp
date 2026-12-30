@@ -1,7 +1,8 @@
 .erp-task-pagination {
   position: sticky;
   z-index: 5;
-  bottom: 0;
+  /* 主列表滚到末尾时让出滚动区内边距，避免分页覆盖最后一行。 */
+  bottom: calc(-1 * var(--erp-list-scroll-padding, 0px));
   min-width: 0;
   background: var(--erp-surface-bg, #fff);
 }

@@ -3,7 +3,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { parseEvidenceArgs, requireOption } from "./release-evidence-args.mjs";
+import { CommandError, runEvidenceCli } from "../lib/cli.mjs";
 
 const DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/;
 const DEFAULT_EVIDENCE_FILE = "image-digests.txt";
@@ -32,69 +33,20 @@ fields, this script cross-checks the generated digest artifact against it. It
 does not build images, push images, inspect registries, read env files, or write
 any target environment state.`;
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 export function parseCliArgs(argv) {
-  const options = { help: false };
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (!token.startsWith("--")) {
-      throw new CliError(`Unexpected argument: ${token}`, 2);
-    }
-    const equalIndex = token.indexOf("=");
-    const key = token.slice(2, equalIndex === -1 ? undefined : equalIndex);
-    const inlineValue =
-      equalIndex === -1 ? undefined : token.slice(equalIndex + 1);
-    const value = inlineValue ?? argv[index + 1];
-    if (inlineValue === undefined) {
-      index += 1;
-    }
-    if (value === undefined || String(value).startsWith("--")) {
-      throw new CliError(`Missing value for --${key}`, 2);
-    }
-    switch (key) {
-      case "server-image":
-        options.serverImage = value;
-        break;
-      case "server-digest":
-        options.serverDigest = value;
-        break;
-      case "web-image":
-        options.webImage = value;
-        break;
-      case "web-digest":
-        options.webDigest = value;
-        break;
-      case "evidence-dir":
-        options.evidenceDir = value;
-        break;
-      case "out":
-        options.out = value;
-        break;
-      default:
-        throw new CliError(`Unknown option --${key}`, 2);
-    }
-  }
-  return options;
-}
-
-function requireOption(options, key) {
-  if (!options[key]) {
-    throw new CliError(
-      `Missing required --${key.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)}`,
-      2,
-    );
-  }
+  return parseEvidenceArgs(argv, CliError, {
+    defaults: { help: false },
+    values: {
+      "server-image": "serverImage",
+      "server-digest": "serverDigest",
+      "web-image": "webImage",
+      "web-digest": "webDigest",
+      "evidence-dir": "evidenceDir",
+      out: "out",
+    },
+  });
 }
 
 function assertDigest(value, field) {
@@ -147,10 +99,10 @@ async function validateReleaseEvidenceIfFilled(evidenceDir, payload) {
 }
 
 export function buildImageDigestsEvidence(options) {
-  requireOption(options, "serverImage");
-  requireOption(options, "serverDigest");
-  requireOption(options, "webImage");
-  requireOption(options, "webDigest");
+  requireOption(CliError, options, "serverImage");
+  requireOption(CliError, options, "serverDigest");
+  requireOption(CliError, options, "webImage");
+  requireOption(CliError, options, "webDigest");
   if (!options.evidenceDir && !options.out) {
     throw new CliError("Missing required --evidence-dir or --out", 2);
   }
@@ -210,19 +162,4 @@ async function runCli() {
   return 0;
 }
 
-const currentFile = fileURLToPath(import.meta.url);
-if (process.argv[1] && path.resolve(process.argv[1]) === currentFile) {
-  runCli()
-    .then((code) => {
-      process.exitCode = code;
-    })
-    .catch((error) => {
-      if (error instanceof CliError) {
-        console.error(error.message);
-        process.exitCode = error.exitCode;
-        return;
-      }
-      console.error(error);
-      process.exitCode = 1;
-    });
-}
+runEvidenceCli(import.meta.url, runCli, CliError);

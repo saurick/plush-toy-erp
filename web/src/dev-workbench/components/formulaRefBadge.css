@@ -1,0 +1,88 @@
+.erp-formula-ref {
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid var(--erp-border);
+  border-radius: 6px;
+  background: var(--erp-surface-bg);
+  color: var(--erp-primary-strong);
+  font: inherit;
+  font-size: var(--erp-font-caption);
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.erp-formula-ref:is(:hover, :focus-visible, [aria-pressed='true']) {
+  background: var(--erp-primary-softer);
+  text-decoration: underline;
+}
+
+.erp-formula-ref__card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(72vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  user-select: text;
+}
+
+.erp-formula-ref__close {
+  position: sticky;
+  top: 0;
+  justify-self: end;
+}
+
+.erp-formula-ref__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+}
+
+.erp-formula-ref__item + .erp-formula-ref__item {
+  padding-top: 8px;
+  border-top: 1px solid var(--erp-border);
+}
+
+.erp-formula-ref__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.erp-formula-ref__heading > span {
+  color: var(--erp-text-muted);
+}
+
+.erp-formula-ref__expression {
+  font-weight: 600;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-formula-ref__diagram {
+  min-width: 0;
+  overflow-x: auto;
+  background: var(--erp-surface-bg-soft);
+  border-radius: 6px;
+}
+
+/* 336 个视图单位内的 15px 字在 270px 宽时仍超过 12px。 */
+.erp-formula-mini-svg {
+  display: block;
+  width: 100%;
+  min-width: 270px;
+  max-width: 368px;
+  height: auto;
+  margin-inline: auto;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+}

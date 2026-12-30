@@ -87,7 +87,7 @@ function storeCachedAdminProfile(
     admin_username: 'cached-admin',
     admin_is_super_admin: 'false',
     admin_roles: JSON.stringify([]),
-    admin_permissions: JSON.stringify(['dashboard.stats.read']),
+    admin_permissions: JSON.stringify(['erp.business_dashboard.read', 'pmc.plan.read']),
     admin_menus: JSON.stringify(['/erp/business-dashboard']),
     admin_erp_preferences: JSON.stringify({ column_orders: {} }),
   }
@@ -133,7 +133,7 @@ test('ERPLayout: effective session 失败时不挂载业务子页或启动业务
           username: 'verified-admin',
           is_super_admin: false,
           roles: [],
-          permissions: ['dashboard.stats.read'],
+          permissions: ['erp.business_dashboard.read', 'pmc.plan.read'],
           menus: ['/erp/business-dashboard'],
           erp_preferences: { column_orders: {} },
         },
@@ -171,7 +171,7 @@ test('ERPLayout: effective session 失败时不挂载业务子页或启动业务
     })
 
     assert(container.querySelector('[data-customer-runtime-boundary="true"]'))
-    assert.match(container.textContent, /暂时无法进入工作概览/u)
+    assert.match(container.textContent, /暂时无法进入业务汇总/u)
     assert.equal(
       container.querySelector('[data-testid="business-page-probe"]'),
       null
@@ -235,7 +235,7 @@ async function mountRecoveryHarness(initialPath = '/erp/business-dashboard') {
     username: 'verified-admin',
     is_super_admin: false,
     roles: [],
-    permissions: ['dashboard.stats.read'],
+    permissions: ['erp.business_dashboard.read', 'pmc.plan.read', 'pmc.plan.update'],
     menus: [initialPath],
     erp_preferences: { column_orders: {} },
   }
@@ -243,7 +243,7 @@ async function mountRecoveryHarness(initialPath = '/erp/business-dashboard') {
     customer: { key: 'yoyoosun' },
     configRevision: 'recovery-test',
     pages: ['business-dashboard'],
-    actions: ['dashboard.stats.read'],
+    actions: ['erp.business_dashboard.read', 'pmc.plan.read', 'pmc.plan.update'],
     source: 'active_customer_config_revision',
   }
   const state = {
@@ -464,7 +464,7 @@ test('ERPLayout: 恢复时访问范围变化必须重建页面，撤回页面权
     assert.equal(h.dialog().open, true)
     h.state.session = async () => ({
       data: {
-        session: { ...h.session, configRevision: 'changed', actions: [] },
+        session: { ...h.session, configRevision: 'changed', actions: ['erp.business_dashboard.read', 'pmc.plan.read'] },
       },
     })
     await h.sync()

@@ -702,11 +702,11 @@ export function createBusinessFormPagesScenarios(deps) {
           const textColumn = contacts
             ? '联系人'
             : key === 'outsourcing'
-              ? '产品 / 材料'
+              ? '加工对象'
               : key === 'purchase'
                 ? '材料名称'
                 : key === 'sales'
-                  ? '订货产品 / 客户款号'
+                  ? '订货产品与款号'
                   : '产品'
           deps.assert(
             wideColumns.find(({ label }) => label === textColumn).width >

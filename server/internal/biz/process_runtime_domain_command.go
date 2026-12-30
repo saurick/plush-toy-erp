@@ -14,8 +14,8 @@ import (
 )
 
 func (uc *ProcessRuntimeUsecase) ExecuteDomainCommandNode(ctx context.Context, in *ProcessDomainCommandExecution, actorID int) (_ *ProcessNodeInstance, err error) {
-	ctx, finish := startBusinessTrace(ctx, "process.execute_domain_command")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "process.execute_domain_command")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || in == nil {
 		return nil, ErrBadParam
 	}
@@ -23,16 +23,9 @@ func (uc *ProcessRuntimeUsecase) ExecuteDomainCommandNode(ctx context.Context, i
 	if err != nil {
 		return nil, err
 	}
-	instance, err := uc.repo.GetProcessInstance(ctx, normalized.ProcessInstanceID)
+	instance, node, err := uc.loadProcessNode(ctx, normalized.ProcessInstanceID, normalized.ProcessNodeInstanceID)
 	if err != nil {
 		return nil, err
-	}
-	node, err := uc.repo.GetProcessNodeInstance(ctx, normalized.ProcessNodeInstanceID)
-	if err != nil {
-		return nil, err
-	}
-	if node.ProcessInstanceID != instance.ID {
-		return nil, ErrBadParam
 	}
 	if node.NodeType != ProcessNodeTypeDomainCommand {
 		return nil, ErrBadParam
@@ -50,7 +43,6 @@ func (uc *ProcessRuntimeUsecase) ExecuteDomainCommandNode(ctx context.Context, i
 	handler := uc.domainCommandHandlers[nodeCommandKey]
 	// Use the registered command and persisted anchors, never caller payloads,
 	// so execution, stored-result replay and failures share one trace boundary.
-	span := trace.SpanFromContext(ctx)
 	span.SetAttributes(attribute.Int("process.instance_id", instance.ID), attribute.Int("process.node_id", node.ID))
 	if handler != nil {
 		span.SetName("process." + nodeCommandKey)
@@ -286,7 +278,11 @@ func (uc *ProcessRuntimeUsecase) getStoredProcessDomainCommandResult(
 	if uc == nil || uc.repo == nil || node == nil {
 		return nil, false, ErrBadParam
 	}
-	return uc.repo.GetProcessNodeDomainCommandResult(ctx, node.ProcessInstanceID, node.ID, fingerprint)
+	stored, found, err := uc.repo.GetProcessNodeDomainCommandResult(ctx, node.ProcessInstanceID, node.ID, fingerprint)
+	if err == nil && found && stored != nil {
+		trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("process.stored_result", true))
+	}
+	return stored, found, err
 }
 
 func (uc *ProcessRuntimeUsecase) settleActiveProcessDomainCommandResult(
@@ -727,6 +723,8 @@ func (uc *ProcessRuntimeUsecase) reconcileSettledDomainCommandNode(ctx context.C
 		// already-diverged downstream path without an explicit recovery decision.
 		return nil, ErrProcessDomainCommandRecoveryRequired
 	}
+	// The protocol check above accepts only completed or blocked matching receipts.
+	trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("process.settled", true))
 	switch node.Status {
 	case ProcessNodeStatusCompleted:
 		activatedNodes, err := uc.reconcileNextNodesAfterCompletion(ctx, node, "", actorID)

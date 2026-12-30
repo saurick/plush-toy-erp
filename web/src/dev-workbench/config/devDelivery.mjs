@@ -733,12 +733,40 @@ function validateReleaseVersionPolicy(value) {
   return value
 }
 
+export const DELIVERY_ISSUE = Object.freeze({
+  repository: 'repository_identity_unavailable',
+  versions: 'gitlab_provider_unavailable',
+  catalog: 'release_version_catalog_invalid',
+  recovery: 'recovery_evidence_unavailable',
+  preflight: (target) => `target_preflight_unavailable_${target.replaceAll('-', '_')}`,
+})
+
+// Each view consumes only part of the shared summary. Keep unknown failures
+// visible until their scope is defined. Operation issues use a separate contract.
+export function deliveryViewIssues(summary, view, target) {
+  const release = view === DEV_VERSION_CENTER_VIEW_VERSIONS || view === DEV_VERSION_CENTER_VIEW_OVERVIEW
+  const recovery = view === 'security' || view === 'drills'
+  const checksTarget = release || recovery || view === 'receipt' || view === DEV_VERSION_CENTER_VIEW_TOPOLOGY || view === 'delivery'
+  return (summary?.issues || []).filter(({ code }) => {
+    if (code === DELIVERY_ISSUE.repository || code === DELIVERY_ISSUE.catalog) return release
+    if (code === DELIVERY_ISSUE.versions) return release || recovery
+    if (code === DELIVERY_ISSUE.recovery) {
+      return recovery || ((view === DEV_VERSION_CENTER_VIEW_OVERVIEW || view === 'receipt') && target === summary.boundaries?.target)
+    }
+    if (DEV_DELIVERY_TARGETS.some(({ key }) => code === DELIVERY_ISSUE.preflight(key))) {
+      return checksTarget && Boolean(target) && code === DELIVERY_ISSUE.preflight(target)
+    }
+    return true
+  })
+}
+
+export function deliveryVersionsUnavailable(summary) {
+  return Boolean(summary?.issues?.some(({ code }) => code === DELIVERY_ISSUE.versions))
+}
+
 export function deliveryReadOnlyReleasePresentation(summary) {
   const readIssue = summary?.issues?.find((issue) =>
-    [
-      'gitlab_provider_unavailable',
-      'release_version_catalog_invalid',
-    ].includes(issue.code)
+    [DELIVERY_ISSUE.versions, DELIVERY_ISSUE.catalog].includes(issue.code)
   )
   if (!summary?.releaseVersionPolicy || readIssue) {
     return {

@@ -30,11 +30,11 @@ async function measureHeaderSpacing(page) {
 export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, assertNoHorizontalOverflow, outputDir }) {
   const headers = [
     ['customers', '/erp/master/partners/customers', '基础资料', 'light'],
-    ['workbench', '/erp/dashboard', '工作概览', 'light'],
-    ['product-core', '/erp/dashboard', '工作概览', 'light'],
+    ['workbench', '/erp/dashboard', '业务汇总', 'light'],
+    ['product-core', '/erp/dashboard', '业务汇总', 'light'],
     ['tasks', '/erp/task-board?mode=todo', '任务管理', 'light'],
     ['tasks', '/erp/task-board?mode=todo', '任务管理', 'dark'],
-    ['progress', '/erp/business-dashboard', '进度看板', 'light'],
+    ['progress', '/erp/business-dashboard', '交付进度', 'light'],
     ['permissions', '/erp/system/permissions', '权限管理', 'light'],
     ['permissions-narrow', '/erp/system/permissions', '权限管理', 'dark', 390],
     ['customer-config', '/__dev/customer-config', '客户配置', 'light'],
@@ -51,7 +51,7 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
     verify: async (page) => {
       const header = page.locator(route.startsWith('/erp')
         ? '.erp-business-page-header-card:not(.erp-business-page-header-card--secondary)'
-        : '.erp-dev-workspace-page > header')
+        : '.erp-dev-workspace-page > .erp-dev-page-header')
       await header.getByRole('heading', { name: title, exact: true }).waitFor()
       const frame = await header.evaluate((element) => {
         const style = getComputedStyle(element)
@@ -62,7 +62,7 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
       })
       assert(frame.bottomBorder >= 1 && frame.bottomRadius >= 8, '独立页头应保留完整边框与圆角')
       const tabs = key === 'workbench'
-        ? header.getByRole('group', { name: '工作概览任务', exact: true })
+        ? header.getByRole('tablist', { name: '业务汇总一级页签', exact: true })
         : header.locator('.erp-sliding-tabs, .erp-sliding-segmented, .erp-sliding-tab-list').first()
       if (key === 'product-core') {
         await page.getByRole('heading', { name: '系统功能总览', exact: true }).waitFor()
@@ -106,7 +106,7 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
   }))
   const businessPages = getNavigationSections().flatMap((section) => section.items)
     .filter((entry) => entry.path.startsWith('/erp/') && entry.key !== 'print-center')
-    .concat({ key: 'history', path: '/erp/history', label: '历史记录中心' })
+    .concat({ key: 'history', path: '/erp/history', label: '业务历史查询' })
   const spacing = [
     { key: 'desktop', width: 1920, themeMode: 'light', pages: businessPages },
     { key: 'narrow-dark', width: 390, themeMode: 'dark', pages: businessPages.filter((entry) => ['shipments', 'inventory', 'finance-payments', 'permission-center'].includes(entry.key)) },
@@ -195,23 +195,19 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
       const results = []
       for (const [route, selector, labels] of [
         ['/erp/dashboard', '.erp-business-page-header-card', []],
-        ['/erp/task-board?mode=todo', '.erp-task-management-header', ['待我处理', '待我审批', '任务查询']],
-        ['/erp/business-dashboard', '.erp-business-page-header-card', ['订单交付', '生产执行', '经营统计']],
+        ['/erp/task-board?mode=todo', '.erp-task-management-header', ['待我处理', '待我审批', '风险任务', '任务查询', '流程追溯', '异常跟踪']],
+        ['/erp/business-dashboard', '.erp-business-page-header-card', ['订单交付', '生产进度']],
         ['/erp/production/progress', '.erp-business-module-header', ['生产订单（MO）', '生产执行', '生产记录', '异常处理', '月度成本']],
         ['/erp/finance/payments', '.erp-business-page-header-card', ['应收', '应付', '收付款', '对账', '发票']],
         ['/erp/system/permissions', '.erp-business-page-header-card', ['岗位设置', '员工账号', '岗位导航']],
       ]) {
         await page.goto(new URL(route, page.url()).href)
         if (route === '/erp/dashboard') {
-          await page.getByRole('region', { name: '工作概览汇总' }).waitFor()
-          const queues = page.locator(selector).getByRole('group', { name: '工作概览任务' })
-          await queues.waitFor()
-          assert.deepEqual(await queues.locator('dt').allTextContents(),
-            ['待处理', '待审批', '需关注'], '工作概览页头只保留三类任务，汇总类型在查询区切换')
-          assert.equal(await queues.locator('a, button, [role="link"], [tabindex]').count(), 0)
-          assert.equal(await page.locator(selector).getByRole('tab').count(), 0)
+          await page.getByRole('region', { name: '业务汇总明细' }).waitFor()
+          const summaryTabs = page.locator(selector).getByRole('tablist', { name: '业务汇总一级页签' })
+          assert.deepEqual(await summaryTabs.getByRole('tab').allTextContents(), ['销售订单汇总', '材料核对', '收付款汇总', '经营统计'])
+          assert.equal(await page.locator('.erp-workbench-task-counts').count(), 0)
           assert.equal(await page.locator(selector).getByRole('combobox', { name: '汇总类型' }).count(), 0)
-          await queues.getByText('待审批', { exact: true }).click()
           assert.equal(new URL(page.url()).pathname, '/erp/dashboard')
           assert.equal(await page.getByRole('dialog').count(), 0)
           assert.equal(new URL(page.url()).searchParams.has('task_id'), false)

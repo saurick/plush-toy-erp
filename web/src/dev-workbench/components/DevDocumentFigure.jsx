@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { WorkbenchDiagramCanvas } from './WorkbenchDiagramCanvas.jsx'
 import { ArchitectureIntegrationScenario } from './DevArchitectureIntegration.jsx'
-import { DevDocsDiagram } from './DevDocsDiagram.jsx'
+import { DevDocsDiagram, documentLegend } from './DevDocsDiagram.jsx'
 import { useDevDocumentReading } from './useDevDocumentReading.js'
 import { DevDocumentFigureLink } from './DevReadingNavigation.jsx'
 import { WorkbenchNotice, WorkbenchSection } from './WorkbenchPattern.jsx'
@@ -14,7 +15,7 @@ const integrationGuide = { path: INTEGRATION_GUIDE_DOCUMENT, headingId: '系统�
 const partnerContract = { path: INTEGRATION_API_DOCUMENT, headingId: '合作方身份与订单只读边界' }
 const qmsContract = { path: INTEGRATION_GUIDE_DOCUMENT, headingId: 'integration-exchange-contracts' }
 
-export default function DevDocumentFigure({ figureKey, ViewControls }) {
+export default function DevDocumentFigure({ figureKey }) {
   const { key, state } = useLocation()
   const { from, restored, remember } = useDevDocumentReading()
   const figure = documentFigures.get(figureKey)
@@ -57,7 +58,11 @@ export default function DevDocumentFigure({ figureKey, ViewControls }) {
 
   if (!figure) {
     if (restored?.figureFocus) return <Navigate to={DEV_VISUALIZATION_ROUTE} replace state={{ documentFigureUnavailable: true }} />
-    return <WorkbenchNotice tone="error" title="图示暂不可用" description={<Link to={{ search: '' }}>查看图形目录</Link>} />
+    return (
+      <WorkbenchSection>
+        <WorkbenchNotice tone="error" title="图示暂不可用" description={<Link to={{ search: '' }}>查看图形目录</Link>} />
+      </WorkbenchSection>
+    )
   }
 
   const captureReading = (event) => ({
@@ -94,8 +99,10 @@ export default function DevDocumentFigure({ figureKey, ViewControls }) {
         tools={(integration || !fromDocument) && <>{!fromDocument && sourceLink('source', '查看原文')}{integration && sourceLink('guide', '接入指引', integrationGuide)}</>}
       >
         {!integration && back}
-        <WorkbenchDiagramCanvas
-          ViewControls={ViewControls}
+        <DiagramViewer
+          renderer={WorkbenchDiagramCanvas}
+          diagramKind="illustration"
+          legendItems={documentLegend(figure.diagram)}
           title={figure.diagram.title}
           heading={{ counts: integration?.title }}
           layout={integration ? 'integration' : 'fixed'}
@@ -116,7 +123,7 @@ export default function DevDocumentFigure({ figureKey, ViewControls }) {
               setPath(nextPath)
             }}
           />
-        </WorkbenchDiagramCanvas>
+        </DiagramViewer>
         {integration ? (
           <div className="erp-dev-visualization__figure-details">
             <section className="erp-dev-visualization__figure-detail" aria-label="所选职责">

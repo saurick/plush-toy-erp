@@ -26,6 +26,7 @@ export default function BusinessModal({
   style,
   taskInline = false,
   hasChanges = false,
+  leaveBlockedReason = '',
   sectionNavigation = false,
   sectionBodyRef,
   initialSection,
@@ -45,12 +46,16 @@ export default function BusinessModal({
   const [submitting, setSubmitting] = React.useState(false)
   const busy = confirmLoading || submitting
   const leaveState = React.useRef(null)
-  leaveState.current = { busy, hasChanges }
+  leaveState.current = { busy, hasChanges, leaveBlockedReason }
   React.useEffect(() => {
     if (!props.open || inline || !overlay) return undefined
     const unregister = overlay.registerGuard(overlayOwner.current, async ({ overlay: target } = {}) => {
       if (submittingRef.current || leaveState.current.busy) {
         message.info('正在保存，请稍候')
+        return false
+      }
+      if (leaveState.current.leaveBlockedReason) {
+        message.warning(leaveState.current.leaveBlockedReason)
         return false
       }
       if (!leaveState.current.hasChanges) return true
@@ -127,18 +132,18 @@ export default function BusinessModal({
   return (
     <Modal
       {...props}
-      maskClosable={!busy && maskClosable}
-      keyboard={!busy && keyboard}
-      closable={!busy && closable}
+      maskClosable={!busy && !leaveBlockedReason && maskClosable}
+      keyboard={!busy && !leaveBlockedReason && keyboard}
+      closable={!busy && !leaveBlockedReason && closable}
       confirmLoading={busy}
-      cancelButtonProps={{ ...cancelButtonProps, disabled: busy || cancelButtonProps?.disabled }}
+      cancelButtonProps={{ ...cancelButtonProps, disabled: busy || Boolean(leaveBlockedReason) || cancelButtonProps?.disabled }}
       okButtonProps={{
         'aria-label': typeof props.okText === 'string' ? props.okText : undefined,
         ...okButtonProps,
         'aria-busy': busy,
       }}
       onCancel={(event) => {
-        if (!submittingRef.current && !busy) onCancel?.(event)
+        if (!submittingRef.current && !busy && !leaveBlockedReason) onCancel?.(event)
       }}
       onOk={onOk ? confirm : undefined}
       width={resolveBusinessModalWidth(size, width)}

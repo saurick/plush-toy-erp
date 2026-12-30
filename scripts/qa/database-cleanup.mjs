@@ -2,14 +2,10 @@
 
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -29,18 +25,10 @@ import {
   findEvidenceReferences,
 } from "./database-inventory.mjs";
 import { sha256File } from "../lib/file-digest.mjs";
+import { writeReport, redact } from "./lib/database-report.mjs";
 
 export const DATABASE_CLEANUP_SCHEMA = "plush-database-cleanup/v1";
 export const DATABASE_CLEANUP_ADMIN_URL_ENV = "DATABASE_CLEANUP_ADMIN_URL";
-
-function redact(value) {
-  return String(value || "")
-    .replace(
-      /postgres(?:ql)?:\/\/[^:\s/@]+:[^@\s]+@/giu,
-      "postgres://<redacted>@",
-    )
-    .replace(/password=[^\s&]+/giu, "password=<redacted>");
-}
 
 function command(commandName, args, options = {}) {
   const result = spawnSync(commandName, args, {
@@ -397,18 +385,6 @@ export function runDatabaseCleanup({
   });
 }
 
-function writeReport(outPath, report) {
-  const absolutePath = path.resolve(outPath);
-  mkdirSync(path.dirname(absolutePath), { recursive: true, mode: 0o700 });
-  const temporaryPath = `${absolutePath}.tmp-${process.pid}`;
-  writeFileSync(temporaryPath, `${JSON.stringify(report, null, 2)}\n`, {
-    mode: 0o600,
-  });
-  renameSync(temporaryPath, absolutePath);
-  chmodSync(absolutePath, 0o600);
-  return absolutePath;
-}
-
 function parseArgs(argv) {
   const options = {
     confirmation: "",
@@ -491,7 +467,7 @@ if (isDirectRun) {
         manifest,
         manifestDir: path.dirname(manifestPath),
       });
-      const outPath = writeReport(options.out, report);
+      const outPath = writeReport(options.out, report, 0o700);
       process.stdout.write(
         `[database-cleanup] status=passed database=${report.databaseName} residual=none report=${path.relative(process.cwd(), outPath)}\n`,
       );

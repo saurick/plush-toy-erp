@@ -1,23 +1,26 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Tag } from 'antd'
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
-import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
+import SupplementalHelp from '@/common/components/help/SupplementalHelp.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
-import { useDevReadingHistory } from '../useDevReadingHistory.js'
 import Table from '@/common/components/table/AppTable'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import {
+  WorkbenchToolbar,
   WorkbenchFacts,
   WorkbenchSection,
   WorkbenchSurface,
-  useWorkbenchPanelFocus,
 } from '../WorkbenchPattern.jsx'
 import { WORKFLOW_TASK_COLLABORATION_ACTIONS } from '../../../erp/utils/workflowTaskActionFlow.mjs'
 import { workflowTaskActionInput } from '../../../erp/utils/workflowTaskActionContract.mjs'
 import { getRoleDisplayName } from '../../../erp/utils/roleKeys.mjs'
 import BusinessActionRelations from './BusinessActionRelations.jsx'
 import { buildTaskResponsibilityView } from '../../config/devRoleResponsibilities.mjs'
+import DevTaskNav from '../DevTaskNav.jsx'
 import WorkbenchRecordList from '../WorkbenchRecordList.jsx'
+import { TaskConservationChart, TaskConservationControls } from './BusinessFormulaCharts.jsx'
+import FormulaRefBadge from '../FormulaRefBadge.jsx'
 import TaskHandlingFilters from './TaskHandlingFilters.jsx'
 import TaskHandlingExample, { TASK_HANDLING_EXAMPLES } from './TaskHandlingExample.jsx'
 
@@ -46,50 +49,13 @@ const INPUT_RULE_ROWS = [
 
 const roleLabel = (row) => row.roleKeys.map((key) => getRoleDisplayName(key)).join('、') || '按任务分派'
 const responsibilityCount = buildTaskResponsibilityView('all', 'all').total
-const exampleRows = TASK_HANDLING_ROWS.filter(({ key }) => Object.hasOwn(TASK_HANDLING_EXAMPLES, key))
-const exampleButtonId = (key) => `dev-task-example-${encodeURIComponent(key)}`
-
 export default function TaskHandlingMatrix({ businessCatalog }) {
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
-  const [example, setExample] = useState('')
-  const [showExamples, setShowExamples] = useState(false)
-  const rememberExample = useDevReadingHistory(() => ({ example, showExamples }), (frame) => {
-    setExample(frame.example)
-    setShowExamples(frame.showExamples)
-    if (!frame.example && example) requestAnimationFrame(() => document.getElementById(exampleButtonId(example))?.focus())
-  })
-  const examplesFocus = useWorkbenchPanelFocus()
+  const [sampleKey, setSampleKey] = useState('')
   const [receipts, setReceipts] = useState({})
-  const exampleOpener = useRef(null)
-  const openExample = (key, trigger) => {
-    exampleOpener.current = trigger
-    if (showExamples) rememberExample()
-    setExample(key)
-  }
-  const closeExample = () => {
-    const target = exampleOpener.current
-    setExample('')
-    requestAnimationFrame(() => {
-      const entry = showExamples ? document.getElementById(exampleButtonId(example)) : target
-      if (entry?.isConnected) entry.focus({ preventScroll: true })
-    })
-  }
-
   const { role, kind, mobile, stage, action, page, q, examples } = readTaskHandlingSearch(params)
   const rows = TASK_HANDLING_ROWS
-  const exampleRow = rows.find((row) => row.key === example)
-  const exampleContent = exampleRow && !params.has('view') ? (
-    <TaskHandlingExample
-      key={example}
-      row={exampleRow}
-      roleName={getRoleDisplayName(exampleRow.roleKeys.includes(role) ? role : exampleRow.roleKeys[0])}
-      receipt={receipts[example]}
-      onSave={(receipt) => setReceipts((current) => ({ ...current, [example]: receipt }))}
-      onClose={closeExample}
-      inline={showExamples}
-    />
-  ) : null
   const filtered = rows.filter(
     (row) =>
       (!role || row.roleKeys.includes(role)) &&
@@ -109,6 +75,7 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
   const patch = (key, value) =>
     update(key === 'action' ? { action: value } : { [key]: value, stage: null, action: null, page: null })
   const selectStage = (key) => {
+    setSampleKey('')
     if (key !== stage) update({ stage: key, action: null, page: currentPage > 1 ? currentPage : null })
   }
   const surface = useRef(null)
@@ -131,35 +98,42 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
     [businessCatalog, stage]
   )
   const filters = (
-    <>
-      <TaskHandlingFilters
-        values={{ role, kind, mobile, q, examples }}
-        onChange={patch}
-        examplesAction={(
-          <ToolbarButton
-            aria-haspopup="dialog"
-            onClick={(event) => {
-              examplesFocus.remember(event.currentTarget)
-              setShowExamples(true)
-            }}
-          >
-            办理示例（{exampleRows.length} 项）
-          </ToolbarButton>
-        )}
-        onClear={() => update({
-          role: null,
-          kind: null,
-          mobile: null,
-          q: null,
-          examples: null,
-          page: null,
-        })}
-      />
-      <p className="erp-dev-task-matrix__scope" role="status">
-        {filtered.length} / {rows.length} 项办理入口（含分阶段办理项）。岗位职责矩阵列出有默认岗位的 {responsibilityCount} 项，另 {rows.length - responsibilityCount} 项按任务分派。
-        {examples && '仅查看附办理示例的事项。'}按本项办理责任筛选，审批岗位以生效配置和任务分派为准。
-      </p>
-    </>
+    <TaskHandlingFilters
+      values={{ role, kind, mobile, q, examples }}
+      onChange={patch}
+      summary={(
+        <div className="erp-dev-task-matrix__scope">
+          <span role="status">{filtered.length} / {rows.length} 项</span>
+          <SupplementalHelp
+            toolbar
+            label="办理入口统计"
+            content={(
+              <>
+                {rows.length} 项办理入口含分阶段办理项。岗位职责矩阵列出有默认岗位的 {responsibilityCount} 项，另 {rows.length - responsibilityCount} 项按任务分派。
+                {examples && '仅查看附办理示例的事项。'}按本项办理责任筛选，审批岗位以生效配置和任务分派为准。
+              </>
+            )}
+          />
+        </div>
+      )}
+      examplesAction={(
+        <ToolbarButton
+          aria-pressed={examples}
+          type={examples ? 'primary' : 'default'}
+          onClick={() => patch('examples', examples ? null : '1')}
+        >
+          含交互示例
+        </ToolbarButton>
+      )}
+      onClear={() => update({
+        role: null,
+        kind: null,
+        mobile: null,
+        q: null,
+        examples: null,
+        page: null,
+      })}
+    />
   )
   const details = selected ? (
     <WorkbenchSection flat data-task-detail aria-label={selected.label}>
@@ -328,90 +302,100 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
         closable={{ placement: 'end', 'aria-label': '关闭办理条件' }}
         onClose={() => selectStage(null)}
         destroyOnHidden
-        extra={selected && TASK_HANDLING_EXAMPLES[selected.key] && (
-          <ToolbarButton onClick={(event) => openExample(selected.key, event.currentTarget)}>
-            {receipts[selected.key] ? '查看模拟回执' : '办理示例'}
-          </ToolbarButton>
-        )}
       >
-        {details}
-      </AppPanel>
-      <AppPanel
-        title={showExamples && exampleRow ? '任务办理示例' : '办理示例目录'}
-        open={showExamples && !params.has('view')}
-        destroyOnHidden
-        width="min(780px, 100vw)"
-        onClose={() => {
-          examplesFocus.close()
-          setExample('')
-          setShowExamples(false)
-        }}
-        afterOpenChange={examplesFocus.afterOpenChange}
-      >
-        {showExamples && exampleContent ? (
-          <WorkbenchSection flat>
-            {exampleContent}
-          </WorkbenchSection>
-        ) : (
+        {selected && TASK_HANDLING_EXAMPLES[selected.key] ? (
           <>
-            <p>{exampleRows.length} 项模拟办理，适用于练习输入、受阻处理和结果核对。</p>
-            <Table
-              aria-label="模拟办理目录"
-              rowKey="key"
-              size="small"
-              dataSource={exampleRows}
-              onRow={(row) => ({
-                id: exampleButtonId(row.key),
-                ...recordRowAction((trigger) => openExample(row.key, trigger), { title: receipts[row.key] ? '查看模拟回执' : '打开办理示例', popup: false }),
-              })}
-              pagination={false}
-              scroll={{ x: 550 }}
-              columns={[
-                { title: '办理事项', dataIndex: 'label', key: 'label' },
-                { title: '办理岗位', key: 'role', render: (_, row) => row.roleKeys.map((key) => getRoleDisplayName(key)).join('、') },
-                { title: '手机支持', key: 'mobile', render: (_, row) => MOBILE_HANDLING_LABELS[row.mobile] },
-                {
-                  title: '模拟状态',
-                  key: 'status',
-                  render: (_, row) => receipts[row.key] ? '已有回执' : '未办理',
-                },
-              ]}
+            <SlidingTabList
+              aria-label="事项详情"
+              value={sampleKey === selected.key ? 'sample' : 'contract'}
+              options={[{ value: 'contract', label: '分工契约' }, { value: 'sample', label: '交互示例' }]}
+              onChange={(key) => setSampleKey(key === 'sample' ? selected.key : '')}
             />
+            <div hidden={sampleKey === selected.key}>{details}</div>
+            <div hidden={sampleKey !== selected.key}>
+              <TaskHandlingExample
+                key={selected.key}
+                row={selected}
+                roleName={getRoleDisplayName(selected.roleKeys.includes(role) ? role : selected.roleKeys[0])}
+                receipt={receipts[selected.key]}
+                onSave={(receipt) => setReceipts((current) => ({ ...current, [selected.key]: receipt }))}
+              />
+            </div>
           </>
-        )}
+        ) : details}
       </AppPanel>
-      {!showExamples ? exampleContent : null}
     </section>
   )
 }
 
+const ruleViews = [
+  { value: 'counts', label: '任务数量守恒' },
+  { value: 'inputs', label: '协作与填写要求' },
+]
+
 export function TaskHandlingRules() {
+  const [view, setView] = useState('counts')
+  const [index, setIndex] = useState(0)
   return (
     <div className="erp-dev-task-rules">
-      <WorkbenchSurface className="erp-workbench-stack" data-workbench-reading="">
-        <WorkbenchSection flat title="操作分组与显示条件">
-          <p>第二步底部将通用任务协作与当前业务办理分开。业务办理使用原编辑器的保存、提交、审批或执行动作；当前对象、状态及权限决定具体按钮。附件作为资料入口保留，复制操作放在页头。</p>
-          <dl className="erp-dev-task-rules__collaboration" aria-label="通用任务协作条件">
-            {Object.entries(WORKFLOW_TASK_COLLABORATION_ACTIONS).map(([key, item]) => (
-              <div key={key}><dt>{item.label}</dt><dd>{item.condition}</dd></div>
-            ))}
-          </dl>
-          <p>审批通过、审批退回、退回工程、实际发货、入库过账等属于本项业务。标记任务受阻只记录协作卡点，解除任务阻塞只恢复任务办理；两者都不能替代业务退回、冲正或过账。</p>
-        </WorkbenchSection>
-        <WorkbenchSection flat title="必填与选填">
-          <Table
-            aria-label="任务处理填写规则"
-            rowKey="key"
-            pagination={false}
-            size="small"
-            dataSource={INPUT_RULE_ROWS}
-            columns={[
-              { title: '处理动作', dataIndex: 'label', key: 'label' },
-              { title: '填写要求', key: 'required', render: (_, row) => row.key === 'block' ? '必选一项原因；补充说明选填' : row.key === 'assign' ? '去向与原因必填' : row.input.required ? `${row.input.label}必填` : `${row.input.label}选填` },
-            ]}
+      <WorkbenchToolbar
+        surface
+        aria-label="通用办理规则操作"
+        view={(
+          <DevTaskNav
+            boxed
+            ariaLabel="通用办理规则内容"
+            idPrefix="task-rules"
+            items={ruleViews}
+            value={view}
+            onChange={setView}
           />
-          <p>选填说明留空时，仍记录实际动作、办理人和时间，回执与处理记录省略空说明行；记录详情显示“未补充说明”。历史必填内容缺失时标为“未记录”，不补造原因。数量、结论等业务必填字段继续由原业务表单校验。</p>
-        </WorkbenchSection>
+        )}
+      >
+        {view === 'counts' && <TaskConservationControls index={index} setIndex={setIndex} />}
+      </WorkbenchToolbar>
+      <WorkbenchSurface
+        role="tabpanel"
+        id={`task-rules-panel-${view}`}
+        aria-labelledby={`task-rules-tab-${view}`}
+        className="erp-workbench-stack"
+      >
+        {view === 'counts' ? (
+          <WorkbenchSection
+            flat
+            title="岗位任务数量守恒与协同边界"
+            tools={<FormulaRefBadge label="守恒公式" codes={['W01', 'W02', 'W03', 'W04']} />}
+          >
+            <TaskConservationChart index={index} />
+            <p>五态互斥，任何负数或不守恒响应均失败关闭。任务完成不能替代事实过账。</p>
+          </WorkbenchSection>
+        ) : (
+          <>
+            <WorkbenchSection flat title="操作分组与显示条件">
+              <p>任务办理、任务资料、同单关联和处理记录平级展示。办理结果置顶，独立任务没有关联链时省略同单关联。底部分开通用任务协作和业务办理。业务办理使用原编辑器的保存、提交、审批或执行动作；当前对象、状态及权限决定具体按钮。附件作为资料入口保留，复制操作放在页头。</p>
+              <dl className="erp-dev-task-rules__collaboration" aria-label="通用任务协作条件">
+                {Object.entries(WORKFLOW_TASK_COLLABORATION_ACTIONS).map(([key, item]) => (
+                  <div key={key}><dt>{item.label}</dt><dd>{item.condition}</dd></div>
+                ))}
+              </dl>
+              <p>审批通过、审批退回、退回工程、实际发货、入库过账等属于本项业务。标记任务受阻只记录协作卡点，解除任务阻塞只恢复任务办理；两者都不能替代业务退回、冲正或过账。</p>
+            </WorkbenchSection>
+            <WorkbenchSection flat title="必填与选填">
+              <Table
+                aria-label="任务处理填写规则"
+                rowKey="key"
+                pagination={false}
+                size="small"
+                dataSource={INPUT_RULE_ROWS}
+                columns={[
+                  { title: '处理动作', dataIndex: 'label', key: 'label' },
+                  { title: '填写要求', key: 'required', render: (_, row) => row.key === 'block' ? '必选一项原因；补充说明选填' : row.key === 'assign' ? '去向与原因必填' : row.input.required ? `${row.input.label}必填` : `${row.input.label}选填` },
+                ]}
+              />
+              <p>选填说明留空时，仍记录实际动作、办理人和时间，回执与处理记录省略空说明行；记录详情显示“未补充说明”。历史必填内容缺失时标为“未记录”，不补造原因。数量、结论等业务必填字段继续由原业务表单校验。</p>
+            </WorkbenchSection>
+          </>
+        )}
       </WorkbenchSurface>
     </div>
   )

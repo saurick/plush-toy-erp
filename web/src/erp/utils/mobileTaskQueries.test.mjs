@@ -23,6 +23,7 @@ import {
   settleMobileRoleTaskRequest,
 } from './mobileTaskQueries.mjs'
 import { isWorkflowHistoryDateFilter, workflowHistoryFilterSummary } from './workflowRoleTaskHistory.mjs'
+import { roleTaskCounts } from '../../../scripts/test/workflowApiFixture.mjs'
 
 test('mobileTaskQueries: 已办只恢复常用时间，撤下的人员和自定义日期不进入请求', () => {
   const options = normalizeMobileTaskQueryOptions({ keyword: 'SO-12', statusKey: 'rejected', period: '7d', assignee: '12', dateFrom: '2026-10-01', dateTo: '2026-10-12' }, true)
@@ -109,33 +110,6 @@ test('mobileTaskQueries: 排序和状态进入分页查询及历史范围，切�
     )
   }
 })
-
-function roleTaskCounts({
-  ready = 0,
-  blocked = 0,
-  done = 0,
-  rejected = 0,
-  withdrawn = 0,
-  approval = 0,
-  risk = 0,
-  overdue = 0,
-} = {}) {
-  const todo = ready + blocked
-  const history = done + rejected + withdrawn
-  return {
-    approval,
-    blocked,
-    done,
-    history,
-    overdue,
-    ready,
-    rejected,
-    risk,
-    todo,
-    total: todo + history,
-    withdrawn,
-  }
-}
 
 test('mobileTaskQueries: 历史草稿只在完整访问范围一致时恢复', () => {
   const oldHistory = {

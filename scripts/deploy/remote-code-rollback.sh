@@ -245,10 +245,12 @@ release_tree_digest() {
   owner_gid="$(id -g)"
   owner_uid="$(id -u)"
   owned_private_directory "$candidate" || return 1
-  if find "$candidate" -mindepth 1 \
+  local invalid_entry
+  invalid_entry="$(find "$candidate" -mindepth 1 \
     \( \( ! -type f ! -type d \) -o ! -uid "$owner_uid" -o ! -gid "$owner_gid" \
     -o \( -type f ! -links 1 \) -o -perm /022 \) \
-    -print -quit | grep -q .; then
+    -print -quit)" || return 1
+  if [[ -n "$invalid_entry" ]]; then
     return 1
   fi
   tar --create --format=gnu --sort=name --mtime=@0 \
@@ -889,7 +891,7 @@ cache_basis="$(jq -c '.basis' "$incoming/.target-cache.json")"
   sha256sum --check --strict transfer-checksums.sha256
 ) >>"$log_file" 2>&1
 [[ "$(sha256sum "$incoming/current-release-manifest.json" | awk '{print $1}')" == "$current_manifest_sha256" &&
-"$(sha256sum "$incoming/release-manifest.json" | awk '{print $1}')" == "$target_manifest_sha256" ]] ||
+  "$(sha256sum "$incoming/release-manifest.json" | awk '{print $1}')" == "$target_manifest_sha256" ]] ||
   fail "release manifest checksums do not match the rollback operation"
 
 validate_bound_rollback_plan
@@ -970,7 +972,7 @@ verify_live_control() {
   local file=$1 digest=$2
   owned_private_plain_file "$file" &&
     [[ "$(readlink -f -- "$file")" == "$file" && "$digest" =~ $sha256_pattern &&
-    "$(sha256sum "$file" | awk '{print $1}')" == "$digest" ]]
+      "$(sha256sum "$file" | awk '{print $1}')" == "$digest" ]]
 }
 verify_live_control "$identity_helper" "${11:-}" || fail "live runtime identity helper changed"
 verify_live_control "$current/scripts/deploy/deployment-targets.json" "${12:-}" || fail "live target registry changed"

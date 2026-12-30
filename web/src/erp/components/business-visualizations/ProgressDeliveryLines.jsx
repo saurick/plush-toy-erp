@@ -7,7 +7,7 @@ import { ProgressDocumentNumber, ProgressLineDueDate, ProgressLineProduct, Progr
 export function progressDeliveryColumns(snapshotAt, onOpen) {
   return [
     {
-      title: '订单 / 客户',
+      title: '订单与客户',
       dataIndex: 'order_no',
       width: '17%',
       className: 'erp-progress-line-identity',

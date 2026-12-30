@@ -209,3 +209,20 @@ test('生产订单导出保留筛选并拒绝分页错位', (t) =>
       order_no: `MO-${id}`,
     }),
   }))
+
+test('核对历史续页允许边界重叠，拒绝错序、缺游标和无进展，普通试算不要求游标', async (t) => {
+  const respond = mockRpc(t)
+  const row = { period: '2026-01', production_order_id: 7, rows: [], products: [], problems: [], contracts: [], order_no: 'MO7', input: {}, basis: 'basis', revision: 1 }
+  let reviews = [row]
+  respond(() => ({ data: { reviews } }))
+  assert.deepEqual(await api.previewProductionCost({ period: row.period, production_order_id: 7 }), row)
+  const read = () => api.listCostReviews({ period: row.period, before: 8 })
+  for (const cursors of [[undefined], [0], [1.5], [8], [9, 7], [7, 7], [6, 7], Array(25).fill(8)]) {
+    reviews = cursors.map((cursor) => ({ ...row, cursor }))
+    await assert.rejects(read(), { isInvalidResponse: true })
+  }
+  reviews = [8, 7].map((cursor) => ({ ...row, cursor }))
+  assert.deepEqual(await read(), reviews)
+  reviews = []
+  assert.deepEqual(await read(), [])
+})

@@ -16,6 +16,7 @@ const timestampComponent = readFileSync(
   'utf8'
 )
 const versionPage = readDevWorkbenchPageSource('DevVersionCenterPage.jsx')
+const overview = readFileSync(new URL('../pages/delivery/version/VersionOverview.jsx', import.meta.url), 'utf8')
 
 test('version center keeps strict quality evidence as a compact timestamped summary', () => {
   assert.match(versionPage, /本地严格诊断/u)
@@ -66,8 +67,8 @@ test('version center exposes source-backed decision timestamps at every operatio
     versionPage,
     /value=\{strictProof[?][.]receipt[?][.]finishedAt\}/u
   )
-  assert.match(versionPage, /erp-dev-latest-version-published-at/u)
-  assert.match(versionPage, /value=\{versions\[0\][?][.]publishedAt\}/u)
+  assert.match(overview, /const latest = versionsUnavailable \? null : versions\[0\]/u)
+  assert.match(overview, /<DevTimestamp\s+value=\{latest\?\.publishedAt\}[^>]*missing="发布时间未证明"[^>]*className="erp-dev-latest-version-published-at"/u)
   assert.match(versionPage, /operationDetail[.]updatedAt/u)
   assert.match(versionPage, /erp-dev-operation-history-time/u)
   assert.match(versionPage, /erp-dev-operation-detail-time/u)
@@ -89,12 +90,12 @@ test('version decisions and target evidence remain source-backed', () => {
   assert.match(versionPage, /aria-label="当前发布结论与下一步"/u)
   assert.match(versionPage, /boundaries[?][.]releaseDispatchAllowed/u)
   assert.doesNotMatch(versionPage, /submitRelease|setReleaseModalOpen/u)
-  assert.match(versionPage, /className="erp-dev-version-target-context">\s*<AppSelect\b[^>]*label="部署环境"[^>]*\/>\s*<SupplementalHelp\s+label="数据保留方式"/u)
-  assert.match(versionPage, /data-kind="local"/u)
-  assert.match(versionPage, /data-kind="release"/u)
-  assert.match(versionPage, /data-kind="target"/u)
-  assert.match(versionPage, /data-kind="public-entry"/u)
-  assert.match(versionPage, /selectedTargetDefinition[.]dataBoundary/u)
+  assert.match(versionPage, /className="erp-dev-version-target-context">\s*<AppSelect\b[^>]*label="部署环境"[^>]*\/>\s*<SupplementalHelp\s+toolbar\s+label="数据保留方式"\s+content=\{selectedTargetDefinition\.dataBoundary\}/u)
+  const statusRows = overview.match(/title: '发布状态',\s*rows: \[([\s\S]*?)\n\s*\],/u)?.[1]
+  assert.ok(statusRows)
+  assert.deepEqual([...statusRows.matchAll(/key: '([^']+)'/gu)].map((match) => match[1]), ['local', 'release', 'target', 'public-entry'])
+  assert.match(overview, /visible\.map\(\(row\) => \(\s*<tr className="erp-dev-version-fact" data-kind=\{row\.key\}/u)
+  assert.match(overview, /<th scope="row">\{row\.label\}<\/th>\s*<td>\{row\.evidence\}<\/td>\s*<td><Tag[^>]*>\{row\.status\}<\/Tag><\/td>/u)
   assert.doesNotMatch(
     versionPage,
     /erp-dev-version-target-selector__boundaries/u
@@ -134,7 +135,9 @@ test('operation detail separates release artifacts from target deployment metric
 test('operation history filters expose high-value dimensions', () => {
   assert.match(versionPage, /role="search"/u)
   assert.match(versionPage, /筛选发布与部署记录/u)
-  assert.match(versionPage, />结果</u)
+  assert.match(versionPage, /<FixedFilterPicker\s+label="结果"/u)
+  assert.match(versionPage, /aria-controls=\{VERSION_ARTIFACTS_ID\}\s+aria-label="搜索版本或提交"/u)
+  assert.match(versionPage, /id=\{VERSION_ARTIFACTS_ID\}/u)
   assert.match(versionPage, /<FixedFilterPicker\s+label="动作"\s+emptyValue=\{DEV_VERSION_CENTER_HISTORY_FILTER_ALL\}\s+emptyLabel="全部动作"/u)
   assert.match(versionPage, /<FixedFilterPicker\s+label="记录归属"\s+value=/u)
   assert.match(versionPage, /value=\{operationHistoryFilters\.target\}/u)

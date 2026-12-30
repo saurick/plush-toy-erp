@@ -1,6 +1,9 @@
 import { createPortal } from 'react-dom'
 import { useId, useLayoutEffect, useRef } from 'react'
 import { Checkbox, Space, Tag, Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
+import AppPagination from '@/common/components/pagination/AppPagination.jsx'
+import { useWorkbenchTablePage } from '../../config/devPagination.mjs'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import SearchInput from '@/common/components/SearchInput'
 import { configRecordRow, CustomerConfigRecord } from './CustomerConfigRecord.jsx'
@@ -29,7 +32,12 @@ export function DiffPanel({ rows, baseline, route, baselineSelect, controlsHost,
   const visibleRows = rows.filter((row) => row.key === selectedField || matches(row) && (
     fieldScope === 'changes' ? row.difference !== 'same' : !filterActive || row.overridden
   ))
-  const current = visibleRows.find((row) => row.key === openKey)
+  const { pagination, pageRows, scrollRef } = useWorkbenchTablePage(
+    visibleRows,
+    [route.overview?.customerKey, route.baselineKey, fieldQuery, fieldScope, selectedField],
+    visibleRows.findIndex((row) => row.key === (selectedField || picked))
+  )
+  const current = pageRows.find((row) => row.key === openKey)
   const baselineColumn = baseline ? '基线配置值' : DEFAULT_VALUE_COLUMN
   useLayoutEffect(() => {
     if (!selectedField) return
@@ -38,6 +46,7 @@ export function DiffPanel({ rows, baseline, route, baselineSelect, controlsHost,
   }, [selectedField, fieldQuery, fieldScope])
   const locationHelp = (
     <SupplementalHelp
+      toolbar={compact}
       label={CONFIG_FIELD_KEY_LABEL}
       title="怎么按字段键核对配置"
       placement="bottomLeft"
@@ -53,6 +62,7 @@ export function DiffPanel({ rows, baseline, route, baselineSelect, controlsHost,
   )
   const valueHelp = (
     <SupplementalHelp
+      toolbar={compact}
       label="字段取值"
       title="怎么看这两列取值"
       placement="bottomLeft"
@@ -79,6 +89,7 @@ export function DiffPanel({ rows, baseline, route, baselineSelect, controlsHost,
             只看客户单独设置
           </Checkbox>
           <SupplementalHelp
+            toolbar
             label="客户单独设置"
             placement="bottomRight"
             content={<p>勾选后只显示为客户明确设置过的字段，值和系统默认一样也会显示。取消勾选可查看全部字段，包括沿用系统默认的项。</p>}
@@ -88,20 +99,16 @@ export function DiffPanel({ rows, baseline, route, baselineSelect, controlsHost,
       <Checkbox checked={fieldScope === 'changes'} onChange={(event) => selectScope(event.target.checked ? 'changes' : 'all')}>
         仅查看差异
       </Checkbox>
-      <Text type="secondary" role="status">
-        显示 {visibleRows.length} 项 · 全部字段差异 {changedCount} 项
-      </Text>
       {compact ? valueHelp : null}
       {compact ? locationHelp : null}
     </WorkbenchToolbar>
   )
   const table = (
-    <div className="erp-dev-tool-table-wrap">
-      <table
+    <div ref={scrollRef} className="erp-dev-tool-table-wrap erp-dev-tool-table-wrap--paged">
+      <AppReadTable
         id={tableId}
         role="table"
         className="erp-dev-tool-table erp-dev-customer-review-table erp-dev-customer-fields"
-        data-table-lines="appearance"
         data-layout={compact ? 'compact' : undefined}
         aria-label="配置字段及影响"
       >
@@ -125,7 +132,7 @@ export function DiffPanel({ rows, baseline, route, baselineSelect, controlsHost,
           </tr>
         </thead>
         <tbody>
-          {visibleRows.map((row) => (
+          {pageRows.map((row) => (
             <tr
               role="row"
               key={row.key}
@@ -161,12 +168,30 @@ export function DiffPanel({ rows, baseline, route, baselineSelect, controlsHost,
             </tr>
           ))}
         </tbody>
-      </table>
-      <CustomerConfigRecord title={current?.label} onClose={onClose}>
-        {current && <CustomerFieldDetail key={current.key} row={current} baselineColumn={baselineColumn} />}
-      </CustomerConfigRecord>
+      </AppReadTable>
       {visibleRows.length ? null : <p role="status">没有符合当前条件的配置字段。</p>}
     </div>
   )
-  return <>{controlsHost && createPortal(controls, controlsHost)}{table}</>
+  return (
+    <>
+      {controlsHost && createPortal(controls, controlsHost)}
+      <Text type="secondary" role="status">
+        显示 {visibleRows.length} 项 · 全部字段差异 {changedCount} 项
+      </Text>
+      {table}
+      {visibleRows.length > 0 && (
+        <AppPagination
+          aria-label="配置字段分页"
+          {...pagination}
+          onChange={(page, size) => {
+            onClose()
+            pagination.onChange(page, size)
+          }}
+        />
+      )}
+      <CustomerConfigRecord title={current?.label} onClose={onClose}>
+        {current && <CustomerFieldDetail key={current.key} row={current} baselineColumn={baselineColumn} />}
+      </CustomerConfigRecord>
+    </>
+  )
 }

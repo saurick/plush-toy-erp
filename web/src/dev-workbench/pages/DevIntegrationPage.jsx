@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ApiOutlined, DownloadOutlined, NodeIndexOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
+import { ApiOutlined, DownloadOutlined, NodeIndexOutlined } from '@ant-design/icons'
 import { Button, Space, Tag, Typography } from 'antd'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
@@ -22,7 +22,7 @@ import { BusinessDataTable, BusinessOperationPanel } from '@/erp/components/busi
 import { recordDetailRow } from '@/erp/components/business-list/RecordDetailLayout.jsx'
 import DevPageHeader, { DevPageRefresh } from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
-import { WorkbenchEmpty, WorkbenchSection, WorkbenchSectionHeading, WorkbenchSurface, useWorkbenchPanelFocus, useWorkbenchListGroups } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchEmpty, WorkbenchSection, WorkbenchSurface, useWorkbenchPanelFocus, useWorkbenchListGroups } from '../components/WorkbenchPattern.jsx'
 import DevIntegrationGuide from '../components/DevIntegrationGuide.jsx'
 
 import DevProjectGraphView from '../components/DevProjectGraphView.jsx'
@@ -33,7 +33,6 @@ import DevRPCContractReview from '../components/DevRPCContractReview.jsx'
 import { DevIntegrationAccess } from '../components/DevIntegrationRelationships.jsx'
 import { IntegrationRelations, ScenarioOperations } from '../components/DevIntegrationOperationLinks.jsx'
 import { operationByMethod, sequenceType } from '../config/devIntegrationOperations.mjs'
-import { resolveDevWorkspaceTool } from '../config/devWorkspaceTools.mjs'
 import { buildIntegrationDomainSelectOptions } from '../config/devCatalogSelectOptions.mjs'
 import { integrationDetailViews, parseIntegrationSearch, sequenceLabels } from '../config/devIntegrationQuery.mjs'
 import { readPermissionRelationshipSnapshot } from '../config/devPermissionRelationshipApi.mjs'
@@ -52,7 +51,6 @@ import {
 import '../styles/dev-integration.css'
 import { RpcInspection } from '../config/rpcInspection.generated.mjs'
 import DevIntegrationDomainFilter from '../components/DevIntegrationDomainFilter.jsx'
-import { useDevTestingMobileNavigation } from '../components/DevTestingMobileNavigation.jsx'
 
 const DevIntegrationArchitecture = lazy(() => import('../components/DevIntegrationArchitecture.jsx'))
 const DevIntegrationSequence = lazy(() => import('../components/DevIntegrationSequence.jsx'))
@@ -90,6 +88,7 @@ function SequenceFilterLabel() {
     <Space size={0} align="center">
       时序
       <SupplementalHelp
+        toolbar
         label="时序筛选"
         content={(
           <Space direction="vertical" size={6}>
@@ -110,7 +109,6 @@ export default function DevIntegrationPage() {
   const [params, setParams] = useSearchParams()
   const inventorySurface = useRef(null)
   useWorkbenchListGroups(inventorySurface)
-  const { menuTrigger, menuPanel } = useDevTestingMobileNavigation()
   const reportContractFocus = useWorkbenchPanelFocus()
   const drawerPanel = useRef(null)
   const detailMethod = useRef('')
@@ -370,16 +368,9 @@ export default function DevIntegrationPage() {
   return (
     <div className="erp-dev-workspace-page erp-dev-tool-page erp-dev-integration">
       <DevPageNav />
-      {readingChanges && menuPanel}
       <DevPageHeader
         className="erp-dev-integration__header"
-        title={readingChanges ? (
-          <Space align="center" size={10}>
-            {menuTrigger}
-            <SafetyCertificateOutlined aria-hidden="true" />
-            <Typography.Title level={1}>{resolveDevWorkspaceTool(location.pathname, location.search).tool.label}</Typography.Title>
-          </Space>
-        ) : <Typography.Title level={1}>{DEV_INTEGRATION_TITLE}</Typography.Title>}
+        title={<Typography.Title level={1}>{DEV_INTEGRATION_TITLE}</Typography.Title>}
         showSharedReadingReturn={!readingMethodFromDiagram}
       >
         {query.view === 'inventory' ? (
@@ -433,50 +424,46 @@ export default function DevIntegrationPage() {
                           <ToolbarButton icon={<DownloadOutlined aria-hidden="true" />} onClick={exportInventory} disabled={filtered.length === 0}>导出目录</ToolbarButton>
                         )}
                         commandSummary={(
-                          <>
-                            <WorkbenchSectionHeading
-                              title={<span aria-live="polite">接口清单 · {filtered.length} 项</span>}
-                              description={(
-                                <div className="erp-dev-integration__source" role="group" aria-label="权限来源">
-                                  {permissionState.loading ? <span>正在读取登记开发库的权限关联。</span> : null}
-                                  {permissionState.error ? <span role="alert">权限关联读取失败，当前不能判断是否已登记。</span> : null}
-                                  {permissionState.data ? <DevTimestamp value={permissionState.data.readAt} action="权限登记读取于" /> : null}
-                                </div>
-                              )}
-                            />
-                            <div className="erp-dev-integration__filters erp-dev-integration__filter-controls">
-                              <div className="erp-dev-integration__filter erp-dev-integration__filter--search">
-                                <label htmlFor="integration-search">搜索</label>
-                                <SearchInput
-                                  id="integration-search"
-                                  aria-label="搜索接口名称、方法名或用途"
-                                  placeholder="搜接口或方法"
-                                  allowClear
-                                  value={query.q}
-                                  onSearch={(q) => updateFilters({ q }, true)}
-                                />
-                              </div>
-                              <DevIntegrationDomainFilter
-                                groups={domainOptions}
-                                value={query.domain}
-                                onChange={(domain) => updateFilters({ domain })}
+                          <div className="erp-dev-integration__filters erp-dev-integration__filter-controls">
+                            <div className="erp-dev-integration__filter erp-dev-integration__filter--search">
+                              <label htmlFor="integration-search">搜索</label>
+                              <SearchInput
+                                id="integration-search"
+                                aria-label="搜索接口名称、方法名或用途"
+                                placeholder="搜接口或方法"
+                                allowClear
+                                value={query.q}
+                                onSearch={(q) => updateFilters({ q }, true)}
                               />
-                              <FilterChipGroup
-                                label={<SequenceFilterLabel />}
-                                aria-label="时序"
-                                labelPlacement="inline"
-                                options={Object.entries(sequenceLabels).map(([value, label]) => ({
-                                  value, label, count: value === 'all' ? matches.length : byTiming[value]?.length || 0,
-                                }))}
-                                value={query.timing}
-                                onChange={(timing) => updateFilters({ timing: timing === 'all' ? '' : timing })}
-                              />
-                              {query.domain || query.q || query.timing !== 'all' ? <ToolbarButton aria-label="重置筛选" onClick={clearFilters}>重置</ToolbarButton> : null}
                             </div>
-                          </>
+                            <DevIntegrationDomainFilter
+                              groups={domainOptions}
+                              value={query.domain}
+                              onChange={(domain) => updateFilters({ domain })}
+                            />
+                            <FilterChipGroup
+                              label={<SequenceFilterLabel />}
+                              aria-label="时序"
+                              labelPlacement="inline"
+                              options={Object.entries(sequenceLabels).map(([value, label]) => ({
+                                value, label, count: value === 'all' ? matches.length : byTiming[value]?.length || 0,
+                              }))}
+                              value={query.timing}
+                              onChange={(timing) => updateFilters({ timing: timing === 'all' ? '' : timing })}
+                            />
+                            {query.domain || query.q || query.timing !== 'all' ? <ToolbarButton aria-label="重置筛选" onClick={clearFilters}>重置</ToolbarButton> : null}
+                          </div>
                         )}
                       />
                       <BusinessDataTable
+                        tableHeader={(
+                          <div className="erp-dev-integration__source" role="group" aria-label="权限来源">
+                            <span aria-live="polite">接口清单 · {filtered.length} 项</span>
+                            {permissionState.loading ? <span>正在读取登记开发库的权限关联。</span> : null}
+                            {permissionState.error ? <span role="alert">权限关联读取失败，当前不能判断是否已登记。</span> : null}
+                            {permissionState.data ? <DevTimestamp value={permissionState.data.readAt} action="权限登记读取于" /> : null}
+                          </div>
+                        )}
                         aria-label="接口清单"
                         rowKey="key"
                         rowClassName={(entry) => entry.key === selected?.key ? 'erp-dev-integration__row--selected' : ''}

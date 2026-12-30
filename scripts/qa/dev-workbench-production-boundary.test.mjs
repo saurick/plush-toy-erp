@@ -48,6 +48,7 @@ test("production artifact boundary: rejects DEV routes, styles and private paths
     "CI/CD 流程与原理",
     "质量门禁",
     "erp-dev-permission-relationships",
+    "virtual:plush-workbench-documents",
     "权限关系 / Effective Access",
     "customer-yoyoosun-private",
     "/Users/",

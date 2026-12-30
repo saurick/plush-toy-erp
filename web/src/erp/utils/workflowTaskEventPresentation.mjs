@@ -49,7 +49,7 @@ const EVENT_PRESENTATIONS = Object.freeze({
   urge_assignee: {
     marker: 'remind',
     categoryLabel: '责任流转',
-    label: '已催办指定处理人',
+    label: '已催办指定办理人',
     tone: 'warning',
   },
   escalate_to_pmc: {
@@ -67,7 +67,7 @@ const EVENT_PRESENTATIONS = Object.freeze({
   reassigned: {
     marker: 'transfer',
     categoryLabel: '责任流转',
-    label: '已转交处理人',
+    label: '已转交办理人',
     tone: 'info',
   },
   unassigned: {
@@ -279,7 +279,7 @@ export function buildWorkflowTaskResponsibilityItems(task = {}) {
     },
     {
       key: 'assignee',
-      label: '处理人',
+      label: '办理人',
       value: getWorkflowTaskAssigneeLabel(task),
     },
     {

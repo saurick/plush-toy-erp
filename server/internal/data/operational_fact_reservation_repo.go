@@ -49,7 +49,7 @@ func (r *operationalFactRepo) CreateStockReservationFromSalesOrder(ctx context.C
 		tx = nil
 		return replay, nil
 	}
-	if err := validateOperationalFactSKUAndLot(ctx, tx.client, biz.InventorySubjectProduct, resolved.ProductID, resolved.ProductSkuID, resolved.LotID); err != nil {
+	if err := validateOperationalFactSKUAndLot(ctx, tx.client, biz.InventorySubjectProduct, resolved.line.ProductID, resolved.line.ProductSkuID, resolved.LotID); err != nil {
 		return nil, err
 	}
 	if err := validateStockReservationSourceQuantity(ctx, tx.client, resolved); err != nil {
@@ -79,104 +79,6 @@ func (r *operationalFactRepo) CreateStockReservationFromSalesOrder(ctx context.C
 	}
 	tx = nil
 	return entStockReservationToBiz(row), nil
-}
-
-func (r *operationalFactRepo) CreateStockReservation(ctx context.Context, in *biz.StockReservationCreate) (*biz.StockReservation, error) {
-	if err := validateOperationalFactSKUAndLot(ctx, r.data.postgres, biz.InventorySubjectProduct, in.ProductID, in.ProductSkuID, in.LotID); err != nil {
-		return nil, err
-	}
-	if replay, found, err := findStockReservationReplay(ctx, r.data.postgres, in); err != nil || found {
-		return replay, err
-	}
-	tx, err := r.inv.beginInventoryDBTx(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer rollbackInventoryDBTx(ctx, tx, r.log)
-	if replay, found, err := findStockReservationReplay(ctx, tx.client, in); err != nil || found {
-		if err != nil {
-			return nil, err
-		}
-		if err := tx.sqlTx.Commit(); err != nil {
-			return nil, err
-		}
-		tx = nil
-		return replay, nil
-	}
-	if err := lockAndValidateStockReservationSource(ctx, tx, in); err != nil {
-		return nil, err
-	}
-	if replay, found, err := findStockReservationReplay(ctx, tx.client, in); err != nil || found {
-		if err != nil {
-			return nil, err
-		}
-		if err := tx.sqlTx.Commit(); err != nil {
-			return nil, err
-		}
-		tx = nil
-		return replay, nil
-	}
-	if err := validateStockReservationSourceQuantity(ctx, tx.client, in); err != nil {
-		return nil, err
-	}
-	if err := lockInventoryBalanceForReservation(ctx, tx, in); err != nil {
-		return nil, err
-	}
-	if err := ensureStockAvailableForReservation(ctx, tx.client, in); err != nil {
-		return nil, err
-	}
-	row, err := createStockReservationRow(ctx, tx.client, in)
-	if err != nil {
-		if ent.IsConstraintError(err) {
-			if rollbackErr := tx.sqlTx.Rollback(); rollbackErr != nil {
-				r.log.WithContext(ctx).Warnf("rollback reservation idempotency conflict failed err=%v", rollbackErr)
-			}
-			tx = nil
-			if replay, found, replayErr := findStockReservationReplay(ctx, r.data.postgres, in); replayErr != nil || found {
-				return replay, replayErr
-			}
-		}
-		return nil, err
-	}
-	if err := tx.sqlTx.Commit(); err != nil {
-		return nil, err
-	}
-	tx = nil
-	return entStockReservationToBiz(row), nil
-}
-
-func findStockReservationReplay(ctx context.Context, client *ent.Client, in *biz.StockReservationCreate) (*biz.StockReservation, bool, error) {
-	row, err := client.StockReservation.Query().
-		Where(stockreservation.IdempotencyKey(in.IdempotencyKey)).
-		Only(ctx)
-	if err != nil {
-		if ent.IsNotFound(err) {
-			return nil, false, nil
-		}
-		return nil, false, err
-	}
-	if !stockReservationMatchesCreate(row, in) {
-		return nil, true, biz.ErrIdempotencyConflict
-	}
-	return entStockReservationToBiz(row), true, nil
-}
-
-func stockReservationMatchesCreate(row *ent.StockReservation, in *biz.StockReservationCreate) bool {
-	if row == nil || in == nil {
-		return false
-	}
-	return row.ReservationNo == in.ReservationNo &&
-		sameOptionalInt(row.SalesOrderID, in.SalesOrderID) &&
-		sameOptionalInt(row.SalesOrderItemID, in.SalesOrderItemID) &&
-		row.ProductID == in.ProductID &&
-		sameOptionalInt(row.ProductSkuID, in.ProductSkuID) &&
-		row.WarehouseID == in.WarehouseID &&
-		row.UnitID == in.UnitID &&
-		sameOptionalInt(row.LotID, in.LotID) &&
-		row.Quantity.Cmp(in.Quantity) == 0 &&
-		row.IdempotencyKey == in.IdempotencyKey &&
-		sameIdempotencyIntentTime(row.ReservedAtSpecified, row.ReservedAt, in.ReservedAtSpecified, in.ReservedAt) &&
-		sameOptionalString(row.Note, in.Note)
 }
 
 func findStockReservationFromSalesOrderReplay(ctx context.Context, client *ent.Client, in *biz.StockReservationFromSalesOrderCreate) (*biz.StockReservation, bool, error) {
@@ -213,16 +115,16 @@ func stockReservationMatchesFromSalesOrderCreate(row *ent.StockReservation, in *
 		sameOptionalString(row.Note, in.Note)
 }
 
-func createStockReservationRow(ctx context.Context, client *ent.Client, in *biz.StockReservationCreate) (*ent.StockReservation, error) {
+func createStockReservationRow(ctx context.Context, client *ent.Client, in *resolvedReservation) (*ent.StockReservation, error) {
 	return client.StockReservation.Create().
 		SetReservationNo(in.ReservationNo).
 		SetStatus(biz.StockReservationStatusActive).
-		SetNillableSalesOrderID(in.SalesOrderID).
-		SetNillableSalesOrderItemID(in.SalesOrderItemID).
-		SetProductID(in.ProductID).
-		SetNillableProductSkuID(in.ProductSkuID).
+		SetSalesOrderID(in.SalesOrderID).
+		SetSalesOrderItemID(in.SalesOrderItemID).
+		SetProductID(in.line.ProductID).
+		SetNillableProductSkuID(in.line.ProductSkuID).
 		SetWarehouseID(in.WarehouseID).
-		SetUnitID(in.UnitID).
+		SetUnitID(in.line.UnitID).
 		SetNillableLotID(in.LotID).
 		SetQuantity(in.Quantity).
 		SetIdempotencyKey(in.IdempotencyKey).
@@ -232,15 +134,22 @@ func createStockReservationRow(ctx context.Context, client *ent.Client, in *biz.
 		Save(ctx)
 }
 
-func lockInventoryBalanceForReservation(ctx context.Context, tx *inventoryDBTx, in *biz.StockReservationCreate) error {
+func lockInventoryBalanceForReservation(ctx context.Context, tx *inventoryDBTx, in *resolvedReservation) error {
 	if tx == nil || in == nil {
 		return nil
 	}
-	if in.LotID != nil {
-		if err := lockInventoryLots(ctx, tx, []int{*in.LotID}); err != nil {
+	if err := lockActiveReservationLot(ctx, tx, in.LotID); err != nil {
+		return err
+	}
+	return lockInventoryBalanceRow(ctx, tx, in.balanceKey())
+}
+
+func lockActiveReservationLot(ctx context.Context, tx *inventoryDBTx, lotID *int) error {
+	if lotID != nil {
+		if err := lockInventoryLots(ctx, tx, []int{*lotID}); err != nil {
 			return err
 		}
-		lot, err := tx.client.InventoryLot.Get(ctx, *in.LotID)
+		lot, err := tx.client.InventoryLot.Get(ctx, *lotID)
 		if err != nil {
 			return err
 		}
@@ -249,57 +158,10 @@ func lockInventoryBalanceForReservation(ctx context.Context, tx *inventoryDBTx, 
 		}
 	}
 
-	return lockInventoryBalanceRow(ctx, tx, biz.InventoryBalanceKey{
-		SubjectType:  biz.InventorySubjectProduct,
-		SubjectID:    in.ProductID,
-		ProductSkuID: in.ProductSkuID,
-		WarehouseID:  in.WarehouseID,
-		LotID:        in.LotID,
-		UnitID:       in.UnitID,
-	})
-}
-
-func lockAndValidateStockReservationSource(ctx context.Context, tx *inventoryDBTx, in *biz.StockReservationCreate) error {
-	if in.SalesOrderID == nil && in.SalesOrderItemID == nil {
-		return nil
-	}
-	if in.SalesOrderID == nil || in.SalesOrderItemID == nil {
-		return biz.ErrStockReservationSourceMismatch
-	}
-	if err := lockOperationalFactRow(ctx, tx, "sales_orders", *in.SalesOrderID, biz.ErrStockReservationSourceMismatch); err != nil {
-		return err
-	}
-	if err := lockOperationalFactRow(ctx, tx, "sales_order_items", *in.SalesOrderItemID, biz.ErrStockReservationSourceMismatch); err != nil {
-		return err
-	}
-	order, err := tx.client.SalesOrder.Get(ctx, *in.SalesOrderID)
-	if err != nil {
-		if ent.IsNotFound(err) {
-			return biz.ErrStockReservationSourceMismatch
-		}
-		return err
-	}
-	if order.LifecycleStatus != biz.SalesOrderStatusActive {
-		return biz.ErrShipmentOrderNotActive
-	}
-	item, err := tx.client.SalesOrderItem.Get(ctx, *in.SalesOrderItemID)
-	if err != nil {
-		if ent.IsNotFound(err) {
-			return biz.ErrStockReservationSourceMismatch
-		}
-		return err
-	}
-	if item.SalesOrderID != order.ID ||
-		item.LineStatus != biz.SalesOrderItemStatusOpen ||
-		item.ProductID != in.ProductID ||
-		!sameOptionalInt(item.ProductSkuID, in.ProductSkuID) ||
-		item.UnitID != in.UnitID {
-		return biz.ErrStockReservationSourceMismatch
-	}
 	return nil
 }
 
-func lockAndResolveStockReservationSalesOrderSource(ctx context.Context, tx *inventoryDBTx, in *biz.StockReservationFromSalesOrderCreate) (*biz.StockReservationCreate, error) {
+func lockAndResolveStockReservationSalesOrderSource(ctx context.Context, tx *inventoryDBTx, in *biz.StockReservationFromSalesOrderCreate) (*resolvedReservation, error) {
 	if tx == nil || in == nil || in.SalesOrderID <= 0 || in.SalesOrderItemID <= 0 {
 		return nil, biz.ErrStockReservationSourceMismatch
 	}
@@ -329,36 +191,20 @@ func lockAndResolveStockReservationSalesOrderSource(ctx context.Context, tx *inv
 	if item.ProductID <= 0 || item.SalesOrderID != order.ID || item.LineStatus != biz.SalesOrderItemStatusOpen {
 		return nil, biz.ErrStockReservationSourceMismatch
 	}
-	orderID := order.ID
-	itemID := item.ID
-	return &biz.StockReservationCreate{
-		ReservationNo:       in.ReservationNo,
-		SalesOrderID:        &orderID,
-		SalesOrderItemID:    &itemID,
-		ProductID:           item.ProductID,
-		ProductSkuID:        item.ProductSkuID,
-		WarehouseID:         in.WarehouseID,
-		UnitID:              item.UnitID,
-		LotID:               in.LotID,
-		Quantity:            in.Quantity,
-		IdempotencyKey:      in.IdempotencyKey,
-		ReservedAt:          in.ReservedAt,
-		ReservedAtSpecified: in.ReservedAtSpecified,
-		Note:                in.Note,
-	}, nil
+	return &resolvedReservation{StockReservationFromSalesOrderCreate: *in, line: item}, nil
 }
 
-func validateStockReservationSourceQuantity(ctx context.Context, client *ent.Client, in *biz.StockReservationCreate) error {
-	if in.SalesOrderItemID == nil {
-		return nil
-	}
-	item, err := client.SalesOrderItem.Get(ctx, *in.SalesOrderItemID)
-	if err != nil {
-		if ent.IsNotFound(err) {
-			return biz.ErrStockReservationSourceMismatch
-		}
-		return err
-	}
+type resolvedReservation struct {
+	biz.StockReservationFromSalesOrderCreate
+	line *ent.SalesOrderItem
+}
+
+func (in *resolvedReservation) balanceKey() biz.InventoryBalanceKey {
+	return biz.InventoryBalanceKey{SubjectType: biz.InventorySubjectProduct, SubjectID: in.line.ProductID, ProductSkuID: in.line.ProductSkuID, WarehouseID: in.WarehouseID, LotID: in.LotID, UnitID: in.line.UnitID}
+}
+
+func validateStockReservationSourceQuantity(ctx context.Context, client *ent.Client, in *resolvedReservation) error {
+	item := in.line
 	active, err := client.StockReservation.Query().
 		Where(
 			stockreservation.SalesOrderItemID(item.ID),
@@ -548,22 +394,15 @@ func (r *operationalFactRepo) releaseStockReservation(ctx context.Context, id in
 	return entStockReservationToBiz(row), nil
 }
 
-func ensureStockAvailableForReservation(ctx context.Context, client *ent.Client, in *biz.StockReservationCreate) error {
-	balance, err := getInventoryBalance(ctx, client.InventoryBalance.Query(), biz.InventoryBalanceKey{
-		SubjectType:  biz.InventorySubjectProduct,
-		SubjectID:    in.ProductID,
-		ProductSkuID: in.ProductSkuID,
-		WarehouseID:  in.WarehouseID,
-		LotID:        in.LotID,
-		UnitID:       in.UnitID,
-	})
+func ensureStockAvailableForReservation(ctx context.Context, client *ent.Client, in *resolvedReservation) error {
+	balance, err := getInventoryBalance(ctx, client.InventoryBalance.Query(), in.balanceKey())
 	if err != nil {
 		if ent.IsNotFound(err) {
 			return biz.ErrInventoryInsufficientStock
 		}
 		return err
 	}
-	active, err := queryActiveStockReservations(ctx, client, in.ProductID, in.ProductSkuID, in.WarehouseID, in.UnitID, in.LotID)
+	active, err := queryActiveStockReservations(ctx, client, in.line.ProductID, in.line.ProductSkuID, in.WarehouseID, in.line.UnitID, in.LotID)
 	if err != nil {
 		return err
 	}

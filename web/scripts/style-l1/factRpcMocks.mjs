@@ -23,6 +23,7 @@ import { purchaseReceiptMutationSignature } from '../../src/erp/utils/purchaseRe
 import {
   delay,
   stylePaginatedRpcData,
+  fulfillStyleRpc,
   styleRpcResult,
   unsupportedRpcMethod,
 } from './rpcMockResult.mjs'
@@ -1465,15 +1466,7 @@ export async function installFactRpcMocks(page, context) {
         break
     }
 
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
 
   const purchaseReceiptItem = {
@@ -1937,15 +1930,7 @@ export async function installFactRpcMocks(page, context) {
         break
     }
 
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
 
   await page.route('**/rpc/inventory', async (route) => {
@@ -2142,15 +2127,7 @@ stock_count: 1,
         break
     }
 
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
 
   const cloneWorkflowTask = (task) => JSON.parse(JSON.stringify(task))
@@ -2321,15 +2298,7 @@ stock_count: 1,
         break
     }
 
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
 
   await page.route('**/rpc/workflow', async (route) => {

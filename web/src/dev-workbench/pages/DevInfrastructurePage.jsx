@@ -20,12 +20,15 @@ import {
   WifiOutlined,
 } from '@ant-design/icons'
 import { Grid, Tag, Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import WorkbenchTopology from '../components/WorkbenchTopology.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
+import { DevRouteAction } from '../components/DevReadingNavigation.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import WorkbenchObject from '../components/WorkbenchObject.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
@@ -73,7 +76,7 @@ function Status({ text }) {
 
 function Matrix({ label, headings, rows, onRow }) {
   return (
-    <table aria-label={label} className="erp-infra-table" data-table-lines="appearance">
+    <AppReadTable aria-label={label} className="erp-infra-table">
       <thead>
         <tr>
           {headings.map((item) => (
@@ -94,7 +97,7 @@ function Matrix({ label, headings, rows, onRow }) {
           </tr>
         ))}
       </tbody>
-    </table>
+    </AppReadTable>
   )
 }
 
@@ -102,8 +105,21 @@ function TopologyPanel({ model, update, params }) {
   const { view, graph, selected, edges, scenario, affected } = model
   const [pathKey, setPathKey] = useState('')
   const path = edges.find(({ from, to }) => pathKey === `${from}:${to}`)
-  const { md } = Grid.useBreakpoint()
+  const { md, xl } = Grid.useBreakpoint()
+  const impact = params.get('format') === 'impact'
   const table = !md || params.get('format') === 'paths'
+  const formats = {
+    options: [
+      ...(md ? [{ value: 'graph', label: '拓扑图' }] : []),
+      { value: 'paths', label: '路径表' },
+      { value: 'impact', label: '故障影响' },
+    ],
+    value: impact ? 'impact' : table ? 'paths' : 'graph',
+    onChange: (format) => {
+      setPathKey('')
+      update({ format })
+    },
+  }
   const nodeLink = (id) => (
     <ToolbarButton key={id} onClick={() => { setPathKey(''); update({ node: id }) }}>
       {infrastructureNodes[id].label}
@@ -116,20 +132,11 @@ function TopologyPanel({ model, update, params }) {
       <WorkbenchObject
         controls={(
           <WorkbenchToolbar
-            tools={
-              md && (
-                <Segmented
-                  aria-label="阅读方式"
-                  options={[
-                    { value: 'graph', label: '拓扑图' },
-                    { value: 'paths', label: '路径表' },
-                  ]}
-                  value={table ? 'paths' : 'graph'}
-                  onChange={(value) => update({ format: value })}
-                />
-              )
-            }
+            tools={md && !xl
+              ? <FixedFilterPicker label="视图" {...formats} />
+              : <Segmented aria-label="阅读方式" {...formats} />}
           >
+            <Tag color="gold">设计推演</Tag>
             <FilterChipGroup
               aria-label="模拟场景"
               value={scenario.value}
@@ -138,7 +145,23 @@ function TopologyPanel({ model, update, params }) {
             />
           </WorkbenchToolbar>
         )}
-        footer={(
+        footer={!impact && <p aria-live="polite">{scenario.summary}</p>}
+        heading={table ? graph.title : '当前节点'}
+        label={item.label}
+        summary={<span className="erp-infra-detail">{item.description}</span>}
+        detail={(
+          <>
+            <h3>{item.label}</h3>
+            <p>{item.description}</p>
+            {edges.filter(({ from, to }) => from === selected || to === selected).map(({ from, to, label }) => (
+              <p key={from + to}>{nodeLink(from)} → {label} → {nodeLink(to)}</p>
+            ))}
+            <strong>{scenario.label}</strong>
+            <p>{scenario.summary}</p>
+          </>
+        )}
+      >
+        {impact ? (
           <section aria-label="故障影响推演">
             <div className="erp-infra-body" aria-live="polite">
               <span>{scenario.summary}</span>
@@ -164,23 +187,7 @@ function TopologyPanel({ model, update, params }) {
               />
             </div>
           </section>
-        )}
-        heading={table ? graph.title : '当前节点'}
-        label={item.label}
-        summary={<span className="erp-infra-detail">{item.description}</span>}
-        detail={(
-          <>
-            <h3>{item.label}</h3>
-            <p>{item.description}</p>
-            {edges.filter(({ from, to }) => from === selected || to === selected).map(({ from, to, label }) => (
-              <p key={from + to}>{nodeLink(from)} → {label} → {nodeLink(to)}</p>
-            ))}
-            <strong>{scenario.label}</strong>
-            <p>{scenario.summary}</p>
-          </>
-        )}
-      >
-        {table ? (
+        ) : table ? (
           <>
             <Matrix
               label="网络与存储路径"
@@ -237,18 +244,25 @@ function SecurityPanel({ params, update }) {
   return (
     <WorkbenchSection
       separate
-      title="外网准入推演"
-      tools={
-        <Segmented
-          value={denied ? 'denied' : 'passed'}
-          aria-label="网关判断"
-          options={[
-            { value: 'passed', label: '通过' },
-            { value: 'denied', label: '拒绝' },
-          ]}
-          onChange={(admission) => update({ admission })}
-        />
-      }
+      aria-label="外网准入推演"
+      controls={(
+        <WorkbenchToolbar
+          tools={<DevRouteAction to="/__dev/drill-recovery">查看目标环境实证 → 安全与恢复</DevRouteAction>}
+          view={(
+            <Segmented
+              value={denied ? 'denied' : 'passed'}
+              aria-label="网关判断"
+              options={[
+                { value: 'passed', label: '通过' },
+                { value: 'denied', label: '拒绝' },
+              ]}
+              onChange={(admission) => update({ admission })}
+            />
+          )}
+        >
+          <Tag color="gold">设计推演</Tag>
+        </WorkbenchToolbar>
+      )}
     >
       <div className="erp-infra-body" aria-live="polite">
         <strong>
@@ -281,20 +295,27 @@ function RecoveryPanel({ params, update }) {
   return (
     <WorkbenchSection
       separate
-      title="恢复点核验"
-      description="同一备份编号 · 仅模拟回执，不执行恢复"
-      tools={
-        <Segmented
-          aria-label="模拟回执"
-          value={paired ? 'paired' : 'missing'}
-          options={[
-            { value: 'missing', label: '缺附件回执' },
-            { value: 'paired', label: '回执齐全' },
-          ]}
-          onChange={(proof) => update({ proof })}
-        />
-      }
+      aria-label="恢复点核验"
+      controls={(
+        <WorkbenchToolbar
+          tools={<DevRouteAction to="/__dev/drill-recovery?view=backups">查看目标环境实证 → 安全与恢复</DevRouteAction>}
+          view={(
+            <Segmented
+              aria-label="模拟回执"
+              value={paired ? 'paired' : 'missing'}
+              options={[
+                { value: 'missing', label: '缺附件回执' },
+                { value: 'paired', label: '回执齐全' },
+              ]}
+              onChange={(proof) => update({ proof })}
+            />
+          )}
+        >
+          <Tag color="gold">设计推演</Tag>
+        </WorkbenchToolbar>
+      )}
     >
+      <span>同一备份编号 · 仅模拟回执，不执行恢复</span>
       <Matrix
         label="恢复模拟核对结果"
         headings={['核对对象', '检查依据', '模拟结果']}
@@ -360,13 +381,11 @@ export default function DevInfrastructurePage() {
             网络与存储
           </Typography.Title>
         }
-      >
-        <Tag color="gold">设计推演</Tag>
-      </DevPageHeader>
+      />
       <main className="erp-infra">
         {model.view === 'security' ? (
           <SecurityPanel params={params} update={update} />
-        ) : model.view === 'recovery' ? (
+        ) : model.view === 'backup' ? (
           <RecoveryPanel params={params} update={update} />
         ) : (
           <TopologyPanel model={model} params={params} update={update} />

@@ -1,4 +1,5 @@
 import { expect } from 'playwright/test'
+import { TASK_HANDLING_PAGE_SIZE, TASK_HANDLING_ROWS } from '../../src/dev-workbench/config/devTaskHandling.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 import { captureBusinessView } from './businessViewDetailAssertions.mjs'
 import { usageRow } from './devSampleUsageAssertions.mjs'
@@ -131,15 +132,21 @@ export function createDevPaginationScenarios({ assert, assertNoHorizontalOverflo
 
       await page.getByRole('link', { name: '岗位与任务', exact: true }).click()
       const taskPager = page.locator('.erp-dev-task-catalog .app-pagination')
-      await expect(taskPager.getByText(/^第 1-12 条 \/ 共 \d+ 条$/u)).toBeVisible()
-      await expect(taskPager.getByRole('combobox')).toHaveCount(0)
+      const size = TASK_HANDLING_PAGE_SIZE
+      const total = TASK_HANDLING_ROWS.length
+      assert(total > size, '岗位与任务需要跨页样例')
+      await expect(taskPager.getByText(`第 1-${size} 条 / 共 ${total} 条`, { exact: true })).toBeVisible()
+      await expect(taskPager.getByRole('combobox')).toHaveCount(1)
+      await expect(page.locator('.erp-dev-task-catalog tr[data-task-entry]')).toHaveCount(size)
       await captureBusinessView(page, taskPager, 'pagination-task-list', 1920, outputDir)
 
       await page.setViewportSize({ width: 390, height: 844 })
       await expect(taskPager.locator('.ant-pagination-simple-pager')).toBeVisible()
       assert(await taskPager.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
       await taskPager.getByRole('button', { name: '下一页', exact: true }).click()
-      await expect(taskPager.getByText(/^第 13-24 条 \/ 共 \d+ 条$/u)).toBeVisible()
+      const end = Math.min(2 * size, total)
+      await expect(taskPager.getByText(`第 ${size + 1}-${end} 条 / 共 ${total} 条`, { exact: true })).toBeVisible()
+      await expect(page.locator('.erp-dev-task-catalog tr[data-task-entry]')).toHaveCount(end - size)
     },
   }, {
     name: 'dev-ui-mobile-list-continuation',

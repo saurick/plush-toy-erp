@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react'
 import { Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { DevReferenceLink } from './DevReadingNavigation.jsx'
 import { ChangeFiles } from './DevChangeFiles.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
@@ -80,7 +81,7 @@ export default function DevProductCoreDecisionDiff({ comparison, viewed, fields,
     : groups
 
   return (
-    <table className="erp-dev-product-changes-version-diff" data-table-lines="appearance" aria-label="决定版本对比">
+    <AppReadTable className="erp-dev-product-changes-version-diff" aria-label="决定版本对比">
       <colgroup>
         <col className="erp-dev-product-changes-diff-label" />
         <col />
@@ -111,6 +112,6 @@ export default function DevProductCoreDecisionDiff({ comparison, viewed, fields,
           ))}
         </tbody>
       ))}
-    </table>
+    </AppReadTable>
   )
 }

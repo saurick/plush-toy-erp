@@ -4,6 +4,7 @@ import DevSimulationControls from './DevSimulationControls.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import FilterSelect from '@/common/components/select/FilterSelect.jsx'
 import AppTable from '@/common/components/table/AppTable'
+import { AppReadTable, AppMatrixTable } from '@/common/components/table/AppReadTable.jsx'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import AnchoredControlPopover, {
@@ -148,6 +149,63 @@ export function TableExample({ usageExample }) {
         />
       </div>
       <div><output aria-label="表格已选记录">已选 {keys.length} 条</output></div>
+    </div>
+  )
+}
+
+export function ReadTableExample() {
+  return (
+    <AppReadTable aria-label="材料对照示例">
+      <thead><tr><th scope="col">材料</th><th scope="col">编码</th><th scope="col">状态</th></tr></thead>
+      <tbody>
+        {MATERIALS.map(({ id, name, code, status }) => (
+          <tr key={id}>
+            <th scope="row">{name}</th><td>{code}</td><td>{STATUS.find((item) => item.value === status)?.label}</td>
+          </tr>
+        ))}
+      </tbody>
+    </AppReadTable>
+  )
+}
+
+const SAMPLE_SCENARIOS = ['正常办理', '无权限']
+const SAMPLE_CHECKS = [
+  { step: '收货', checks: ['核对到货数量', '拦截未授权收货'] },
+  { step: '检验', checks: ['核对检验结果', null] },
+]
+
+export function MatrixTableExample() {
+  const [selected, setSelected] = useState(null)
+  return (
+    <div className="erp-control-example-stack">
+      <AppMatrixTable aria-label="场景核对示例">
+        <thead><tr><th scope="col">环节</th>{SAMPLE_SCENARIOS.map((name) => <th scope="col" key={name}>{name}</th>)}</tr></thead>
+        <tbody>
+          {SAMPLE_CHECKS.map(({ step, checks }) => (
+            <tr key={step}>
+              <th scope="row">{step}</th>
+              {checks.map((evidence, index) => {
+                const label = `${step} · ${SAMPLE_SCENARIOS[index]}`
+                const status = evidence ? '已有记录' : '待补证据'
+                return (
+                  <td key={label}>
+                    <button
+                      type="button"
+                      data-matrix-action=""
+                      aria-label={`${label} · ${status}`}
+                      aria-pressed={selected?.label === label}
+                      onClick={() => setSelected({ label, evidence })}
+                    >
+                      {status}
+                    </button>
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </AppMatrixTable>
+      <output>{selected ? `${selected.label} · ${selected.evidence || '暂无执行记录'}` : '选择一个场景查看依据'}</output>
     </div>
   )
 }

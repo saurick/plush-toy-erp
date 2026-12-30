@@ -9,6 +9,7 @@ import {
   FinancePaymentStatus,
 } from '../../../common/consts/statuses.generated.mjs'
 import { listFinancePayments } from '../../api/operationalFactApi.mjs'
+import { createWorkCenterTablePagination, WORK_CENTER_DEFAULT_PAGE_SIZE } from '../../utils/workCenterPagination.mjs'
 import { unixSecondsToBusinessDate } from '../../utils/businessDate.mjs'
 import { applyBusinessColumnSorters } from '../../utils/moduleTableColumns.mjs'
 import {
@@ -30,7 +31,6 @@ import { paymentSourceReference } from '../finance/financePaymentPresentation.js
 import PaymentSummaryPeriodPicker from './PaymentSummaryPeriodPicker.jsx'
 
 const { RECEIPT, DISBURSEMENT } = FinancePaymentDirection
-const detailPageSize = 20
 const sortTooltip = {
   target: 'sorter-icon',
   placement: 'bottom',
@@ -55,7 +55,7 @@ const detailColumns = [
   },
 ]
 
-function usePostedPayments({ dateFrom, dateTo }, refreshRevision, group, page = 1) {
+function usePostedPayments({ dateFrom, dateTo }, refreshRevision, group, page, pageSize) {
   const [attempt, setAttempt] = useState(0)
   const [response, setResponse] = useState(null)
   const currency = group?.currency
@@ -69,15 +69,15 @@ function usePostedPayments({ dateFrom, dateTo }, refreshRevision, group, page = 
           ? {
               currency,
               direction,
-              limit: detailPageSize,
-              offset: (page - 1) * detailPageSize,
+              limit: pageSize,
+              offset: (page - 1) * pageSize,
             }
           : { include_totals: true, limit: 1 }),
       },
       refreshRevision,
       attempt,
     }),
-    [dateFrom, dateTo, direction, currency, page, refreshRevision, attempt]
+    [dateFrom, dateTo, direction, currency, page, pageSize, refreshRevision, attempt]
   )
   useEffect(() => {
     const controller = new AbortController()
@@ -120,17 +120,19 @@ function queryError(error, retry) {
 
 function PaymentDetailRows({ range, group, refreshRevision }) {
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(WORK_CENTER_DEFAULT_PAGE_SIZE)
   const { data, loading, error, retry } = usePostedPayments(
     range,
     refreshRevision,
     group,
-    page
+    page,
+    pageSize
   )
   useEffect(() => {
     if (!data) return
-    const lastPage = Math.max(1, Math.ceil(data.total / detailPageSize))
+    const lastPage = Math.max(1, Math.ceil(data.total / pageSize))
     if (page > lastPage) setPage(lastPage)
-  }, [data, page])
+  }, [data, page, pageSize])
   if (error) return queryError(error, retry)
   return (
     <Table
@@ -140,13 +142,15 @@ function PaymentDetailRows({ range, group, refreshRevision }) {
       dataSource={data?.payments || []}
       loading={loading}
       locale={{ emptyText: '没有符合条件的已入账记录' }}
-      pagination={{
+      pagination={createWorkCenterTablePagination({
         current: page,
-        pageSize: detailPageSize,
+        pageSize,
         total: data?.total ?? group.count,
-        showSizeChanger: false,
-        onChange: setPage,
-      }}
+        onChange: (nextPage, size) => {
+          setPage(nextPage)
+          setPageSize(size)
+        },
+      })}
     />
   )
 }
@@ -238,6 +242,7 @@ function PaymentPeriodTotals({ range, scope, refreshRevision, onShowAll }) {
             : '收付款明细'
         }
         open={Boolean(group)}
+        destroyOnHidden
         onCancel={() => setGroup(null)}
         focusTriggerAfterClose={false}
         afterOpenChange={(open) => {

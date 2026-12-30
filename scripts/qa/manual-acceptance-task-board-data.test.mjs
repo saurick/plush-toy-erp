@@ -11,8 +11,8 @@ const identity = {
   backendURL: "http://127.0.0.1:8300",
   databaseName: "plush_erp",
   datasetKey: "yoyoosun-manual-acceptance",
-  dataVersion: "2026.11.07-v9",
-  runId: "20261107-V9",
+  dataVersion: "2026.12.29-v10",
+  runId: "20261229-V10",
 };
 
 function input() {
@@ -51,25 +51,25 @@ function input() {
     ...identity,
     simulatedOnly: true,
     realCustomerImport: false,
-    prefix: "YS9",
-    anchorDate: "2026-11-07",
+    prefix: "YS10",
+    anchorDate: "2026-12-29",
     productImages: {
       records: Array.from({ length: 6 }, (_, i) => ({
         productId: i + 1,
         styleKey: `style-${i}`,
-        productCode: `YS9-CP-${i + 1}`,
+        productCode: `YS10-CP-${i + 1}`,
         attachmentId: i + 20,
       })),
     },
     referenceRecords: {
       salesOrders: Array.from({ length: 6 }, (_, i) => ({
         id: i + 10,
-        orderNo: `YS9-XD-00${i + 1}`,
+        orderNo: `YS10-XD-00${i + 1}`,
         items: [{ productId: i + 1 }],
       })),
       outsourcingOrders: Array.from({ length: 6 }, (_, i) => ({
         id: i + 40,
-        orderNo: `YS9-WW-00${i + 1}`,
+        orderNo: `YS10-WW-00${i + 1}`,
         items: [{ subjectId: i + 1, subjectType: "PRODUCT" }],
       })),
     },
@@ -203,11 +203,12 @@ test("a partially applied round can resume after its planned deadlines without r
   const args = input();
   const role = "sales";
   const round = { id: "20261127-LATE", anchorUnix: Date.UTC(2026, 10, 27) / 1000, accounts: [{ account: role, roles: [role] }] };
-  const nowSec = Date.UTC(2026, 11, 20) / 1000;
+  const nowSec = Date.UTC(2027, 0, 20) / 1000;
   const bytes = Buffer.from("test product image");
   const images = args.sourceReport.productImages.records;
   for (const image of images) image.sha256 = createHash("sha256").update(bytes).digest("hex");
   const { tasks } = buildManualAcceptanceDailyTaskBoard({ ...args, round });
+  assert.ok(tasks.every((task) => task.due_at < nowSec));
   const existing = new Map();
   const toTask = (task, id, due = task.due_at) => ({
     id,
@@ -330,7 +331,7 @@ test("a missing product image in a new task prevents every old-task retirement",
         payload: { description: params.description },
         source_type: params.source_type,
         source_id: params.source_id,
-        source_no: "YS9-XD-001",
+        source_no: "YS10-XD-001",
         task_status_key: "ready",
       };
       return { task: created };

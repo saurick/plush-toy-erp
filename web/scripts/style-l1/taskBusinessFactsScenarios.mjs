@@ -283,7 +283,7 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
     version: 5,
     discovery: { stage_key: 'production_schedule', assignee_name: '' },
   }
-  const product = { ...task.display_context.items[0], name: '云朵小熊', code: 'YS-261107V9', style_no: 'YS-261107V9' }
+  const product = { ...task.display_context.items[0], name: '云朵小熊', code: 'YS-261229V10', style_no: 'YS-261229V10' }
   task.display_context = { available: true, source_no: task.source_no, items: [product] }
   const pending = [
     ['成品入库', 'warehouse', '周明', 'finished_inbound'],

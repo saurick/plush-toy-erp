@@ -3,13 +3,75 @@ import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { assertBusinessListSurfaceSpacing } from './businessTableAssertions.mjs'
 import { assertStickyToolbarSurfaces } from './businessListStickyScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
-import { getBusinessDocumentTitle } from '../../src/erp/config/businessModules.mjs'
+import { getBusinessDocumentTitle, ORDER_TITLES } from '../../src/erp/config/businessModules.mjs'
 import { INVENTORY_VIEWS } from '../../src/common/consts/inventoryViews.mjs'
 import { WAREHOUSE_HANDLING_VIEWS } from '../../src/erp/utils/warehouseViews.mjs'
 import { createOutsourcingSummaryScenarios } from './outsourcingSummaryScenarios.mjs'
 
 export function createBusinessToolbarCompositionScenarios({ assert, assertNoHorizontalOverflow, customerRuntimeEffectiveSession, gotoScenarioPath, outputDir, path }) {
   const session = { ...customerRuntimeEffectiveSession, pages: [...new Set([...customerRuntimeEffectiveSession.pages, 'history-records'])] }
+  async function verifyOutsourcingReturn(page) {
+    const navigation = page.getByRole('tablist', { name: '委外订单内容分类' })
+    const workspace = page.locator('.erp-outsourcing-orders-page .erp-business-toolbar-workspace')
+    const body = workspace.locator('[data-business-view-panel="contracts"] tbody.ant-table-tbody')
+    const original = await body.elementHandle()
+    const search = workspace.locator('.erp-business-operation-panel__search input')
+    const input = await search.elementHandle()
+    for (const top of [0, 360]) {
+      await navigation.getByRole('tab', { name: '加工明细', exact: true }).click()
+      await workspace.locator('[data-business-view-panel="items"] tr[data-row-key]').first().waitFor()
+      await workspace.locator('.ant-spin-spinning:visible').waitFor({ state: 'hidden' })
+      assert.equal(await original.evaluate((node) => Boolean(node.closest('[hidden][inert]'))), true)
+      assert.equal(await workspace.getByRole('group', { name: '当前记录操作' }).count(), 0)
+      await page.locator('.erp-admin-content').evaluate((node, y) => { node.scrollTop = y }, top)
+      await waitForFiniteAnimations(page)
+      // 从点击前开始采样，不能只比较等待动画结束后的两张静态图。
+      await workspace.evaluate((root) => {
+        const box = (selector) => {
+          const rect = root.querySelector(selector)?.getBoundingClientRect()
+          return rect ? [rect.x, rect.y, rect.width, rect.height] : []
+        }
+        const sample = () => {
+          const header = box('[data-business-view-panel="contracts"]:not([hidden]) .ant-table-sticky-holder')
+          return {
+            controls: ['content-switch', 'search', 'filter'].flatMap((key) => box(`.erp-business-operation-panel__${key}`)),
+            header: header[1],
+            bottom: root.querySelector('.erp-business-operation-panel').getBoundingClientRect().bottom,
+            actions: root.querySelectorAll('.erp-business-selection-action-bar__compact-visible button').length,
+          }
+        }
+        window.__orderFrames = [sample()]
+        const tick = () => {
+          window.__orderFrames.push(sample())
+          window.__orderFrame = requestAnimationFrame(tick)
+        }
+        window.__orderFrame = requestAnimationFrame(tick)
+      })
+      await navigation.getByRole('tab', { name: getBusinessDocumentTitle('outsourcing_order'), exact: true }).click()
+      await body.waitFor()
+      await waitForFiniteAnimations(page)
+      const frames = await page.evaluate(() => {
+        cancelAnimationFrame(window.__orderFrame)
+        return window.__orderFrames
+      })
+      const orders = frames.filter((frame) => frame.header !== undefined)
+      assert.ok(orders.length > 1, '应采集订单出现后的连续帧')
+      for (const frame of frames) {
+        assert.equal(frame.controls.length, 12)
+        assert.ok(frame.controls.every((value, i) => Math.abs(value - frames[0].controls[i]) <= 1), '页签、搜索与筛选应保持原位')
+      }
+      for (const frame of orders) {
+        assert.ok(Math.abs(frame.header - orders.at(-1).header) <= 1, '订单表头首次可见即在最终位置')
+        if (top) assert.ok(Math.abs(frame.header - frame.bottom) <= 1, '吸顶表头紧贴操作栏')
+        assert.equal(frame.actions, orders.at(-1).actions, '操作按钮首帧已完成分组')
+      }
+      assert.equal(await search.evaluate((node, first) => node === first, input), true)
+      assert.equal(await body.evaluate((node, first) => node === first, original), true)
+      assert.equal(await workspace.locator('[data-table-scroll-toolbar]').count(), 1)
+    }
+    await input.dispose()
+    await original.dispose()
+  }
   async function inspect(page, label, width) {
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     const command = page.locator('.erp-business-operation-panel__command').first()
@@ -113,7 +175,28 @@ deviceScaleFactor: 2,
       themeMode,
       viewport: { width, height: 1080 },
       deviceScaleFactor: 2,
-      beforeNavigate: createOutsourcingSummaryScenarios({ assert, assertNoHorizontalOverflow, customerRuntimeEffectiveSession, outputDir })[0].beforeNavigate,
+      beforeNavigate: async (page) => {
+        await createOutsourcingSummaryScenarios({ assert, assertNoHorizontalOverflow, customerRuntimeEffectiveSession, outputDir })[0].beforeNavigate(page)
+        if (key !== 'light') return
+        const orders = Array.from({ length: 50 }, (_, index) => ({
+          id: index + 1,
+          outsourcing_order_no: `SIM-OUT-${index + 1}`,
+          supplier_id: 1,
+          supplier_snapshot: { name: '模拟加工厂' },
+          currency: 'CNY',
+          lifecycle_status: 'draft',
+          version: 1,
+          item_count: 4,
+          order_date: 1788883200,
+          updated_at: 1788883200,
+        }))
+        await page.route('**/rpc/outsourcing_order', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method !== 'list_outsourcing_orders') return route.fallback()
+          const result = styleRpcResult(stylePaginatedRpcData(orders, 'outsourcing_orders', params))
+          await route.fulfill({ json: { jsonrpc: '2.0', id, result } })
+        })
+      },
       verify: async (page) => {
         const entries = [
           { key: 'outsourcing', path: '/erp/purchase/processing-contracts', navigation: '委外订单内容分类', labels: [getBusinessDocumentTitle('outsourcing_order'), '加工明细'] },
@@ -134,11 +217,12 @@ deviceScaleFactor: 2,
             await page.locator('.erp-business-operation-panel__search input').first().waitFor()
             await waitForFiniteAnimations(page)
             await page.locator('.erp-admin-content').evaluate((node) => { node.scrollTop = 0 })
-            evidence.push(await assertBusinessListSurfaceSpacing(page, `${entry.key}-${label}-${key}`, { tableView: label !== '采购跟进' }))
+            evidence.push(await assertBusinessListSurfaceSpacing(page, `${entry.key}-${label}-${key}`))
             await assertStickyToolbarSurfaces(page)
             await assertNoHorizontalOverflow(page, `${entry.key}-${label}-${key}`)
           }
           if (['outsourcing', 'inbound', 'outbound'].includes(entry.key)) await page.screenshot({ path: path.join(outputDir, `list-spacing-${entry.key}-${key}.png`) })
+          if (entry.key === 'outsourcing' && key === 'light') await verifyOutsourcingReturn(page)
         }
         await writeFile(path.join(outputDir, `list-spacing-${key}.json`), JSON.stringify(evidence, null, 2))
       },
@@ -220,7 +304,7 @@ deviceScaleFactor: 2,
         assert.equal(await page.locator('.erp-business-operation-panel__content-switch').locator(picker).count(), 1)
         await page.locator('.ant-select').filter({ has: picker }).locator('.ant-select-selector').click()
         assert.equal(await picker.isEditable(), false)
-        await page.locator('.ant-select-dropdown:visible').getByText('销售订单', { exact: true }).click()
+        await page.locator('.ant-select-dropdown:visible').getByText(ORDER_TITLES.sales_order, { exact: true }).click()
         await page.locator('.ant-select-dropdown:visible').waitFor({ state: 'hidden' })
         await page.waitForFunction(() => new URL(location.href).searchParams.get('source') === 'sales_orders')
         assert.equal(await page.locator('.erp-business-operation-panel__primary').count(), 0, '历史记录没有新建动作')

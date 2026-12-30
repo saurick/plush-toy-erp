@@ -40,7 +40,7 @@ async function assertHelp(page, trigger) {
   return popup
 }
 
-async function assertFormulaLayout(page, popup) {
+async function assertFormulaLayout(page, popup, { requireFullyVisible = true } = {}) {
   const formula = popup.getByRole('group', { name: '计算口径', exact: true })
   assert.match(await formula.innerText(), /账面数量.*当前有效预留数量/su)
   const layout = await formula.evaluate((node) => {
@@ -57,10 +57,11 @@ async function assertFormulaLayout(page, popup) {
       hasBackground: getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)',
     }
   })
-  assert.deepEqual(layout, {
+  const { fullyVisible, ...geometry } = layout
+  if (requireFullyVisible) assert.equal(fullyVisible, true)
+  assert.deepEqual(geometry, {
     fullWidth: true,
     first: true,
-    fullyVisible: true,
     stacked: page.viewportSize().width <= 480,
     hasBackground: true,
   })
@@ -124,20 +125,37 @@ export function createSupplementalHelpScenarios({ customerRuntimeEffectiveSessio
         popup = await assertHelp(page, formula)
         await assertFormulaLayout(page, popup)
         await page.screenshot({ path: `${outputDir}/help-formula-desktop-4k.png` })
-        const scrollable = popup.locator('.erp-supplemental-help-content')
-        assert.ok(await scrollable.evaluate((node) => node.scrollHeight > node.clientHeight))
-        await formula.press('Tab')
-        assert.ok(await scrollable.evaluate((node) => node === document.activeElement))
-        await page.keyboard.press('End')
-        await page.waitForFunction(() => {
-          const focused = document.activeElement
-          return focused.scrollTop > 0 && focused.scrollHeight - focused.clientHeight - focused.scrollTop <= 2
-        })
         await assertLastFormulaDetail(page, popup)
-        await assertHelp(page, formula)
         await page.keyboard.press('Escape')
         await popup.waitFor({ state: 'hidden' })
-        assert.ok(await formula.evaluate((node) => node === document.activeElement))
+
+        // 窄矮视口使公式明细纵向排列，独立验证真实溢出后的键盘滚动。
+        const desktop = page.viewportSize()
+        try {
+          await page.setViewportSize({ width: 390, height: 420 })
+          await waitForFiniteAnimations(page)
+          await formula.evaluate((node) => node.scrollIntoView({ block: 'center', inline: 'nearest' }))
+          await formula.click()
+          popup = await assertHelp(page, formula)
+          await assertFormulaLayout(page, popup, { requireFullyVisible: false })
+          const scrollable = popup.locator('.erp-supplemental-help-content')
+          assert.ok(await scrollable.evaluate((node) => node.scrollHeight > node.clientHeight + 1))
+          await formula.press('Tab')
+          assert.ok(await scrollable.evaluate((node) => node === document.activeElement))
+          await page.keyboard.press('End')
+          await page.waitForFunction(() => {
+            const focused = document.activeElement
+            return focused.scrollTop > 0 && focused.scrollHeight - focused.clientHeight - focused.scrollTop <= 2
+          })
+          await assertLastFormulaDetail(page, popup)
+          await assertHelp(page, formula)
+          await page.keyboard.press('Escape')
+          await popup.waitFor({ state: 'hidden' })
+          assert.ok(await formula.evaluate((node) => node === document.activeElement))
+        } finally {
+          await page.setViewportSize(desktop)
+          await waitForFiniteAnimations(page)
+        }
         await stage.getByRole('button', { name: '在弹窗中查看', exact: true }).click()
         const dialog = page.getByRole('dialog', { name: '弹窗内的补充说明', exact: true })
         const inner = dialog.getByRole('button', { name: '查看弹窗备注说明', exact: true })
@@ -150,25 +168,21 @@ export function createSupplementalHelpScenarios({ customerRuntimeEffectiveSessio
         await page.keyboard.press('Escape')
         await dialog.waitFor({ state: 'hidden' })
         const pageTrigger = stage.locator('[data-sample-part="page-help"] .erp-supplemental-help-trigger')
+        await stage.getByRole('group', { name: '数据来源', exact: true }).getByText(/自动汇总采购交期/u).waitFor()
         await pageTrigger.click()
-        const hint = await assertHelp(page, pageTrigger)
-        await hint.getByRole('button', { name: '这页怎么用', exact: true }).click()
-        await hint.waitFor({ state: 'hidden' })
+        assert.equal(await pageTrigger.getAttribute('aria-haspopup'), 'dialog')
         const pageHelp = page.locator('.erp-business-page-help-modal[role="dialog"]')
         await pageHelp.waitFor()
         assert.equal(await pageHelp.locator('.erp-business-page-help__boundary').count(), 1)
         await pageHelp.getByRole('button', { name: '我知道了', exact: true }).click()
         await pageHelp.waitFor({ state: 'hidden' })
-        const queryHelp = stage.getByRole('button', { name: '查看系统操作记录页面说明' })
+        const queryHelp = stage.getByRole('button', { name: '查看操作审计日志页面说明' })
         await queryHelp.click()
-        const queryHint = await assertHelp(page, queryHelp)
-        await queryHint.getByRole('button', { name: '这页怎么用' }).click()
-        await queryHint.waitFor({ state: 'hidden' })
         await pageHelp.getByRole('table', { name: '变更前后对照示例' }).waitFor()
         await page.waitForFunction(() => Boolean(document.activeElement?.closest('.erp-business-page-help-modal')))
         await page.keyboard.press('Escape')
         await pageHelp.waitFor({ state: 'hidden' })
-        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '查看系统操作记录页面说明')
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '查看操作审计日志页面说明')
         assert.equal(await queryHelp.getAttribute('aria-expanded'), 'false')
         assert.equal(await stage.locator('.ant-alert-warning').isVisible(), true)
         assert.equal(await stage.getByLabel('演示备注', { exact: true }).inputValue(), '查看帮助时保留的草稿')

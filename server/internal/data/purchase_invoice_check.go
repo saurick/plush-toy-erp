@@ -28,7 +28,7 @@ func invoiceSnapshot(row *ent.PurchaseInvoiceCheck) (*biz.PurchaseInvoiceCheck, 
 	if result.Invoice == nil || len(result.Lines) == 0 {
 		return nil, biz.ErrPurchaseRecordConflict
 	}
-	return &biz.PurchaseInvoiceCheck{Revision: row.Revision, CreatedAt: row.CreatedAt.Unix(), CreatedBy: row.CreatedBy, Comparison: &result}, nil
+	return &biz.PurchaseInvoiceCheck{ReceiptID: row.ReceiptID, Revision: row.Revision, CreatedAt: row.CreatedAt.Unix(), CreatedBy: row.CreatedBy, Comparison: &result}, nil
 }
 
 func (r *inventoryRepo) PurchaseInvoiceCheck(ctx context.Context, id int, scope biz.WarehouseDataScope, actor, revision int, input *biz.PurchaseInvoiceInput, hash string) (out *biz.PurchaseInvoiceCheck, resultErr error) {
@@ -67,7 +67,7 @@ func (r *inventoryRepo) PurchaseInvoiceCheck(ctx context.Context, id int, scope 
 	if err != nil && !ent.IsNotFound(err) {
 		return nil, err
 	}
-	current := &biz.PurchaseInvoiceCheck{}
+	current := &biz.PurchaseInvoiceCheck{ReceiptID: id}
 	if last != nil {
 		current, err = invoiceSnapshot(last)
 		if err != nil {

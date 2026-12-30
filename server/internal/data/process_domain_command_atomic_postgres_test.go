@@ -387,11 +387,10 @@ func TestInventoryPostgresShipmentProcessCommandRollsBackSKUInventoryOnResultCon
 	if _, err := salesUC.ActivateSalesOrder(ctx, order.ID); err != nil {
 		t.Fatalf("activate shipment source sales order: %v", err)
 	}
-	reservation, err := operationalUC.CreateStockReservation(ctx, &biz.StockReservationCreate{
+	reservation, err := operationalUC.CreateStockReservationFromSalesOrder(ctx, &biz.StockReservationFromSalesOrderCreate{
 		ReservationNo: "RSV-ATOMIC-SHIP-" + fixtures.suffix,
-		SalesOrderID:  &order.ID, SalesOrderItemID: &orderItem.ID,
-		ProductID: fixtures.productID, ProductSkuID: &sku.ID,
-		WarehouseID: fixtures.productWarehouseID, UnitID: fixtures.unitID, Quantity: quantity,
+		SalesOrderID:  order.ID, SalesOrderItemID: orderItem.ID,
+		WarehouseID: fixtures.productWarehouseID, Quantity: quantity,
 		IdempotencyKey: "atomic-shipment-reservation/" + fixtures.suffix,
 	})
 	if err != nil {

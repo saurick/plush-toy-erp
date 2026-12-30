@@ -1,7 +1,70 @@
 import { PermissionLabel } from '../../common/consts/permissions.generated.mjs'
+import { materialStockCategoryLabel } from './warehouseClassification.mjs'
+import { purchaseInvoicePreferenceText } from './masterDataOrderView.mjs'
+import { BOM_STATUS_LABELS, SUPPLIER_TYPE_LABELS } from './masterDataLabels.mjs'
+import { masterAuditTargets } from './auditActionFilters.mjs'
 import { formatAdminIdentity } from './adminIdentity.mjs'
 import { getRoleDisplayName, normalizeRoleKey } from './roleKeys.mjs'
 import { positiveID } from './sourceDocumentValues.mjs'
+
+const masterFieldLabels = {
+  code: '编号',
+name: '名称',
+short_name: '简称',
+is_active: '启用状态',
+  default_payment_method: '默认付款方式',
+default_payment_term_days: '默认付款周期（天）',
+  tax_no: '税号（脱敏）',
+country_region: '国家或地区',
+default_delivery_recipient: '默认收货人',
+  default_delivery_phone: '默认收货电话（脱敏）',
+default_delivery_address: '默认收货地址',
+  supplier_type: '供应商类型',
+address: '供应商地址',
+default_invoice_required: '默认需要发票',
+  default_invoice_category: '默认发票类别',
+supplier_id: '供应商编号',
+supplier_item_no: '供应商货号',
+  category: '物料类别',
+stock_category: '库存类别',
+default_warehouse_id: '默认仓库编号',
+  spec: '规格',
+color: '颜色',
+default_unit_id: '默认单位编号',
+style_no: '款号',
+  customer_style_no: '客户款号',
+english_name: '英文名称',
+hs_code: '海关编码',
+  unit_net_weight_g: '单位净重（克）',
+product_id: '产品编号',
+sku_code: '规格编号',
+  sku_name: '规格名称',
+barcode: '条码',
+customer_sku: '客户规格编号',
+color_no: '色号',
+  size: '尺寸',
+packaging_version: '包装版本',
+version: '版本号',
+status: '版本状态',
+  item_count: '用料行数',
+item_changes: '用料变化',
+quantity_text: '生产数量',
+copied_from: '复制来源版本',
+  method: '付款方式',
+has_been_used: '已被使用',
+}
+
+function masterValue(value, key) {
+  if (value == null || value === '') return '-'
+  if (key === 'is_active') return value ? '已启用' : '已停用'
+  if (key === 'status') return BOM_STATUS_LABELS[value] || '未记录'
+  if (key === 'supplier_type') return SUPPLIER_TYPE_LABELS[value] || '待核对'
+  if (key === 'stock_category') return materialStockCategoryLabel(value)
+  if (key === 'default_invoice_category') return purchaseInvoicePreferenceText(true, value)
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  if (key.endsWith('_id')) return `#${value}`
+  return String(value)
+}
 
 const fieldLabelMap = {
   account_status: '账号状态',
@@ -171,6 +234,13 @@ export function getAuditChanges(payload = {}) {
   const before = payload.before || {}
   const after = payload.after || {}
   const changes = []
+  if (Object.hasOwn(masterAuditTargets, payload.target?.type)) {
+    for (const [key, label] of Object.entries(masterFieldLabels)) {
+      if (before[key] === after[key]) continue
+      changes.push({ key, label, before: masterValue(before[key], key), after: masterValue(after[key], key) })
+    }
+    return changes
+  }
   const keys = new Set([...Object.keys(before), ...Object.keys(after)])
   if (keys.has('account_status')) keys.delete('disabled')
   for (const key of keys) {

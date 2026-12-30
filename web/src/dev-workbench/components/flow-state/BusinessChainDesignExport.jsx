@@ -4,7 +4,7 @@ import Modal from '@/common/components/modal/AppModal.jsx'
 import { businessChainExportBlob, businessChainPngSize, createBusinessChainExport } from '../../config/devBusinessChainExport.mjs'
 import './businessChainExport.css'
 
-export default function BusinessChainDesignExport({ getGraph, open, onClose, triggerRef, onNotice }) {
+export default function BusinessChainDesignExport({ getGraph, open, onClose, afterOpenChange, onNotice }) {
   const [includeLegend, setIncludeLegend] = useState(true)
   const [includeOperations, setIncludeOperations] = useState(true)
   const [busy, setBusy] = useState(null)
@@ -58,15 +58,19 @@ export default function BusinessChainDesignExport({ getGraph, open, onClose, tri
       maskClosable={!busy}
       onCancel={onClose}
       focusTriggerAfterClose={false}
-      afterClose={() => {
+      afterOpenChange={(visible) => {
+        if (visible) {
+          afterOpenChange(true)
+          panel.current?.querySelector('input')?.focus({ preventScroll: true })
+          return
+        }
         setError('')
-        // A user can already be reading another node when the close animation ends.
+        // 弹窗退出后由工作台在下一帧交还焦点。用户已转到其他控件时保留新的焦点。
         const active = document.activeElement
-        if (active === document.body || panel.current?.closest('[role="dialog"]')?.contains(active)) {
-          triggerRef.current?.focus({ preventScroll: true })
+        if (active === document.body || panel.current?.closest('.ant-modal-wrap')?.contains(active)) {
+          afterOpenChange(false)
         }
       }}
-      afterOpenChange={(visible) => { if (visible) panel.current?.querySelector('input')?.focus({ preventScroll: true }) }}
     >
       <div className="erp-chain-export" ref={panel}>
         <span>按当前展示粒度和分支状态导出，保留排布及屏幕外的内容。</span>

@@ -53,6 +53,7 @@ function GuideChecks({ rows }) {
     </div>
   )
 }
+GuideChecks.devDocsGuideKind = 'checks'
 
 function GuideQuestions({ rows }) {
   const [query, setQuery] = useState('')
@@ -80,6 +81,9 @@ function GuideQuestions({ rows }) {
     </div>
   )
 }
+GuideQuestions.devDocsGuideKind = 'questions'
+
+export { GuideChecks, GuideQuestions }
 
 export function renderDevDocsGuide(kind, children, overview) {
   const rows = Children.toArray(children).map(readRow)
@@ -117,7 +121,7 @@ export function renderDevDocsGuide(kind, children, overview) {
   }
   // 滚动时保留本篇的临时状态，清单内容变化后重新核对。
   const identity = JSON.stringify(rows.map(({ text }) => text))
-  if (kind === 'checks') return <GuideChecks key={identity} rows={rows} />
-  if (kind === 'questions') return <GuideQuestions key={identity} rows={rows} />
+  if (kind === 'checks') return <GuideChecks key={identity} data-guide="checks" rows={rows} />
+  if (kind === 'questions') return <GuideQuestions key={identity} data-guide="questions" rows={rows} />
   return null
 }

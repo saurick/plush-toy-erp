@@ -1,8 +1,6 @@
 package server
 
 import (
-	"regexp"
-
 	v1 "server/api/jsonrpc/v1"
 	"server/internal/errcode"
 
@@ -37,17 +35,15 @@ func requestOutcome(req, reply any, err error) string {
 	return "success"
 }
 
-var traceOperationToken = regexp.MustCompile(`^[a-z][a-z0-9_]{0,95}$`)
-
 func rpcTraceOperation(req *v1.PostJsonrpcRequest, reply any) (string, string) {
 	if req == nil {
 		return "unknown", "unknown"
 	}
 	route, method := req.GetUrl(), req.GetMethod()
-	if !traceOperationToken.MatchString(route) {
-		route = "unknown"
+	if rpcTraceMethods[route] == nil {
+		return "unknown", "unknown"
 	}
-	if !traceOperationToken.MatchString(method) {
+	if !rpcTraceMethods[route][method] {
 		method = "unknown"
 	}
 	if response, ok := reply.(*v1.PostJsonrpcReply); ok && response.GetResult() != nil {

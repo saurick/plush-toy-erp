@@ -170,6 +170,16 @@ export function isSameOriginRequest(request) {
   }
 }
 
+export function isSameOriginJsonAction(request, csrfToken) {
+  return (
+    isSameOriginRequest(request) &&
+    request.headers?.['x-csrf-token'] === csrfToken &&
+    /^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(
+      String(request.headers?.['content-type'] || '')
+    )
+  )
+}
+
 function privateIPv4Address(value) {
   const address = String(value || '')
     .trim()
@@ -260,4 +270,27 @@ export async function readJsonBody(request, { maxBytes, label = 'request' }) {
   }
   if (size === 0) throw new Error(`${label} body is required`)
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+export function sendJson(response, statusCode, payload, extraHeaders = {}) {
+  response.statusCode = statusCode
+  response.setHeader('cache-control', 'no-store')
+  response.setHeader('content-type', 'application/json; charset=utf-8')
+  response.setHeader('x-content-type-options', 'nosniff')
+  response.setHeader('referrer-policy', 'no-referrer')
+  for (const [name, value] of Object.entries(extraHeaders)) {
+    response.setHeader(name, value)
+  }
+  response.end(JSON.stringify(payload))
+}
+
+export function sendQaJson(response, statusCode, payload, headers = {}) {
+  response.statusCode = statusCode
+  response.setHeader('Content-Type', 'application/json; charset=utf-8')
+  response.setHeader('Cache-Control', 'no-store')
+  response.setHeader('X-Content-Type-Options', 'nosniff')
+  for (const [name, value] of Object.entries(headers)) {
+    response.setHeader(name, value)
+  }
+  response.end(`${JSON.stringify(payload)}\n`)
 }

@@ -33,8 +33,8 @@ func (uc *SalesOrderUsecase) BeginSalesOrderExport(ctx context.Context) (context
 }
 
 func (uc *SalesOrderUsecase) ExportSalesOrders(ctx context.Context, query SalesOrderExportQuery) (result *SalesOrderExportResult, resultErr error) {
-	ctx, finish := startBusinessTrace(ctx, "sales_order.export")
-	defer func() { finish(resultErr) }()
+	ctx, span := startBusinessTrace(ctx, "sales_order.export")
+	defer endBusinessTrace(span, &resultErr)
 	if uc == nil || uc.repo == nil || query.ID < 0 || (query.Workbook != "" && query.Workbook != SalesWorkbookLines && query.Workbook != SalesWorkbookDelivery) {
 		return nil, ErrBadParam
 	}

@@ -4,6 +4,7 @@ import { Alert, Form } from 'antd'
 import { purchaseExports } from '../components/business-list/orderWorkbookActions.mjs'
 import SupplierDraftImport from '../components/business-list/SupplierDraftImport.jsx'
 import { getBusinessDocumentTitle, ORDER_TITLES } from '../config/businessModules.mjs'
+import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useResponsiveSwitch from '@/common/components/navigation/useResponsiveSwitch.js'
 import useTaskBusinessEditor from '../hooks/useTaskBusinessEditor.js'
@@ -13,7 +14,8 @@ import { canReadReference, loadReferenceIDs } from '../utils/remoteReferences.mj
 import { ReferenceRecordsProvider } from '../components/RemoteReferenceSelect.jsx'
 import { useReferenceRecords, useReferenceHydration } from '../hooks/useReferenceRecords.js'
 import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
-import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
+import OrderQueryFeedback, { failedOrderQuery, useOrderQueryScope } from '../components/business-list/OrderQueryFeedback.jsx'
+import { refreshPageReads, showPageLoadError } from '../components/PageLoadFeedback.jsx'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
 import useCreatedDocumentNotice from '../components/business-list/useCreatedDocumentNotice.jsx'
 import { useProcessSubmissionReceipt } from '../components/workflow/ProcessSubmissionReceipt.jsx'
@@ -122,7 +124,6 @@ import {
 import { getEffectivePrintTemplateDefaults } from '../utils/adminProfileSync.mjs'
 import { searchParamPositiveInt } from '../utils/routeQuery.mjs'
 import {
-  canOpenRelatedDocumentPath,
   clearLinkedDocumentParams,
   linkedDocumentContext,
   linkedDocumentRequestKeyword,
@@ -190,10 +191,15 @@ export default function PurchaseOrdersPage() {
   const [orders, setOrders] = useState([])
   const [total, setTotal] = useState(0)
   const [statusCounts, setStatusCounts] = useState(null)
-  const [selectedOrder, setSelectedOrder] = useState(null)
+  const [selectedRecord, setSelectedOrder] = useState(null)
+  const [queryFailure, setQueryFailure] = useState(null)
+  const lastQuery = useRef(null)
+  const blocked = loading || Boolean(queryFailure)
+  const selectedOrder = blocked ? null : selectedRecord
   const [editorRevision, setEditorRevision] = useState(0)
   const [materialImportUndo, setMaterialImportUndo] = useState(null)
-  const [selectedRowKeys, setSelectedRowKeys] = useState([])
+  const [selectionKeys, setSelectedRowKeys] = useState([])
+  const selectedRowKeys = useMemo(() => blocked ? [] : selectionKeys, [blocked, selectionKeys])
   const selectedRowKeysRef = useRef([])
   const lifecycleInFlightRef = useRef(false)
   const lifecycleAttemptsRef = useRef(createSourceBusinessActionAttemptStore())
@@ -271,19 +277,7 @@ export default function PurchaseOrdersPage() {
     Number(selectedOrder?.id || 0) === Number(routePurchaseOrderID)
       ? String(selectedOrder?.purchase_order_no || '').trim()
       : ''
-  const allowedMenuPaths = useMemo(
-    () => outletContext?.allowedMenuPaths || [],
-    [outletContext?.allowedMenuPaths]
-  )
-  const canOpenRelatedPath = useCallback(
-    (path) =>
-      canOpenRelatedDocumentPath({
-        path,
-        adminProfile,
-        allowedMenuPaths,
-      }),
-    [adminProfile, allowedMenuPaths]
-  )
+  const canOpenRelatedPath = useRelatedDocumentAccess(adminProfile, outletContext?.allowedMenuPaths)
   const supplierOptions = useMemo(
     () => uniqueReferenceOptions(suppliers, supplierOption),
     [suppliers]
@@ -372,12 +366,12 @@ export default function PurchaseOrdersPage() {
     setReferenceDataState('loading')
     try {
       const unitData = await listAllUnits({}, { signal: request.signal })
-      if (!request.isCurrent()) return false
+      if (!request.isCurrent()) return null
       setUnits(unitData?.units || [])
       setReferenceDataState('ready')
       return true
     } catch (error) {
-      if (isRpcAbortError(error) || !request.isCurrent()) return false
+      if (isRpcAbortError(error) || !request.isCurrent()) return null
       setReferenceDataState('error')
       showPageLoadError(error, '加载采购基础资料失败')
       return false
@@ -394,12 +388,12 @@ export default function PurchaseOrdersPage() {
         { active_only: true },
         { signal: request.signal }
       )
-      if (!request.isCurrent()) return false
+      if (!request.isCurrent()) return null
       setWarehouses(warehouseData?.warehouses || [])
       setInboundReferenceDataState('ready')
       return true
     } catch (error) {
-      if (isRpcAbortError(error) || !request.isCurrent()) return false
+      if (isRpcAbortError(error) || !request.isCurrent()) return null
       setInboundReferenceDataState('error')
       showPageLoadError(error, '加载采购入库仓库资料失败')
       return false
@@ -452,10 +446,38 @@ export default function PurchaseOrdersPage() {
     if (!canReadFollowups && savedView !== 'list') setContentView('list')
   }, [canReadFollowups, savedView, setContentView])
 
+  const scope = useOrderQueryScope(
+    adminProfile, routePurchaseOrderID, sourceOnly, orderListParams, pagination, keyword, searchParams.toString(), sortValue
+  )
+  const restoreQuery = (previous) => {
+    const { params } = previous
+    setKeyword(previous.keyword)
+    setLifecycleScope(params.lifecycle_scope)
+    setStatus(params.lifecycle_status)
+    setSupplierFilter(params.supplier_id || '')
+    setPurposeFilter(params.purchase_purpose || '')
+    setDateFilterField(params.date_field)
+    setDateFilterStart(params.date_from || '')
+    setDateFilterEnd(params.date_to || '')
+    setSortValue(previous.sort)
+    setPagination(previous.pagination)
+    setSearchParams(previous.search, { replace: true })
+  }
+
   const loadOrders = useCallback(async () => {
     const request = beginLatestRequest('orders')
     setLoading(true)
     setStatusCounts(null)
+    if (lastQuery.current?.key !== scope.key) {
+      setSelectedOrder(null)
+      applySelectedRowKeys([])
+      if (lastQuery.current?.source !== scope.source) {
+        lastQuery.current = null
+        setOrders([])
+        setTotal(0)
+        setQueryFailure(null)
+      }
+    }
     try {
       const routeSelectedID = Number(routePurchaseOrderID || 0)
       const hasLinkedOrder = routeSelectedID > 0
@@ -480,7 +502,7 @@ export default function PurchaseOrdersPage() {
           : Promise.resolve(null),
       ])
       if (!request.isCurrent()) {
-        return false
+        return null
       }
       reportSourceReadError?.(null)
       const listedOrders = data?.purchase_orders || []
@@ -493,6 +515,8 @@ export default function PurchaseOrdersPage() {
         total: Number(data?.total || 0),
       })
       const nextOrders = exactPage.records
+      lastQuery.current = scope
+      setQueryFailure(null)
       setOrders(nextOrders)
       setTotal(exactPage.total)
       setStatusCounts(resolveBusinessStatusCounts(data, {
@@ -515,8 +539,15 @@ export default function PurchaseOrdersPage() {
       return true
     } catch (error) {
       if (isRpcAbortError(error) || !request.isCurrent()) {
-        return false
+        return null
       }
+      const failure = failedOrderQuery(lastQuery.current, scope, error, '加载采购订单')
+      lastQuery.current = failure.previous
+      setQueryFailure(failure)
+      setSelectedOrder(null)
+      applySelectedRowKeys([])
+      if (!failure.previous) setOrders([])
+      setTotal(0)
       if (reportSourceReadError) reportSourceReadError(error)
       else showPageLoadError(error, '加载采购订单失败')
       return false
@@ -533,6 +564,7 @@ export default function PurchaseOrdersPage() {
     orderListParams,
     pagination,
     reportSourceReadError,
+    scope,
     routePurchaseOrderID,
     sourceOnly,
   ])
@@ -564,17 +596,11 @@ export default function PurchaseOrdersPage() {
   }, [loadOrders])
 
   const refreshPageData = useCallback(async () => {
-    if (contentView === 'followup') reloadFollowupData()
-    const [ordersOK, referencesOK, inboundReferencesOK] =
-      await Promise.all([
-        loadOrders(),
-        loadReferenceData(),
-        loadInboundReferenceData(),
-      ])
-    return (
-      ordersOK !== false &&
-      referencesOK !== false &&
-      inboundReferencesOK !== false
+    return refreshPageReads(
+      loadOrders(),
+      loadReferenceData(),
+      loadInboundReferenceData(),
+      contentView === 'followup' ? reloadFollowupData() : true
     )
   }, [
     contentView,
@@ -1198,6 +1224,7 @@ export default function PurchaseOrdersPage() {
     unitOptions,
   })
   const recordActionBusy =
+    blocked ||
     saving ||
     generatingInboundDraft ||
     printingContract ||
@@ -1355,6 +1382,7 @@ export default function PurchaseOrdersPage() {
   const purchaseTable = useMemo(
     () => (
       <BusinessDataTable
+        interactionBlocked={blocked}
         loading={loading}
         rowKey="id"
         columns={columns}
@@ -1396,18 +1424,35 @@ export default function PurchaseOrdersPage() {
         onOpenRecord={
           recordActionBusy ? undefined : (record) => openPurchaseOrderRecordRef.current(record)
         }
-        pagination={createBusinessTablePagination({
+        pagination={!queryFailure && createBusinessTablePagination({
           pagination,
           total,
           onChange: (current, pageSize) =>
             setPagination({ current, pageSize }),
         })}
-        emptyDescription="暂无采购订单"
+        emptyDescription={queryFailure ? '未能读取采购订单，请重新查询' : '暂无采购订单'}
       />
     ),
-    [applySelectedRowKeys, columns, taskDetailColumns, loading, orders, pagination, recordActionBusy, selectedRowKeys, setPagination, setSelectedOrder, total]
+    [applySelectedRowKeys, blocked, columns, taskDetailColumns, loading, orders, pagination, queryFailure, recordActionBusy, selectedRowKeys, setPagination, setSelectedOrder, total]
   )
 
+  const showOrders = () => {
+    applySelectedRowKeys([])
+    setSelectedOrder(null)
+    if (scopedFollowup) setSearchParams({})
+    setContentView('list')
+  }
+  const clearFollowup = () => {
+    const view = { pageSize: followupViewState.pageSize }
+    if (scopedFollowup) {
+      updateScopedFilters({ view, supplier: '', keyword: '' })
+    } else {
+      setSavedFollowup(view)
+      setSupplierFilter('')
+      setKeyword('')
+      clearRouteContext()
+    }
+  }
   const purchaseViewSwitch = (
     <BusinessViewSwitch
       value={purchaseViewTransition.selected}
@@ -1440,6 +1485,8 @@ export default function PurchaseOrdersPage() {
     <ReferenceRecordsProvider component={BusinessPageLayout} adminProfile={adminProfile} handlers={{ suppliers: mergeSuppliers, materials: mergeMaterials }} className="erp-purchase-orders-page">
       <PageHeaderCard
         helpKey="accessories-purchase"
+        helpViewKey={contentView}
+        onHelpParent={showOrders}
         title={ORDER_TITLES.purchase_order}
         compact
       />
@@ -1447,7 +1494,12 @@ export default function PurchaseOrdersPage() {
       <SourceActionAccessNotice access={receiptSourceAccess} />
       {arrivalNotice}
       {scopedFollowup && <span>采购跟进 · 当前销售订单</span>}
-      <BusinessToolbarWorkspace contentSwitch={purchaseViewSwitch} switching={purchaseViewTransition.pending}>
+      <BusinessToolbarWorkspace
+        contentSwitch={purchaseViewSwitch}
+        switching={purchaseViewTransition.pending}
+        label={contentView === 'followup' ? '采购跟进' : undefined}
+        separated={contentView === 'followup'}
+      >
         {contentView === 'list' && <PurchaseOrderOperationPanel
           showListTools={contentView === 'list'}
           adminProfile={adminProfile}
@@ -1469,7 +1521,7 @@ export default function PurchaseOrdersPage() {
           dateFilterEnd={dateFilterEnd}
           dateFilterField={dateFilterField}
           dateFilterStart={dateFilterStart}
-          exportDisabled={loading || exporting || total === 0}
+          exportDisabled={blocked || exporting || total === 0}
           exporting={exporting}
           exportOrders={exportOrders}
           exportItems={canRead && !outletContext?.taskBusiness ? purchaseExports({
@@ -1556,6 +1608,7 @@ export default function PurchaseOrdersPage() {
           supplierOptions={supplierOptions}
         />}
 
+        {contentView === 'list' && !reportSourceReadError && <OrderQueryFeedback failure={queryFailure} loading={loading} onRetry={loadOrders} onRestore={restoreQuery} />}
         <BusinessViewSurface
           activeView={contentView}
           preserveViews={outletContext?.taskBusiness ? undefined : ['list', 'followup']}
@@ -1564,6 +1617,8 @@ export default function PurchaseOrdersPage() {
           {scopedFollowup && !canReadScopedFollowup ? <Alert type="error" showIcon message="无法查看本单采购跟进，请核对销售单和采购查看权限。" /> : contentView !== 'list' ? (
             <PurchaseFollowupPanel
               queryParams={followupParams}
+              onShowOrders={showOrders}
+              onClear={clearFollowup}
               viewState={followupViewState}
               onViewStateChange={setFollowupViewState}
               board={followupData.board}

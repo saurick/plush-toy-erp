@@ -253,20 +253,27 @@ func resolveCustomerConfigLocalTestGate(c *conf.Data, getenv func(string) string
 
 func (d *jsonrpcDispatcher) Handle(
 	ctx context.Context,
-	url, jsonrpc, method, id string,
+	url, _, method, id string,
 	params *structpb.Struct,
-) (string, *v1.JsonrpcResult, error) {
-	if jsonrpc == "" {
-		jsonrpc = "2.0"
+) (resultID string, result *v1.JsonrpcResult, err error) {
+	if biz.AuthStateFrom(ctx) == biz.AuthCanceled {
+		return id, &v1.JsonrpcResult{Code: errcode.RequestCanceled.Code, Message: errcode.RequestCanceled.Message}, nil
 	}
 	ctx = withAdminPermissionCache(ctx)
+	// Observe the final decision once, including early guards and domain
+	// denials. Individual permission probes can be part of an allowed request.
+	defer func() {
+		if d.adminManageUC == nil || result == nil {
+			return
+		}
+		switch result.Code {
+		case errcode.PermissionDenied.Code, errcode.AdminRequired.Code, errcode.AdminDisabled.Code:
+			d.adminManageUC.RecordPermissionDenied(ctx, url, method, result.Code)
+		}
+	}()
 	if claims, ok := biz.GetClaimsFromContext(ctx); ok && claims.Role == biz.RolePartner && url != "partner" && (url != "auth" || method != "logout") && (url != "system" || (method != "ping" && method != "version")) {
 		return id, &v1.JsonrpcResult{Code: errcode.PermissionDenied.Code, Message: errcode.PermissionDenied.Message}, nil
 	}
-	d.log.WithContext(ctx).Debugf(
-		"[jsonrpc] handle url=%s jsonrpc=%s method=%s id=%s",
-		url, jsonrpc, method, id,
-	)
 
 	if !d.isPublic(url, method) {
 		if _, res := d.requireLogin(ctx); res != nil {
@@ -326,7 +333,7 @@ func (d *jsonrpcDispatcher) Handle(
 			}, nil
 		}
 	}
-	resultID, result, err := dispatch()
+	resultID, result, err = dispatch()
 	if err == nil && result != nil && !d.isPublic(url, method) {
 		d.applySensitiveFieldReadPolicy(ctx, url, method, result)
 	}
@@ -338,13 +345,9 @@ func (r *jsonrpcDispatcher) handleSystem(
 	id, method string,
 	_ *structpb.Struct,
 ) (string, *v1.JsonrpcResult, error) {
-	logger := r.log.WithContext(ctx)
-	logger.Debugw("msg", "Jsonrpc.system: start", "method", method, "id", id)
-
 	switch method {
 	case "ping":
 		data := newDataStruct(map[string]any{"pong": "pong"})
-		logger.Debugw("msg", "Jsonrpc.system.ping: success", "id", id)
 		return id, &v1.JsonrpcResult{Code: errcode.OK.Code, Message: errcode.OK.Message, Data: data}, nil
 	case "version":
 		data := newDataStruct(map[string]any{
@@ -354,10 +357,8 @@ func (r *jsonrpcDispatcher) handleSystem(
 			"git_sha_short":   r.buildIdentity.GitSHAShort(),
 			"formal":          r.buildIdentity.IsFormal(),
 		})
-		logger.Debugw("msg", "Jsonrpc.system.version: success", "id", id)
 		return id, &v1.JsonrpcResult{Code: errcode.OK.Code, Message: errcode.OK.Message, Data: data}, nil
 	default:
-		logger.Warn("Jsonrpc.system: unknown method", "method", method, "id", id)
 		return id, &v1.JsonrpcResult{
 			Code:    errcode.UnknownMethod.Code,
 			Message: fmt.Sprintf("unknown system method: %s", method),

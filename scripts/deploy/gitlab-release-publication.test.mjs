@@ -22,6 +22,7 @@ import {
   verifyGitlabReleaseSourcePublication,
 } from "./gitlab-release-publication.mjs";
 import { buildReleaseManifest } from "./release-catalog.mjs";
+import { rehearsalReceiptFixture } from "./release-catalog-test-fixtures.mjs";
 
 const sha = "a".repeat(40);
 
@@ -87,71 +88,14 @@ function backfillFixture(t) {
   const source = sourceFixture(t);
   const artifact = JSON.parse(readFileSync(source.artifactFile, "utf8"));
   const hash = artifact.sourceArchive.sha256;
-  const runtime = {
-    serverHealth: "passed",
-    serverReady: "passed",
-    webHealth: "passed",
-    webRoot: "passed",
-    runtimeIdentity: "passed",
-    authenticatedAdmin: "passed",
-    embeddedGitSha: sha,
-  };
-  const receipt = {
-    schemaVersion: "plush-local-release-rehearsal/v1",
-    passed: true,
-    customer: "yoyoosun",
+  const receipt = rehearsalReceiptFixture({
+    artifact,
+    gitSha: sha,
     generatedAt: "2026-09-01T00:00:00.000Z",
     finishedAt: "2026-09-01T00:05:00.000Z",
-    git: { commit: sha, head: sha, worktreeClean: true },
-    artifact: {
-      manifestSchema: artifact.schemaVersion,
-      server: artifact.images[0].contentId,
-      web: artifact.images[1].contentId,
-      migrationSequenceSha256: artifact.migration.sequenceSha256,
-      sbomSha256: artifact.sbom.sha256,
-    },
-    environment: {
-      kind: "local-isolated-release-compose",
-      composeSource: "server/deploy/compose/prod/compose.yml",
-      databaseIdentityBound: true,
-    },
-    migration: {
-      ...artifact.migration,
-      directoryValidation: "passed",
-      dryRun: "passed",
-      apply: "passed",
-      readback: "passed",
-    },
-    runtime: { initial: runtime, steadyStateRestart: runtime },
-    backupRestore: {
-      status: "passed",
-      backupSha256: "7".repeat(64),
-      backupSizeBytes: 1,
-      dumpRetained: false,
-    },
-    recoveryRestart: {
-      status: "passed",
-      bootstrapSecretRemoved: true,
-      sameServerContentId: true,
-      sameWebContentId: true,
-      healthReadyAndLoginRecovered: true,
-      customerConfigRecovered: true,
-    },
-    cleanup: {
-      attempted: true,
-      passed: true,
-      residualContainers: 0,
-      temporaryDatabaseRetained: false,
-    },
-    failure: null,
-    redaction: {
-      containsSecrets: false,
-      containsCredentials: false,
-      containsFullDsn: false,
-      containsAbsoluteWorkspacePaths: false,
-      containsRawCustomerRows: false,
-    },
-  };
+    backupSha256: "7".repeat(64),
+    backupSizeBytes: 1,
+  });
   const counts = { executed: 1, passed: 1, failed: 0, skipped: 0 };
   const strictTerminal = {
     contract: "plush.exact-sha-strict/v3",

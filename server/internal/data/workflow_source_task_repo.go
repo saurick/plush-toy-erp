@@ -194,45 +194,6 @@ func workflowSourceTaskMatchesExpectedIntent(current *biz.WorkflowTask, expected
 	return workflowSourcePayloadString(current.Payload, workflowSourceTaskIntentHashPayloadKey) == expectedHash
 }
 
-func requireShipmentReleaseTaskDone(
-	ctx context.Context,
-	tx *inventoryDBTx,
-	expected *biz.WorkflowTaskCreate,
-) error {
-	if tx == nil || tx.client == nil || expected == nil || expected.SourceID <= 0 ||
-		expected.TaskGroup != biz.WorkflowSourceTaskShipmentReleaseGroup {
-		return biz.ErrBadParam
-	}
-	current, err := getSourceWorkflowTaskWithClient(ctx, tx.client, expected.TaskGroup, expected.SourceID)
-	if errors.Is(err, biz.ErrWorkflowTaskNotFound) {
-		return biz.ErrShipmentReleaseRequired
-	}
-	if err != nil {
-		return err
-	}
-	if !workflowSourceTaskMatchesExpectedIntent(current, expected) {
-		return fmt.Errorf("source task intent no longer matches source document: %w", biz.ErrIdempotencyConflict)
-	}
-	if err := lockOperationalFactRow(ctx, tx, "workflow_tasks", current.ID, biz.ErrShipmentReleaseRequired); err != nil {
-		return err
-	}
-	current, err = getSourceWorkflowTaskWithClient(ctx, tx.client, expected.TaskGroup, expected.SourceID)
-	if err != nil {
-		return err
-	}
-	if !workflowSourceTaskMatchesExpectedIntent(current, expected) {
-		return biz.ErrIdempotencyConflict
-	}
-	switch strings.TrimSpace(current.TaskStatusKey) {
-	case "done":
-		return nil
-	case "rejected":
-		return biz.ErrShipmentReleaseRejected
-	default:
-		return biz.ErrShipmentReleasePending
-	}
-}
-
 func shipmentReleaseTaskForCancellation(
 	ctx context.Context,
 	tx *inventoryDBTx,

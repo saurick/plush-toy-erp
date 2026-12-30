@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { browserObservationFixture } from "./lib/browser-evidence.test-fixture.mjs";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { readCiPlan } from "./lib/ci-receipt-support.mjs";
 
 import {
   CI_BROWSER_QUALITY_LANES,
@@ -15,6 +17,7 @@ import {
   CI_SERVER_QUALITY_LANES,
   CI_WEB_QUALITY_LANES,
   browserScenarioPlan,
+  readBrowserObservation,
   ciQualityStageLaneCommandFingerprint,
   cleanupCiPostgres,
   createCiQualityLaneTerminationController,
@@ -109,7 +112,7 @@ function receipt(shard, lane, index) {
     stageTimings: definition.stages.map((id) => ({
       id,
       status: "passed",
-      durationMs: 20 + index,
+      durationMs: shard === "browser" ? 100 : 20 + index,
     })),
     substepTimings: definition.substeps.map((id) => ({
       stage: "web",
@@ -154,11 +157,12 @@ function receipt(shard, lane, index) {
     browser:
       shard === "browser"
         ? {
+            observation: browserObservationFixture(definition.browserScenarios),
             scenarios: [...definition.browserScenarios],
             scenarioTimings: definition.browserScenarios.map((id) => ({
               id,
               status: "passed",
-              durationMs: 5 + index,
+              durationMs: 5,
               attempts: 1,
             })),
             productionBoundary: definition.productionBoundary,
@@ -218,6 +222,11 @@ test("Web, Server and Browser internal lane catalogs partition canonical work on
   assert.equal(CI_SERVER_QUALITY_LANES.critical_postgres.chromium, false);
   assert.equal(validateCiBrowserQualityLaneRegistry(), true);
   for (const scenario of [
+    "task-event-paging-desktop",
+    "task-event-paging-mobile",
+    "business-production-workspaces-refresh",
+    "business-selection-production-scheduling-retry",
+    "sales-order-source-reservation-create-desktop",
     "sales-order-demand-and-material-approval-desktop",
     "shipment-batch-dropdown-stability",
     "material-summary-task-light",
@@ -424,19 +433,22 @@ test("quality lane interruption received before spawn terminates the next owned 
   termination.dispose();
 });
 
-test("lane plan range accepts only canonical two-dot or three-dot history", () => {
-  assert.equal(
-    laneSource.includes(
-      "const RANGE_PATTERN = /^(?:[0-9a-f]{40}|HEAD\\^)\\.\\.\\.?HEAD$/u;",
-    ),
-    true,
-  );
-  assert.equal(
-    laneSource.includes(
-      "const RANGE_PATTERN = /^(?:[0-9a-f]{40}|HEAD\\^)\\.\\.?HEAD$/u;",
-    ),
-    false,
-  );
+test("lane plan range accepts only canonical two-dot or three-dot history", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "plush-stage-plan-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const read = () => readCiPlan(root, "plan", "range", "quality lane", "browser");
+  const plan = { schemaVersion: "plush.ci-plan/v2", effectiveMode: "full", changedFiles: [], layoutMode: "conservative-full" };
+  await writeFile(path.join(root, "plan"), JSON.stringify(plan));
+  for (const range of ["HEAD^..HEAD", "HEAD^...HEAD", "HEAD^.HEAD", "HEAD^....HEAD", "main..HEAD"]) {
+    await writeFile(path.join(root, "range"), range);
+    if (range === "HEAD^..HEAD" || range === "HEAD^...HEAD") assert.equal(read().layoutDensity, true);
+    else assert.throws(read, /quality lane CI plan is invalid/u);
+  }
+  await writeFile(path.join(root, "range"), "HEAD^..HEAD");
+  for (const patch of [{ schemaVersion: "v1" }, { effectiveMode: "fast" }, { changedFiles: null }]) {
+    await writeFile(path.join(root, "plan"), JSON.stringify({ ...plan, ...patch }));
+    assert.throws(read, /CI plan is invalid|变更清单/u);
+  }
 });
 
 test("lane receipts reject skipped, drifted and incomplete cleanup evidence", () => {
@@ -639,13 +651,19 @@ test("布局回执缺宽度、错页面、间距归零或共用底色时不能�
   assert.throws(validate, /invalid/u);
   const background = "rgb(255, 255, 255)";
   const measurements = [1440, 1024].map((width) => ({
-    route, width, expected: 6, gaps: [6, 6], sharedSurface: false, background,
+    route, width, expected: 6, gaps: [6, 6], sharedSurface: false, background, metrics: { errors: [] },
     fills: [background, background, background], overflow: 0,
   }));
+  browser.browser.observation = browserObservationFixture(browser.browser.scenarios, [route]);
   browser.browser.layout = { id: LAYOUT_SCENARIO, status: "passed", attempts: 1, durationMs: 12, measurements };
   validate();
+  const main = browser.browser.observation.groups.find(({ id }) => id === "main");
+  const original = main.endMs;
+  main.endMs = 10;
+  assert.throws(validate, /invalid/u);
+  main.endMs = original;
   for (const invalid of [
-    { width: 1440 }, { route: "/erp/dashboard" }, { gaps: [6, 0] },
+    { metrics: {} }, { metrics: { errors: ["失败"] } }, { width: 1440 }, { route: "/erp/dashboard" }, { gaps: [6, 0] },
     { sharedSurface: true }, { fills: [background, "transparent", background] }, { overflow: 3 },
   ]) {
     browser.browser.layout.measurements = [measurements[0], { ...measurements[1], ...invalid }];
@@ -731,5 +749,53 @@ test("CI database cleanup requires ownership and confirmed absence on both runne
     assert.throws(() => cleanup(present, { status: 0 }, present), /readback/u);
     assert.throws(() => cleanup({ ...present, stdout: present.stdout.replace('"24"', '"42"') }), /ownership/u);
     assert.equal(calls.length, 1);
+  }
+});
+
+test("控制台巡检按同版菜单逐项核对，缺文件、少主题、同数换页和测量缺失均阻断", async (t) => {
+  const { DEV_WORKSPACE_TOOLS } = await import("../../web/src/dev-workbench/config/devWorkspaceTools.mjs");
+  const directory = await mkdtemp(path.join(os.tmpdir(), "browser-evidence-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const routes = ["/__dev/product-core"];
+  const names = CI_BROWSER_QUALITY_SCENARIOS;
+  const checks = [["light", 1440], ["dark", 1024]].flatMap(([mode, width]) =>
+    DEV_WORKSPACE_TOOLS.flatMap((tool) => [...tool.views, ...tool.subviews].map((view) => ({
+      route: view.route + view.search, mode, width, reading: false, empty: false,
+      kinds: ["title", "operations", "content"], gaps: [6, 6], errors: [], metrics: { errors: [] },
+    }))),
+  );
+  const read = () => readBrowserObservation(directory, names, routes, 100);
+  const save = (rows) => writeFile(path.join(directory, "workbench-layouts.json"), JSON.stringify(rows));
+  await writeFile(path.join(directory, "browser-run.json"), JSON.stringify(browserObservationFixture(names, routes, checks)));
+  assert.throws(read, /ENOENT/u);
+  await save(checks);
+  const { observation } = read();
+  assert.equal(observation.workbench.checked, checks.length);
+  const missing = names.filter((name) => name !== "task-event-paging-mobile");
+  await writeFile(path.join(directory, "browser-run.json"), JSON.stringify(browserObservationFixture(missing, routes, checks)));
+  assert.throws(read, /回执不完整/u);
+  await writeFile(path.join(directory, "browser-run.json"), JSON.stringify(browserObservationFixture(names, routes, checks)));
+  assert(checks.length > 0);
+  const lane = "boundary_entry_print";
+  const browser = receipt("browser", lane, 2);
+  browser.browser.observation = observation;
+  const measurements = [1440, 1024].map((width) => ({
+    route: routes[0], width, expected: 6, gaps: [6, 6], sharedSurface: false,
+    background: "white", fills: ["white", "white", "white"], overflow: 0,
+  }));
+  browser.browser.layout = { id: LAYOUT_SCENARIO, attempts: 1, durationMs: 10, status: "passed", measurements, workbench: checks };
+  const validate = () => validateCiQualityStageLaneReceipt(browser, {
+    shard: "browser", lane, expected: { ...expected, layoutRoutes: routes },
+  });
+  validate();
+  for (const rows of [[], checks.slice(1), [...checks, checks[0]], [checks[1], ...checks.slice(1)],
+    ...[{ mode: "dark" }, { route: "/__dev/unknown" }, { width: 1024 }, { errors: ["缺页"] },
+      { metrics: {} }, { metrics: { errors: ["未通过"] } }, { gaps: [6, 92] }].map((change) =>
+      [{ ...checks[0], ...change }, ...checks.slice(1)]),
+  ]) {
+    await save(rows);
+    assert.throws(read, /控制台巡检/u);
+    browser.browser.layout.workbench = rows;
+    assert.throws(validate, /控制台巡检/u);
   }
 });

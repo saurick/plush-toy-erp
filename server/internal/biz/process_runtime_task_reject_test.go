@@ -146,13 +146,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskRejectedPassesReasonToEx
 	reason := "缺少客户确认的交期"
 	branchPolicyKey := "order_approval.decision"
 	processRepo := &memProcessRuntimeRepo{
-		process: &ProcessInstance{
-			ID:              processID,
-			Status:          ProcessStatusActive,
-			BusinessRefType: "sales_order",
-			BusinessRefID:   1001,
-			ConfigRevision:  "yoyoosun-rev-1",
-		},
+		process: activeSalesOrderProcess(processID),
 		nodes: []*ProcessNodeInstance{
 			{
 				ID:                nodeID,
@@ -387,13 +381,7 @@ func TestProcessRuntimeUsecaseCompleteLinkedWorkflowTaskRejectedRetryReconcilesE
 	branchPolicyKey := "order_approval.decision"
 	downstreamErr := errors.New("workflow task storage temporarily unavailable")
 	processRepo := &memProcessRuntimeRepo{
-		process: &ProcessInstance{
-			ID:              processID,
-			Status:          ProcessStatusActive,
-			BusinessRefType: "sales_order",
-			BusinessRefID:   1001,
-			ConfigRevision:  "yoyoosun-rev-1",
-		},
+		process: activeSalesOrderProcess(processID),
 		nodes: []*ProcessNodeInstance{
 			{
 				ID:                nodeID,

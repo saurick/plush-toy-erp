@@ -3,7 +3,7 @@ import { getToken, logout, getLoginPath } from '../auth/auth.js'
 import { authBus } from '../auth/authBus.js'
 import { isAuthFailureCode } from '../consts/errorCodes.js'
 import { getUserFacingErrorMessage } from './errorMessage.js'
-import { RpcError } from './rpcError.js'
+import { RpcError, rememberRpcResponse, rpcContractError } from './rpcError.js'
 import { postRpc } from './rpcUpload.mjs'
 import { captureRpcChangeSource, notifyRpcRecordsChanged } from './rpcChanges.mjs'
 
@@ -50,7 +50,7 @@ export function requireRpcData(
 ) {
   const data = result?.data
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    throw new RpcError(message, { isInvalidResponse: true })
+    throw rpcContractError(result, message)
   }
   return data
 }
@@ -58,7 +58,7 @@ export function requireRpcData(
 export function requireRpcArray(result, key, message) {
   const data = requireRpcData(result, message)
   if (!Array.isArray(data[key])) {
-    throw new RpcError(message, { isInvalidResponse: true })
+    throw rpcContractError(result, message)
   }
   return data[key]
 }
@@ -72,7 +72,7 @@ export function requireRpcEntity(result, key, message) {
     !Number.isSafeInteger(value.id) ||
     value.id <= 0
   ) {
-    throw new RpcError(message, { isInvalidResponse: true })
+    throw rpcContractError(result, message)
   }
   return value
 }
@@ -90,7 +90,7 @@ export function requireRpcPage(result, key, message) {
     data[key].length > data.limit ||
     data[key].length > data.total
   ) {
-    throw new RpcError(message, { isInvalidResponse: true })
+    throw rpcContractError(result, message)
   }
   return data
 }
@@ -224,6 +224,13 @@ export class JsonRpc {
       throw err
     }
 
+    // An old response can arrive after logout or an account switch.
+    rememberRpcResponse(
+      result,
+      response.status,
+      requestId,
+      withAuth && Boolean(token) && getToken(this.authScope) === token
+    )
     notifyRpcRecordsChanged(this.url, method, changeSource)
     return result
   }

@@ -37,8 +37,10 @@ echo "inventory target dsn=${INVENTORY_PG_DB_SAFE_URL}"
 
 case "$cmd" in
 createdb)
-  psql "$INVENTORY_PG_ADMIN_DB_URL" -v ON_ERROR_STOP=1 -tc "SELECT 1 FROM pg_database WHERE datname = '${INVENTORY_PG_DB_NAME}'" | grep -q 1 ||
+  database_exists="$(psql "$INVENTORY_PG_ADMIN_DB_URL" -v ON_ERROR_STOP=1 -Atc "SELECT 1 FROM pg_database WHERE datname = '${INVENTORY_PG_DB_NAME}'")"
+  if [[ -z "$database_exists" ]]; then
     psql "$INVENTORY_PG_ADMIN_DB_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"${INVENTORY_PG_DB_NAME}\""
+  fi
   ;;
 status)
   atlas migrate status --dir "file://internal/data/model/migrate" --url "$INVENTORY_PG_DB_URL"

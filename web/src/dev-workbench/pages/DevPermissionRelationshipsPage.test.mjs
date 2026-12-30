@@ -98,6 +98,18 @@ test('有效权限四个页签分别关联当前面板，面板由选中页签�
   }
 })
 
+test('权限核对的明细表和规则图解互斥，两种读法保留公式入口', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: Review } = await import('../components/DevPermissionReview.jsx')
+  const context = { ready: true, roles: [{ role_key: 'reviewer', name: '核对岗', permissions: [] }] }
+  for (const diagram of [false, true, false]) {
+    await ui.render(h(MemoryRouter, null, h(Review, { context, diagram, permissions: [], rows: [] })))
+    assert.equal(Boolean(ui.container.querySelector('table')), !diagram)
+    assert.equal(Boolean(ui.container.querySelector('.erp-business-formulas__chart')), diagram)
+    assert.equal(ui.container.querySelector('.erp-formula-ref').textContent, '权限公式')
+  }
+})
+
 test('permission lookup reads the controlled snapshot without business writes or impersonation', () => {
   assert.match(source, /readPermissionRelationshipSnapshot/u)
   assert.match(source, /base|snapshot/u)

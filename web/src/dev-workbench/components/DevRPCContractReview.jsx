@@ -359,6 +359,13 @@ export default function DevRPCContractReview({ params, contracts, onFilter, onOp
               <code>{selected.key}</code>
             </div>
             <div className="erp-dev-rpc-review__diff">
+              <p>
+                {selected.consumers.length
+                  ? `静态检查找到 ${selected.consumers.length} 处直接引用。`
+                  : '静态检查未发现直接引用。'}
+                动态调用仍需单独核对。
+              </p>
+              <MethodExampleResult report={report} selected={selected} />
               {selected.fields.length ? (
                 <Table
                   rowKey="path"
@@ -392,6 +399,7 @@ export default function DevRPCContractReview({ params, contracts, onFilter, onOp
                             },
                           ]}
                   dataSource={selected.fields}
+                  scroll={{ y: 'min(36dvh, 360px)' }}
                   pagination={false}
                 />
                       ) : (
@@ -399,13 +407,6 @@ export default function DevRPCContractReview({ params, contracts, onFilter, onOp
                           相关实现有变化，字段结构未变；仍需核对权限、状态、幂等、错误及业务约束。
                         </p>
                       )}
-              <p>
-                {selected.consumers.length
-                  ? `静态检查找到 ${selected.consumers.length} 处直接引用。`
-                  : '静态检查未发现直接引用。'}
-                动态调用仍需单独核对。
-              </p>
-              <MethodExampleResult report={report} selected={selected} />
               {contracts.has(selected.key) && <ChangeContract contract={contracts.get(selected.key)} />}
             </div>
           </div>

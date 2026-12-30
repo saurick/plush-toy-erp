@@ -79,7 +79,7 @@ func readDocumentedProductionOrderCalls(t *testing.T) map[string]*documentedProd
 	if err := scanner.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if inJSON || len(calls) != 10 {
+	if inJSON || len(calls) != 14 {
 		t.Fatalf("incomplete production documentation: %d methods, open fence=%v", len(calls), inJSON)
 	}
 	return calls

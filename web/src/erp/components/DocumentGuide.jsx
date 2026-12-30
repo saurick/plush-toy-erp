@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
+import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import { layoutDocumentGuideCallouts } from './documentGuideGeometry.mjs'
 import './documentGuide.css'
 
@@ -9,31 +10,83 @@ export default function DocumentGuide({
   caption,
   summary,
   fill = false,
+  fitLayout,
+  onPartSelect,
 }) {
+  const detailsRef = useRef(null)
+  const [offsets, setOffsets] = useState(null)
+  useLayoutEffect(() => {
+    if (!fitLayout) {
+      setOffsets(null)
+      return
+    }
+    const details = detailsRef.current
+    const buttons = [...details.querySelectorAll('button')]
+    const align = () => {
+      const figure = details.previousElementSibling
+      const paper = figure.querySelector('.erp-document-guide__annotations')
+      if (!paper || details.offsetTop >= figure.offsetTop + figure.offsetHeight) {
+        setOffsets(null)
+        return
+      }
+      const markers = layoutDocumentGuideCallouts(fitLayout.regions, paper.clientHeight)
+      const start = paper.getBoundingClientRect().top - figure.getBoundingClientRect().top
+      let end = 0
+      const positions = buttons.map((button, index) => {
+        if (!markers[index]) return -1
+        const { height } = button.getBoundingClientRect()
+        const top = start + markers[index].markerY - height / 2
+        const gap = top - end
+        end = top + height
+        return gap
+      })
+      // Narrow or short views use the normal reading order without overlapping labels.
+      const fits = positions.every((gap, index) => gap >= (index ? 8 : 0)) && end <= figure.clientHeight
+      setOffsets(fits ? positions : null)
+    }
+    align()
+    const observer = new ResizeObserver(align)
+    observer.observe(details.previousElementSibling)
+    buttons.forEach((button) => observer.observe(button))
+    return () => observer.disconnect()
+  }, [fitLayout, parts])
   const [selection, setSelection] = useState(() => new Map())
   const activeIndex = selection.get(parts) ?? 0
   const onSelect = (index) => {
     setSelection((previous) => new Map(previous).set(parts, index))
   }
+  const selectMarker = (index) => {
+    onSelect(index)
+    const details = detailsRef.current
+    if (fill) revealChildInScrollContainer(details, details.querySelectorAll('button')[index])
+  }
   return (
     <div
       className={`erp-document-guide${fill ? ' erp-document-guide--fill' : ''}`}
     >
-      <div className="erp-document-guide__body">
+      <div
+        className="erp-document-guide__body"
+        style={fitLayout ? {
+          '--guide-fit-width': `${Math.ceil(fitLayout.fitWidth)}px`,
+        } : undefined}
+      >
         <figure className="erp-document-guide__figure" ref={figureRef}>
-          {children({ activeIndex, onSelect })}
+          {children({ activeIndex, onSelect: selectMarker })}
           {caption && <figcaption>{caption}</figcaption>}
         </figure>
-        <div className="erp-document-guide__details">
+        <div className="erp-document-guide__details" ref={detailsRef} data-aligned={offsets ? '' : undefined}>
           {summary && <p className="erp-document-guide__summary">{summary}</p>}
           <ol className="erp-document-guide__parts">
             {parts.map((part, index) => (
-              <li key={part.title}>
+              <li key={part.title} style={offsets ? { paddingTop: offsets[index] } : undefined}>
                 <button
                   type="button"
                   className="erp-document-guide__part"
                   aria-pressed={activeIndex === index}
-                  onClick={() => onSelect(index)}
+                  onClick={() => {
+                    onSelect(index)
+                    onPartSelect?.(index)
+                  }}
                 >
                   <span
                     className="erp-document-guide__number"

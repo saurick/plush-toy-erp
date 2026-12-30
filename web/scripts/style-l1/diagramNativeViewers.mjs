@@ -8,6 +8,8 @@ import BusinessChainDesignCanvas from '../../src/dev-workbench/components/flow-s
 import { createBusinessChainViewport } from '../../src/dev-workbench/components/flow-state/BusinessChainDesignViewport.jsx'
 import { buildBusinessChainDesignLibrary, emptyBusinessChainDraft } from '../../src/dev-workbench/config/devBusinessChainDesign.mjs'
 import { businessChainMapState, projectBusinessChainMap, showBusinessChainWhole } from '../../src/dev-workbench/config/devBusinessChainMap.mjs'
+import { singleChainDrawing } from '../../src/dev-workbench/config/devBusinessChainNotation.mjs'
+import { createBusinessChainExport } from '../../src/dev-workbench/config/devBusinessChainExport.mjs'
 import { businessChainHandoffView } from '../../src/dev-workbench/config/devBusinessChainReading.mjs'
 import { CHAIN_DISPLAY_OPTIONS } from '../../src/dev-workbench/config/devBusinessChainDesignView.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
@@ -15,22 +17,28 @@ import { buildBusinessScenes, sceneRoleLanes } from '../../src/dev-workbench/con
 import { buildBusinessComposition } from '../../src/dev-workbench/config/devBusinessComposition.mjs'
 import BusinessSceneLanes from '../../src/dev-workbench/components/flow-state/BusinessSceneLanes.jsx'
 import '../../src/dev-workbench/components/flow-state/businessScenarioMap.css'
-import { measureDiagramFit } from './diagramFitMeasurements.mjs'
+import { DEFAULT_DIAGRAM_ZOOM_MODE } from '../../src/common/components/diagram/mermaidViewport.mjs'
+import { measureDiagramFit, measureOpeningAndOverview } from './diagramFitMeasurements.mjs'
 import '../../src/dev-workbench/styles/dev-project-relationships.css'
 import '../../src/dev-workbench/components/flow-state/businessChainDesigner.css'
 
 const library = buildBusinessChainDesignLibrary(catalog)
-function Chain({ chainKey, mode, layout, direction, layers }) {
+function Chain({ chainKey, mode, layout, direction, layers, relationLayer }) {
   const [camera] = useState(createBusinessChainViewport)
   const [viewportSize, onViewportSizeChange] = useState({ width: 0, height: 0, fullWidth: 0, fullHeight: 0 })
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, chainKey)
   draft.presentation = { ...draft.presentation, layout, direction, mode }
   const map = businessChainMapState(draft, library)
-  const projected = projectBusinessChainMap(draft, library, mode, { automaticLayout: true })
+  const projected = relationLayer ? singleChainDrawing(draft, library, mode, relationLayer)
+    : projectBusinessChainMap(draft, library, mode, { automaticLayout: true })
   const handoffView = businessChainHandoffView(catalog, library, map, mode, layers)
   return React.createElement(SplitLayout, {
-    resizable: true, resizeRight: true, active: false,
-    className: 'erp-chain-design__workspace', 'data-library-visible': 'false', style: { height: 720 },
+    resizable: true,
+    resizeRight: true,
+    active: false,
+    className: 'erp-chain-design__workspace',
+    'data-library-visible': 'false',
+    style: { height: 720 },
   }, React.createElement(DiagramViewer, {
     renderer: BusinessChainDesignCanvas,
     diagramKind: 'editor',
@@ -42,6 +50,7 @@ function Chain({ chainKey, mode, layout, direction, layers }) {
     projected,
     handoffView,
     viewMode: mode,
+    relationLayer,
     layout,
     direction,
     layers,
@@ -50,6 +59,8 @@ function Chain({ chainKey, mode, layout, direction, layers }) {
     onViewportSizeChange,
     cameraScope: chainKey,
     selectedRoles: [],
+    setSelection() {},
+    setNotice() {},
     readingSingleChain: chainKey !== 'all',
     exportAction: { onClick() {} },
   }))
@@ -120,13 +131,14 @@ export async function measureNativeBatch(batch) {
         graph: canvas.graph,
         exampleKey: canvas.exampleKey,
         visible: true,
-        presentation: { view: { direction: canvas.direction, mode: 'fit-all' } },
+        presentation: { view: { direction: canvas.direction, mode: DEFAULT_DIAGRAM_ZOOM_MODE } },
       })
       : React.createElement(Chain, canvas)))))
     await document.fonts.ready
     // The splitter adjusts its track width after first paint, then the camera re-fits.
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const fits = await measureOpeningAndOverview(host)
     return [...host.children].map((item, index) => {
       const { scopeEmpty, key } = batch[index]
       const viewport = item.querySelector('.erp-chain-design__viewport')
@@ -141,6 +153,18 @@ export async function measureNativeBatch(batch) {
       }
       const project = batch[index].canvas.graph
       const paths = [...item.querySelectorAll(project ? 'path[data-graph-edge-kind]' : 'path.erp-chain-design__edge')]
+      if (batch[index].canvas.relationLayer) {
+        const surface = viewport.querySelector('.erp-chain-design__surface')
+        const scale = new DOMMatrix(getComputedStyle(surface).transform).a
+        const { svg } = createBusinessChainExport(surface, scale, { title: key, context: key, exportedAt: '几何核对' })
+        const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
+        const exported = [...doc.querySelectorAll('[data-export-edge] > path')]
+        if (doc.querySelector('parsererror') || exported.length !== paths.length ||
+          exported.some((path, i) => path.getAttribute('d') !== paths[i].getAttribute('d')) ||
+          doc.querySelectorAll('[data-export-node]').length !== viewport.querySelectorAll('[data-design-node]').length) {
+          throw new Error(`${key} SVG 节点或路径与画布不一致`)
+        }
+      }
       if (project && paths.length !== project.edges.length) throw new Error(`${key} 项目图关系数不符`)
       const numbers = new Set()
       for (const path of paths) {
@@ -181,7 +205,7 @@ export async function measureNativeBatch(batch) {
         const radius = (box.width + parseFloat(getComputedStyle(ring).strokeWidth)) / 2
         if (Math.abs(distance - radius) > 0.5) throw new Error(`${key} 结束事件箭头未接到圆周 ${distance}/${radius}`)
       }
-      return measureDiagramFit(item)
+      return fits[index]
     })
   } finally {
     root.unmount()

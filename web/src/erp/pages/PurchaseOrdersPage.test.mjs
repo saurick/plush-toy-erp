@@ -82,7 +82,7 @@ test('purchase form references fail closed, support latest-wins, and distinguish
     /setUnits\(unitData\?\.units \|\| \[\]\)[\s\S]*setReferenceDataState\('ready'\)/u
   )
   assert.match(referenceLoader, /setReferenceDataState\('error'\)/u)
-  assert.match(referenceLoader, /if \(!request\.isCurrent\(\)\) return false/u)
+  assert.match(referenceLoader, /if \(!request\.isCurrent\(\)\) return null/u)
 })
 
 test('purchase inbound uses active warehouse master data without coupling form readiness to inventory lots', () => {
@@ -123,13 +123,13 @@ test('purchase refresh reports failure and open forms remain disabled until thei
     'registerPageRefresh?.(refreshPageData)'
   )
 
-  for (const result of [
-    'ordersOK !== false',
-    'referencesOK !== false',
-    'inboundReferencesOK !== false',
-  ]) {
-    assert.match(refresh, new RegExp(result.replaceAll('?', '\\?'), 'u'))
-  }
+  const reads = refresh.match(/return refreshPageReads\(([\s\S]+?)\n\s*\)/u)?.[1]
+  assert.deepEqual(reads?.trim().split(/,\s*/u), [
+    'loadOrders()',
+    'loadReferenceData()',
+    'loadInboundReferenceData()',
+    "contentView === 'followup' ? reloadFollowupData() : true",
+  ])
   assert.match(page, /referenceDataState !== 'ready'[\s\S]*openCreateModal/u)
   assert.match(page, /referenceDataState !== 'ready'[\s\S]*openEditModal/u)
   assert.match(page, /referenceDataState !== 'ready'[\s\S]*handleSave/u)

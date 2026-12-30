@@ -16,8 +16,8 @@ test('browser reports retain code locations while dropping messages, origins, qu
   })
   const error = new TypeError('private-password and private-customer')
   error.stack =
-    'TypeError: private-password\n at https://private-origin.test/assets/app.js?token=private-token:12:8\n at https://private-origin.test/src/erp/page.jsx:17:9\n at https://private-origin.test/src/erp/api/purchase.mjs:18:2'
-  error.requestId = 'req-origin'
+    'TypeError: /assets/private-password.js:12:8\n at https://private-origin.test/?src=/src/private-customer.js:12:8\n at https://private-origin.test/assets/app.js?token=private-token:12:8\n at https://private-origin.test/src/erp/page.jsx:17:9\n at https://private-origin.test/src/erp/api/purchase.mjs:18:2'
+  error.requestId = 'private-spoofed'
   assert.equal(await report(error), true)
   assert.equal(reports.length, 1)
   assert.deepEqual(reports[0].frames, [
@@ -25,8 +25,8 @@ test('browser reports retain code locations while dropping messages, origins, qu
     '/src/erp/page.jsx:17:9',
     '/src/erp/api/purchase.mjs:18:2',
   ])
-  assert.equal(reports[0].path, '/erp/customers/{page}/{page}')
-  assert.equal(reports[0].origin_request_id, 'req-origin')
+  assert.equal(reports[0].path, '/unknown')
+  assert.equal(reports[0].origin_request_id, '')
   assert.equal(reports[0].build, 'a'.repeat(40))
   assert.match(reports[0].fingerprint, /^[a-f0-9]{8}$/u)
   assert(!JSON.stringify(reports).includes('private-'))
@@ -88,4 +88,35 @@ test('browser listeners cover runtime errors and unhandled rejections and can be
   stop()
   target.dispatchEvent(event)
   assert.equal(calls.length, 2)
+})
+
+test('distinct ERP routes retain static names while mobile roles and print keys never enter reports', async () => {
+  const routes = [
+    '/erp/warehouse/inbound',
+    '/erp/warehouse/outbound',
+    '/erp/finance/payables',
+    '/erp/finance/receivables',
+  ]
+  let path
+  const reports = []
+  const report = createBrowserErrorReporter({
+    send: (data) => reports.push(data),
+    getPath: () => path,
+  })
+  const error = new Error('private-value')
+  for (path of routes) assert.equal(await report(error), true)
+  assert.deepEqual(
+    reports.map((entry) => entry.path),
+    routes
+  )
+  assert.equal(
+    safeBrowserPath('/m/warehouse/tasks?secret=private'),
+    '/m/{page}/tasks'
+  )
+  assert.equal(
+    safeBrowserPath('/erp/print-workspace/inbound'),
+    '/erp/print-workspace/{page}'
+  )
+  assert.equal(safeBrowserPath('/task-link/123'), '/task-link/{page}')
+  assert.equal(safeBrowserPath('/erp/warehouse/private-name'), '/unknown')
 })

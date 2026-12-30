@@ -54,6 +54,7 @@ import {
   MANUAL_ACCEPTANCE_DATASET_KEY,
   manualAcceptanceTargetConfirmation,
 } from "./manual-acceptance-target-policy.mjs";
+import { runtimeIdentityResponse } from "./test-fixtures/runtime-identity.mjs";
 
 const LOCAL_ACCEPTANCE_BACKEND_URL = "http://127.0.0.1:8310";
 const LOCAL_ACCEPTANCE_DATABASE = "plush_erp_acceptance_local_fixture_dev";
@@ -335,6 +336,33 @@ test("volume source profile produces linked multi-page records without changing 
   };
   const acceptance = buildManualAcceptanceSourceDataPlan(options);
   const volume = buildManualAcceptanceSourceDataPlan({ ...options, sourceScaleProfile: "volume" });
+  for (const { records } of [acceptance, volume]) {
+    assert.deepEqual(new Set(records.purchaseOrders.map((row) => row.purchase_purpose)),
+      new Set(["regular", "supplement", "stock"]));
+    assert.equal(records.products.filter((row) => !row.hs_code).length, Math.floor(records.products.length / 10));
+    assert.ok(records.products.every((row) => !row.hs_code || row.hs_code === "9503002100"));
+  }
+  for (const { records, anchorDate } of [acceptance, volume]) {
+    const month = anchorDate.slice(0, 7);
+    for (const [orders, number, issued, planned, monthlyCount] of [
+      [records.salesOrders, "order_no", "order_date", "planned_delivery_date", 28],
+      [records.purchaseOrders, "purchase_order_no", "purchase_date", "expected_arrival_date", 30],
+      [records.outsourcingOrders, "outsourcing_order_no", "order_date", "expected_return_date", 32],
+    ]) {
+      assert.equal(orders.filter((order) => order[issued].startsWith(month)).length, monthlyCount);
+      for (const order of orders) {
+        assert.match(order[number], /^[A-Z0-9-]{1,64}$/u);
+        assert.ok(order[issued] <= anchorDate, order[number]);
+        for (const row of [order, ...order.items]) {
+          assert.ok(row[planned] >= order[issued], order[number]);
+        }
+        if (order.supplier_confirmed_arrival_date) {
+          assert.ok(order.supplier_confirmed_arrival_date >= order[issued], order[number]);
+        }
+      }
+    }
+    assert.ok(records.bomVersions.every((bom) => bom.print_date <= anchorDate));
+  }
   assert.equal(acceptance.sourceScaleProfile, "acceptance");
   assert.deepEqual(acceptance.scale, DEFAULT_SOURCE_DATA_SCALE);
   assert.equal(volume.sourceScaleProfile, "volume");
@@ -423,21 +451,6 @@ function ok(data = {}) {
   return {
     ok: true,
     json: async () => ({ result: { code: 0, message: "ok", data } }),
-  };
-}
-
-function runtimeIdentityResponse() {
-  return {
-    ok: true,
-    status: 200,
-    redirected: false,
-    headers: {
-      get: (name) =>
-        name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-    },
-    async text() {
-      return "runtime identity matched";
-    },
   };
 }
 
@@ -634,13 +647,13 @@ test("manual acceptance source plan reaches every agreed pagination threshold", 
 test("source readback paginates the complete long-lived prefix result", async () => {
   const records = Array.from({ length: 445 }, (_, index) => ({
     id: index + 1,
-    purchase_order_no: `YS9-CG-${String(index + 1).padStart(3, "0")}`,
+    purchase_order_no: `YS10-CG-${String(index + 1).padStart(3, "0")}`,
   }));
   const offsets = [];
   const fetchImpl = async (_url, init) => {
     const body = JSON.parse(init.body);
     assert.equal(body.method, "list_purchase_orders");
-    assert.equal(body.params.keyword, "YS9");
+    assert.equal(body.params.keyword, "YS10");
     assert.equal(body.params.limit, 200);
     offsets.push(body.params.offset);
     return ok({
@@ -653,7 +666,7 @@ test("source readback paginates the complete long-lived prefix result", async ()
   };
 
   const actual = await listAll({
-    plan: { backendURL: LOCAL_ACCEPTANCE_BACKEND_URL, prefix: "YS9" },
+    plan: { backendURL: LOCAL_ACCEPTANCE_BACKEND_URL, prefix: "YS10" },
     token: "purchase-token",
     domain: "purchase_order",
     method: "list_purchase_orders",
@@ -670,18 +683,18 @@ test("current 当前批次 plans use short yoyoosun-style visible business numbe
     runId: CURRENT_MANUAL_ACCEPTANCE_RUN_ID,
     dataVersion: CURRENT_MANUAL_ACCEPTANCE_DATA_VERSION,
   });
-  assert.equal(plan.prefix, "YS9");
-  assert.equal(plan.records.customers[0].code, "YS9-KH-001");
-  assert.equal(plan.records.suppliers[0].code, "YS9-GYS-001");
-  assert.equal(plan.records.materials[0].code, "YS9-WL-001");
-  assert.equal(plan.records.products[0].code, "YS9-CP-001");
-  assert.equal(plan.records.products[0].skus[0].sku_code, "YS9-GG-001-01");
-  assert.equal(plan.records.processes[0].code, "YS9-GX-001");
-  assert.equal(plan.records.salesOrders[0].order_no, "YS9-XD-001");
-  assert.equal(plan.records.purchaseOrders[0].purchase_order_no, "YS9-CG-001");
+  assert.equal(plan.prefix, "YS10");
+  assert.equal(plan.records.customers[0].code, "YS10-KH-001");
+  assert.equal(plan.records.suppliers[0].code, "YS10-GYS-001");
+  assert.equal(plan.records.materials[0].code, "YS10-WL-001");
+  assert.equal(plan.records.products[0].code, "YS10-CP-001");
+  assert.equal(plan.records.products[0].skus[0].sku_code, "YS10-GG-001-01");
+  assert.equal(plan.records.processes[0].code, "YS10-GX-001");
+  assert.equal(plan.records.salesOrders[0].order_no, "YS10-XD-001");
+  assert.equal(plan.records.purchaseOrders[0].purchase_order_no, "YS10-CG-001");
   assert.equal(
     plan.records.outsourcingOrders[0].outsourcing_order_no,
-    "YS9-WW-001",
+    "YS10-WW-001",
   );
   assert.equal(plan.records.bomVersions[0].version, "V1");
 });
@@ -697,7 +710,7 @@ test("当前批次 source apply retires and replaces only the exact registered p
   const previous = expectedRoutes.map((item, index) => ({
     ...item,
     id: index + 1,
-    code: item.code.replace(/^YS9-/u, "YS8-"),
+    code: item.code.replace(/^YS10-/u, "YS9-"),
     is_active: true,
   }));
   const state = new Map(previous.map((item) => [item.code, { ...item }]));
@@ -707,7 +720,7 @@ test("当前批次 source apply retires and replaces only the exact registered p
     if (body.method === "list_processes") {
       const keyword = body.params.keyword;
       const processes =
-        keyword === "YS8-GX-"
+        keyword === "YS9-GX-"
           ? [...state.values()].filter((item) => item.code.startsWith(keyword))
           : [...state.values()].filter(
               (item) => item.production_route_operation_code === keyword,
@@ -842,7 +855,7 @@ test("当前批次 route upgrade resumes after an already released predecessor w
   const previous = {
     ...expected,
     id: 1,
-    code: expected.code.replace(/^YS9-/u, "YS8-"),
+    code: expected.code.replace(/^YS10-/u, "YS9-"),
     production_route_operation_code: null,
     is_active: false,
   };
@@ -850,7 +863,7 @@ test("当前批次 route upgrade resumes after an already released predecessor w
   const fetchImpl = async (_url, init) => {
     const body = JSON.parse(init.body);
     if (body.method === "list_processes") {
-      const processes = body.params.keyword === "YS8-GX-" ? [previous] : [];
+      const processes = body.params.keyword === "YS9-GX-" ? [previous] : [];
       return ok({ processes, total: processes.length });
     }
     writes.push(body.method);
@@ -869,8 +882,8 @@ test("当前批次 route upgrade resumes after an already released predecessor w
   assert.deepEqual(migrated, [
     {
       operationCode: "FABRIC_PROCESSING",
-      previousCode: "YS8-GX-001",
-      currentCode: "YS9-GX-001",
+      previousCode: "YS9-GX-001",
+      currentCode: "YS10-GX-001",
     },
   ]);
 });
@@ -886,7 +899,7 @@ test("当前批次 route upgrade restores the previous binding when replacement 
   const previous = {
     ...expected,
     id: 1,
-    code: expected.code.replace(/^YS9-/u, "YS8-"),
+    code: expected.code.replace(/^YS10-/u, "YS9-"),
     is_active: true,
   };
   const state = { ...previous };
@@ -895,7 +908,7 @@ test("当前批次 route upgrade restores the previous binding when replacement 
     const body = JSON.parse(init.body);
     if (body.method === "list_processes") {
       const processes =
-        body.params.keyword === "YS8-GX-" ||
+        body.params.keyword === "YS9-GX-" ||
         body.params.keyword === "FABRIC_PROCESSING"
           ? [{ ...state }]
           : [];
@@ -995,7 +1008,7 @@ test("outsourcing source plans satisfy the current contract readiness boundary",
       ({ order, item }) =>
         order.targetStatus === "CONFIRMED" &&
         item.subject_type === "MATERIAL" &&
-        item.processRef === "YS9-GX-001" &&
+        item.processRef === "YS10-GX-001" &&
         Number(item.outsourcing_quantity) > 0,
     ),
   );
@@ -1078,7 +1091,11 @@ test("versioned source plans use a stable date anchor and semantic digest across
     backendURL: CUSTOMER_TRIAL_133_ORIGIN,
   });
 
-  assert.equal(localPlan.anchorDate, "2026-11-07");
+  assert.equal(localPlan.anchorDate, "2026-12-29");
+  assert.throws(
+    () => buildManualAcceptanceSourceDataPlan({ ...common, anchorDate: "2026-12-30" }),
+    /anchorDate must not exceed the batch date/u,
+  );
   assert.equal(remotePlan.anchorDate, localPlan.anchorDate);
   assert.equal(remotePlan.semanticDigest, localPlan.semanticDigest);
   assert.equal(localPlan.roleUsers.sales, "demo_sales");
@@ -1401,8 +1418,8 @@ test("CLI help points only to the dedicated current local acceptance database", 
     help.text,
     /--database-name plush_erp_acceptance_20260728_delivery_dev/u,
   );
-  assert.match(help.text, /--data-version 2026\.11\.07-v9/u);
-  assert.match(help.text, /--run-id 20261107-V9/u);
+  assert.match(help.text, /--data-version 2026\.12\.29-v10/u);
+  assert.match(help.text, /--run-id 20261229-V10/u);
   assert.doesNotMatch(help.text, /127\.0\.0\.1:8300/u);
 });
 
@@ -1477,18 +1494,7 @@ test("customer-trial-133 source apply accepts only the registered attested runti
   const fetchImpl = async (_url, init) => {
     if (!init.body) {
       methods.push("runtime_identity");
-      return {
-        ok: true,
-        status: 200,
-        redirected: false,
-        headers: {
-          get: (name) =>
-            name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-        },
-        async text() {
-          return "runtime identity matched";
-        },
-      };
+      return runtimeIdentityResponse();
     }
     const body = JSON.parse(init.body);
     methods.push(body.method);
@@ -2268,8 +2274,8 @@ test("sales source replay accepts only the exact downstream ProcessRuntime lifec
     target: "scenario-demo",
     backendURL: "http://127.0.0.1:8300",
     databaseName: "plush_erp",
-    dataVersion: "2026.11.07-v9",
-    runId: "20261107-V9",
+    dataVersion: "2026.12.29-v10",
+    runId: "20261229-V10",
   });
   const candidates = plan.records.salesOrders
     .filter((record) => record.targetStatus === "DRAFT")

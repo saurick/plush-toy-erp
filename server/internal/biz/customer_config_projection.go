@@ -28,7 +28,7 @@ func allowedRuntimePagesFromSnapshot(snapshot map[string]any) []string {
 			out = append(out, pageKey)
 		}
 	}
-	return normalizeStringList(out)
+	return NormalizeConfigKeys(out)
 }
 
 func compiledSnapshotPagesAreAllowed(snapshot map[string]any) bool {
@@ -89,7 +89,7 @@ func compiledSnapshotRolePageProjectionsAreAllowed(snapshot map[string]any, role
 func customerConfigStringSlice(value any) ([]string, bool) {
 	switch typed := value.(type) {
 	case []string:
-		return normalizeStringList(typed), true
+		return NormalizeConfigKeys(typed), true
 	case []any:
 		out := make([]string, 0, len(typed))
 		for _, item := range typed {
@@ -99,7 +99,7 @@ func customerConfigStringSlice(value any) ([]string, bool) {
 			}
 			out = append(out, text)
 		}
-		return normalizeStringList(out), true
+		return NormalizeConfigKeys(out), true
 	default:
 		return nil, false
 	}
@@ -178,27 +178,6 @@ func effectiveFieldPoliciesFromSnapshotForEnabledModules(snapshot map[string]any
 			out[surfaceKey] = policy
 		}
 	}
-	return out
-}
-
-func normalizeStringList(values []string) []string {
-	if len(values) == 0 {
-		return []string{}
-	}
-	seen := map[string]struct{}{}
-	out := make([]string, 0, len(values))
-	for _, raw := range values {
-		value := strings.TrimSpace(raw)
-		if value == "" {
-			continue
-		}
-		if _, ok := seen[value]; ok {
-			continue
-		}
-		seen[value] = struct{}{}
-		out = append(out, value)
-	}
-	sort.Strings(out)
 	return out
 }
 
@@ -289,7 +268,14 @@ func buildEffectiveSessionFromRevision(
 	}
 	pages := effectivePageKeysForEnabledModules(pageProjectionAdmin, revision.CompiledSnapshot, readableModules)
 	if !admin.IsSuperAdmin {
-		pages = effectivePageKeysForRoles(pages, revision.CompiledSnapshot, roleKeys)
+		// 已发布的看板角色保留统计入口，仍受客户页面目录和来源权限限制。
+		candidates := pages
+		pages = effectivePageKeysForRoles(candidates, revision.CompiledSnapshot, roleKeys)
+		if !slices.Contains(pages, "global-dashboard") && slices.Contains(candidates, "global-dashboard") &&
+			canViewBusinessStatistics(PermissionKeySet(actions)) && slices.Contains(allowedRuntimePagesFromSnapshot(revision.CompiledSnapshot), "business-dashboard") &&
+			slices.Contains(effectivePageKeysForRoles([]string{"business-dashboard"}, revision.CompiledSnapshot, roleKeys), "business-dashboard") {
+			pages = NormalizeConfigKeys(append(pages, "global-dashboard"))
+		}
 	}
 	return &EffectiveSession{
 		ConfigRevision:       revision.Revision,
@@ -505,13 +491,13 @@ func effectivePageKeysForEnabledModules(admin *AdminUser, snapshot map[string]an
 			out = append(out, pageKey)
 		}
 	}
-	return normalizeStringList(out)
+	return NormalizeConfigKeys(out)
 }
 
 func effectivePageKeysForRoles(pageKeys []string, snapshot map[string]any, roleKeys []string) []string {
 	raw, exists := snapshot["rolePageProjections"]
 	if !exists {
-		return normalizeStringList(pageKeys)
+		return NormalizeConfigKeys(pageKeys)
 	}
 	projections, ok := raw.(map[string]any)
 	if !ok {
@@ -538,7 +524,7 @@ func effectivePageKeysForRoles(pageKeys []string, snapshot map[string]any, roleK
 			out = append(out, pageKey)
 		}
 	}
-	return normalizeStringList(out)
+	return NormalizeConfigKeys(out)
 }
 
 func customerConfigModuleSetByStates(modules []DeploymentModuleStateInput, allowedStates ...string) map[string]struct{} {
@@ -649,7 +635,7 @@ func customerConfigModuleDependencyClosure(moduleKeys []string) []string {
 	for moduleKey := range seen {
 		out = append(out, moduleKey)
 	}
-	return normalizeStringList(out)
+	return NormalizeConfigKeys(out)
 }
 
 func customerConfigActionIsReadOnly(actionKey string) bool {
@@ -688,7 +674,7 @@ func customerConfigModulesForPage(pageKey string) []string {
 			}
 		}
 	}
-	return normalizeStringList(moduleKeys)
+	return NormalizeConfigKeys(moduleKeys)
 }
 
 func customerConfigModulesForFieldPolicySurface(surfaceKey string) []string {

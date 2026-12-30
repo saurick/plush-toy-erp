@@ -8,16 +8,19 @@ import {
 
 test('规则分类保留各自对象与动作，财务口径选择不改变另一分类的业务范围', () => {
   const previous = 'view=states&flow=fact.shipment&rule_action=cancel&flow_role=warehouse'
-  const current = new URLSearchParams('view=finance_rules&finance_rule=terms&flow_role=warehouse')
-  const result = restoreDevFlowPrimaryContext(previous, current, { independentKeys: ['finance_rule'] })
+  const current = new URLSearchParams('view=finance_rules&finance_rule=terms&finance_topic=purchase&finance_step=2&flow_role=warehouse')
+  const result = restoreDevFlowPrimaryContext(previous, current)
   assert.equal(result.changed, false)
   assert.equal(result.searchParams.get('flow'), 'fact.shipment')
   assert.equal(result.searchParams.get('rule_action'), 'cancel')
-  assert.equal(result.searchParams.has('finance_rule'), false)
+  for (const key of ['finance_rule', 'finance_topic', 'finance_step']) assert.equal(result.searchParams.has(key), false)
+  const restored = restoreDevFlowPrimaryContext(current, result.searchParams)
+  assert.equal(restored.searchParams.get('finance_topic'), 'purchase')
+  assert.equal(restored.searchParams.get('finance_step'), '2')
 })
 
 test('未指定业务链与总图是同一范围，不丢失规则视图的阅读恢复', () => {
-  const result = restoreDevFlowPrimaryContext('view=states&flow=workflow.task', new URLSearchParams('view=chain&chain=all'))
+  const result = restoreDevFlowPrimaryContext('view=states&flow=workflow.task', new URLSearchParams('view=states&chain=all'))
   assert.equal(result.changed, false)
   assert.equal(result.searchParams.get('flow'), 'workflow.task')
 })
@@ -48,7 +51,7 @@ const resolve = (query) =>
 test('业务链语境来自当前环节或异常详情，财务概览直接打开独立视图', () => {
   assert.equal(resolve('chain=all&flow_stage=supplier_advance').chainKey, 'finance_payment_and_reversal')
   assert.equal(resolve('chain=all&flow_exception=production_quality&flow_stage=supplier_advance').chainKey, 'production_exception')
-  assert.equal(resolve('chain=all&flow_tab=finance&finance_topic=purchase'), null)
+  assert.equal(resolve('chain=all&view=finance_rules&finance_topic=purchase'), null)
 })
 
 test('单链对象必须属于当前链路', () => {

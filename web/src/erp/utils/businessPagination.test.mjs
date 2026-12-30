@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
-import { Linter } from 'eslint'
-import { formatPaginationTotal } from '../../common/utils/pagination.mjs'
+import { ESLint } from 'eslint'
+import path from 'node:path'
+import { createVisualizationTablePagination, formatPaginationTotal, normalizeVisualizationPageSize } from '../../common/utils/pagination.mjs'
 
 import {
   BUSINESS_PAGE_SIZE_OPTIONS,
@@ -49,29 +50,58 @@ test('businessPagination: offers 50 through 500 rows per page', () => {
   assert.equal(BUSINESS_PAGE_SIZE_OPTIONS.every(Number.isFinite), true)
 })
 
-test('业务主表不单独定义条数选项，允许同页明细固定条数', () => {
+test('完整分页列表通过共享入口确定条数，辅助表可以固定条数', async () => {
   const root = new URL('../', import.meta.url)
-  const linter = new Linter()
-  const pagination = 'JSXOpeningElement[name.name="BusinessDataTable"] > JSXAttribute[name.name="pagination"]'
-  const config = {
-    languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        `${pagination} Property[key.name="pageSizeOptions"]`,
-        `${pagination} Property[key.name="showSizeChanger"]:not([value.value=false])`,
-      ],
-    },
+  const lint = new ESLint({
+    cwd: path.resolve(import.meta.dirname, '../../..'),
+    allowInlineConfig: false,
+    ruleFilter: ({ ruleId }) => ruleId === 'shared-controls/syntax',
+  })
+  const check = async (source, file = 'pages/Example.jsx') => {
+    const [result] = await lint.lintText(source, { filePath: `src/erp/${file}` })
+    assert.deepEqual(result.messages.filter((message) => message.fatal), [], file)
+    return result.messages.filter(({ messageId }) => messageId === 'pagination')
   }
-  const check = (source) => linter.verify(source, config, { allowInlineConfig: false })
-  assert.equal(check('<BusinessDataTable pagination={{ pageSizeOptions: [8, 10] }} />').length, 1)
-  assert.equal(check('<BusinessDataTable pagination={{ showSizeChanger: false }} />').length, 0)
+  const imports = `import { BusinessDataTable as Main } from '../components/business-list/BusinessListLayout.jsx'
+    import { createBusinessTablePagination as build } from '../utils/businessPagination.mjs';`
+  for (const source of [
+    '<BusinessDataTable />',
+    '<BusinessDataTable pagination={{ pageSizeOptions: [8, 10] }} />',
+    '<Main pagination={{ showSizeChanger: false }} />',
+    'const pager = { pageSize: 20 }; <Main pagination={pager} />',
+    'const props = { pagination: { total } }; <Main {...props} />',
+    '<Main pagination={ok ? build(config) : { pageSize: 25 }} />',
+    '<Main pagination={{ ...build(config), hideOnSinglePage: true }} />',
+    'const size = 50; <Main pagination={build({ pagination: { pageSize: size } })} />',
+    'const createBusinessTablePagination = () => ({}); <Main pagination={createBusinessTablePagination()} />',
+    '<VisualizationPagination pagination={pager} />',
+  ]) assert.equal((await check(`${imports}\n${source}`)).length, 1, source)
+  for (const tag of ['BusinessDataTable', 'Table']) {
+    assert.equal((await check(`<${tag} pagination={{ showSizeChanger: false }} />`, 'components/workbench/Example.jsx')).length, 1)
+  }
+  assert.deepEqual(await check(`${imports}\nconst pager = build(config); <Main pagination={exact ? false : pager} />`), [])
+  assert.deepEqual(await check('<Table pagination={{ pageSize: 8, showSizeChanger: false }} />'), [])
   for (const file of readdirSync(root, { recursive: true })) {
     if (!file.endsWith('.jsx')) continue
     const source = readFileSync(new URL(file, root), 'utf8')
-    if (!source.includes('<BusinessDataTable')) continue
-    assert.deepEqual(check(source), [], `${file} 可调条数的业务主表应使用 createBusinessTablePagination`)
+    if (file.startsWith('components/workbench/') || /BusinessDataTable|VisualizationPagination/u.test(source)) {
+      assert.deepEqual(await check(source, file), [], file)
+    }
   }
+})
+
+test('采购跟进、到期顺序和生产执行保留默认范围，切换条数回第一页', () => {
+  const changes = []
+  const pager = createVisualizationTablePagination({
+    pagination: { current: 2 }, total: 151, onChange: (...args) => changes.push(args),
+  })
+  assert.deepEqual(pager.pageSizeOptions, [25, 50, 100])
+  assert.equal(pager.pageSize, 25)
+  assert.equal(pager.showSizeChanger, true)
+  assert.equal(normalizeVisualizationPageSize(500), 25)
+  pager.onChange(3, 25)
+  pager.onChange(2, 50)
+  assert.deepEqual(changes, [[3, 25], [1, 50]])
 })
 
 test('businessPagination: request and table use 50 rows by default and reject unsupported sizes', () => {

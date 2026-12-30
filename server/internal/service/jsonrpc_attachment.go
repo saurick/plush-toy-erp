@@ -424,14 +424,7 @@ func workflowAdminCanWriteTaskAttachment(admin *biz.AdminUser, task *biz.Workflo
 		biz.IsTerminalWorkflowTaskStatus(task.TaskStatusKey) {
 		return false
 	}
-	if task.AssigneeID != nil {
-		return *task.AssigneeID == admin.ID &&
-			workflowAssignedRuntimeTaskScopeMatched(task, visibleOwnerRoleKeys)
-	}
-	if workflowReleasedAssigneeFallbackMatched(admin, task, visibleOwnerRoleKeys) {
-		return true
-	}
-	return workflowOwnerRoleVisible(task.OwnerRoleKey, visibleOwnerRoleKeys)
+	return workflowTaskWriteScopeMatched(admin, task, visibleOwnerRoleKeys)
 }
 
 func optionalStringFromParams(pm map[string]any, key string) *string {

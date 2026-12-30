@@ -486,7 +486,7 @@ export async function captureTransactionFieldResults(
       if (key === "inventory") continue;
       const expectedHeaders =
         key === "quality"
-          ? ["状态 / 判定"]
+          ? ["状态", "判定", "记录效力", "检验对象", "批次"]
           : [
               "收付款单号",
               "状态",
@@ -496,7 +496,7 @@ export async function captureTransactionFieldResults(
               "币种",
               "款项用途",
               "关联来源",
-              "待抵扣 / 可退余额",
+              "可用余额",
               "发生时间",
             ];
       for (const header of expectedHeaders)
@@ -504,7 +504,7 @@ export async function captureTransactionFieldResults(
           captured.headers.includes(header),
           `${key}: missing ${header}`,
         );
-      const hidden = key === "quality" ? ["判定"] : OPTIONAL_PAYMENT_COLUMNS;
+      const hidden = key === "quality" ? ["仓库", "原批次状态"] : OPTIONAL_PAYMENT_COLUMNS;
       for (const header of hidden)
         assert.ok(
           !captured.headers.includes(header),
@@ -518,7 +518,7 @@ export async function captureTransactionFieldResults(
       await download.saveAs(workbookPath);
       const rows = await readListWorkbook(download);
       const header = rows[0];
-      for (const title of key === "quality" ? ["状态", "判定"] : hidden)
+      for (const title of key === "quality" ? ["状态", "判定", "记录效力", "检验对象", "批次"] : hidden)
         assert.ok(header.includes(title), `${key}: export lost ${title}`);
       assert.ok(
         rows.length > 1,
@@ -527,7 +527,7 @@ export async function captureTransactionFieldResults(
       exports.push({
         key,
         path: workbookPath,
-        retainedFields: key === "quality" ? ["状态", "判定"] : hidden,
+        retainedFields: key === "quality" ? ["状态", "判定", "记录效力", "检验对象", "批次"] : hidden,
       });
       await openBusinessTableTool(page, "列设置");
       let settings = await modal(page, "列设置");

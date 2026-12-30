@@ -1,8 +1,9 @@
+import { rpcContractError } from '../utils/rpcError.js'
 import { RpcDomain, RpcMethod } from '../consts/rpcMethods.generated.mjs'
 import { AUTH_SCOPE } from '../auth/auth.js'
 import { ADMIN_BASE_PATH } from '../utils/adminRpc.js'
 import { JsonRpc, requireRpcData as dataOf } from '../utils/jsonRpc.js'
-import { requireWorkflowProcessContext } from './workflowProcessContext.mjs'
+import { INVALID_PROCESS_CONTEXT, requireWorkflowProcessContext } from './workflowProcessContext.mjs'
 import {
   requireWorkflowTaskEventsResponse,
   requireWorkflowTaskHandlingChainResponse,
@@ -17,11 +18,12 @@ const workflowRpc = new JsonRpc({
   authScope: AUTH_SCOPE.ADMIN,
 })
 
-export function reportWorkflowProcessContextContractFailure() {
+export function workflowProcessContextError(result, message) {
   console.warn('[workflow] 响应合同校验失败', {
     method: 'get_task_process_context',
     reason: 'response_contract_invalid',
   })
+  return rpcContractError(result, message)
 }
 
 export async function listWorkflowTasks(params = {}, options = {}) {
@@ -65,13 +67,11 @@ export async function getWorkflowTaskProcessContext(taskId, options = {}) {
     { task_id: normalizedTaskId },
     options
   )
+  const data = dataOf(result)
   try {
-    return requireWorkflowProcessContext(dataOf(result)?.process_context)
-  } catch (error) {
-    // Keep diagnostics actionable without logging task/source identifiers or
-    // the response body. The caller still receives the business-facing error.
-    reportWorkflowProcessContextContractFailure()
-    throw error
+    return requireWorkflowProcessContext(data.process_context)
+  } catch {
+    throw workflowProcessContextError(result, INVALID_PROCESS_CONTEXT)
   }
 }
 

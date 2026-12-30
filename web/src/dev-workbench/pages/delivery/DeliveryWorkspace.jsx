@@ -5,6 +5,8 @@ import {
   InboxOutlined, SettingOutlined, CodeOutlined,
 } from '@ant-design/icons'
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
+import DevCustomerScopeSelector from '../../components/DevCustomerScopeSelector.jsx'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { TargetReceiptDetails } from '../../components/DevVerificationEvidence.jsx'
 import { DevPageRefresh } from '../../components/DevPageHeader.jsx'
 import DevCheckOverview from '../../components/DevCheckOverview.jsx'
@@ -13,10 +15,10 @@ import { EvidenceBreakdown } from '../../components/DevEvidenceRing.jsx'
 import { workbenchTarget } from '../../config/devWorkspaceTools.mjs'
 import { targetVerificationState } from '../../config/devVerificationEvidence.mjs'
 import { buildCustomerConfigDevOverviewFromSearch } from '../../config/devCustomerConfig.mjs'
-import { DEV_DELIVERY_TARGETS, deliveryReleaseEvidenceDescription, shortGitSha } from '../../config/devDelivery.mjs'
+import { DEV_DELIVERY_TARGETS, deliveryViewIssues, deliveryReleaseEvidenceDescription, shortGitSha } from '../../config/devDelivery.mjs'
 import { DEV_DELIVERY_ROUTE } from '../../config/devRoutes.mjs'
 import { useDevVerificationEvidence } from '../../hooks/useDevVerificationEvidence.mjs'
-import { WorkbenchFacts, WorkbenchNotice } from '../../components/WorkbenchPattern.jsx'
+import { WorkbenchSurface, WorkbenchToolbar, WorkbenchFacts, WorkbenchNotice } from '../../components/WorkbenchPattern.jsx'
 
 function evidenceStatus(passed, pending, failed, hasPrevious = false) {
   if (pending) return { group: 'pending', status: hasPrevious ? '上次读取 · 核对中' : '读取中' }
@@ -27,7 +29,7 @@ function evidenceStatus(passed, pending, failed, hasPrevious = false) {
 function EvidenceTable({ label, items }) {
   return (
     <div className="erp-dev-tool-table-wrap">
-      <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label={label}>
+      <AppReadTable className="erp-dev-tool-table" aria-label={label}>
         <thead>
           <tr>
             <th scope="col">核对项</th>
@@ -44,7 +46,7 @@ function EvidenceTable({ label, items }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </AppReadTable>
     </div>
   )
 }
@@ -83,13 +85,34 @@ export function DeliveryWorkspace({ scope }) {
     next.set('target', DEV_DELIVERY_TARGETS[0].key)
     return <Navigate replace to={{ search: next.toString() }} state={state} />
   }
+  const customerSelector = (
+    <section className="erp-dev-workbench-scope" aria-label="交付运维范围">
+      <DevCustomerScopeSelector compact label="客户" note="" scope={scope} onChange={scope.selectCustomer} />
+    </section>
+  )
   if (!selected || scope.status !== 'ready') {
-    return <WorkbenchNotice tone="warning" title="请核对登记客户和唯一的目标环境" action={targetChoice} />
+    return (
+      <div className="erp-workbench-stack">
+        <WorkbenchToolbar surface>{customerSelector}{targetChoice}</WorkbenchToolbar>
+        <WorkbenchSurface>
+          <WorkbenchNotice tone="warning" title="请核对登记客户和唯一的目标环境" />
+        </WorkbenchSurface>
+      </div>
+    )
   }
   const targetState = targetVerificationState(evidence, selected.key, loading, failed)
   const { target, pending: targetPending, failed: targetFailed } = targetState
   const customerPackage = customer?.customerPackageSummary
   const candidatePending = loading && !evidence?.deliveryRead
+  const workspaceUnavailable = failed || !evidence?.deliveryRead || !repository
+  const candidateUnavailable = workspaceUnavailable || evidence?.versionsUnavailable
+  const candidateLabel = candidatePending || candidateUnavailable ? '待核对' : candidate?.version || '未绑定'
+  const readErrors = evidence?.deliveryRead
+    ? [
+        ...deliveryViewIssues(evidence, 'delivery', selected.key).map(({ message }) => message),
+        evidence.targetErrors[selected.key],
+      ].filter(Boolean)
+    : evidence?.errors || []
   const targetRow = ({ title, key, describe }) => {
     const value = target?.verification[key] ? describe(target) : null
     const stale = targetPending || targetFailed
@@ -119,12 +142,16 @@ export function DeliveryWorkspace({ scope }) {
     {
       key: 'candidate',
       title: '固定版本与制品',
-      ...evidenceStatus(candidate?.promotionEligible, candidatePending, failed || !loading && !evidence?.deliveryRead, Boolean(candidate)),
+      ...evidenceStatus(candidate?.promotionEligible, candidatePending, candidateUnavailable, Boolean(candidate)),
       detail: (
         <>
-          固定候选 {candidatePending || failed || !evidence?.deliveryRead ? '待核对' : candidate?.version || '未绑定'}
-          {repository?.dirty ? ' · 工作区有未提交改动，当前工作区与固定制品未绑定。'
-            : !failed && evidence?.deliveryRead ? ` · ${deliveryReleaseEvidenceDescription(candidate ?? null)}` : null}
+          固定候选 {candidateLabel}
+          {evidence?.deliveryRead && !failed ? (
+            !repository ? ' · 工作区版本未读回，暂时无法匹配固定制品，请重新核对证据。'
+              : evidence.versionsUnavailable ? ' · GitLab 版本未读回，请重新核对证据。'
+                : repository.dirty ? ' · 工作区有未提交改动，当前工作区与固定制品未绑定。'
+                  : ` · ${deliveryReleaseEvidenceDescription(candidate ?? null)}`
+          ) : null}
         </>
       ),
     },
@@ -171,8 +198,8 @@ export function DeliveryWorkspace({ scope }) {
     workspace: {
       Icon: CodeOutlined,
       label: '工作区',
-      detail: failed ? '读取失败' : loading ? '读取中' : repository?.dirty ? '有未提交改动' : repository?.commit ? '无未提交改动' : '未读回',
-      group: failed ? 'unavailable' : loading ? 'pending' : repository?.dirty ? 'candidate' : 'unknown',
+      detail: candidatePending ? '读取中' : workspaceUnavailable ? '读取失败' : repository.dirty ? '有未提交改动' : '无未提交改动',
+      group: candidatePending ? 'pending' : workspaceUnavailable ? 'unavailable' : repository.dirty ? 'candidate' : 'unknown',
       explanation: '工作区与固定制品分开核对，独立签收需另行确认。',
     },
     candidate: check('candidate', InboxOutlined, '版本与制品'),
@@ -191,6 +218,7 @@ export function DeliveryWorkspace({ scope }) {
       summary={loading ? '正在核对' : firstIssue ? `${issues.length} 项待核对` : '独立签收需另行确认'}
       tools={(
         <>
+          {customerSelector}
           {targetChoice}
           {target && !loading && (
             <TargetReceiptDetails key={target.key} target={target} failed={targetFailed} />
@@ -203,8 +231,8 @@ export function DeliveryWorkspace({ scope }) {
       facts={{
         label: '版本对照',
         items: [
-          { label: '工作区', value: failed || loading ? '待核对' : shortGitSha(repository?.commit) },
-          { label: '固定版本', value: candidatePending || failed || !evidence?.deliveryRead ? '待核对' : candidate?.version || '未绑定' },
+          { label: '工作区', value: workspaceUnavailable ? '待核对' : shortGitSha(repository.commit) },
+          { label: '固定版本', value: candidateLabel },
           { label: '运行版本', value: targetPending || targetFailed ? '待核对' : shortGitSha(target?.runtimeSha) },
           { label: '独立签收', value: '另行确认' },
         ],
@@ -222,15 +250,15 @@ export function DeliveryWorkspace({ scope }) {
         className="erp-dev-delivery-summary"
         aria-label="目标与版本"
         items={[
-          { label: '工作区', value: repository?.commit ? <><code title={repository.commit}>{shortGitSha(repository.commit)}</code>{repository.dirty ? ' · 有未提交改动' : null}</> : '未读回' },
+          { label: '工作区', value: !workspaceUnavailable ? <><code title={repository.commit}>{shortGitSha(repository.commit)}</code>{repository.dirty ? ' · 有未提交改动' : null}</> : '未读回' },
           ...(!target?.verification.tests ? [
             { label: '运行版本', value: targetPending || targetFailed ? '待核对' : target?.runtimeSha ? <code title={target.runtimeSha}>{shortGitSha(target.runtimeSha)}</code> : '未读回' },
           ] : []),
           { label: '独立签收', value: '需另行核对' },
         ]}
       />
-      {evidence?.errors.length > 0 ? (
-        <WorkbenchNotice tone="warning" title="有证据尚未读取" description={evidence.errors.join(' ')} />
+      {readErrors.length > 0 ? (
+        <WorkbenchNotice tone="warning" title="有证据尚未读取" description={readErrors.join(' ')} />
       ) : null}
       <EvidenceBreakdown
         key={selected.key}

@@ -1,11 +1,11 @@
 import React, { lazy, Suspense } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { FLOW_LABELS } from '@/common/components/diagram/diagramConnections.mjs'
-import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import ModelingGuide from '../components/flow-state/ModelingGuide.jsx'
 import source from '../../../../docs/design/可视化表达规范.md?raw'
-import { WorkbenchNotice, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchSurface } from '../components/WorkbenchPattern.jsx'
 import DevVisualizationDirectory from '../components/DevVisualizationDirectory.jsx'
 import { legendTopics, readVisualizationEntries, readVisualizationWireTypes } from '../config/devVisualization.mjs'
 import { resolveVisualizationDocumentView } from '../config/devWorkspaceDocumentViews.mjs'
@@ -20,20 +20,20 @@ const DevLegendExamples = lazy(() => import('../components/DevLegendExamples.jsx
 
 function NotationGuide({ value, onChange }) {
   const topic = legendTopics.find((item) => item.value === value) ?? legendTopics[0]
+  const toolbarHost = useOutletContext()
   const flowLabel = FLOW_LABELS[topic.value]
   return (
     <>
-      <WorkbenchToolbar
-        surface
-        view={
-          <Segmented className="erp-legend-topics" aria-label="图例用途" options={legendTopics} value={topic.value} onChange={onChange} />
-        }
-      >
-        {flowLabel && <span className="erp-notation-hint"><strong>{flowLabel}</strong> · {topic.hint}</span>}
-      </WorkbenchToolbar>
-      <Suspense fallback={<p role="status">正在打开图例</p>}>
-        <DevLegendExamples key={topic.value} topic={topic} wires={wireTypes} />
-      </Suspense>
+      {toolbarHost && createPortal(
+        <Segmented className="erp-legend-topics" aria-label="图例用途" options={legendTopics} value={topic.value} onChange={onChange} />,
+        toolbarHost
+      )}
+      <WorkbenchSurface flush>
+        {flowLabel && <div className="erp-notation-hint"><strong>{flowLabel}</strong> · {topic.hint}</div>}
+        <Suspense fallback={<p role="status">正在打开图例</p>}>
+          <DevLegendExamples key={topic.value} topic={topic} wires={wireTypes} />
+        </Suspense>
+      </WorkbenchSurface>
     </>
   )
 }
@@ -44,11 +44,13 @@ export default function DevVisualizationPage() {
   const params = new URLSearchParams(location.search)
   const figure = params.get('figure')
   const { value: view } = resolveVisualizationDocumentView(params.get('view'))
+  // 建模规范也使用 topic，切换页签时只消费链路标记的专题直达参数。
+  const symbolsTopic = params.get('topic') === 'symbols'
 
   if (figure) {
     return (
-      <Suspense fallback={<p role="status">正在打开专题图</p>}>
-        <DiagramViewer renderer={DevDocumentFigure} diagramKind="illustration" key={figure} figureKey={figure} />
+      <Suspense fallback={<WorkbenchSurface role="status">正在打开专题图</WorkbenchSurface>}>
+        <DevDocumentFigure key={figure} figureKey={figure} />
       </Suspense>
     )
   }
@@ -72,21 +74,19 @@ export default function DevVisualizationPage() {
 
   return (
     <main className="erp-dev-visualization" data-view={view}>
-      {view === 'modeling' ? <ModelingGuide topic={params.get('topic')} onSelect={(topic) => updateFilters({ topic })} /> : view === 'semantics' ? (
-        <NotationGuide value={params.get('legend')} onChange={(value) => updateFilters({ legend: value === 'bpmn' ? null : value })} />
+      {view === 'modeling' ? <ModelingGuide topic={symbolsTopic ? null : params.get('topic')} onSelect={(topic) => updateFilters({ topic })} /> : view === 'semantics' ? (
+        <NotationGuide
+          value={params.get('legend') ?? (symbolsTopic ? 'symbols' : null)}
+          onChange={(value) => updateFilters({ ...(symbolsTopic && { topic: null }), legend: value === 'bpmn' ? null : value })}
+        />
       ) : (
-        <>
-          {location.state?.documentFigureUnavailable && (
-            <WorkbenchNotice tone="warning" title="原专题图已不可用" description="已返回图形目录，可以继续查找。" />
-          )}
-          <DevVisualizationDirectory
-            entries={entries}
-            tasks={tasks}
-            query={params.get('q') ?? ''}
-            task={params.get('task')}
-            onChange={updateFilters}
-          />
-        </>
+        <DevVisualizationDirectory
+          entries={entries}
+          tasks={tasks}
+          query={params.get('q') ?? ''}
+          task={params.get('task')}
+          onChange={updateFilters}
+        />
       )}
     </main>
   )

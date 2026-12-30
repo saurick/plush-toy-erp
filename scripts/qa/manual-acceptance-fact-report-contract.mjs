@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 export const MANUAL_ACCEPTANCE_OUTSOURCING_RETURN_COUNT = 45;
 export const MANUAL_ACCEPTANCE_QUALITY_CORRECTION_STATUSES = Object.freeze(
   Array.from({ length: 3 }, () => ["SUBMITTED", "PASSED", "REJECTED"]).flat(),
@@ -167,4 +168,14 @@ export function manualAcceptanceOutsourcingInventoryCoverageIsComplete(
     Number(report?.summary?.businessDashboardInventoryTotal) ===
       array(report?.referenceRecords?.inventoryBalances).length
   );
+}
+
+export const COST_REVIEW_RUN_OFFSETS = Object.freeze([0, 10, 11, 42, 43, 44]);
+
+export function assertCostCoverage(reviews) {
+  assert.ok(Array.isArray(reviews) && reviews.length === COST_REVIEW_RUN_OFFSETS.length && new Set(reviews.map((r) => r.production_order_id)).size === reviews.length);
+  assert.ok(reviews.every((r) => r.production_order_id > 0 && r.cursor > 0 && r.revision === 1 && /^\d{4}-\d{2}$/u.test(r.period)));
+  assert.ok(reviews.some((r) => r.problems === 0 && Number(r.closing) > 0));
+  assert.ok(reviews.some((r) => r.problems === 0 && r.closing === "0" && r.variance != null && Number(r.outsourced) > 0));
+  assert.ok(reviews.some((r) => r.problems > 0));
 }

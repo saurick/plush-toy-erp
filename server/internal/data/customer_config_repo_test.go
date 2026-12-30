@@ -8,9 +8,11 @@ import (
 	"errors"
 	"io"
 	"regexp"
-	"server/internal/biz"
 	"testing"
 	"time"
+
+	"server/internal/biz"
+	pkglogger "server/pkg/logger"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/go-kratos/kratos/v2/log"
@@ -46,6 +48,7 @@ func TestCustomerConfigPaymentOpenCountExcludesTerminalStates(t *testing.T) {
 type customerConfigAuditPayloadMatcher struct {
 	t                 *testing.T
 	action            string
+	expectedRequestID string
 	expectedAfterKey  string
 	expectedTargetKey string
 }
@@ -58,6 +61,9 @@ func (m customerConfigAuditPayloadMatcher) Match(value driver.Value) bool {
 	var decoded map[string]any
 	if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
 		m.t.Fatalf("payload must be JSON: %v", err)
+	}
+	if value, ok := decoded["request_id"]; ok != (m.expectedRequestID != "") || ok && value != m.expectedRequestID {
+		m.t.Fatal("unexpected audit request ID")
 	}
 	if decoded["action"] != m.action {
 		m.t.Fatalf("action = %#v", decoded["action"])
@@ -745,7 +751,7 @@ func testWriteCustomerConfigAuditRecordsSanitizedRuntimeAudit(t *testing.T, acti
 			"customer_config_control_plane",
 			action,
 			"customer_config",
-			customerConfigAuditPayloadMatcher{t: t, action: action, expectedAfterKey: expectedAfterKey},
+			customerConfigAuditPayloadMatcher{t: t, action: action, expectedRequestID: "config-request", expectedAfterKey: expectedAfterKey},
 			sqlmock.AnyArg(),
 		).
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -755,7 +761,7 @@ func testWriteCustomerConfigAuditRecordsSanitizedRuntimeAudit(t *testing.T, acti
 	if err != nil {
 		t.Fatalf("Begin() error = %v", err)
 	}
-	if err := writeCustomerConfigAudit(context.Background(), tx, action, "yoyoosun", "rev-1", 99, after); err != nil {
+	if err := writeCustomerConfigAudit(pkglogger.WithRequestID(t.Context(), "config-request"), tx, action, "yoyoosun", "rev-1", 99, after); err != nil {
 		t.Fatalf("writeCustomerConfigAudit() error = %v", err)
 	}
 	if err := tx.Commit(); err != nil {

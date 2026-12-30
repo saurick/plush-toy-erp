@@ -1732,7 +1732,12 @@ func (r *adminManageRepo) ListRuntimeAuditEvents(
 	}
 
 	filter.Limit, filter.Offset = limit, offset
-	withDocuments := filter.Source == biz.BusinessAuditSource || (filter.Source == "" && len(filter.Access.Types) > 0 && (filter.TargetType == "" || slices.Contains(filter.Access.Types, filter.TargetType)))
+	if !biz.IsAuditFocus(filter.Focus) {
+		return biz.RuntimeAuditEventListResult{}, biz.ErrBadParam
+	}
+	// Focus groups contain only control events. Never union unfiltered document
+	// receipts into the page or the count, even for an all-access reader.
+	withDocuments := filter.Focus == "" && (filter.Source == biz.BusinessAuditSource || (filter.Source == "" && len(filter.Access.Types) > 0 && (filter.TargetType == "" || slices.Contains(filter.Access.Types, filter.TargetType))))
 	snapshot, err := beginClientReadSnapshot(ctx, r.data)
 	if err != nil {
 		return biz.RuntimeAuditEventListResult{}, err
@@ -1786,6 +1791,12 @@ func controlAuditEvent(id int, kind, key, source, raw string, at time.Time) biz.
 
 func controlAuditPredicates(filter biz.RuntimeAuditEventListFilter) []predicate.RuntimeAuditEvent {
 	conditions := []predicate.RuntimeAuditEvent{runtimeauditevent.SourceNEQ(biz.BusinessAuditSource)}
+	switch filter.Focus {
+	case biz.AuditFocusExports:
+		conditions = append(conditions, runtimeauditevent.Source("sensitive_access"))
+	case biz.AuditFocusSecurity, biz.AuditFocusPrivilege, biz.AuditFocusMaster:
+		conditions = append(conditions, runtimeauditevent.EventKeyIn(biz.FocusAuditKeys(filter.Focus)...))
+	}
 	if filter.RiskLevel == "normal" {
 		conditions = append(conditions, runtimeauditevent.EventKeyNotIn(append(biz.AuditRiskKeys("high"), biz.AuditRiskKeys("warning")...)...))
 	} else if filter.RiskLevel != "" {

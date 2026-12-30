@@ -109,7 +109,7 @@ export async function bomAnalysisBlob(version, { detail, products, materials, un
   const results = []
   function formula(value, result, style) {
     results.push(result)
-    return { type: 'Formula', value, ...grid, ...style }
+    return { type: Number, formula: value, ...grid, ...style }
   }
 
   // 只合并相邻同料同单位的行，避免跨组重排或把不同单位相加。
@@ -190,10 +190,7 @@ export async function bomAnalysisBlob(version, { detail, products, materials, un
       orientation: 'landscape',
       showGridLines: false,
     },
-    { features: [worksheetFeature(results)] }
+    { features: [worksheetFeature(results)], worker: false }
   )
-  if (typeof workbook.toBlobWithSyncZip !== 'function') {
-    throw new WorkbookIssue('Excel 导出组件版本不匹配，请刷新页面。如仍无法导出，请联系管理员更新前端。')
-  }
-  return workbook.toBlobWithSyncZip()
+  return workbook.toBlob()
 }

@@ -1,7 +1,5 @@
-/* eslint-disable no-bitwise -- the synthetic ZIP fixture needs CRC32 fields. */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { deflateRawSync } from 'node:zlib'
 import { groupBOMMaterials, getBOMUsage } from './bomMaterialGroups.mjs'
 import { readXlsxWorkbook } from './xlsxWorkbook.mjs'
 import { BusinessTextPolicy } from '../../common/consts/policies.generated.mjs'
@@ -15,6 +13,7 @@ import {
   describeBOMImportQuantity,
   parseBOMXlsx,
 } from './bomXlsxImport.mjs'
+import { columnLetters, createZip, escapeXml } from '../../../scripts/test/workbookFixture.mjs'
 
 test('混合草稿只允许手工新行留空损耗，导入缺值和已存行仍需核对', () => {
   const part = { material_id: 1, unit_id: 1, quantity: '2', loss_rate: null }
@@ -144,87 +143,6 @@ test('supplier reference participates in material matching without inventing mas
   }
   assert.deepEqual(materials, source)
 })
-
-const CRC32_TABLE = Uint32Array.from({ length: 256 }, (_, value) => {
-  let entry = value
-  for (let bit = 0; bit < 8; bit += 1) {
-    entry = (entry >>> 1) ^ (0xedb88320 & -(entry & 1))
-  }
-  return entry >>> 0
-})
-
-function crc32(buffer) {
-  let crc = 0xffffffff
-  for (const byte of buffer) {
-    crc = CRC32_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8)
-  }
-  return (crc ^ 0xffffffff) >>> 0
-}
-
-function createZip(entries) {
-  const localParts = []
-  const centralParts = []
-  let localOffset = 0
-
-  for (const [name, content] of Object.entries(entries)) {
-    const nameBuffer = Buffer.from(name)
-    const contentBuffer = Buffer.from(content)
-    const compressed = deflateRawSync(contentBuffer)
-    const checksum = crc32(contentBuffer)
-    const localHeader = Buffer.alloc(30)
-    localHeader.writeUInt32LE(0x04034b50, 0)
-    localHeader.writeUInt16LE(20, 4)
-    localHeader.writeUInt16LE(0x0800, 6)
-    localHeader.writeUInt16LE(8, 8)
-    localHeader.writeUInt32LE(checksum, 14)
-    localHeader.writeUInt32LE(compressed.length, 18)
-    localHeader.writeUInt32LE(contentBuffer.length, 22)
-    localHeader.writeUInt16LE(nameBuffer.length, 26)
-    localParts.push(localHeader, nameBuffer, compressed)
-
-    const centralHeader = Buffer.alloc(46)
-    centralHeader.writeUInt32LE(0x02014b50, 0)
-    centralHeader.writeUInt16LE(20, 4)
-    centralHeader.writeUInt16LE(20, 6)
-    centralHeader.writeUInt16LE(0x0800, 8)
-    centralHeader.writeUInt16LE(8, 10)
-    centralHeader.writeUInt32LE(checksum, 16)
-    centralHeader.writeUInt32LE(compressed.length, 20)
-    centralHeader.writeUInt32LE(contentBuffer.length, 24)
-    centralHeader.writeUInt16LE(nameBuffer.length, 28)
-    centralHeader.writeUInt32LE(localOffset, 42)
-    centralParts.push(centralHeader, nameBuffer)
-    localOffset += localHeader.length + nameBuffer.length + compressed.length
-  }
-
-  const centralDirectory = Buffer.concat(centralParts)
-  const end = Buffer.alloc(22)
-  end.writeUInt32LE(0x06054b50, 0)
-  end.writeUInt16LE(Object.keys(entries).length, 8)
-  end.writeUInt16LE(Object.keys(entries).length, 10)
-  end.writeUInt32LE(centralDirectory.length, 12)
-  end.writeUInt32LE(localOffset, 16)
-  return Buffer.concat([...localParts, centralDirectory, end])
-}
-
-function columnLetters(index) {
-  let value = index
-  let letters = ''
-  while (value > 0) {
-    value -= 1
-    letters = `${String.fromCharCode(65 + (value % 26))}${letters}`
-    value = Math.floor(value / 26)
-  }
-  return letters
-}
-
-function escapeXml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-}
 
 function createSheetXml(rows, merges = []) {
   const rowXml = rows

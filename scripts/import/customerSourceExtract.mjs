@@ -12,6 +12,8 @@ import {
   selectStructuredExtractSources,
   writePrivateEvidenceFile,
 } from "./customerSourceManifestCheck.mjs";
+import { CommandError } from "../lib/cli.mjs";
+import { parseSourceArgs } from "./customerSnapshotCliArgs.mjs";
 
 const USAGE = `Customer source extractor
 
@@ -108,56 +110,10 @@ const HEADER_ALIASES = {
   materialCategory: ["材料类别", "材料编号", "物料编号"],
 };
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 export function parseCliArgs(argv) {
-  const options = { help: false };
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (!token.startsWith("--")) {
-      throw new CliError(`Unexpected argument: ${token}`, 2);
-    }
-
-    const equalIndex = token.indexOf("=");
-    const key = token.slice(2, equalIndex === -1 ? undefined : equalIndex);
-    const inlineValue =
-      equalIndex === -1 ? undefined : token.slice(equalIndex + 1);
-    const value = inlineValue ?? argv[index + 1];
-    if (
-      inlineValue === undefined &&
-      value !== undefined &&
-      !value.startsWith("--")
-    ) {
-      index += 1;
-    }
-    if (value === undefined || value === "" || value.startsWith("--")) {
-      throw new CliError(`Missing value for --${key}`, 2);
-    }
-
-    if (key === "customer") {
-      options.customer = value;
-    } else if (key === "manifest") {
-      options.manifest = value;
-    } else if (key === "raw-dir") {
-      options.rawDir = value;
-    } else if (key === "out") {
-      options.out = value;
-    } else {
-      throw new CliError(`Unknown option: --${key}`, 2);
-    }
-  }
-
+  const options = parseSourceArgs(argv, CliError);
   if (options.help) {
     return options;
   }

@@ -23,6 +23,7 @@ import (
 	"server/internal/data/model/ent/financeallocation"
 	"server/internal/data/model/ent/financecreditnote"
 	"server/internal/data/model/ent/financefact"
+	"server/internal/data/model/ent/financemonthreview"
 	"server/internal/data/model/ent/financepayment"
 	"server/internal/data/model/ent/helpfeedback"
 	"server/internal/data/model/ent/helpsupplement"
@@ -44,6 +45,7 @@ import (
 	"server/internal/data/model/ent/processinstance"
 	"server/internal/data/model/ent/processnodeinstance"
 	"server/internal/data/model/ent/product"
+	"server/internal/data/model/ent/productioncostreview"
 	"server/internal/data/model/ent/productionexceptiondecision"
 	"server/internal/data/model/ent/productionfact"
 	"server/internal/data/model/ent/productionorder"
@@ -170,6 +172,7 @@ func checkColumn(t, c string) error {
 			financeallocation.Table:                  financeallocation.ValidColumn,
 			financecreditnote.Table:                  financecreditnote.ValidColumn,
 			financefact.Table:                        financefact.ValidColumn,
+			financemonthreview.Table:                 financemonthreview.ValidColumn,
 			financepayment.Table:                     financepayment.ValidColumn,
 			helpfeedback.Table:                       helpfeedback.ValidColumn,
 			helpsupplement.Table:                     helpsupplement.ValidColumn,
@@ -192,6 +195,7 @@ func checkColumn(t, c string) error {
 			processnodeinstance.Table:                processnodeinstance.ValidColumn,
 			product.Table:                            product.ValidColumn,
 			productsku.Table:                         productsku.ValidColumn,
+			productioncostreview.Table:               productioncostreview.ValidColumn,
 			productionexceptiondecision.Table:        productionexceptiondecision.ValidColumn,
 			productionfact.Table:                     productionfact.ValidColumn,
 			productionorder.Table:                    productionorder.ValidColumn,

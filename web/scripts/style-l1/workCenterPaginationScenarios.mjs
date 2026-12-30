@@ -1,6 +1,8 @@
+import { selectWorkCenterPageSize } from './businessTableTools.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { createDashboardTaskScenarios } from './dashboardTaskScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { assertInViewport } from './pageLayoutViewport.mjs'
 
 const assertNear = (assert, actual, expected, label) => {
   assert.ok(Math.abs(actual - expected) <= 1, `${label}：${actual}px，预期 ${expected}px`)
@@ -258,13 +260,7 @@ export function createWorkCenterPaginationScenarios(deps) {
         await page.waitForFunction((expected) => document.querySelectorAll('.ant-table-tbody tr[data-row-key]').length === expected, count)
         assert.equal(await rows.count(), count)
       }
-      const selectSize = async (size) => {
-        await pager.locator('.ant-select-selector').click()
-        const options = page.locator('.ant-select-dropdown:visible .ant-select-item-option-content')
-        await options.first().waitFor()
-        assert.deepEqual((await options.allTextContents()).map((value) => Number(value.match(/^\d+/u)?.[0])), [20, 50, 100])
-        await options.filter({ hasText: new RegExp(`^${size}\\s`, 'u') }).click()
-      }
+      const selectSize = (size) => selectWorkCenterPageSize(page, pager, size)
       await assertRows(20)
       const originalID = await rows.first().getAttribute('data-task-id')
       if (kind === 'risk') {
@@ -463,7 +459,9 @@ export function createWorkCenterPaginationScenarios(deps) {
         const desktop = page.viewportSize()
         const narrow = { width: 390, height: 844 }
         await page.setViewportSize(narrow)
+        await waitForFiniteAnimations(page)
         const narrowChips = await expectShortcutSpacing()
+        await assertInViewport(pager, '窄窗风险队列分页栏')
         assert.ok(narrowChips.every((chip) => chip.height >= 44), '窄窗快捷按钮保留触控高度')
         const [narrowRail, narrowSearch, narrowFilter] = await Promise.all([
           rail.boundingBox(), searchSlot.boundingBox(), sortFilter.boundingBox(),
@@ -473,6 +471,7 @@ export function createWorkCenterPaginationScenarios(deps) {
         assert.ok([narrowSearch, narrowFilter].every((box) => box.x >= 0 && box.x + box.width <= narrow.width + 1),
           '窄窗搜索与筛选完整显示在视口内')
         await page.setViewportSize(desktop)
+        await waitForFiniteAnimations(page)
         await expectStableControls()
       }
       if (kind === 'tasks') {

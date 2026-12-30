@@ -12,7 +12,7 @@ import {
   selectYoyoosunCredentialTarget,
 } from "../../deployments/yoyoosun/scripts/credential-contract.mjs";
 import { writeCredentialEvidenceTestFixture } from "./credential-evidence-test-fixture.mjs";
-import { writeBaseReleaseEvidenceTestFixture } from "./base-release-evidence-test-fixture.mjs";
+import { writeBaseReleaseEvidenceTestFixture, backupRestoreFixture, rollbackFixture, releaseSmokeFixtures } from "./base-release-evidence-test-fixture.mjs";
 import { MANUAL_ACCEPTANCE_CORE_CONTRACT } from "../qa/manual-acceptance-core-contract.mjs";
 import {
   RELEASE_EVIDENCE_CONTRACT,
@@ -51,6 +51,7 @@ const migrationAfter = "20260616000000";
 const credentialOperationId = "00000000-0000-4000-8000-000000000001";
 
 function writeValidEvidence(dir, overrides = {}) {
+  const smoke = releaseSmokeFixtures(currentDemoCustomerRevision);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(
     path.join(dir, "release-evidence.md"),
@@ -115,54 +116,16 @@ webImageDigest=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
   fs.writeFileSync(
     path.join(dir, "backup-restore-report.json"),
     JSON.stringify(
-      {
-        customerCode: "yoyoosun",
+      backupRestoreFixture({
         environment: "demo-133",
         releaseId: overrides.releaseId ?? "20260616T1200-test",
-        backupId: "backup-20260616",
-        verifiedAt: "2026-06-16T04:00:00Z",
-        sourceAlias: "env:SOURCE_POSTGRES_DSN",
-        restoreTarget: "temp-postgres-container:postgres:18:removed-after-run",
-        artifacts: {
-          backupEvidence: "artifacts/backup-evidence.md",
-          preMigrationStatus: "artifacts/migration-status-before-apply.txt",
-          migrationStatus: "artifacts/migration-status.txt",
-          commandSummary: "artifacts/command-summary.txt",
-        },
-        backup: {
-          databaseBackupSize: 123456,
-          databaseBackupHash:
-            "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-          storageLocationAlias: "controlled-backup-store",
-          migrationVersion: "20260601000000",
-        },
-        restore: {
-          restoreTestStatus: "passed-temp-container",
-          migrationBeforeApply: "20260601000000",
-          restoreMigrationVersion: "20260616000000",
-          pendingFiles: "0",
-        },
-        smoke: {
-          smokeQueryStatus: "passed",
-          publicTableCount: 12,
+        smokeChecks: {
           adminUserCount: 2,
           backendHealthStatus: "passed",
           backendReadyStatus: "passed",
           webSmokeStatus: "passed",
         },
-        redaction: {
-          containsSecrets: false,
-          containsRawCustomerRows: false,
-          containsDumpContent: false,
-          containsFullDsn: false,
-        },
-        summary: {
-          backupCreated: true,
-          restoreCompleted: true,
-          migrationStatus: "ok",
-          smokeQueryStatus: "passed",
-        },
-      },
+      }),
       null,
       2,
     ),
@@ -232,45 +195,9 @@ Pending Files: 0
             proof: "matched-v1",
             responseBodyStored: false,
           },
-          {
-            name: "server-healthz",
-            status: "pass",
-            target: "https://erp.example.invalid/healthz",
-            httpCode: "200",
-          },
-          {
-            name: "server-readyz",
-            status: "pass",
-            target: "https://erp.example.invalid/readyz",
-            httpCode: "200",
-          },
-          {
-            name: "web-healthz",
-            status: "pass",
-            target: "https://erp.example.invalid/",
-            httpCode: "200",
-          },
-          {
-            name: "template-pdf-render",
-            status: "pass",
-            target: "/templates/render-pdf",
-            httpCode: "200",
-            contentType: "application/pdf",
-            sha256:
-              "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-            sizeBytes: 1024,
-            responseBodyStored: false,
-          },
-          {
-            name: "auth-sms-capabilities",
-            status: "pass",
-            target: "jsonrpc:auth.capabilities",
-            expectedMode: "provider",
-            enabled: true,
-            mode: "provider",
-            mockDelivery: false,
-            responseBodyStored: false,
-          },
+          ...smoke.healthChecks,
+          smoke.pdfCheck,
+          smoke.smsCheck,
           {
             name: "credential-login-matrix",
             status: "pass",
@@ -311,14 +238,7 @@ Pending Files: 0
             smsPhoneSourceEnv: "MANUAL_ACCEPTANCE_SMS_PHONE",
             responseBodyStored: false,
           },
-          {
-            name: "customer-config-effective-session",
-            status: "pass",
-            target: "jsonrpc:customer_config.get_effective_session",
-            expectedRevision: currentDemoCustomerRevision,
-            tokenSourceEnv: "CUSTOMER_CONFIG_ADMIN_TOKEN",
-            responseBodyStored: false,
-          },
+          smoke.sessionCheck,
         ],
         redaction: { containsSecrets: false, containsRawCustomerRows: false },
       },
@@ -399,42 +319,13 @@ Pending Files: 0
   fs.writeFileSync(
     path.join(dir, "rollback-rehearsal-report.json"),
     JSON.stringify(
-      {
-        customerCode: "yoyoosun",
+      rollbackFixture({
         environment: "demo-133",
         releaseId: overrides.releaseId ?? "20260616T1200-test",
-        rehearsedAt: "2026-06-16T05:00:00Z",
-        rehearsalType: "rollback-forward-fix",
-        triggerScenario: "smoke failed after activation",
-        rollbackTargetRelease: "previous-stable-release",
-        rollbackRunbook: "deployments/yoyoosun/runbooks/03-rollback.md",
-        steps: [
-          { name: "identify rollback target", status: "pass" },
-          { name: "verify rollback command path", status: "pass" },
-          { name: "verify forward-fix owner path", status: "pass" },
-        ],
-        postCheck: {
-          smokeStatus: "passed",
-          smokeReport:
-            "deployments/yoyoosun/evidence/releases/2026-06-16/smoke-test-report.json",
-          smokeCheckCount: 8,
-          evidenceReviewStatus: "passed",
-          customerConfigEffectiveSession: {
-            status: "verified",
-            target: "jsonrpc:customer_config.get_effective_session",
-            expectedRevision: currentDemoCustomerRevision,
-          },
-        },
-        summary: {
-          rehearsalCompleted: true,
-          rollbackPathStatus: "passed",
-        },
-        redaction: {
-          containsSecrets: false,
-          containsRawCustomerRows: false,
-          containsFullDsn: false,
-        },
-      },
+        smokeReport: "deployments/yoyoosun/evidence/releases/2026-06-16/smoke-test-report.json",
+        smokeCheckCount: 8,
+        expectedRevision: currentDemoCustomerRevision,
+      }),
       null,
       2,
     ),

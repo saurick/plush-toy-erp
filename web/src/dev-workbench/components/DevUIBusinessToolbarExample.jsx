@@ -3,6 +3,7 @@ import { Button, Calendar, Checkbox, List, Tag } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import DevSimulationControls from './DevSimulationControls.jsx'
+import { createExamplePagination } from '../config/devPagination.mjs'
 import { recordActionIcons } from '@/erp/components/business-list/recordActionIcons.jsx'
 import AppSelect from '@/common/components/select/AppSelect'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
@@ -98,6 +99,19 @@ function MarkedPart({ role, highlight, children }) {
   )
 }
 
+const recordExamples = ['toolbar-record', 'toolbar-icons', 'toolbar-width']
+const purchaseExamples = ['toolbar-actions', 'toolbar-columns', ...recordExamples]
+// These are the example role's permitted actions. The shared action bar owns grouping and overflow.
+const exampleActions = [
+  ['edit', '编辑采购单', 'edit', 'draft'],
+  ['delivery', '维护交期', 'action', 'confirmed'],
+  ['receive', '登记到货', 'primary', 'confirmed'],
+  ['related', '关联入库单', 'related', 'confirmed'],
+  ['progress', '查看进度', 'view'],
+  ['print', '打印合同', 'output', 'confirmed'],
+  ['history', '操作历史', 'secondary'],
+]
+
 const columnTools = (page) => page?.querySelector('[data-toolbar-part="tools"] button[aria-haspopup="menu"]')
 
 function ExamplePage({ business, scenario, annotations, active, usageExample, onLocalLocate, onDialogClose }) {
@@ -118,6 +132,7 @@ function ExamplePage({ business, scenario, annotations, active, usageExample, on
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState('')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState()
   const [selected, setSelected] = useState(null)
   const [details, setDetails] = useState(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -146,7 +161,7 @@ function ExamplePage({ business, scenario, annotations, active, usageExample, on
   }, [business, scenario])
   useEffect(() => {
     if (active && usageExample === 'toolbar-view' && business === 'inventory') setView('balances')
-    if (active && ['toolbar-actions', 'toolbar-columns'].includes(usageExample) && business === 'purchase') setView('orders')
+    if (active && purchaseExamples.includes(usageExample) && business === 'purchase') setView('orders')
     if (active && usageExample === 'toolbar-columns' && business === 'purchase') {
       const tools = columnTools(pageRef.current)
       tools?.scrollIntoView({ block: 'nearest' })
@@ -176,6 +191,15 @@ function ExamplePage({ business, scenario, annotations, active, usageExample, on
     () => toolbarRows(business, scenario),
     [business, scenario]
   )
+  const showRecordExample = business === 'purchase' && recordExamples.includes(usageExample)
+  useEffect(() => {
+    if (!active || !showRecordExample) return
+    setQuery('')
+    setQuick('')
+    setScope('')
+    setPage(1)
+    setSelected((previous) => previous || rows[0])
+  }, [active, showRecordExample, rows])
   const category = currentView.startsWith('extra-')
     ? currentView
     : business === 'history' && currentView !== 'all'
@@ -201,7 +225,7 @@ function ExamplePage({ business, scenario, annotations, active, usageExample, on
       width: 260,
     },
     {
-      title: business === 'tasks' ? '任务内容' : '材料 / 产品',
+      title: business === 'tasks' ? '任务内容' : '存货',
       dataIndex: 'name',
       width: 160,
     },
@@ -525,6 +549,8 @@ function ExamplePage({ business, scenario, annotations, active, usageExample, on
                       <ToolbarButton
                         aria-label="查看明细"
                         data-toolbar-part="record"
+                        data-business-action-key="view-details"
+                        data-business-action-role="view"
                         data-highlighted={activePart === 'record'}
                         icon={recordActionIcons.view}
                         disabled={!visibleSelection}
@@ -533,6 +559,24 @@ function ExamplePage({ business, scenario, annotations, active, usageExample, on
                         查看明细
                       </ToolbarButton>
                     </BusinessActionTooltip>
+                    {showRecordExample && exampleActions.map(([icon, label, role, status]) => {
+                      const disabled = !visibleSelection || Boolean(status && visibleSelection.status !== status)
+                      const reason = !visibleSelection ? '请先选择一条记录'
+                        : status === 'draft' ? '仅草稿可编辑' : '仅已确认采购单可办理'
+                      return (
+                        <BusinessActionTooltip key={icon} disabled={disabled} disabledReason={reason}>
+                          <ToolbarButton
+                            data-business-action-role={role}
+                            data-business-action-key={icon}
+                            disabled={disabled}
+                            icon={recordActionIcons[icon]}
+                            onClick={() => setFeedback(`演示操作 · ${visibleSelection.number} · ${label}，未写入业务数据。`)}
+                          >
+                            {label}
+                          </ToolbarButton>
+                        </BusinessActionTooltip>
+                      )
+                    })}
                     <SelectionClearAction
                       selectedCount={visibleSelection ? 1 : 0}
                       onClear={() => setSelected(null)}
@@ -600,16 +644,17 @@ function ExamplePage({ business, scenario, annotations, active, usageExample, on
                       onChange: (_keys, records) =>
                         setSelected(records[0] || null),
                     }}
-                    pagination={{
-                      current: Math.min(
-                        page,
-                        Math.max(1, Math.ceil(filtered.length / 5))
-                      ),
-                      pageSize: 5,
+                    pagination={createExamplePagination({
+                      initialSize: 5,
+                      page,
+                      pageSize,
                       total: filtered.length,
-                      showSizeChanger: false,
-                      onChange: setPage,
-                    }}
+                      onChange: (next, size) => {
+                        setPage(next)
+                        setPageSize(size)
+                        setSelected(null)
+                      },
+                    })}
                   />
                 )}
               </BusinessPageLayout>
@@ -674,7 +719,7 @@ export default function DevUIBusinessToolbarExample({ usageExample, onLocalLocat
   const [revision, setRevision] = useState(0)
   const scenario = scenarios[business] || 'current'
   useEffect(() => {
-    const target = ['toolbar-actions', 'toolbar-columns'].includes(usageExample) ? 'purchase'
+    const target = purchaseExamples.includes(usageExample) ? 'purchase'
       : ['toolbar-categories', 'toolbar-growth'].includes(usageExample) ? 'inventory'
       : usageExample === 'toolbar-view' && !['inventory', 'tasks'].includes(business) ? 'inventory'
       : null

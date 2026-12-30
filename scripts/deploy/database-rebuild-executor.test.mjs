@@ -27,7 +27,7 @@ import {
   resolveDeliveryOperationStore,
 } from "./delivery-operation-store.mjs";
 import { sha256File } from "./release-catalog.mjs";
-import { releaseManifestFixture } from "./release-catalog-test-fixtures.mjs";
+import { releaseManifestFixture, classifyRelation } from "./release-catalog-test-fixtures.mjs";
 import { readManualAcceptanceDatabaseRebuildReceipt } from "../qa/manual-acceptance-dataset.mjs";
 
 const SHA = "a".repeat(40);
@@ -35,18 +35,6 @@ const OPERATION_ID = "123e4567-e89b-42d3-a456-426614174000";
 const MANIFEST_HASH = "b".repeat(64);
 const FINGERPRINT = "c".repeat(64);
 const MIGRATION = "20260731124000";
-
-function classifyRelation({ currentGitSha, candidateGitSha }) {
-  const current = currentGitSha === candidateGitSha;
-  return {
-    schemaVersion: "plush.git-ancestry-relation/v1",
-    currentGitSha,
-    candidateGitSha,
-    relation: current ? "current" : "diverged",
-    actionClass: current ? "current" : "blocked",
-    actionReason: current ? "exact_sha_current" : "git_histories_diverged",
-  };
-}
 
 function receipt(overrides = {}) {
   return {

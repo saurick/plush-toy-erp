@@ -31,7 +31,8 @@ func (r *inventoryRepo) SaveBOMWithItems(ctx context.Context, id int, in *biz.BO
 		}
 	}()
 
-	var headerRow *ent.BOMHeader
+	var headerRow, previousHeader *ent.BOMHeader
+	var previousItems []*ent.BOMItem
 	if id == 0 {
 		for _, item := range items {
 			if item == nil || item.ID != 0 {
@@ -81,10 +82,12 @@ func (r *inventoryRepo) SaveBOMWithItems(ctx context.Context, id int, in *biz.BO
 
 		existingItems, err := tx.BOMItem.Query().
 			Where(bomitem.BomHeaderID(id)).
+			Order(ent.Asc(bomitem.FieldID)).
 			All(ctx)
 		if err != nil {
 			return nil, err
 		}
+		previousHeader, previousItems = current, existingItems
 		existingByID := make(map[int]*ent.BOMItem, len(existingItems))
 		for _, item := range existingItems {
 			existingByID[item.ID] = item
@@ -119,7 +122,7 @@ func (r *inventoryRepo) SaveBOMWithItems(ctx context.Context, id int, in *biz.BO
 				bomheader.UpdatedAtLT(expectedStart.Add(time.Microsecond)),
 			).
 			SetUpdatedAt(nextEditTime)
-		applyBOMHeaderOptionalFields(update.Mutation(), &in.BOMHeaderUpdate)
+		applyBOMHeaderOptionalFields(update, &in.BOMHeaderUpdate)
 		affected, err := update.Save(ctx)
 		if err != nil {
 			return nil, err
@@ -190,6 +193,9 @@ func (r *inventoryRepo) SaveBOMWithItems(ctx context.Context, id int, in *biz.BO
 		Order(ent.Asc(bomitem.FieldID)).
 		All(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := auditBOMSave(ctx, tx.Client(), previousHeader, headerRow, previousItems, itemRows); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -352,34 +358,10 @@ func applyBOMItemOptionalUpdate(update *ent.BOMItemUpdate, in *biz.BOMItemUpdate
 	} else {
 		update.SetSourceSnapshot(in.SourceSnapshot)
 	}
-	if in.Position == nil {
-		update.ClearPosition()
-	} else {
-		update.SetPosition(*in.Position)
-	}
-	if in.PieceCount == nil {
-		update.ClearPieceCount()
-	} else {
-		update.SetPieceCount(*in.PieceCount)
-	}
-	if in.TotalUsageSnapshot == nil {
-		update.ClearTotalUsageSnapshot()
-	} else {
-		update.SetTotalUsageSnapshot(*in.TotalUsageSnapshot)
-	}
-	if in.ProcessBase == nil {
-		update.ClearProcessBase()
-	} else {
-		update.SetProcessBase(*in.ProcessBase)
-	}
-	if in.ProcessMethod == nil {
-		update.ClearProcessMethod()
-	} else {
-		update.SetProcessMethod(*in.ProcessMethod)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
+	replaceOptional(in.Position, update.SetPosition, update.ClearPosition)
+	replaceOptional(in.PieceCount, update.SetPieceCount, update.ClearPieceCount)
+	replaceOptional(in.TotalUsageSnapshot, update.SetTotalUsageSnapshot, update.ClearTotalUsageSnapshot)
+	replaceOptional(in.ProcessBase, update.SetProcessBase, update.ClearProcessBase)
+	replaceOptional(in.ProcessMethod, update.SetProcessMethod, update.ClearProcessMethod)
+	replaceOptional(in.Note, update.SetNote, update.ClearNote)
 }

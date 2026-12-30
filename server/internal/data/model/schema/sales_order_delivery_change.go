@@ -1,10 +1,13 @@
 package schema
 
 import (
+	"context"
+	"errors"
 	"time"
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/entsql"
+	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/schema"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
@@ -14,6 +17,35 @@ import (
 // SalesOrderDeliveryChange records a decision about an open line's outstanding
 // commitment and supplies the current promise when that decision is effective.
 type SalesOrderDeliveryChange struct{ ent.Schema }
+
+func (SalesOrderDeliveryChange) Hooks() []ent.Hook {
+	return []ent.Hook{
+		rejectMutationOps(ent.OpDelete|ent.OpDeleteOne|ent.OpUpdate, "delivery changes cannot be deleted or bulk updated"),
+		func(next ent.Mutator) ent.Mutator {
+			return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+				if m.Op().Is(ent.OpUpdateOne) {
+					// A review records the decision, quantity, reviewer and time together.
+					fields := [...]string{"status", "reviewed_by", "reviewed_at", "reviewed_remaining_quantity"}
+					if len(m.Fields()) != len(fields) || len(m.ClearedFields()) != 0 || len(m.AddedFields()) != 0 || mutationTouchesEdges(m) {
+						return nil, errors.New("only a complete delivery change review is allowed")
+					}
+					for _, field := range fields {
+						if _, ok := m.Field(field); !ok {
+							return nil, errors.New("missing delivery change review field: " + field)
+						}
+					}
+					// Check the persisted state atomically, even for a stale UpdateOne entity.
+					update, ok := m.(interface{ WhereP(...func(*sql.Selector)) })
+					if !ok {
+						return nil, errors.New("delivery review requires a conditional update")
+					}
+					update.WhereP(sql.FieldEQ("status", "pending"))
+				}
+				return next.Mutate(ctx, m)
+			})
+		},
+	}
+}
 
 func (SalesOrderDeliveryChange) Fields() []ent.Field {
 	return []ent.Field{

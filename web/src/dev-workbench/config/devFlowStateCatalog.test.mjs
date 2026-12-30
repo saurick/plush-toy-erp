@@ -8,7 +8,7 @@ import {
   getCustomerPackage,
   listCustomerPackageKeys,
 } from '../../../../config/customers/index.mjs'
-import { DEV_STATUS_FLOWS_ROUTE } from './devRoutes.mjs'
+import { DEV_BUSINESS_RULES_ROUTE } from './devRoutes.mjs'
 import { DEV_FLOW_ACTION_RULES, getDevFlowActionRules } from './devFlowActionRules.mjs'
 import { BUSINESS_RULES } from './devBusinessRules.mjs'
 import { extractMarkdownAnchorIds } from '../../common/components/markdown/anchors.mjs'
@@ -416,8 +416,8 @@ function collectSourceRefs(value) {
 }
 
 test('devFlowStateCatalog: route 与只读边界使用唯一真源', () => {
-  assert.equal(DEV_FLOW_STATE_ROUTE, DEV_STATUS_FLOWS_ROUTE)
-  assert.equal(DEV_FLOW_STATE_CATALOG.route, DEV_STATUS_FLOWS_ROUTE)
+  assert.equal(DEV_FLOW_STATE_ROUTE, DEV_BUSINESS_RULES_ROUTE)
+  assert.equal(DEV_FLOW_STATE_CATALOG.route, DEV_BUSINESS_RULES_ROUTE)
   assert.equal(DEV_FLOW_STATE_CATALOG.readOnly, true)
   assert.equal(DEV_FLOW_STATE_CATALOG.runtimeAuthority, 'read_only_observation')
   assert.equal(DEV_FLOW_STATE_CATALOG.allowsActionExecution, false)

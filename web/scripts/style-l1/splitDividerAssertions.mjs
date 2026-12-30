@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
+import { assertReadingView } from './diagramViewControlsAssertions.mjs'
 
 // 外框即使没有重叠，内部页面仍可能按整窗宽度排版。宽表只允许在自己的滚动区内溢出。
 export async function expectSourceReflow(panel) {
@@ -111,7 +112,7 @@ export async function verifyLegendDivider(page, drawing, { mermaid = false } = {
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
   await expect(legend).toBeHidden()
   await expect(grip).toBeHidden()
-  await expect(drawing.locator('[data-diagram-zoom-action="fit-all"]')).toHaveAttribute('aria-pressed', 'true')
+  await assertReadingView(drawing.locator('[data-diagram-zoom-action="fit-all"]'))
   await expect.poll(async () => (await plot.boundingBox()).width).toBeCloseTo(chart + initial + 12, 0)
   await toggle.press('Enter')
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')

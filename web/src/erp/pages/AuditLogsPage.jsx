@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useOutletContext } from 'react-router-dom'
 import { ArrowRightOutlined } from '@ant-design/icons'
 import { Alert, Button, Grid, Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { BusinessStateText, BusinessStatusTag } from '../components/business-list/BusinessEventMark.jsx'
 import RecordDetailLayout, { recordDetailRow, useRecordDetailLayout } from '../components/business-list/RecordDetailLayout.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
@@ -43,6 +44,8 @@ import useLatestRequestCoordinator from '../hooks/useLatestRequestCoordinator.js
 import {
   APPROVAL_SETTINGS_APPLY_AUDIT_ACTION,
   PROCESS_INITIATION_AUDIT_EVENT_TYPE,
+  auditFocusOptions,
+  masterAuditTargets,
   auditSources,
   getAuditActionOptions,
 } from '../utils/auditActionFilters.mjs'
@@ -138,6 +141,7 @@ function getEventActorText(event = {}, { emptyText = '-' } = {}) {
 function getTargetText(payload = {}, { emptyText = '-' } = {}) {
   const target = payload.target || {}
   const targetType = String(target.type || '').trim()
+  if (targetType === 'payment_method') return target.key || emptyText
   if (targetType === 'role') return payload.after?.name || payload.before?.name || target.name || '岗位名称未记录'
   if (targetType === 'customer_config_revision') return '客户业务设置'
   if (targetType === 'admin_user') {
@@ -196,6 +200,7 @@ function getVisibleAuditText(value, fallback = '-') {
 function getTargetTypeText(payload = {}) {
   const target = payload.target || {}
   const typeMap = {
+    ...masterAuditTargets,
     admin_user: '员工账号',
     customer_config_revision: '客户业务设置',
     role: '岗位',
@@ -254,7 +259,8 @@ function buildAuditConclusion(event = {}) {
   const meta = getActionMeta(event)
   const actor = getEventActorText(event)
   const target = getEventTargetText(event)
-  if (event.source === 'customer_config' || event.source === 'sensitive_access') return meta.label
+  if (['customer_config', 'sensitive_access', 'security'].includes(event.source)) return meta.label
+  if (event.source === 'masterdata') return `${meta.label} · ${target}`
   if (event.event_key === 'role.settings.set') return `${target} · 岗位设置变更`
   const after = event.payload?.after || {}
   if (event.event_key === 'admin_user.password.reset') {
@@ -476,7 +482,7 @@ function AuditEventDetail({ event, onShowDocument, documentTrigger }) {
             </div>
           ) : changes.length ? (
             <TableScrollRegion className="erp-audit-record-detail__changes">
-              <table data-table-lines="appearance">
+              <AppReadTable>
                 <thead>
                   <tr>
                     <th>字段</th>
@@ -493,7 +499,7 @@ function AuditEventDetail({ event, onShowDocument, documentTrigger }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </AppReadTable>
             </TableScrollRegion>
           ) : !results.length && !references.length ? (
             <Text type="secondary">{getAuditChangeSummary(event)}</Text>
@@ -545,6 +551,7 @@ export default function AuditLogsPage() {
   const [loadError, setLoadError] = useState('')
   const [events, setEvents] = useState([])
   const [total, setTotal] = useState(0)
+  const [focus, setFocus] = useState('')
   const [source, setSource] = useState('')
   const [action, setAction] = useState('')
   const [riskFilter, setRiskFilter] = useState('all')
@@ -614,6 +621,7 @@ export default function AuditLogsPage() {
   const queryParams = useMemo(
     () =>
       buildAuditLogParams({
+        focus,
         source,
         ...(auditSources[source]?.actions[action]?.byEventType
           ? { eventType: action }
@@ -626,7 +634,7 @@ export default function AuditLogsPage() {
         createdFrom,
         createdTo,
       }),
-    [source, action, keyword, actorKey, targetKey, documentType, riskFilter, createdFrom, createdTo]
+    [focus, source, action, keyword, actorKey, targetKey, documentType, riskFilter, createdFrom, createdTo]
   )
 
   const restoreEventTriggerFocus = useCallback(() => {
@@ -810,7 +818,7 @@ export default function AuditLogsPage() {
     useBusinessColumnOrder({
       adminProfile,
       moduleKey: 'system-audit-logs',
-      moduleTitle: '系统操作记录',
+      moduleTitle: '操作审计日志',
       columns,
     })
   const loadExportRows = useCallback(
@@ -830,7 +838,7 @@ export default function AuditLogsPage() {
   const { exporting, exportRows } = useBusinessListExport({
     requestKey: 'audit-logs-export',
     loadRows: loadExportRows,
-    filename: `系统操作记录-${currentBusinessDate()}`,
+    filename: `操作审计日志-${currentBusinessDate()}`,
     columns: exportColumns,
     recordLabel: '操作记录',
   })
@@ -847,7 +855,8 @@ export default function AuditLogsPage() {
   const resetPage = () =>
     setPagination((previous) => ({ ...previous, current: 1 }))
 
-  const changeSource = (value) => {
+  const changeSource = (value, nextFocus = '') => {
+    setFocus(nextFocus)
     setSource(value || '')
     setDocumentType('')
     setTargetKey('')
@@ -876,7 +885,7 @@ export default function AuditLogsPage() {
 
   return (
     <BusinessPageLayout className="erp-audit-records-page">
-      <PageHeaderCard compact title="系统操作记录" helpKey="system-audit-logs" />
+      <PageHeaderCard compact title="操作审计日志" helpKey="system-audit-logs" />
       <BusinessOperationPanel
         compact
         contentSwitch={!screens.md && (
@@ -886,7 +895,7 @@ export default function AuditLogsPage() {
             placeholder="全部来源"
             value={source || undefined}
             options={sourceOptions}
-            onChange={changeSource}
+            onChange={(value) => changeSource(value)}
           />
         )}
         activeFilterCount={activeFilterCount}
@@ -906,7 +915,7 @@ export default function AuditLogsPage() {
                 aria-label="操作来源"
                 value={source}
                 options={sourceOptions}
-                onChange={changeSource}
+                onChange={(value) => changeSource(value)}
               />
             )}
             <BusinessSearchInput
@@ -973,6 +982,13 @@ export default function AuditLogsPage() {
           />
         }
       >
+        <FilterChipGroup
+          label="重点聚焦"
+          labelPlacement="inline"
+          value={focus}
+          options={auditFocusOptions}
+          onChange={(value) => changeSource('', value)}
+        />
         {business ? (
           <div className="erp-audit-records-page__documents">
             <SelectFilter

@@ -685,13 +685,6 @@ export async function findRuntimeDesktopViewers(
     .map(({ pid, command }) => ({ pid, command }));
 }
 
-export async function hasRuntimeDesktopViewer(
-  root,
-  inspect = runProcessInspection,
-) {
-  return (await findRuntimeDesktopViewers(root, inspect)).length > 0;
-}
-
 export async function takeOverRuntimeDesktopViewers(
   root,
   {

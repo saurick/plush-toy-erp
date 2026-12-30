@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { readCiPlan } from "./lib/ci-receipt-support.mjs";
 
 import {
   CI_RESOURCE_TEST_LANES,
@@ -20,10 +20,6 @@ import {
 import { validateBootstrapProductionAdminTestRegistry } from "../deploy/bootstrap-production-admin.test-support.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
-const resourceLaneSource = readFileSync(
-  new URL("./ci-resource-test-lane.mjs", import.meta.url),
-  "utf8",
-);
 const sha = "a".repeat(40);
 const digest = "b".repeat(64);
 const expected = Object.freeze({
@@ -144,19 +140,19 @@ test("resource lane registry covers 39 cases and 86 scenarios exactly once", () 
   assert.equal(bootstrapProductionAdminTestLaneCases("runtime_b").length, 14);
 });
 
-test("resource lane plan range accepts only canonical two-dot or three-dot history", () => {
-  assert.equal(
-    resourceLaneSource.includes(
-      "const RANGE_PATTERN = /^(?:[0-9a-f]{40}|HEAD\\^)\\.\\.\\.?HEAD$/u;",
-    ),
-    true,
-  );
-  assert.equal(
-    resourceLaneSource.includes(
-      "const RANGE_PATTERN = /^(?:[0-9a-f]{40}|HEAD\\^)\\.\\.?HEAD$/u;",
-    ),
-    false,
-  );
+test("resource lane plan range accepts only canonical two-dot or three-dot history", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "plush-resource-plan-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const read = () => readCiPlan(root, "plan", "range", "resource test lane");
+  await writeFile(path.join(root, "plan"), JSON.stringify({ schemaVersion: "plush.ci-plan/v2", effectiveMode: "full" }));
+  for (const base of [sha, "HEAD^"]) {
+    for (const dots of [".", "..", "...", "...."]) {
+      const range = base + dots + "HEAD";
+      await writeFile(path.join(root, "range"), range);
+      if (dots.length === 2 || dots.length === 3) assert.equal(read().range, range);
+      else assert.throws(read, /resource test lane CI plan is invalid/u);
+    }
+  }
 });
 
 test("resource fan-in rejects missing, duplicate, skipped, drifted, dirty and extra lane evidence", async (t) => {

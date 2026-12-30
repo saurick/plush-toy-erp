@@ -6,7 +6,7 @@ import {
   ADMIN_TOKEN_SUBJECT,
 } from '../common/auth/adminTokenContract.mjs'
 import { sourceBusinessActionSignature } from '../erp/utils/sourceBusinessAction.mjs'
-import { PermissionCode } from '../common/consts/permissions.generated.mjs'
+import { PermissionCode, PermissionLabel } from '../common/consts/permissions.generated.mjs'
 import { normalizeERPAccountAppearance } from '../common/theme/erpAppearance.mjs'
 // src/mocks/jsonRpcMockServer.js
 
@@ -189,12 +189,12 @@ const mockPermissions = [
   },
   {
     permission_key: PermissionCode.ERP_WORKBENCH_READ,
-    name: '查看工作概览',
+    name: PermissionLabel[PermissionCode.ERP_WORKBENCH_READ],
     module: 'erp',
   },
   {
     permission_key: PermissionCode.ERP_BUSINESS_DASHBOARD_READ,
-    name: '查看进度看板',
+    name: PermissionLabel[PermissionCode.ERP_BUSINESS_DASHBOARD_READ],
     module: 'erp',
   },
   {
@@ -342,10 +342,24 @@ const mockRoles = [
 
 const mockMenus = [
   {
-    key: 'global-dashboard',
+    key: 'task-board',
     label: '任务管理',
+    path: '/erp/task-board',
+    required_any: [PermissionCode.WORKFLOW_TASK_READ],
+    required_all: [],
+  },
+  {
+    key: 'business-dashboard',
+    label: '交付进度',
+    path: '/erp/business-dashboard',
+    required_any: [PermissionCode.SALES_ORDER_READ, PermissionCode.ERP_BUSINESS_DASHBOARD_READ],
+    required_all: [],
+  },
+  {
+    key: 'global-dashboard',
+    label: '业务汇总',
     path: '/erp/dashboard',
-    required_any: [PermissionCode.ERP_WORKBENCH_READ],
+    required_any: [PermissionCode.ERP_WORKBENCH_READ, PermissionCode.ERP_BUSINESS_DASHBOARD_READ],
     required_all: [],
   },
   {
@@ -1840,12 +1854,12 @@ export function setupJsonRpcMockServer() {
                 reason: terminal
                   ? '该任务已结束，只能查看任务详情。'
                   : assignedToCurrentAdmin
-                    ? '当前账号是该任务的指定处理人。'
+                    ? '当前账号是该任务的指定办理人。'
                     : ownerRoleMatched
                       ? '当前账号属于该任务责任角色。'
                       : canUrge
                         ? '当前账号可催办该任务，但不能代替责任角色处理。'
-                        : '当前账号不是指定处理人，也不属于任务责任角色。',
+                        : '当前账号不是指定办理人，也不属于任务责任角色。',
               },
             }),
             error: '',

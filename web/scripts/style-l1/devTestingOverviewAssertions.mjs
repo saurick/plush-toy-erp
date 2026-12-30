@@ -19,7 +19,7 @@ export const testingGuideTab = (page, name) => page.getByRole('tablist', { name:
 export async function openTestingGuide(page) {
   const entry = page.locator('.erp-dev-workspace-page').getByRole('tab', { name: '测试指引', exact: true })
   if (!(await entry.isVisible())) {
-    await testingMenu(page).getByRole('link', { name: '质量验证', exact: true }).click()
+    await testingMenu(page).getByRole('link', { name: '用例与覆盖', exact: true }).click()
   }
   await entry.click()
   await page.waitForURL((url) => url.pathname === '/__dev/testing' && url.searchParams.get('view') === 'guide')

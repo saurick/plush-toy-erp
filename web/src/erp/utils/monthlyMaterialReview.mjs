@@ -163,15 +163,20 @@ export function compareMaterialVersions(row, frozen, active) {
     ) {
       invalid()
     }
-    append(before, 'before')
   }
-  for (const part of active?.items || []) {
-    if (
-      part.material_id === row.material.material_id &&
-      part.unit_id === row.material.unit_id
-    ) {
-      append(part, 'after')
+  // 换料只改变工单需求，不能把原物料的 BOM 单耗归给替代料。
+  function collect(version, side) {
+    for (const part of version.items) {
+      if (part.bom_header_id !== version.id) invalid()
+      if (
+        part.material_id === row.material.material_id &&
+        part.unit_id === row.material.unit_id
+      ) {
+        append(part, side)
+      }
     }
   }
+  collect(frozen, 'before')
+  if (active) collect(active, 'after')
   return [...groups.values()]
 }

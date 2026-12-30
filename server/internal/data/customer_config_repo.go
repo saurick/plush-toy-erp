@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -721,17 +720,16 @@ func writeCustomerConfigAudit(ctx context.Context, tx *sql.Tx, action, customerK
 		},
 		"after": after,
 	}
-	payloadJSON, err := json.Marshal(payload)
+	eventType, eventKey, source, payloadJSON, err := normalizeRuntimeAuditEventCreate(ctx, &biz.RuntimeAuditEventCreate{
+		EventType: "customer_config_control_plane", EventKey: action, Source: "customer_config", Payload: payload,
+	})
 	if err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(
 		ctx,
 		"INSERT INTO runtime_audit_events (event_type, event_key, source, payload, created_at) VALUES ($1, $2, $3, $4, $5)",
-		"customer_config_control_plane",
-		action,
-		"customer_config",
-		string(payloadJSON),
+		eventType, eventKey, source, payloadJSON,
 		time.Now(),
 	)
 	return err
@@ -874,7 +872,7 @@ ORDER BY priority ASC, pool_key ASC`
 }
 
 func (r *customerConfigRepo) ListWorkPoolMembershipsByPools(ctx context.Context, customerKey, revision string, poolKeys []string) ([]biz.WorkPoolMembershipInput, error) {
-	poolKeys = normalizeDataStringList(poolKeys)
+	poolKeys = biz.NormalizeConfigKeys(poolKeys)
 	if len(poolKeys) == 0 {
 		return []biz.WorkPoolMembershipInput{}, nil
 	}
@@ -905,7 +903,7 @@ ORDER BY priority ASC, pool_key ASC, role_key ASC, user_id ASC`
 }
 
 func (r *customerConfigRepo) CountInFlightProcessInstances(ctx context.Context, customerKey, revision string, processKeys []string) (int, error) {
-	processKeys = normalizeDataStringList(processKeys)
+	processKeys = biz.NormalizeConfigKeys(processKeys)
 	revision = strings.TrimSpace(revision)
 	if revision == "" || len(processKeys) == 0 {
 		return 0, nil
@@ -929,8 +927,8 @@ func (r *customerConfigRepo) CountOpenWorkflowTasksByResponsibilities(
 	customerKey, revision string,
 	poolKeys, fallbackOwnerRoleKeys []string,
 ) (int, error) {
-	poolKeys = normalizeDataStringList(poolKeys)
-	fallbackOwnerRoleKeys = normalizeDataStringList(fallbackOwnerRoleKeys)
+	poolKeys = biz.NormalizeConfigKeys(poolKeys)
+	fallbackOwnerRoleKeys = biz.NormalizeConfigKeys(fallbackOwnerRoleKeys)
 	revision = strings.TrimSpace(revision)
 	if revision == "" || (len(poolKeys) == 0 && len(fallbackOwnerRoleKeys) == 0) {
 		return 0, nil
@@ -969,7 +967,7 @@ WHERE task_status_key IN ('ready', 'blocked')
 }
 
 func (r *customerConfigRepo) CountOpenBusinessDocumentsByModules(ctx context.Context, customerKey string, moduleKeys []string) (int, error) {
-	moduleKeys = normalizeDataStringList(moduleKeys)
+	moduleKeys = biz.NormalizeConfigKeys(moduleKeys)
 	if len(moduleKeys) == 0 {
 		return 0, nil
 	}
@@ -1107,25 +1105,4 @@ func buildStringInClause(startIndex int, values []string) (string, []any) {
 		args = append(args, value)
 	}
 	return strings.Join(placeholders, ", "), args
-}
-
-func normalizeDataStringList(values []string) []string {
-	if len(values) == 0 {
-		return []string{}
-	}
-	seen := map[string]struct{}{}
-	out := []string{}
-	for _, raw := range values {
-		value := strings.TrimSpace(raw)
-		if value == "" {
-			continue
-		}
-		if _, ok := seen[value]; ok {
-			continue
-		}
-		seen[value] = struct{}{}
-		out = append(out, value)
-	}
-	sort.Strings(out)
-	return out
 }

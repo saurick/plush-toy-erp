@@ -9,8 +9,9 @@ import React, {
 } from 'react'
 import { Alert, Button, Space, Tag } from 'antd'
 import { DownloadOutlined, SettingOutlined } from '@ant-design/icons'
+import { BusinessLineageEmptyState } from '@/erp/components/help/BusinessLineage.jsx'
 import { PRODUCT_SKU_LABEL } from '../../utils/referenceSelectOptions.mjs'
-import useBusinessSearchParams from '../../hooks/useBusinessSearchParams.js'
+import { useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
@@ -21,7 +22,6 @@ import {
 import {
   BusinessDataTable,
   BusinessOperationPanel,
-  BusinessSearchInput,
   SelectFilter,
 } from '../business-list/BusinessListLayout.jsx'
 import { OUTSOURCING_ORDER_DATE_FILTER_OPTIONS } from './outsourcingOrderPageConfig.mjs'
@@ -34,9 +34,8 @@ import {
   unixToDateInputValue,
 } from '../../utils/masterDataOrderView.mjs'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
+import { createWorkCenterTablePagination } from '../../utils/workCenterPagination.mjs'
 import {
-  readOutsourcingSummaryFilters,
-  updateOutsourcingSummarySearch,
   outsourcingSummarySubjectCode,
   outsourcingSummarySubjectName,
   outsourcingSummaryStatus,
@@ -48,49 +47,57 @@ const valueOrDash = (value) =>
 const dateLabel = (value) => unixToDateInputValue(value) || '—'
 
 export default forwardRef((
-  { adminProfile, supplierOptions, processOptions, onOpenContract },
+  { adminProfile, supplierOptions, processOptions, onOpenContract, onShowContracts, filters, update },
   ref
 ) => {
-  const [params, setParams] = useBusinessSearchParams()
-  const filters = useMemo(() => readOutsourcingSummaryFilters(params), [params])
+  const visible = useOverlayScope()?.visible !== false
+  const activeFilterCount = [
+    filters.supplier_id, filters.process_id, filters.lifecycle_status, filters.date_from || filters.date_to,
+  ].filter(Boolean).length
+  const clearSummary = (includeSearch) => update({
+    supplier: '',
+process: '',
+status: '',
+date: '',
+from: '',
+to: '',
+    ...(includeSearch ? { q: '' } : {}),
+  })
   const requestKey = JSON.stringify(filters)
-  const [result, setResult] = useState({ items: [], total: 0 })
+  const [response, setResponse] = useState(null)
+  // 同一查询重新显示时保留表体，切换条件后不能展示上一次的结果。
+  const result = response?.requestKey === requestKey ? response.data : { items: [], total: 0 }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const requestRef = useRef(null)
-  const update = (values) =>
-    setParams(updateOutsourcingSummarySearch(params, values), { replace: true })
-  const search = {
-    value: filters.keyword,
-    onSearch: (keyword) => update({ q: keyword }),
-  }
-
   const loadRows = useCallback(async () => {
     requestRef.current?.abort()
     const controller = new AbortController()
     requestRef.current = controller
     setLoading(true)
     setError('')
-    setResult({ items: [], total: 0 })
     try {
       const data = await listOutsourcingOrderSummary(JSON.parse(requestKey), {
         signal: controller.signal,
       })
       if (controller.signal.aborted) return false
-      setResult(data)
+      setResponse({ requestKey, data })
       return true
     } catch (cause) {
-      if (!controller.signal.aborted)
-        { setError(getActionErrorMessage(cause, '读取加工明细')) }
+      if (!controller.signal.aborted) {
+        setResponse(null)
+        setError(getActionErrorMessage(cause, '读取加工明细'))
+      }
       return false
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
   }, [requestKey])
   useEffect(() => {
+    if (!visible) return undefined
     loadRows()
     return () => requestRef.current?.abort()
-  }, [loadRows])
+  }, [loadRows, visible])
   useImperativeHandle(ref, () => ({ refresh: loadRows }), [loadRows])
 
   const columns = useMemo(
@@ -112,7 +119,7 @@ export default forwardRef((
         render: valueOrDash,
       },
       {
-        title: '产品 / 材料编号',
+        title: '加工对象编号',
         key: 'subject_code',
         width: 155,
         render: (_, row) => valueOrDash(outsourcingSummarySubjectCode(row)),
@@ -120,7 +127,7 @@ export default forwardRef((
       },
       {
         align: 'left',
-        title: '产品 / 材料名称',
+        title: '加工对象名称',
         key: 'subject_name',
         width: 270,
         className: 'erp-product-identity-cell',
@@ -278,24 +285,13 @@ export default forwardRef((
   return (
     <section aria-label="委外加工明细汇总" data-page-table-region>
       <BusinessOperationPanel
+        lineage={{ pageKey: 'processing-contracts', viewKey: 'items', onParent: onShowContracts }}
         inWorkspace
+        hidden={!visible}
         compact
-        activeFilterCount={[
-          filters.supplier_id,
-          filters.process_id,
-          filters.lifecycle_status,
-          filters.date_from || filters.date_to,
-        ].filter(Boolean).length}
+        activeFilterCount={activeFilterCount}
         filters={
           <>
-            <BusinessSearchInput
-              aria-label="搜索加工明细"
-              placeholder="搜合同或加工项目"
-              searchHint="可搜索：合同、产品订单、产品、加工项目"
-              allowClear
-              maxLength={100}
-              {...search}
-            />
             <SelectFilter
               aria-label="明细加工厂"
               showSearch
@@ -332,16 +328,7 @@ export default forwardRef((
             />
           </>
         }
-        onClearFilters={() =>
-          update({
-            supplier: '',
-            process: '',
-            status: '',
-            date: '',
-            from: '',
-            to: '',
-          })
-        }
+        onClearFilters={() => clearSummary(false)}
         actions={
           <Space wrap>
             <Button
@@ -374,15 +361,22 @@ export default forwardRef((
           columns={tableColumns}
           dataSource={result.items}
           loading={loading}
-          emptyDescription="暂无符合条件的加工明细"
+          emptyDescription={(
+            <BusinessLineageEmptyState
+              pageKey="processing-contracts"
+              viewKey="items"
+              filtered={Boolean(activeFilterCount || filters.keyword)}
+              onClear={() => clearSummary(true)}
+              onParent={onShowContracts}
+            />
+          )}
           scroll={{ x: tableColumns.reduce((total, col) => total + col.width, 0) }}
-          pagination={{
+          pagination={createWorkCenterTablePagination({
             current: filters.offset / filters.limit + 1,
             pageSize: filters.limit,
             total: result.total,
-            showSizeChanger: false,
-            onChange: (page) => update({ page }),
-          }}
+            onChange: (page, size) => update({ page, size }),
+          })}
         />
       )}
       {columnOrderModal}

@@ -1,22 +1,12 @@
-import { createHash, randomUUID } from "node:crypto";
-import {
-  closeSync,
-  existsSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  renameSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
-import path from "node:path";
-import process from "node:process";
+import { createHash } from "node:crypto";
+import { lstatSync } from "node:fs";
 
 import { validateReleaseManifest } from "./release-catalog.mjs";
 import { validateGitAncestryRelation } from "./git-ancestry-relation.mjs";
 import { getDeploymentTarget } from "./deployment-targets.mjs";
 import { readBoundedPlainFile } from "../lib/file-digest.mjs";
 import { stableStringify } from "../lib/stable-json.mjs";
+import { writeManifestFile } from "./manifest-file.mjs";
 
 export const ROLLBACK_MANIFEST_CONTRACT = "plush.rollback-manifest/v1";
 
@@ -272,47 +262,31 @@ export function buildRollbackManifest({
   return validateRollbackManifest(manifest);
 }
 
-export function writeRollbackManifest(file, manifest) {
-  validateRollbackManifest(manifest);
-  const content = `${JSON.stringify(manifest, null, 2)}\n`;
-  if (existsSync(file)) {
-    let snapshot;
-    try {
-      snapshot = readBoundedPlainFile(file, {
-        maximumBytes: 512 * 1024,
-      });
-    } catch (error) {
-      throw new Error("rollback manifest output is not a bounded plain file", {
-        cause: error,
-      });
-    }
-    const existing = validateRollbackManifest(
-      JSON.parse(snapshot.content.toString("utf8")),
-    );
-    if (
-      stableStringify(existing) !==
-      stableStringify(manifest)
-    ) {
-      throw new Error("rollback manifest already exists with different content");
-    }
-    return { path: file, reused: true };
-  }
-  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  let descriptor;
+function readPublishedRollback(file) {
+  const initial = lstatSync(file, { bigint: true });
+  const limits = { maximumBytes: 512 * 1024 };
   try {
-    descriptor = openSync(temporary, "wx", 0o600);
-    writeFileSync(descriptor, content);
-    fsyncSync(descriptor);
-    closeSync(descriptor);
-    descriptor = undefined;
-    renameSync(temporary, file);
-    const directory = openSync(path.dirname(file), "r");
-    fsyncSync(directory);
-    closeSync(directory);
-  } finally {
-    if (descriptor !== undefined) closeSync(descriptor);
-    if (existsSync(temporary)) unlinkSync(temporary);
+    return readBoundedPlainFile(file, limits);
+  } catch (error) {
+    // 发布者移除临时链接会改变 nlink 和 ctime。只对同一文件的这次变化重新完整校验一次。
+    if (!initial.isFile() || initial.nlink !== 2n) throw error;
+    const current = lstatSync(file, { bigint: true });
+    const unchanged = ["dev", "ino", "mode", "uid", "gid", "size", "mtimeNs"];
+    if (current.nlink !== 1n || unchanged.some((key) => initial[key] !== current[key])) throw error;
+    return readBoundedPlainFile(file, limits);
   }
-  return { path: file, reused: false };
+}
+
+function readRollbackManifest(file) {
+  let snapshot;
+  try {
+    snapshot = readPublishedRollback(file);
+  } catch (error) {
+    throw new Error("rollback manifest output is not a bounded plain file", { cause: error });
+  }
+  return JSON.parse(snapshot.content.toString("utf8"));
+}
+
+export function writeRollbackManifest(file, manifest) {
+  return writeManifestFile(file, manifest, "rollback", validateRollbackManifest, readRollbackManifest);
 }

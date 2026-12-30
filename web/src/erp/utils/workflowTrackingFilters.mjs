@@ -31,7 +31,7 @@ export function readTrackingView(params) {
   return 'flow'
 }
 
-// 侧栏与页头共用同一个归属判断，任务直达链接也归入任务查询。
+// 跟踪链接保留原记录身份，独立任务归入任务查询。
 export function resolveTrackingRoute(params, allowed = true) {
   const scope = params.get('tracking')
   const valid = TRACKING_SCOPE_OPTIONS.some(({ value }) => value === scope)

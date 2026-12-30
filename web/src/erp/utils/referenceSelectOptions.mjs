@@ -213,19 +213,6 @@ export function salesOrderItemOption(item = {}) {
   }
 }
 
-export function purchaseOrderItemOption(item = {}) {
-  const value = referenceOptionID(item.id)
-  if (!value) return null
-  return {
-    value,
-    label: compactParts([
-      item.line_no ? `第 ${item.line_no} 行` : '采购订单行已关联',
-      item.material_name_snapshot || item.material_snapshot?.name,
-      item.quantity,
-    ]),
-  }
-}
-
 export function purchaseReceiptOption(receipt = {}) {
   const value = referenceOptionID(receipt.id)
   if (!value) return null

@@ -30,18 +30,7 @@ function copyDecoration(element, target, pseudo) {
   else target.append(decoration)
 }
 
-// Keep HTML cards and their SVG wires in the same coordinate space, outside the scrolling viewport.
-export function downloadDiagramCanvas(drawing, title) {
-  const width = Math.ceil(parseFloat(getComputedStyle(drawing).width))
-  const height = Math.ceil(parseFloat(getComputedStyle(drawing).height))
-  if (!width || !height) throw new Error('图形尚未完成布局')
-  const root = document.createElementNS(namespace, 'svg')
-  root.setAttribute('viewBox', `0 0 ${width} ${height}`)
-  root.setAttribute('width', width)
-  root.setAttribute('height', height)
-  const sheet = document.createElementNS(namespace, 'foreignObject')
-  sheet.setAttribute('width', '100%')
-  sheet.setAttribute('height', '100%')
+function drawingCopy(drawing) {
   // A local inspection is transient. Sample the base rendering before restoring the same focus.
   const focus = [...drawing.querySelectorAll('[data-connection-focus]')].map((element) => [element, element.dataset.connectionFocus])
   for (const [element] of focus) delete element.dataset.connectionFocus
@@ -77,7 +66,42 @@ export function downloadDiagramCanvas(drawing, title) {
   copy.style.transform = 'none'
   copy.style.margin = '0'
   copy.style.backgroundColor = getComputedStyle(drawing).getPropertyValue('--erp-surface-bg')
-  sheet.append(copy)
+  return copy
+}
+
+// 按导出图的原宽排图例，显隐和缩放只影响屏幕，测量副本不改变画布或焦点。
+function exportLegend(legend, width) {
+  const sample = legend.cloneNode(true)
+  sample.style.position = 'absolute'
+  sample.style.width = `${width}px`
+  sample.style.opacity = '0'
+  // 图例栏可能已收起，在同一分栏内独立测量横排副本。
+  legend.closest('.erp-connections').append(sample)
+  try {
+    const copy = drawingCopy(sample)
+    copy.style.opacity = '1'
+    return { copy, height: sample.offsetHeight }
+  } finally {
+    sample.remove()
+  }
+}
+
+// Keep HTML cards and their SVG wires in the same coordinate space, outside the scrolling viewport.
+export function downloadDiagramCanvas(drawing, title, legend) {
+  const width = Math.ceil(parseFloat(getComputedStyle(drawing).width))
+  const drawingHeight = Math.ceil(parseFloat(getComputedStyle(drawing).height))
+  if (!width || !drawingHeight) throw new Error('图形尚未完成布局')
+  const footer = legend && exportLegend(legend, width)
+  const height = drawingHeight + (footer?.height ?? 0)
+  const root = document.createElementNS(namespace, 'svg')
+  root.setAttribute('viewBox', `0 0 ${width} ${height}`)
+  root.setAttribute('width', width)
+  root.setAttribute('height', height)
+  const sheet = document.createElementNS(namespace, 'foreignObject')
+  sheet.setAttribute('width', '100%')
+  sheet.setAttribute('height', '100%')
+  sheet.append(drawingCopy(drawing))
+  if (footer) sheet.append(footer.copy)
   root.append(sheet)
   downloadDiagramSvg(root, title)
 }

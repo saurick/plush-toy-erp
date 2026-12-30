@@ -1,10 +1,7 @@
 import './delivery/delivery-workflow.css'
-import {
-  DatabaseOutlined,
-} from '@ant-design/icons'
 import { Alert, Button, Typography } from 'antd'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
-import { WorkbenchSurface } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import { useDatabaseMigration } from './delivery/migration/useDatabaseMigration.jsx'
 import { MigrationOperationDrawer } from './delivery/migration/MigrationOperationDrawer.jsx'
 import { MigrationConfirmation } from './delivery/migration/MigrationConfirmation.jsx'
@@ -114,9 +111,6 @@ function LocalDatabaseMigrationPage() {
         className="erp-dev-hub-header"
         title={
           <div className="erp-dev-hub-header__copy">
-            <span className="erp-dev-hub-header__icon">
-              <DatabaseOutlined aria-hidden="true" />
-            </span>
             <Title level={1} className="erp-dev-hub-title">
               {recoveryActive ? '数据库迁移' : '交付核对'}
             </Title>
@@ -125,11 +119,13 @@ function LocalDatabaseMigrationPage() {
         navigation={recoveryActive ? migrationTabs : null}
       >
         <DevPageRefresh label="刷新状态" loading={refreshBusy} onClick={refresh} />
-        <Text type="secondary" role="status" aria-live="polite">{refreshStatusText}</Text>
       </DevPageHeader>
 
       <main className="erp-workbench-stack">
-        {!recoveryActive && <WorkbenchSurface kind="operations">{migrationTabs}</WorkbenchSurface>}
+        <WorkbenchToolbar surface>
+          {!recoveryActive && migrationTabs}
+          <Text type="secondary" role="status" aria-live="polite">{refreshStatusText}</Text>
+        </WorkbenchToolbar>
         {recoveryActive ? (
           summaryFresh && !readbackId && databaseMigrationRecoveryComplete(summary) ? (
             <Alert

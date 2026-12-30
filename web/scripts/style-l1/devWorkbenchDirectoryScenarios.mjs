@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises'
 import { expect } from 'playwright/test'
+import { assertReadingView, chooseDiagramOverview } from './diagramViewControlsAssertions.mjs'
+import { measureWorkbenchAreas, workbenchAreas } from './pageLayoutAreas.mjs'
 import { verifyReadingDivider } from './splitDividerAssertions.mjs'
 import { DEV_DOCS_ROUTE, DEV_SECONDARY_NAV_ITEMS, DEV_WORKSPACE_NAV_ITEMS, DEV_VERSION_GUIDE_ROUTE } from '../../src/dev-workbench/config/devRoutes.mjs'
 import { RPC_CONTRACT_REVIEW_API } from '../../src/dev-workbench/config/devRPCContractReview.mjs'
@@ -13,7 +15,7 @@ import { assertDevDocsDirectorySpace, expectDevDocsLibrary, selectDevDocsFilter,
 import { verifyIntegrationArchitectureRoundTrip } from './devIntegrationArchitectureAssertions.mjs'
 
 async function expectDrawingFits(surface, viewport, selector) {
-  await expect(surface.locator('[data-diagram-zoom-action="fit-all"]')).toHaveAttribute('aria-pressed', 'true')
+  await chooseDiagramOverview(surface.locator('[data-diagram-zoom-action="fit-all"]'))
   await expect.poll(() => viewport.evaluate((area, selector) => {
     const drawing = area.querySelector(selector)?.getBoundingClientRect()
     const frame = area.getBoundingClientRect()
@@ -141,7 +143,7 @@ async function verifyFullscreenDirectoryDrilldown(page) {
   await expect(page).toHaveURL((url) => url.searchParams.get('folder') === 'docs/engineering')
   await expect(graph).toHaveAttribute('data-mermaid-status', 'rendered')
   await expectSameFullscreen()
-  await expect(graph).toHaveAttribute('data-mermaid-zoom-mode', 'fit-all')
+  await assertReadingView(graph.locator('[data-diagram-zoom-action="fit-all"]'))
   await page.goBack()
   await expect(file).toBeVisible()
   await expect(folder('engineering')).toBeFocused()
@@ -245,13 +247,17 @@ async function verifyChapterDirectory(page, assertNoHorizontalOverflow, captureP
 }
 
 async function verifyDocumentWorkspaceViews(page, assert, assertNoHorizontalOverflow) {
+  const verifyAreas = async () => {
+    const root = page.locator('.erp-dev-document-workspace')
+    await expect.poll(() => root.evaluate(measureWorkbenchAreas, { selectors: workbenchAreas })
+      .then(({ errors }) => errors)).toEqual([])
+  }
   const documentUrl = new URL('/__dev/docs?path=server%2FREADME.md', page.url())
   documentUrl.hash = '如何判断启动成功'
   await page.goto(documentUrl.href)
   const header = page.locator('.erp-dev-document-workspace__header')
   const primary = header.getByRole('tablist', { name: '文档与规范视图' })
   const project = primary.getByRole('tab', { name: '项目文档', exact: true })
-  const engineering = primary.getByRole('tab', { name: '工程规范与 Skill', exact: true })
   const visualization = primary.getByRole('tab', { name: '图例与专题图', exact: true })
   const projectViews = page.getByRole('tablist', { name: '项目文档内容' })
   await expect(projectViews).toHaveClass(/erp-navigation-tabs--boxed/u)
@@ -302,13 +308,15 @@ async function verifyDocumentWorkspaceViews(page, assert, assertNoHorizontalOver
 
   await selected(project)
   await selected(reading)
-  assert.deepEqual(await primary.getByRole('tab').allTextContents(), ['项目文档', '工程规范与 Skill', '图例与专题图'])
+  await verifyAreas()
+  assert.deepEqual(await primary.getByRole('tab').allTextContents(), ['项目文档', '图例与专题图'])
   assert.equal(await header.getByRole('tablist').count(), 1)
   await header.evaluate((element) => { element.setAttribute('data-document-header-instance', 'true') })
   await verifyHeader()
   await reading.press('ArrowRight')
   await selected(map)
   await page.getByRole('heading', { name: '项目文档目录图', exact: true }).waitFor()
+  await verifyAreas()
   const mapUrl = page.url()
   const mapLocation = new URL(mapUrl)
   assert.equal(mapLocation.searchParams.get('directory'), 'graph')
@@ -316,29 +324,16 @@ async function verifyDocumentWorkspaceViews(page, assert, assertNoHorizontalOver
   assert.equal(mapLocation.hash, documentUrl.hash)
 
   await project.press('ArrowRight')
-  await selected(engineering)
-  const engineeringViews = page.getByRole('tablist', { name: '工程规范内容' })
-  await expect(engineeringViews).toHaveClass(/erp-navigation-tabs--boxed/u)
-  const skills = engineeringViews.getByRole('tab', { name: '项目 Skill', exact: true })
-  await selected(skills)
-  assert(await engineering.evaluate((element) => document.activeElement === element), '按方向键切换主视图后，焦点仍在主导航上')
-  assert(await verifyHeader(), '进入工程规范时同一页头、主导航与全局搜索保持原位')
-  await skills.press('ArrowRight')
-  const roles = engineeringViews.getByRole('tab', { name: 'Agent 分工', exact: true })
-  await selected(roles)
-  await page.getByRole('heading', { name: '协作分工', exact: true }).waitFor()
-  await roles.press('ArrowRight')
-  const rules = engineeringViews.getByRole('tab', { name: '项目规则', exact: true })
-  await selected(rules)
-  await page.getByRole('table', { name: '项目规则对照' }).waitFor()
-  await rules.press('ArrowRight')
-  await selected(skills)
-  assert.equal(new URL(page.url()).search, '')
+  await selected(visualization)
+  await expect(visualization).toBeFocused()
+  await expect(page.getByRole('searchbox', { name: '搜索正式图形' })).toBeVisible()
+  await verifyAreas()
+  assert(await verifyHeader(), '切换到图例时同一页头、主导航与全局搜索保持原位')
   await project.click()
   await page.waitForURL(mapUrl)
   await selected(map)
   await page.goBack()
-  await selected(skills)
+  await selected(visualization)
   await page.goForward()
   await page.waitForURL(mapUrl)
   await selected(map)
@@ -362,6 +357,7 @@ async function verifyDocumentWorkspaceViews(page, assert, assertNoHorizontalOver
   await page.waitForURL((url) => url.pathname === '/__dev/visualization' && url.searchParams.get('view') === 'semantics')
   const examples = page.getByRole('region', { name: '连线规则', exact: true }).locator('svg.erp-rule-example')
   await expect(examples).toHaveCount(6)
+  await verifyAreas()
   await page.getByRole('radio', { name: '血缘与关联', exact: true }).locator('..').click()
   await expect(examples).toHaveCount(3)
   await expect(page.getByRole('button', { name: /^在查看器中打开/u })).toHaveCount(3)
@@ -398,6 +394,7 @@ async function verifyDocumentWorkspaceViews(page, assert, assertNoHorizontalOver
   for (const width of [390, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 })
     await waitForFiniteAnimations(page)
+    await verifyAreas()
     await assertNoHorizontalOverflow(page, `文档与规范 ${width}px`)
     assert(await primary.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), '主视图可以完整浏览')
     assert(await projectViews.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), '当前二级页签可以完整浏览')
@@ -537,10 +534,20 @@ async function verifyDevDocsDirectoryMap(page, assert, assertNoHorizontalOverflo
   await expect(map.locator('header')).toContainText('“节点” · 1 篇')
   await expect(rows).toHaveCount(1)
   const graphUrl = page.url()
+  const mapModeSwitch = map.getByRole('group', { name: '目录图呈现方式', exact: true })
+  const tableModeButton = mapModeSwitch.getByRole('button', { name: '归属明细表', exact: true })
+  await tableModeButton.focus()
+  await tableModeButton.press('Enter')
   const relations = map.getByRole('table', { name: '目录图节点与关系' })
-  await expect(relations.getByRole('row', { name: '架构 业务节点驱动规范', exact: true })).toBeVisible()
+  const businessNodeRow = relations.getByRole('rowheader', { name: '业务节点驱动规范', exact: true }).locator('..')
+  await expect(businessNodeRow).toBeVisible()
+  await expect(businessNodeRow).toContainText('架构')
   await expect(relations).not.toContainText(selectedPath)
   assert.equal(page.url(), graphUrl, '核对关系清单时保留目录图地址')
+  const graphModeButton = mapModeSwitch.getByRole('button', { name: '关系图谱', exact: true })
+  await graphModeButton.focus()
+  await graphModeButton.press('Enter')
+  await expect(relations).toHaveCount(0)
   await expect(inspection).toHaveText('')
   const documentNode = map.getByRole('button', { name: /^打开文档 业务节点驱动规范/u })
   await expect(documentNode).toHaveAttribute('aria-pressed', 'true')
@@ -974,10 +981,14 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await expect(folderNode('docs/architecture')).toBeVisible()
         await expect(documentNode).toBeVisible()
         await expectDrawingFits(map, viewport, '.erp-markdown-mermaid__canvas > svg')
+        const mapModeSwitch = map.getByRole('group', { name: '目录图呈现方式', exact: true })
+        await mapModeSwitch.getByRole('button', { name: '归属明细表', exact: true }).click()
         const relations = map.getByRole('table', { name: '目录图节点与关系', exact: true })
         const documentRelation = relations.getByRole('rowheader', { name: '文档阅读与维护规范', exact: true }).locator('..')
         await expect(documentRelation).toContainText(`${folder}/`)
         await expect(documentRelation).not.toContainText(documentPath)
+        await mapModeSwitch.getByRole('button', { name: '关系图谱', exact: true }).click()
+        await expect(relations).toHaveCount(0)
         await expect(sidebar.getByRole('button', { name: '目录操作' })).toHaveCount(0)
         await selectDevDocsFilter(page, '仅标题')
         await query.fill('文档阅读与维护规范')
@@ -1231,6 +1242,8 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await expect(inlineFigures).toHaveCount(2)
         for (const canvas of await inlineFigures.all()) {
           await expect(canvas.locator('.erp-diagram-view-controls')).toHaveCount(1)
+          await expect(canvas.locator('.erp-connections > aside[data-diagram-legend-target]')).toBeVisible()
+          await chooseDiagramOverview(canvas.locator('[data-diagram-zoom-action="fit-all"]'))
           await expect(canvas.locator('[data-diagram-zoom-label]')).toHaveText('100%')
         }
         const inlineLayers = inlineFigures.filter({ has: page.locator('figure[data-doc-diagram="architecture"]') })
@@ -1262,6 +1275,11 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           await expect(backToFigure).toHaveCount(0)
           await verifyArchitectureExchange(sourceFigure, { layout: 'narrow' })
           for (const canvas of await inlineFigures.all()) {
+            await expect(canvas.locator('.erp-connections[data-split-layout="stack"] > aside[data-diagram-legend-target]')).toBeVisible()
+            const tools = canvas.locator('.erp-diagram-view-controls')
+            if (await tools.getAttribute('data-diagram-mode') !== 'reset') {
+              await assertReadingView(tools.locator('[data-diagram-zoom-action="fit-all"]'))
+            }
             await expect(canvas.locator('[data-diagram-zoom-label]')).toHaveText('100%')
             await expect.poll(() => canvas.getByRole('region', { name: /画布$/u }).evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
           }
@@ -1785,8 +1803,8 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
       verify: async (page) => {
         const { origin } = new URL(page.url())
         const grouped = [
-          ['/__dev/development-resources?view=relationships', '项目关系主题'],
-          ['/__dev/development-resources?view=relationships&catalog=models', '图模型分类'],
+          ['/__dev/integration?view=architecture&architectureTab=relationships', '项目关系主题'],
+          ['/__dev/integration?view=architecture&architectureTab=relationships&catalog=models', '图模型分类'],
         ]
         const flat = [
           ['/__dev/testing?view=data-coverage', '业务链范围目录'],
@@ -1813,7 +1831,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
             await expect.poll(async () => (await directory.boundingBox()).width).toBeCloseTo(width + 20, 0)
             await handle.press('Enter')
           }
-          const projectRelationships = route.startsWith('/__dev/development-resources')
+          const projectRelationships = route.includes('architectureTab=relationships')
           await assertPlainDirectory(page, `${selector} .erp-directory-item`, assert, { minimumHeight: projectRelationships ? 32 : 40 })
           if (grouped.some(([, name]) => name === label)) {
             const groups = `${selector} .erp-directory-group`
@@ -1861,7 +1879,8 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
 
         await page.setViewportSize({ width: 1280, height: 800 })
         await page.goto(new URL('/__dev/quality', page.url()).href)
-        await page.getByRole('tab', { name: '接口变更', exact: true }).click()
+        await page.getByRole('link', { name: '接口与数据 · 接口变更', exact: true }).click()
+        await page.getByRole('tab', { name: '接口变更', selected: true, exact: true }).waitFor()
         const method = page.getByRole('row', { name: /查询采购收货/ })
         await method.press('Enter')
         const detail = page.getByRole('dialog', { name: '查询采购收货及关联来源的完整明细 · 合同差异', exact: true })

@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { DIAGRAM_DOMAINS } from '../../common/components/diagram/diagramSemantics.mjs'
+import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { WorkbenchDiagramCanvas } from './WorkbenchDiagramCanvas.jsx'
 import { ARCHITECTURE_LAYER_GROUPS, parseDevDocsDiagram } from './devDocsDiagram.mjs'
 
@@ -305,7 +306,21 @@ function NodeDiagram({ diagram }) {
   )
 }
 
-export function DevDocsDiagram({ source, ViewControls, selectedLayer, onSelectLayer, activePath, onPathChange, showCaption = true }) {
+export function documentLegend(diagram) {
+  if (diagram.kind === 'architecture') {
+    return [
+      { label: '分层框 · 同一层的职责与边界' },
+      ...(diagram.layers[0].group ? [{ label: '分组标题 · 相关职责层' }] : []),
+      ...(diagram.integration ? [{ label: '接入线 · 外部系统的目标层' }] : []),
+    ]
+  }
+  return [
+    { label: '箭头 · 信息传递方向' },
+    { label: '关联对象 · 办理时涉及的资料' },
+  ]
+}
+
+export function DevDocsDiagram({ source, inline = false, selectedLayer, onSelectLayer, activePath, onPathChange, showCaption = true }) {
   let diagram
   try {
     diagram = parseDevDocsDiagram(source)
@@ -316,7 +331,7 @@ export function DevDocsDiagram({ source, ViewControls, selectedLayer, onSelectLa
       </figure>
     )
   }
-  const caption = showCaption && !ViewControls
+  const caption = showCaption && !inline
   const drawing = (
     <figure className="erp-doc-diagram" data-doc-diagram={diagram.kind} style={DIAGRAM_TONES} aria-label={caption ? undefined : diagram.title}>
       {caption && <figcaption>{diagram.title}</figcaption>}
@@ -333,10 +348,17 @@ export function DevDocsDiagram({ source, ViewControls, selectedLayer, onSelectLa
         : <NodeDiagram diagram={diagram} />}
     </figure>
   )
-  if (!ViewControls) return drawing
+  if (!inline) return drawing
   return (
-    <WorkbenchDiagramCanvas ViewControls={ViewControls} title={diagram.title} layout="inline" directionBreakpoint={diagram.integration ? 720 : 592}>
+    <DiagramViewer
+      renderer={WorkbenchDiagramCanvas}
+      diagramKind="illustration"
+      legendItems={documentLegend(diagram)}
+      title={diagram.title}
+      layout="inline"
+      directionBreakpoint={diagram.integration ? 720 : 592}
+    >
       {drawing}
-    </WorkbenchDiagramCanvas>
+    </DiagramViewer>
   )
 }

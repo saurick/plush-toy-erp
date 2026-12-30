@@ -1,5 +1,3 @@
-import { groupBusinessChainOptions } from '../config/devBusinessChainCatalog.mjs'
-
 function normalizeOptionText(value) {
   return typeof value === 'string'
     ? value
@@ -67,18 +65,6 @@ function assertExactCoverage(items, options, keyOf, label) {
   ) {
     throw new Error(`${label} select groups do not exactly cover the catalog`)
   }
-}
-
-export function buildBusinessChainSelectOptions(catalog) {
-  const chains = asArray(catalog?.businessChains)
-  const overview = catalog?.businessChainOverview
-  if (!overview?.key || !overview?.label) {
-    throw new Error('business chain select is missing its overview')
-  }
-  const options = chains.map((chain) => selectOption(chain.key, chain.label))
-  const groups = groupBusinessChainOptions(overview, options).map(({ key, label, options }) => selectGroup(key, label, options))
-  assertExactCoverage(chains, groups, (chain) => chain.key, 'business chain')
-  return [selectOption(overview.key, overview.label), ...groups]
 }
 
 function processGroupLabel(definitions, processKey) {

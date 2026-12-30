@@ -1,12 +1,12 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { Typography } from 'antd'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { designSourceSearch } from '../config/devUIDesignReading.mjs'
 import { Loading } from '@/common/components/loading'
 import { lazyWithDynamicImportRetry } from '@/common/utils/lazyImportRetry.mjs'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
-import DevTaskNav from '../components/DevTaskNav.jsx'
 import { ERP_DESIGN_PREVIEW_ENTRIES, erpDesignPreviewLocation, erpDesignPreviewParams } from '../config/devERPDesignPreview.mjs'
 import { DEV_UI_DESIGN_VIEWS, resolveDevUIDesignView } from '../config/devWorkspaceTools.mjs'
 
@@ -26,11 +26,11 @@ const READING_VIEWS = [
 ]
 
 const SAMPLES_LABEL = DEV_UI_DESIGN_VIEWS.find(({ value }) => value === 'samples').label
-const READING_PARAMS = ['topic', 'chapter', 'read', 'point', 'q']
+const READING_PARAMS = ['topic', 'chapter', 'read', 'point', 'q', 'scope']
 const PREVIEW_PARAMS = ['view', 'page', 'erp', 'role', 'from', 'legalFrom']
 
 export default function DevUIDesignPage() {
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
   const location = useLocation()
   const navigate = useNavigate()
   const requestedPage = searchParams.get('page')
@@ -42,32 +42,41 @@ export default function DevUIDesignPage() {
   const previewSelection = erpDesignPreviewLocation(searchParams)
   const [previewVisited, setPreviewVisited] = useState(previewActive)
   const [controlsVisited, setControlsVisited] = useState(view === 'samples')
-  const lastReading = useRef(readingView)
+  const lastReading = useRef(null)
   const [controlRevisions, setControlRevisions] = useState({})
   const readingLocations = useRef({})
+  const lastSample = useRef({})
+  if (view === 'samples') {
+    lastSample.current = Object.fromEntries([...searchParams].filter(([key]) => key.startsWith('control') || key === 'example'))
+  }
   const lastPreview = useRef(null)
   const previewPaths = useRef({})
-  if (readingView) lastReading.current = readingView
   const controlKey = searchParams.get('control') ?? 'components'
   if (previewActive) {
     lastPreview.current = Object.fromEntries(PREVIEW_PARAMS.map((key) => [key, searchParams.get(key)]))
     previewPaths.current[previewSelection.mode] = previewSelection.path
   }
-  if (readingView && !['results', 'search-rule'].includes(searchParams.get('read'))) {
-    readingLocations.current[readingView] = {
+  if (readingView) {
+    lastReading.current = {
+      view: readingView,
       ...Object.fromEntries(READING_PARAMS.map((param) => [param, searchParams.get(param)])),
       page: requestedPage,
       hash: location.hash,
+      state: searchParams.has('q') ? location.state : null,
     }
+    // 离开设计规范再回来可继续搜索。跨文档阅读原文时保留各自的非搜索位置。
+    if (!searchParams.has('q')) readingLocations.current[readingView] = lastReading.current
   }
 
   useEffect(() => {
-    if (!invalidView && !['screen', 'field', 'annotations'].some((key) => searchParams.has(key))) return
+    const remove = ['screen', 'field', 'annotations']
+    if (!invalidView && !remove.some((key) => searchParams.has(key))) return
     const next = new URLSearchParams(searchParams)
     if (invalidView) next.delete('view')
-    for (const key of ['screen', 'field', 'annotations']) next.delete(key)
-    setSearchParams(next, { replace: true })
-  }, [invalidView, searchParams, setSearchParams])
+    for (const key of remove) next.delete(key)
+    navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash },
+      { replace: true, state: location.state, preventScrollReset: true })
+  }, [invalidView, location, navigate, searchParams])
 
   useEffect(() => {
     if (view === 'samples') setControlsVisited(true)
@@ -76,7 +85,7 @@ export default function DevUIDesignPage() {
     if (previewActive) setPreviewVisited(true)
   }, [previewActive])
   const updateQuery = (updates, hash = '', replace = false, state = null) => {
-    const next = new URLSearchParams(window.location.search)
+    const next = new URLSearchParams(designSourceSearch(location))
     for (const [key, value] of Object.entries(updates)) {
       if (value) next.set(key, value)
       else next.delete(key)
@@ -94,7 +103,7 @@ export default function DevUIDesignPage() {
     openPreview(mode, mode === 'login' ? selected.path : previewPaths.current[mode] ?? selected.path)
   }
   const reflectPreviewLocation = (mode, path, details) => {
-    const current = new URLSearchParams(window.location.search)
+    const current = new URLSearchParams(designSourceSearch(location))
     if (resolveDevUIDesignView(current) === 'preview') openPreview(mode, path, details)
   }
   const openView = (key, guide) => {
@@ -102,6 +111,7 @@ export default function DevUIDesignPage() {
       updateQuery({
         ...clearReading,
         ...Object.fromEntries(PREVIEW_PARAMS.map((param) => [param, null])),
+        ...lastSample.current,
         page: 'controls',
       })
       return
@@ -111,15 +121,15 @@ export default function DevUIDesignPage() {
       else openPreview(previewSelection.mode, previewSelection.path, previewSelection)
       return
     }
-    if (readingView && (guide || searchParams.has('topic') || (!searchParams.has('chapter') && !location.hash))) {
-      const results = searchParams.get('read') === 'results'
+    if (readingView && (guide || searchParams.has('topic') || searchParams.has('scope') || (!searchParams.has('chapter') && !location.hash))) {
+      const results = searchParams.get('read') === 'results' || (searchParams.has('q') && !searchParams.has('read'))
       const reading = results ? {} : { topic: guide, chapter: '', read: searchParams.has('q') ? 'search-rule' : '' }
       updateQuery({ ...reading, view: key }, '', false, location.state)
       return
     }
-    const destination = !readingView && lastReading.current ? lastReading.current : key
-    const { hash = '', ...stored } = readingLocations.current[destination] ?? {}
-    updateQuery({ ...clearReading, view: destination, ...stored }, hash)
+    const destination = readingView ? readingLocations.current[key] : lastReading.current
+    const { hash = '', state, ...stored } = destination ?? {}
+    updateQuery({ ...clearReading, view: key, ...stored }, hash, false, state)
   }
 
   return (
@@ -132,22 +142,11 @@ export default function DevUIDesignPage() {
             设计与组件
           </Typography.Title>
         }
-        primaryNavigation
-        navigation={
-          <DevTaskNav
-            ariaLabel="设计与组件视图"
-            compact
-            wrap
-            level="primary"
-            items={DEV_UI_DESIGN_VIEWS}
-            value={readingView ? 'specification' : view}
-            onChange={(key) => {
-              // A lazy reader can still be on screen after the URL changes.
-              if (key === 'specification' && readingView) return
-              if (key !== view || key !== resolveDevUIDesignView(new URLSearchParams(window.location.search))) openView(key)
-            }}
-          />
-        }
+        onWorkspaceViewChange={({ value: key }) => {
+          if (key === 'specification' && readingView) return true
+          if (key !== view || key !== resolveDevUIDesignView(new URLSearchParams(designSourceSearch(location)))) openView(key)
+          return true
+        }}
       />
 
       <div className="erp-dev-ui-design-preview-shell" hidden={Boolean(readingView)}>
@@ -191,7 +190,7 @@ export default function DevUIDesignPage() {
       <div className="erp-dev-ui-design-reading-shell" hidden={!readingView}>
         <Suspense fallback={readingView ? <Loading title="正在加载设计说明" /> : null}>
           {lastReading.current && (
-            <DevUIDesignReading view={lastReading.current} active={Boolean(readingView)}>
+            <DevUIDesignReading view={lastReading.current.view} active={Boolean(readingView)}>
               {(guide, displayedView, switchSearchView) => (
                 <Segmented
                   aria-label="设计规范内容"

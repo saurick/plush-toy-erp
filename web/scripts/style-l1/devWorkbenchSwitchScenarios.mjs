@@ -72,8 +72,9 @@ async function sampleSwitch(group, targetIndex) {
         target.matches(
           ':disabled, [aria-disabled="true"], .ant-segmented-item-disabled'
         )
-      )
+      ) {
         return { skipped: true }
+      }
       const nodes = [root, ...items]
       // 吸顶后核对视口位置，普通流位置排除页面滚动的影响。
       const pinned =
@@ -123,7 +124,7 @@ async function sampleSwitch(group, targetIndex) {
                 (shift) =>
                   shift.index === index && shift.dimension === dimension
               )
-            )
+            ) {
               shifts.push({
                 index,
                 dimension,
@@ -131,6 +132,7 @@ async function sampleSwitch(group, targetIndex) {
                 before: before[index][dimension],
                 after: box[dimension],
               })
+            }
           }
         }
       }
@@ -156,7 +158,7 @@ async function sampleFilter(page, control, action) {
         [
           element,
           toolbar,
-          document.querySelector('.erp-dev-workspace-page > header'),
+          document.querySelector('.erp-dev-workspace-page > .erp-dev-page-header'),
         ].filter(Boolean)
       ),
     ]
@@ -202,7 +204,7 @@ async function sampleFilter(page, control, action) {
             !shifts.some(
               (shift) => shift.index === index && shift.dimension === dimension
             )
-          )
+          ) {
             shifts.push({
               index,
               dimension,
@@ -210,6 +212,7 @@ async function sampleFilter(page, control, action) {
               before: sample.before[index][dimension],
               after: box[dimension],
             })
+          }
         }
       }
     }
@@ -264,8 +267,9 @@ async function inspectFilters(page, evidence, seen) {
       ) ||
       seen.has(`select:${label}`) ||
       !(await input.isEnabled())
-    )
+    ) {
       continue
+    }
     seen.add(`select:${label}`)
     const selection = select.locator('.ant-select-selection-item')
     const original = (await selection.count())
@@ -353,8 +357,9 @@ export function createDevWorkbenchSwitchScenarios(deps) {
         if (
           request.url().includes('/__dev/api/') &&
           ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())
-        )
+        ) {
           writes.push({ method: request.method(), url: request.url() })
+        }
       })
       await installDatabaseMigrationFixture(page)
       await installSummaryRoute(page)

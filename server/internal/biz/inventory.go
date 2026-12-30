@@ -350,10 +350,8 @@ type PurchaseReceiptRepo interface {
 }
 
 type PurchaseReturnRepo interface {
-	CreatePurchaseReturnDraft(ctx context.Context, in *PurchaseReturnCreate) (*PurchaseReturn, error)
 	ResolvePurchaseReturnReplay(ctx context.Context, in *PurchaseReturnCreate) (*PurchaseReturn, bool, error)
 	CreatePurchaseReturnWithItems(ctx context.Context, in *PurchaseReturnCreate, items []*PurchaseReturnItemCreate) (*PurchaseReturn, error)
-	AddPurchaseReturnItem(ctx context.Context, in *PurchaseReturnItemCreate) (*PurchaseReturnItem, error)
 	PostPurchaseReturn(ctx context.Context, returnID int) (*PurchaseReturn, error)
 	CancelPostedPurchaseReturn(ctx context.Context, returnID int) (*PurchaseReturn, error)
 	GetPurchaseReturn(ctx context.Context, id int) (*PurchaseReturn, error)
@@ -361,10 +359,8 @@ type PurchaseReturnRepo interface {
 }
 
 type PurchaseReceiptAdjustmentRepo interface {
-	CreatePurchaseReceiptAdjustmentDraft(ctx context.Context, in *PurchaseReceiptAdjustmentCreate) (*PurchaseReceiptAdjustment, error)
 	ResolvePurchaseReceiptAdjustmentReplay(ctx context.Context, in *PurchaseReceiptAdjustmentCreate) (*PurchaseReceiptAdjustment, bool, error)
 	CreatePurchaseReceiptAdjustmentWithItems(ctx context.Context, in *PurchaseReceiptAdjustmentCreate, items []*PurchaseReceiptAdjustmentItemCreate) (*PurchaseReceiptAdjustment, error)
-	AddPurchaseReceiptAdjustmentItem(ctx context.Context, in *PurchaseReceiptAdjustmentItemCreate) (*PurchaseReceiptAdjustmentItem, error)
 	PostPurchaseReceiptAdjustment(ctx context.Context, adjustmentID int) (*PurchaseReceiptAdjustment, error)
 	CancelPostedPurchaseReceiptAdjustment(ctx context.Context, adjustmentID int) (*PurchaseReceiptAdjustment, error)
 	GetPurchaseReceiptAdjustment(ctx context.Context, id int) (*PurchaseReceiptAdjustment, error)
@@ -529,8 +525,8 @@ func (uc *InventoryUsecase) applyNamedInventoryLotStatusAction(
 }
 
 func (uc *InventoryUsecase) ApplyInventoryTxnAndUpdateBalance(ctx context.Context, in *InventoryTxnCreate) (_ *InventoryTxnApplyResult, err error) {
-	ctx, finish := startBusinessTrace(ctx, "inventory.apply_transaction")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "inventory.apply_transaction")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || in == nil {
 		return nil, ErrBadParam
 	}
@@ -542,8 +538,8 @@ func (uc *InventoryUsecase) ApplyInventoryTxnAndUpdateBalance(ctx context.Contex
 }
 
 func (uc *InventoryUsecase) ApplyInventoryTxnAndUpdateBalanceForAccess(ctx context.Context, in *InventoryTxnCreate, scope WarehouseDataScope) (_ *InventoryTxnApplyResult, err error) {
-	ctx, finish := startBusinessTrace(ctx, "inventory.apply_transaction")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "inventory.apply_transaction")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || in == nil {
 		return nil, ErrBadParam
 	}

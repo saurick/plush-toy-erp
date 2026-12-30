@@ -1,9 +1,11 @@
 import React from 'react'
 import { Button } from 'antd'
 import { ClockCircleOutlined, CloseOutlined, ExclamationCircleFilled, TeamOutlined } from '@ant-design/icons'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import Table from '@/common/components/table/AppTable.jsx'
 import Pagination from '@/common/components/pagination/AppPagination'
 import { businessTagColor } from '../../utils/businessStatusTone.mjs'
+import { createWorkCenterTablePagination } from '../../utils/workCenterPagination.mjs'
 import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
 import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import { WorkflowTaskStatus } from '@/common/consts/statuses.generated.mjs'
@@ -83,15 +85,16 @@ function CurrentExceptionWork({ item }) {
   )
 }
 
-export function WorkflowExceptionTable({ items, selectedKey, detailID, onSelect, pagination, split }) {
+export function WorkflowExceptionTable({ items, selectedKey, detailID, onSelect, pagination: params, split }) {
   const listRef = React.useRef(null)
-  const page = pagination.current
-  React.useLayoutEffect(() => { if (listRef.current) listRef.current.scrollTop = 0 }, [page])
+  const pagination = createWorkCenterTablePagination(params)
+  const { current: page, pageSize } = pagination
+  React.useLayoutEffect(() => { if (listRef.current) listRef.current.scrollTop = 0 }, [page, pageSize])
   const columns = [
     {
-      title: '异常单号 / 原因',
+      title: '异常单号与原因',
       key: 'exception',
-      width: '28%',
+      width: '24%',
       render: (_, item) => (
         <>
           <button
@@ -109,16 +112,17 @@ export function WorkflowExceptionTable({ items, selectedKey, detailID, onSelect,
         </>
       ),
     },
-    { title: '订单 / 批次', key: 'order', width: '16%', render: (_, item) => <>{exceptionOrderNumbers(item)}{item.batch_no ? subline(item.batch_no) : null}</> },
+    { title: '订单', key: 'order', width: '14%', render: (_, item) => exceptionOrderNumbers(item) },
+    { title: '批次', dataIndex: 'batch_no', width: '12%', render: (value) => value || '—' },
     { title: '处理状态', key: 'state', width: '16%', render: (_, item) => <><WorkflowExceptionStatusTag value={item.state} />{subline(exceptionDisposition(item))}</> },
-    { title: '当前待办', key: 'task', width: '26%', render: (_, item) => <CurrentExceptionWork item={item} /> },
+    { title: '当前待办', key: 'task', width: '20%', render: (_, item) => <CurrentExceptionWork item={item} /> },
     { title: '发生时间', key: 'time', width: '14%', render: (_, item) => <time>{exceptionTime(item)}</time> },
   ]
   const tableProps = {
     rowKey: 'key',
     columns,
     dataSource: items,
-    scroll: { x: 640 },
+    scroll: { x: 800 },
     onRow: (item) => ({
       'data-selected': item.key === selectedKey || undefined,
       onClick: (event) => openWorkflowTaskRow(event, () => onSelect(item.key)),
@@ -146,7 +150,7 @@ function ExceptionTasks({ item, profile, onOpenTask }) {
   return (
     <section aria-label="关联任务">
       {tasks.length ? (
-        <table className="tracking-reading__table" data-table-lines="appearance">
+        <AppReadTable className="tracking-reading__table">
           <thead><tr><th>关联任务</th><th>岗位与办理人</th><th>状态</th></tr></thead>
           <tbody>
             {tasks.map((task) => {
@@ -165,7 +169,7 @@ function ExceptionTasks({ item, profile, onOpenTask }) {
               )
             })}
           </tbody>
-        </table>
+        </AppReadTable>
       ) : <p>暂无可见关联任务</p>}
       {item.task_ids.length > tasks.length && <p>共 {item.task_ids.length} 项，当前可列出 {tasks.length} 项。</p>}
       {selected && (

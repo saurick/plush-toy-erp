@@ -47,7 +47,7 @@ function materialDiagram(flow, index, vertical) {
   const merge = vertical ? 320 : 740
   const outer = vertical ? 408 : 864
   const [half, side] = vertical ? [24, 90] : [90, 24]
-  const reject = index ? 'return' : 'idle'
+  const reject = index ? 'exception' : 'idle'
   node('start', flow.nodes.get('material_submit').label, 'start', start, boss)
   for (const [key, lane] of [['revise', engineering], ['boss_review', boss], ['finance_review', finance], ['purchase', system]]) {
     node(key, flow.nodes.get(key).label, key === 'purchase' ? 'service' : 'user', task, lane, path.some((edge) => edge.to === key))
@@ -72,13 +72,13 @@ function materialDiagram(flow, index, vertical) {
     const forward = [[gate, lane + 12], [gate, mid], [task, mid], [task, next - side]]
     connect(gateway, target, forward, path.includes(pass) ? 'passed' : 'idle', pass.label, passLabel)
     const backLabel = vertical ? [lane + 34, (gate + turn) / 2] : [(gate + turn) / 2, lane - 14]
-    connect(gateway, 'merge', [[gate + 12, lane], [turn, lane], ...tail], path.includes(back) ? 'return' : 'idle', back.label, backLabel)
+    connect(gateway, 'merge', [[gate + 12, lane], [turn, lane], ...tail], path.includes(back) ? 'exception' : 'idle', back.label, backLabel)
   }
   connect('purchase', 'end', [[task + half, system], [gate - 13, system]], index ? 'idle' : 'passed')
   connect('merge', 'revise', [[merge - 12, engineering], [task + half, engineering]], reject)
   const retry = branches.find((edge) => edge.from === 'revise' && edge.to === 'material_submit')
   const retryLabel = vertical ? [pitch, task - 42] : [task + 40, pitch - 13]
-  connect('revise', 'boss_review', [[task, engineering + side], [task, boss - side]], index ? 'recovery' : 'idle', retry.label, retryLabel)
+  connect('revise', 'boss_review', [[task, engineering + side], [task, boss - side]], index ? 'return' : 'idle', retry.label, retryLabel)
   return chart.diagram
 }
 

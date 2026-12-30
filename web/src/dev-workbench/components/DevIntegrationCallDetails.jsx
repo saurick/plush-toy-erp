@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CodeOutlined, CopyOutlined, DownOutlined, RightOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import { Button, Tag } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import WorkbenchMarkdown from './WorkbenchMarkdown.jsx'
@@ -43,7 +44,7 @@ function FieldTable({ fields, part, response, onCopy }) {
   return (
     <>
       {allOptional ? <p className="erp-dev-integration__note">所有参数均可省略。</p> : null}
-      <table className="erp-dev-integration__fields" data-table-lines="appearance" data-shape={response ? 'response' : showRequired ? 'required' : 'simple'}>
+      <AppReadTable className="erp-dev-integration__fields" data-shape={response ? 'response' : showRequired ? 'required' : 'simple'}>
         <thead>
           <tr>
             <th scope="col">{part?.fieldHeader || '字段'}</th>
@@ -89,7 +90,7 @@ function FieldTable({ fields, part, response, onCopy }) {
             )
           })}
         </tbody>
-      </table>
+      </AppReadTable>
     </>
   )
 }

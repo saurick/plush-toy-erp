@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { parseEvidenceArgs } from "./release-evidence-args.mjs";
 import {
   REQUIRED_FILES,
   validateReleaseEvidenceGate,
@@ -18,6 +18,7 @@ import {
   getDeploymentTarget,
   SUPPORTED_DEPLOYMENT_TARGET_KEYS,
 } from "./deployment-targets.mjs";
+import { CommandError, runEvidenceCli } from "../lib/cli.mjs";
 
 const DEFAULT_CUSTOMER = "yoyoosun";
 const CUSTOMER_CONFIG_MANIFEST_EVIDENCE_FILE =
@@ -125,68 +126,28 @@ const CLOSEOUT_EVIDENCE_GROUPS = [
   },
 ];
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 export function parseCliArgs(argv) {
-  const options = {
-    customer: DEFAULT_CUSTOMER,
-    profile: RELEASE_EVIDENCE_PROFILES.BASE_RELEASE,
-    json: false,
-    failOnNotReady: false,
-    help: false,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (token === "--json") {
-      options.json = true;
-      continue;
-    }
-    if (token === "--fail-on-not-ready") {
-      options.failOnNotReady = true;
-      continue;
-    }
-    if (!token.startsWith("--")) {
-      throw new CliError(`Unexpected argument: ${token}`, 2);
-    }
-    const equalIndex = token.indexOf("=");
-    const key = token.slice(2, equalIndex === -1 ? undefined : equalIndex);
-    const inlineValue =
-      equalIndex === -1 ? undefined : token.slice(equalIndex + 1);
-    const value = inlineValue ?? argv[index + 1];
-    if (inlineValue === undefined) {
-      index += 1;
-    }
-    if (value === undefined || String(value).startsWith("--")) {
-      throw new CliError(`Missing value for --${key}`, 2);
-    }
-    switch (key) {
-      case "evidence-dir":
-        options.evidenceDir = value;
-        break;
-      case "deployment-target":
-        options.deploymentTarget = value;
-        break;
-      case "customer":
-        options.customer = value;
-        break;
-      case "profile":
-        options.profile = value;
-        break;
-      default:
-        throw new CliError(`Unknown option --${key}`, 2);
-    }
-  }
-  return options;
+  return parseEvidenceArgs(argv, CliError, {
+    defaults: {
+      customer: DEFAULT_CUSTOMER,
+      profile: RELEASE_EVIDENCE_PROFILES.BASE_RELEASE,
+      json: false,
+      failOnNotReady: false,
+      help: false,
+    },
+    flags: {
+      "--json": { json: true },
+      "--fail-on-not-ready": { failOnNotReady: true },
+    },
+    values: {
+      "evidence-dir": "evidenceDir",
+      "deployment-target": "deploymentTarget",
+      customer: "customer",
+      profile: "profile",
+    },
+  });
 }
 
 function collectFileStatus(absoluteDir, profile) {
@@ -1085,21 +1046,6 @@ async function runCli() {
   return options.failOnNotReady && !status.ready ? 1 : 0;
 }
 
-const currentFile = fileURLToPath(import.meta.url);
-if (process.argv[1] && path.resolve(process.argv[1]) === currentFile) {
-  runCli()
-    .then((code) => {
-      process.exitCode = code;
-    })
-    .catch((error) => {
-      if (error instanceof CliError) {
-        console.error(error.message);
-        process.exitCode = error.exitCode;
-        return;
-      }
-      console.error(error);
-      process.exitCode = 1;
-    });
-}
+runEvidenceCli(import.meta.url, runCli, CliError);
 
 export { CliError, USAGE };

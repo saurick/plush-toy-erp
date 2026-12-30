@@ -632,7 +632,7 @@ result: styleRpcResult(stylePaginatedRpcData([
           .waitFor({ state: 'visible', timeout: 10_000 })
         const mobileMetrics = await routeModal.evaluate((element) => {
           const rect = element.getBoundingClientRect()
-          const table = element.querySelector('.ant-table-content')
+          const table = element.querySelector('.ant-table-body')
           return {
             documentClientWidth: document.documentElement.clientWidth,
             documentScrollWidth: document.documentElement.scrollWidth,
@@ -653,7 +653,8 @@ result: styleRpcResult(stylePaginatedRpcData([
             mobileMetrics.documentClientWidth + 1 &&
             mobileMetrics.modalLeft >= 0 &&
             mobileMetrics.modalRight <= mobileMetrics.viewportWidth + 1 &&
-            mobileMetrics.tableScrollWidth >= mobileMetrics.tableClientWidth &&
+            mobileMetrics.tableClientWidth > 0 &&
+            mobileMetrics.tableScrollWidth > mobileMetrics.tableClientWidth &&
             mobileMetrics.verticalButtons === 0,
           `生产工序窄屏布局异常: ${JSON.stringify(mobileMetrics)}`
         )

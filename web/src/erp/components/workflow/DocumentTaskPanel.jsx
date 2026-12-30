@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { RightOutlined } from '@ant-design/icons'
+import WorkflowTaskRouteTag from './WorkflowTaskRouteTag.jsx'
 import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
 import { getWorkflowTaskIdentityPresentation } from '../../utils/workflowTaskIdentity.mjs'
 import ProductAttachmentThumbnail from '../media/ProductAttachmentThumbnail.jsx'
@@ -78,6 +79,7 @@ function DocumentPageFeedback({ error, retry, loadingText }) {
 function TaskStatus({ task, snapshot }) {
   return (
     <div className="erp-document-summary-status">
+      <WorkflowTaskRouteTag task={task} />
       {getWorkflowTaskStatusRiskTags(task, snapshot * 1000).map(({ key, color, label }) => (
         <WorkflowTaskStatusTag key={key} color={color}>{label}</WorkflowTaskStatusTag>
       ))}
@@ -367,7 +369,7 @@ export default function DocumentTaskPanel({
           columns={[
             { title: '来源单据', key: 'source', width: '24%', render: (_, row) => sourceCell(row) },
             { title: '当前关注事项', key: 'task', width: '40%', render: (_, { task }) => taskCell(task) },
-            { title: '负责岗位 / 办理人', key: 'owner', width: '20%', render: (_, { task }) => <TaskOwner task={task} /> },
+            { title: '岗位与办理人', key: 'owner', width: '20%', render: (_, { task }) => <TaskOwner task={task} /> },
             { title: '任务时间', key: 'time', render: (_, { task }) => <TaskRecord task={task} snapshot={data.snapshot_at} /> },
           ]}
         />

@@ -459,21 +459,9 @@ func (r *outsourcingOrderRepo) SaveOutsourcingOrderWithItems(ctx context.Context
 			SetContractPartySnapshot(in.ContractPartySnapshot).
 			SetOrderDate(in.OrderDate).
 			SetVersion(in.ExpectedVersion + 1)
-		if in.SourceOrderNo == nil {
-			update.ClearSourceOrderNo()
-		} else {
-			update.SetSourceOrderNo(*in.SourceOrderNo)
-		}
-		if in.ExpectedReturnDate == nil {
-			update.ClearExpectedReturnDate()
-		} else {
-			update.SetExpectedReturnDate(*in.ExpectedReturnDate)
-		}
-		if in.Note == nil {
-			update.ClearNote()
-		} else {
-			update.SetNote(*in.Note)
-		}
+		replaceOptional(in.SourceOrderNo, update.SetSourceOrderNo, update.ClearSourceOrderNo)
+		replaceOptional(in.ExpectedReturnDate, update.SetExpectedReturnDate, update.ClearExpectedReturnDate)
+		replaceOptional(in.Note, update.SetNote, update.ClearNote)
 		affected, err := update.Save(ctx)
 		if err != nil {
 			return nil, err
@@ -670,23 +658,6 @@ func requireStableOutsourcingOrderWIPDependencySet(ctx context.Context, client *
 		}
 	}
 	return nil
-}
-
-func outsourcingOrderLifecyclePredecessors(next string) []string {
-	statuses := []string{
-		biz.OutsourcingOrderStatusDraft,
-		biz.OutsourcingOrderStatusSubmitted,
-		biz.OutsourcingOrderStatusConfirmed,
-		biz.OutsourcingOrderStatusClosed,
-		biz.OutsourcingOrderStatusCanceled,
-	}
-	allowed := make([]string, 0, len(statuses))
-	for _, current := range statuses {
-		if biz.IsOutsourcingOrderLifecycleTransitionAllowed(current, next) {
-			allowed = append(allowed, current)
-		}
-	}
-	return allowed
 }
 
 func setCanonicalOutsourcingOrderItemSnapshots(ctx context.Context, tx *ent.Tx, in *biz.OutsourcingOrderItemMutation) error {
@@ -903,91 +874,23 @@ func saveOutsourcingOrderItemUpdate(ctx context.Context, tx *ent.Tx, id int, dis
 		SetProcessID(in.ProcessID).
 		SetUnitID(in.UnitID).
 		SetOutsourcingQuantity(in.OutsourcingQuantity)
-	if in.ProductID == nil {
-		update.ClearProductID()
-	} else {
-		update.SetProductID(*in.ProductID)
-	}
-	if in.ProductSKUID == nil {
-		update.ClearProductSkuID()
-	} else {
-		update.SetProductSkuID(*in.ProductSKUID)
-	}
-	if in.MaterialID == nil {
-		update.ClearMaterialID()
-	} else {
-		update.SetMaterialID(*in.MaterialID)
-	}
-	if in.ProductNoSnapshot == nil {
-		update.ClearProductNoSnapshot()
-	} else {
-		update.SetProductNoSnapshot(*in.ProductNoSnapshot)
-	}
-	if in.SKUCodeSnapshot == nil {
-		update.ClearSkuCodeSnapshot()
-	} else {
-		update.SetSkuCodeSnapshot(*in.SKUCodeSnapshot)
-	}
-	if in.ProductOrderNoSnapshot == nil {
-		update.ClearProductOrderNoSnapshot()
-	} else {
-		update.SetProductOrderNoSnapshot(*in.ProductOrderNoSnapshot)
-	}
-	if in.ProductNameSnapshot == nil {
-		update.ClearProductNameSnapshot()
-	} else {
-		update.SetProductNameSnapshot(*in.ProductNameSnapshot)
-	}
-	if in.MaterialCodeSnapshot == nil {
-		update.ClearMaterialCodeSnapshot()
-	} else {
-		update.SetMaterialCodeSnapshot(*in.MaterialCodeSnapshot)
-	}
-	if in.MaterialNameSnapshot == nil {
-		update.ClearMaterialNameSnapshot()
-	} else {
-		update.SetMaterialNameSnapshot(*in.MaterialNameSnapshot)
-	}
-	if in.ProcessingItem == nil {
-		update.ClearProcessingItem()
-	} else {
-		update.SetProcessingItem(*in.ProcessingItem)
-	}
-	if in.ProcessNameSnapshot == nil {
-		update.ClearProcessNameSnapshot()
-	} else {
-		update.SetProcessNameSnapshot(*in.ProcessNameSnapshot)
-	}
-	if in.ProcessCategorySnapshot == nil {
-		update.ClearProcessCategorySnapshot()
-	} else {
-		update.SetProcessCategorySnapshot(*in.ProcessCategorySnapshot)
-	}
-	if in.UnitNameSnapshot == nil {
-		update.ClearUnitNameSnapshot()
-	} else {
-		update.SetUnitNameSnapshot(*in.UnitNameSnapshot)
-	}
-	if in.UnitPrice == nil {
-		update.ClearUnitPrice()
-	} else {
-		update.SetUnitPrice(*in.UnitPrice)
-	}
-	if in.Amount == nil {
-		update.ClearAmount()
-	} else {
-		update.SetAmount(*in.Amount)
-	}
-	if in.ExpectedReturnDate == nil {
-		update.ClearExpectedReturnDate()
-	} else {
-		update.SetExpectedReturnDate(*in.ExpectedReturnDate)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
+	replaceOptional(in.ProductID, update.SetProductID, update.ClearProductID)
+	replaceOptional(in.ProductSKUID, update.SetProductSkuID, update.ClearProductSkuID)
+	replaceOptional(in.MaterialID, update.SetMaterialID, update.ClearMaterialID)
+	replaceOptional(in.ProductNoSnapshot, update.SetProductNoSnapshot, update.ClearProductNoSnapshot)
+	replaceOptional(in.SKUCodeSnapshot, update.SetSkuCodeSnapshot, update.ClearSkuCodeSnapshot)
+	replaceOptional(in.ProductOrderNoSnapshot, update.SetProductOrderNoSnapshot, update.ClearProductOrderNoSnapshot)
+	replaceOptional(in.ProductNameSnapshot, update.SetProductNameSnapshot, update.ClearProductNameSnapshot)
+	replaceOptional(in.MaterialCodeSnapshot, update.SetMaterialCodeSnapshot, update.ClearMaterialCodeSnapshot)
+	replaceOptional(in.MaterialNameSnapshot, update.SetMaterialNameSnapshot, update.ClearMaterialNameSnapshot)
+	replaceOptional(in.ProcessingItem, update.SetProcessingItem, update.ClearProcessingItem)
+	replaceOptional(in.ProcessNameSnapshot, update.SetProcessNameSnapshot, update.ClearProcessNameSnapshot)
+	replaceOptional(in.ProcessCategorySnapshot, update.SetProcessCategorySnapshot, update.ClearProcessCategorySnapshot)
+	replaceOptional(in.UnitNameSnapshot, update.SetUnitNameSnapshot, update.ClearUnitNameSnapshot)
+	replaceOptional(in.UnitPrice, update.SetUnitPrice, update.ClearUnitPrice)
+	replaceOptional(in.Amount, update.SetAmount, update.ClearAmount)
+	replaceOptional(in.ExpectedReturnDate, update.SetExpectedReturnDate, update.ClearExpectedReturnDate)
+	replaceOptional(in.Note, update.SetNote, update.ClearNote)
 	row, err := update.Save(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {

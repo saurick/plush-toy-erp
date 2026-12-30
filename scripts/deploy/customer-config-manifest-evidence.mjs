@@ -4,8 +4,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { parseEvidenceArgs, requireOption, repoRelativePath } from "./release-evidence-args.mjs";
 import { validateRuntimeManifest } from "../qa/customer-config-runtime-manifest.mjs";
+import { CommandError, runEvidenceCli } from "../lib/cli.mjs";
 
 const DEFAULT_CUSTOMER = "yoyoosun";
 const EVIDENCE_FILE = "customer-config-manifest-evidence.json";
@@ -36,73 +37,24 @@ records a sanitized review record. The default review status is draft; pass
 It does not call the backend, upload raw customer files, run migration, import
 business data, or write Workflow / Fact runtime state.`;
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 export function parseCliArgs(argv) {
-  const options = {
-    customer: DEFAULT_CUSTOMER,
-    help: false,
-    reviewStatus: DEFAULT_REVIEW_STATUS,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (!token.startsWith("--")) {
-      throw new CliError(`Unexpected argument: ${token}`, 2);
-    }
-    const equalIndex = token.indexOf("=");
-    const key = token.slice(2, equalIndex === -1 ? undefined : equalIndex);
-    const inlineValue =
-      equalIndex === -1 ? undefined : token.slice(equalIndex + 1);
-    const value = inlineValue ?? argv[index + 1];
-    if (inlineValue === undefined) {
-      index += 1;
-    }
-    if (value === undefined || String(value).startsWith("--")) {
-      throw new CliError(`Missing value for --${key}`, 2);
-    }
-    switch (key) {
-      case "manifest":
-        options.manifest = value;
-        break;
-      case "evidence-dir":
-        options.evidenceDir = value;
-        break;
-      case "release-report":
-        options.releaseReport = value;
-        break;
-      case "reviewer":
-        options.reviewer = value;
-        break;
-      case "review-status":
-        options.reviewStatus = value;
-        break;
-      case "customer":
-        options.customer = value;
-        break;
-      default:
-        throw new CliError(`Unknown option --${key}`, 2);
-    }
-  }
-  return options;
-}
-
-function requireOption(options, key) {
-  if (!options[key]) {
-    throw new CliError(
-      `Missing required --${key.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)}`,
-      2,
-    );
-  }
+  return parseEvidenceArgs(argv, CliError, {
+    defaults: {
+      customer: DEFAULT_CUSTOMER,
+      help: false,
+      reviewStatus: DEFAULT_REVIEW_STATUS,
+    },
+    values: {
+      manifest: "manifest",
+      "evidence-dir": "evidenceDir",
+      "release-report": "releaseReport",
+      reviewer: "reviewer",
+      "review-status": "reviewStatus",
+      customer: "customer",
+    },
+  });
 }
 
 async function readJson(filePath) {
@@ -135,18 +87,6 @@ function normalizeReviewStatus(value) {
   return reviewStatus;
 }
 
-function repoRelativePath(repoRoot, filePath, label) {
-  const relativePath = path.relative(repoRoot, filePath);
-  if (
-    !relativePath ||
-    relativePath.startsWith("..") ||
-    path.isAbsolute(relativePath)
-  ) {
-    throw new CliError(`${label} must stay inside repo root`);
-  }
-  return relativePath.split(path.sep).join("/");
-}
-
 function validateReleaseReport(report, manifest, manifestSha256) {
   if (report.customerKey !== manifest.customer_key) {
     throw new CliError("release report customerKey does not match manifest");
@@ -161,9 +101,9 @@ function validateReleaseReport(report, manifest, manifestSha256) {
 
 export async function buildCustomerConfigManifestEvidence(options, runtime = {}) {
   const repoRoot = runtime.repoRoot || process.cwd();
-  requireOption(options, "manifest");
-  requireOption(options, "evidenceDir");
-  requireOption(options, "reviewer");
+  requireOption(CliError, options, "manifest");
+  requireOption(CliError, options, "evidenceDir");
+  requireOption(CliError, options, "reviewer");
   assertMeaningful(options.reviewer, "--reviewer must not be empty");
   const reviewStatus = normalizeReviewStatus(options.reviewStatus);
   if ((options.customer || DEFAULT_CUSTOMER) !== DEFAULT_CUSTOMER) {
@@ -199,9 +139,9 @@ export async function buildCustomerConfigManifestEvidence(options, runtime = {})
     revision: manifest.revision,
     productVersion: manifest.product_version,
     manifestSha256,
-    manifestPath: repoRelativePath(repoRoot, manifestPath, "manifest"),
+    manifestPath: repoRelativePath(CliError, repoRoot, manifestPath, "manifest"),
     releaseReport: releaseReportPath
-      ? repoRelativePath(repoRoot, releaseReportPath, "release report")
+      ? repoRelativePath(CliError, repoRoot, releaseReportPath, "release report")
       : "",
     reviewStatus,
     reviewer: String(options.reviewer).trim(),
@@ -245,21 +185,6 @@ async function runCli() {
   return 0;
 }
 
-const currentFile = fileURLToPath(import.meta.url);
-if (process.argv[1] && path.resolve(process.argv[1]) === currentFile) {
-  runCli()
-    .then((code) => {
-      process.exitCode = code;
-    })
-    .catch((error) => {
-      if (error instanceof CliError) {
-        console.error(error.message);
-        process.exitCode = error.exitCode;
-        return;
-      }
-      console.error(error);
-      process.exitCode = 1;
-    });
-}
+runEvidenceCli(import.meta.url, runCli, CliError);
 
 export { CliError, DEFAULT_REVIEW_STATUS, EVIDENCE_FILE, USAGE };

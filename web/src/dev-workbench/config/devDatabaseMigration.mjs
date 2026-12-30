@@ -25,8 +25,6 @@ const ACTIVE_STATUSES = new Set([
 ])
 const OPERATION_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
 const TOOL_CHECK_KEYS = new Set([
   'container_runtime',
   'atlas',
@@ -368,15 +366,6 @@ export function databaseMigrationStatusPresentation(status, issues = []) {
   )
 }
 
-export function formatDatabaseMigrationTimestamp(value) {
-  if (!Number.isFinite(Date.parse(value))) return '未知时间'
-  return new Intl.DateTimeFormat('zh-CN', {
-    dateStyle: 'short',
-    timeStyle: 'medium',
-    hour12: false,
-  }).format(new Date(value))
-}
-
 export function selectActiveDatabaseMigrationOperation(operations = []) {
   return (
     operations.find((operation) => ACTIVE_STATUSES.has(operation.status)) ||
@@ -646,8 +635,4 @@ export function databaseMigrationPathStatuses(operation) {
 
 export function isDatabaseMigrationOperationPolling(status) {
   return ['preparing', 'applying', 'restarting'].includes(status)
-}
-
-export function isUUID(value) {
-  return UUID_PATTERN.test(String(value || ''))
 }

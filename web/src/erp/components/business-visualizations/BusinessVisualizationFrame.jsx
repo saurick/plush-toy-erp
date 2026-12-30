@@ -106,7 +106,7 @@ export function VisualizationPagination({
         total={total}
         disabled={loading}
         pageSizeOptions={pageSizeOptions}
-        showSizeChanger={pageSizeOptions ? { 'aria-label': `每页${recordLabel}数`, showSearch: false } : false}
+        showSizeChanger={{ 'aria-label': `每页${recordLabel}数`, showSearch: false }}
         showTotal={recordLabel ? (count, range) => renderPaginationStatus(count, range, statusText) : undefined}
         onChange={(nextPage, nextPageSize) => onChange(nextPageSize === pageSize ? nextPage : 1, nextPageSize)}
       />

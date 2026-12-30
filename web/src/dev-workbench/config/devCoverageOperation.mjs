@@ -1,3 +1,5 @@
+import { assertExactKeys } from '../../../../scripts/qa/lib/dev-operation-record.mjs'
+
 export const DEV_COVERAGE_API_PATH = '/__dev/api/qa/coverage'
 export const DEV_COVERAGE_OPERATION_API_PREFIX = `${DEV_COVERAGE_API_PATH}/operations`
 
@@ -44,26 +46,6 @@ const STATUS_META = Object.freeze({
   failed: Object.freeze({ label: '采集失败', tone: 'danger' }),
   not_proven: Object.freeze({ label: '结果无法证明', tone: 'warning' }),
 })
-
-function assertExactKeys(value, expected, field) {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    throw new Error(`${field} must be a plain object`)
-  }
-  const actual = Object.keys(value).sort()
-  const wanted = [...expected].sort()
-  if (
-    actual.length !== wanted.length ||
-    actual.some((key, index) => key !== wanted[index])
-  ) {
-    throw new Error(`${field} contains unsupported fields`)
-  }
-  return value
-}
 
 function isIsoDate(value) {
   return typeof value === 'string' && !Number.isNaN(Date.parse(value))

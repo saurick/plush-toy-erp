@@ -30,7 +30,7 @@ import {
   isDevWorkbenchRequest,
   isLoopbackHostHeader,
   isLoopbackRemoteAddress,
-  isSameOriginRequest,
+  isSameOriginJsonAction,
   readJsonBody,
 } from './devServerSecurity.mjs'
 
@@ -617,13 +617,7 @@ export function createDevCustomerConfigMiddleware({
             : ''
       const isCreateDraft = requestURL.pathname === DRAFTS_API_PATH
       if (request.method === 'POST' && (action || isCreateDraft)) {
-        if (
-          !isSameOriginRequest(request) ||
-          request.headers?.['x-csrf-token'] !== csrfToken ||
-          !/^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(
-            String(request.headers?.['content-type'] || '')
-          )
-        ) {
+        if (!isSameOriginJsonAction(request, csrfToken)) {
           sendJson(response, 403, {
             status: 'failed',
             message: '请求来源或会话校验失败',

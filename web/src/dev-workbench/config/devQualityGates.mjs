@@ -3,6 +3,7 @@ import { QUALITY_GATE_RULE_VIEWS } from './devQualityGateGuide.mjs'
 import { normalizeQaBusy } from './devTestingOperation.mjs'
 import { requestWorkbenchJson } from './devWorkbenchRequest.mjs'
 import { DEV_QUALITY_GATES_ROUTE } from './devRoutes.mjs'
+import { assertExactKeys } from '../../../../scripts/qa/lib/dev-operation-record.mjs'
 
 export { DEV_QUALITY_GATES_ROUTE }
 
@@ -141,26 +142,6 @@ const STATUS_META = Object.freeze({
   missing: Object.freeze({ label: '尚未运行', tone: 'default' }),
   stale: Object.freeze({ label: '旧版本结果', tone: 'warning' }),
 })
-
-function assertExactKeys(value, expected, field) {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    throw new Error(`${field} must be a plain object`)
-  }
-  const actual = Object.keys(value).sort()
-  const wanted = [...expected].sort()
-  if (
-    actual.length !== wanted.length ||
-    actual.some((key, index) => key !== wanted[index])
-  ) {
-    throw new Error(`${field} contains unsupported fields`)
-  }
-  return value
-}
 
 function hasControlCharacter(value) {
   return [...value].some((character) => {

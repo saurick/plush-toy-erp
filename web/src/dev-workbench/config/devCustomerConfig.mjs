@@ -36,8 +36,6 @@ import { buildRuntimeProcessSelection } from './devFlowStateCatalog.mjs'
 
 export { DEV_CUSTOMER_CONFIG_ROUTE }
 export const DEV_CUSTOMER_CONFIG_QUERY_KEY = DEV_CUSTOMER_QUERY_KEY
-export const DEV_CUSTOMER_CONFIG_RELEASE_BATCH_QUERY_KEY = 'release'
-export const DEV_CUSTOMER_CONFIG_VIEW_QUERY_KEY = 'view'
 export const DEFAULT_DEV_CUSTOMER_KEY = ''
 export const DEFAULT_DEV_CUSTOMER_CONFIG_PAGE_KEY =
   DEFAULT_DEV_CUSTOMER_SCOPE_KEY

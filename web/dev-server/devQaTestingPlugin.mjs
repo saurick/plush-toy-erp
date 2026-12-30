@@ -26,10 +26,11 @@ import {
   repositoryIdentitiesEqual,
 } from '../../scripts/qa/lib/repository-identity.mjs'
 import {
-  isSameOriginRequest,
+  isSameOriginJsonAction,
   readJsonBody,
   isDevWorkbenchRequest,
   isLocalWorkbenchRequest,
+  sendQaJson as sendJson,
 } from './devServerSecurity.mjs'
 import { resolveProjectNodeRuntime } from './devQaCoveragePlugin.mjs'
 import { pressureDataScale } from '../src/dev-workbench/config/devPressureData.mjs'
@@ -52,6 +53,7 @@ import { createDevVerificationRoundService } from './devVerificationRoundService
 import { VerificationRoundError } from './devVerificationRoundStore.mjs'
 import { inspectNamedWebRuleReceipt, NAMED_WEB_RULE_ACTION, namedWebRuleReportPath, requireNamedWebRule } from '../../scripts/qa/lib/named-web-rule-contract.mjs'
 import { DEV_TESTING_PROJECT_MAP_API } from '../src/dev-workbench/config/devTestingProjectReader.mjs'
+import { assertExactKeys } from '../../scripts/qa/lib/dev-operation-record.mjs'
 
 export const DEV_QA_TESTING_API_PATH = '/__dev/api/qa/testing'
 export const DEV_QA_TESTING_SESSION_API_PATH = `${DEV_QA_TESTING_API_PATH}/session`
@@ -203,26 +205,6 @@ export function readDevQaGitHookGovernance(
         : '未配置',
     checks,
   }
-}
-
-function assertExactKeys(value, expected, field) {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    throw new Error(`${field} must be a plain object`)
-  }
-  const actual = Object.keys(value).sort()
-  const wanted = [...expected].sort()
-  if (
-    actual.length !== wanted.length ||
-    actual.some((key, index) => key !== wanted[index])
-  ) {
-    throw new Error(`${field} contains unsupported fields`)
-  }
-  return value
 }
 
 export function validateDevQaTestingAction(value) {
@@ -841,17 +823,6 @@ export function createDevQaTestingService({
   }
 }
 
-function sendJson(response, statusCode, payload, headers = {}) {
-  response.statusCode = statusCode
-  response.setHeader('Content-Type', 'application/json; charset=utf-8')
-  response.setHeader('Cache-Control', 'no-store')
-  response.setHeader('X-Content-Type-Options', 'nosniff')
-  for (const [name, value] of Object.entries(headers)) {
-    response.setHeader(name, value)
-  }
-  response.end(`${JSON.stringify(payload)}\n`)
-}
-
 export function createDevQaTestingMiddleware({
   projectRoot,
   readStructureHash,
@@ -966,13 +937,7 @@ export function createDevQaTestingMiddleware({
         request.method === 'POST' &&
         requestPath === DEV_QA_TESTING_ACTION_API_PATH
       ) {
-        if (
-          !isSameOriginRequest(request) ||
-          request.headers?.['x-csrf-token'] !== csrfToken ||
-          !/^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(
-            String(request.headers?.['content-type'] || '')
-          )
-        ) {
+        if (!isSameOriginJsonAction(request, csrfToken)) {
           sendJson(response, 403, {
             status: 'failed',
             message: '请求来源或会话校验失败',

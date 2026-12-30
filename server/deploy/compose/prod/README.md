@@ -42,6 +42,7 @@ Jaeger 只发布 `jaeger-v2.yml` 实际启用的 OTLP、Jaeger、Zipkin 与查�
 - `compose.observability.yml` 与 `observability/`：独立的 Alloy / Loki / Grafana 日志工作台；启动、范围、保留和恢复见[集中日志接入与运维](../../../../docs/engineering/observability/集中日志接入与运维.md)。业务 Compose 不自动启动这套服务。
 - `.env.example`：运行环境变量示例，不保存真实凭据。
 - `migrate_online.sh`：按登记目标执行受控 Atlas migration，并在附件外置维护窗口完成导出与校验。
+- [数据库角色脚本](database_roles.sh) 对核销、红字单、采购发票核对和生产成本复核四类记录仅授予 `erp_app` 查询与追加权限。红字单冲正锁定所属 `finance_facts`，锁内复查原单、幂等键与冲正记录。销售交期变更保留复核所需的更新权限，Ent 仅允许对待复核记录一次写入状态、复核人、复核时间和复核余量，禁止删除。
 - `attachment_raid_preflight.sh`：只读检查附件目录实际使用指定本机 RAID5 挂载。
 - `validate_target_compose_override.sh`：预检、迁移和管理员初始化共用的只读 override 合同；生产仅允许两个私有 `/28` IPAM 网络，其余目标仅允许登记 project 名称，CIDR 数值只保留在 Compose 文件。
 

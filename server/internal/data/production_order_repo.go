@@ -581,11 +581,7 @@ func (r *productionOrderRepo) closeProductionOrder(ctx context.Context, in *biz.
 		SetClosedBy(in.ActorID).
 		SetClosedAt(now).
 		AddVersion(1)
-	if in.Reason == nil {
-		update.ClearCloseReason()
-	} else {
-		update.SetCloseReason(*in.Reason)
-	}
+	replaceOptional(in.Reason, update.SetCloseReason, update.ClearCloseReason)
 	affected, err := update.Save(ctx)
 	if err != nil {
 		return nil, err
@@ -1527,13 +1523,6 @@ func entProductionOrderMaterialRequirementToBiz(
 		requirement.OriginalMaterialName = &row.MaterialNameSnapshot
 	}
 	return requirement
-}
-
-func equalProductionOrderOptionalString(left, right *string) bool {
-	if left == nil || right == nil {
-		return left == nil && right == nil
-	}
-	return *left == *right
 }
 
 func entProductionOrderToBiz(row *ent.ProductionOrder) *biz.ProductionOrder {

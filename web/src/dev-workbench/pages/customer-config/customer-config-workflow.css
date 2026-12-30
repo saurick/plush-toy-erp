@@ -22,9 +22,9 @@
 }
 
 .erp-dev-customer-release-input .ant-select {
-  flex: 1 1 300px;
+  flex: 1 1 152px;
   min-width: 0;
-  max-width: 520px;
+  max-width: 200px;
 }
 
 .erp-dev-customer-release-checklist td:last-child {
@@ -181,8 +181,28 @@
   padding: 10px 16px 14px;
 }
 
-.erp-dev-customer-field-search {
-  flex: 1 1 14rem;
+.erp-dev-customer-review-tools > .erp-workbench-toolbar__controls {
+  flex-basis: min(100%, 780px);
+}
+
+.erp-dev-customer-review-tools .erp-horizontal-scroll {
+  flex: 0 1 min(100%, 560px);
+}
+
+@media (max-width: 1720px) {
+  .erp-dev-customer-review-tools .erp-horizontal-scroll {
+    flex: 1 1 min(100%, 220px);
+    max-width: 560px;
+  }
+}
+
+.erp-dev-customer-review-tools .erp-workbench-toolbar {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.erp-dev-customer-review-tools .erp-dev-customer-field-search {
+  flex: 0 1 148px;
   max-width: min(100%, 20rem);
 }
 
@@ -277,29 +297,7 @@
   border-top: 1px solid var(--erp-border);
 }
 
-.erp-dev-strategy-lists {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-@container (width >= 900px) {
-  .erp-dev-strategy-lists > section {
-    grid-row: span 2;
-    grid-template-rows: subgrid;
-    align-items: start;
-  }
-
-  .erp-dev-strategy-lists [data-workbench-heading] {
-    align-self: center;
-  }
-}
-
 @container (width < 900px) {
-  .erp-dev-strategy-lists {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .erp-dev-branch-preview ol {
     grid-template-columns: 1fr 1.8fr 1fr 1.5fr;
     gap: 24px;
@@ -363,12 +361,12 @@
 }
 
 .erp-dev-customer-declaration-search {
-  flex: 1 1 17rem;
-  max-width: 34rem;
+  flex: 0 1 152px;
+  max-width: 100%;
 }
 
 .erp-dev-customer-declaration-source {
-  width: min(100%, 14rem);
+  width: min(100%, 156px);
 }
 
 .erp-dev-customer-declaration-table.erp-dev-tool-table {
@@ -390,6 +388,10 @@
 
 .erp-dev-customer-declaration-table col:nth-child(3) {
   width: 19%;
+}
+
+.erp-dev-customer-declaration-values code {
+  line-break: anywhere;
 }
 
 .erp-dev-customer-declaration-source-row {
@@ -418,6 +420,8 @@
 }
 
 .erp-dev-customer-review-table[data-layout='compact'] tbody tr {
+  height: auto;
+  --erp-table-column-shadow: none;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px 12px;

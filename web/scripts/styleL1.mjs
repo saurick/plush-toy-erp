@@ -49,6 +49,7 @@ import {
 } from './style-l1/pageAssertions.mjs'
 import {
   assertBusinessMainTableHasNoOperationColumn,
+  checkRenderedBusinessTables,
   assertBusinessMainTableInitialSelectionEmpty,
   assertBusinessMainTableSortableColumns,
   assertBusinessHeaderHasNoSectionTitle,
@@ -83,9 +84,12 @@ import { createPurchaseReceiptAssertions } from './style-l1/purchaseReceiptAsser
 
 import { createStyleL1Scenarios } from './style-l1/scenarios.mjs'
 import { installDeliverySummaryRoute } from './style-l1/devVersionCenterScenarios.mjs'
+import { registerTemporary } from '../../scripts/qa/lib/temporary-output.mjs'
 import { rotateWebOutputs } from '../../scripts/qa/output-rotation.mjs'
 import { loadDevPorts } from '../../scripts/dev-ports.mjs'
-import { LAYOUT_SCENARIO } from '../../scripts/qa/lib/page-layout-plan.mjs'
+import { browserGroup } from '../../scripts/qa/lib/browser-evidence.mjs'
+import { startBrowserSampling } from './style-l1/browserResources.mjs'
+import { checkPreviewColdStart } from './style-l1/previewColdStart.mjs'
 
 const webDir = path.resolve(import.meta.dirname, '..')
 const repoRoot = path.resolve(webDir, '..')
@@ -387,22 +391,37 @@ export function getScenarios() {
   })
 }
 
+// 不输出断言原值、请求地址、用户目录或页面快照。只保留排障所需的步骤、分类和源码位置。
+export function styleFailureSummary(error, group, name, step) {
+  const text = String(error?.stack || error)
+  const reason = [
+    [/Execution context was destroyed|navigation interrupted|重新导航|预览打断|预览替换/u, '页面重载或导航中断'],
+    [/Timeout|timed out|超时/iu, '等待超时'],
+    [/ERR_NETWORK_CHANGED|ERR_CONNECTION|ECONNRESET|ENOTFOUND/u, '网络连接中断'],
+    [/ENOSPC/u, '磁盘空间不足'],
+    [/EACCES|EPERM/u, '权限不足'],
+    [/AssertionError|ERR_ASSERTION/u, '断言未通过'],
+    [/Target .*closed|browser .*closed/iu, '页面或浏览器已关闭'],
+  ].find(([pattern]) => pattern.test(text))?.[1] || (step === 'report' ? '报告写入失败' : '执行异常')
+  const site = text.match(/\bat [^\n]*?\/web\/scripts\/((?:style-l1\/)?[\w.-]+\.mjs:\d+:\d+)/u)?.[1]
+  return `[style:l1:failure] group=${group} id=${name} reason=${reason} source=${site || 'unknown'} step=${step}`
+}
+
 // 主线 CI 将布局和图形各分一组，其他场景保留目录顺序和原有的串行关系。
-export async function runStyleL1Groups(scenarios, { parallel, execute, save, continueOnFailure = false }) {
+export async function runStyleL1Groups(scenarios, { parallel, execute, save, onGroup, continueOnFailure = false }) {
   const groups = new Map()
   for (const [index, scenario] of scenarios.entries()) {
-    const key = parallel && [LAYOUT_SCENARIO, 'dev-diagram-geometry'].includes(scenario.name)
-      ? scenario.name
-      : 'main'
+    const key = parallel ? browserGroup(scenario.name) : 'main'
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push({ index, scenario })
   }
+  const epoch = performance.now()
   const results = []
   let writing = Promise.resolve()
   let failure
   const stop = (error) => { failure ??= error instanceof Error ? error : new Error(String(error)) }
   await Promise.all([...groups].map(async ([group, entries]) => {
-    const start = performance.now()
+    const startMs = Math.round(performance.now() - epoch)
     let completed = 0
     for (const { index, scenario } of entries) {
       if (failure) break
@@ -412,8 +431,9 @@ export async function runStyleL1Groups(scenarios, { parallel, execute, save, con
         completed++
         console.log(`[style:l1] passed ${scenario.name}`)
       } catch (error) {
-        results[index] = { status: 'failed', error: String(error?.stack || error) }
-        if (parallel) console.error(`[style:l1:failure] group=${group} id=${scenario.name} step=scenario`)
+        const detail = parallel ? styleFailureSummary(error, group, scenario.name, 'scenario') : String(error?.stack || error)
+        results[index] = { status: 'failed', error: detail }
+        if (parallel) console.error(detail)
         if (!parallel && continueOnFailure) console.error(results[index].error)
         else stop(error)
       }
@@ -422,13 +442,15 @@ export async function runStyleL1Groups(scenarios, { parallel, execute, save, con
       // 完成顺序不影响报告顺序。即使某组失败，也要等已开始的场景关闭上下文并写完报告。
       const snapshot = results.filter(Boolean)
       writing = writing.then(() => save(snapshot)).catch((error) => {
-        console.error(`[style:l1:failure] group=${group} id=${scenario.name} step=report`)
+        console.error(styleFailureSummary(error, group, scenario.name, 'report'))
         stop(error)
       })
       await writing
     }
     if (parallel) {
-      console.log(`[style:l1:group] id=${group} passed=${completed} selected=${entries.length} durationMs=${Math.round(performance.now() - start)}`)
+      const endMs = Math.round(performance.now() - epoch)
+      onGroup?.({ id: group, startMs, endMs, passed: completed, scenarios: entries.map(({ scenario }) => scenario.name) })
+      console.log(`[style:l1:group] id=${group} passed=${completed} selected=${entries.length} durationMs=${endMs - startMs}`)
     }
   }))
   if (failure) throw failure
@@ -489,13 +511,15 @@ async function main() {
     assert.equal(selectedScenarios.length, scenarioFilter.size, '[style:l1] CI 场景登记不能重复')
   }
 
+  const stopSampling = parallel ? await startBrowserSampling() : null
+  let failed = false
   try {
     if (!externalBaseURL) {
       await assertPortAvailable(devServerPort)
       console.log(
         `[style:l1] target=self-host worktree=${webDir} port=${devServerPort}`
       )
-      devServerProcess = startDevServer()
+      devServerProcess = startDevServer(parallel)
       devServerProcessGroupID = await verifyDevServerProcessGroup()
       await waitForServer(baseURL)
       await assertDevServerPortOwnership(devServerProcessGroupID)
@@ -519,6 +543,10 @@ async function main() {
     })
     const browserVersion = activeBrowser.version()
     console.log(`[style:l1] browser=${browserName} version=${browserVersion}`)
+    const groups = []
+    const coldStart = parallel ? await checkPreviewColdStart(activeBrowser, baseURL, getStyleL1ContextOptions({
+      viewport: { width: 1440, height: 900 }, visitsDevWorkbench: true,
+    })) : null
     const metadata = {
       browser: browserName,
       browserVersion,
@@ -527,6 +555,7 @@ async function main() {
     }
     const results = await runStyleL1Groups(selectedScenarios, {
       parallel,
+      onGroup: (group) => groups.push(group),
       continueOnFailure: process.env.STYLE_L1_CONTINUE_ON_FAILURE === '1',
       execute: (scenario) => runScenario(activeBrowser, scenario),
       save: (entries) => fs.writeFile(
@@ -540,18 +569,31 @@ async function main() {
       0,
       `[style:l1] ${failed.length} / ${results.length} 个场景失败；详见 scenario-results.json`
     )
+    if (parallel) {
+      const resources = await stopSampling()
+      await fs.writeFile(path.join(outputDir, 'browser-run.json'), JSON.stringify({ coldStart, groups, resources }))
+      console.log(`[style:l1:resources] samples=${resources.samples} peakTreeRssMiB=${resources.peakTreeRssMiB} peakTreeCpuPercent=${resources.peakTreeCpuPercent}`)
+    }
     console.log(`[style:l1] 通过，共验证 ${selectedScenarios.length} 个场景`)
+  } catch (error) {
+    failed = true
+    if (parallel) await stopSampling().catch(() => console.error('[style:l1:failure] step=sampling'))
+    throw error
   } finally {
-    await cleanupStyleL1Runtime()
+    await cleanupStyleL1Runtime().catch((error) => {
+      if (!failed) throw error
+      console.error('[style:l1:failure] step=cleanup')
+    })
   }
 }
 
-function startDevServer() {
+function startDevServer(parallel) {
   const child = spawn(
     'pnpm',
     [
       'exec',
       'vite',
+      ...(parallel ? ['--force'] : []),
       '--config',
       'vite.config.mjs',
       '--host',
@@ -889,7 +931,7 @@ function canConnectToLocalServer(url) {
 
 async function runScenario(browser, scenario) {
   let lastError = null
-  const startedAt = Date.now()
+  const startedAt = Math.round(performance.now())
 
   for (let attempt = 1; attempt <= scenarioMaxAttempts; attempt += 1) {
     try {
@@ -897,7 +939,7 @@ async function runScenario(browser, scenario) {
       console.log(
         `[style:l1:scenario] id=${scenario.name} status=passed durationMs=${Math.max(
           0,
-          Date.now() - startedAt
+          Math.round(performance.now()) - startedAt
         )} attempts=${attempt}`
       )
       return gestureEvidence
@@ -926,11 +968,35 @@ async function runScenario(browser, scenario) {
 
 async function runScenarioOnce(browser, scenario) {
   const context = await browser.newContext(getStyleL1ContextOptions(scenario))
+  let result
   try {
-    return await verifyScenarioContext(context, scenario)
-  } finally {
-    await context.close()
+    result = await verifyScenarioContext(context, scenario)
+  } catch (error) {
+    await context.close().catch((cause) => console.error(styleFailureSummary(cause, browserGroup(scenario.name), scenario.name, 'cleanup')))
+    throw error
   }
+  await context.close()
+  return result
+}
+
+export async function installScenarioRpcMocks(page, scenario) {
+  const mockOptions = {
+    baseURL,
+    adminProfileOverride: scenario.adminProfile,
+    themeMode: scenario.themeMode,
+    effectiveSessionOverride: scenario.effectiveSession,
+    workflowTaskFixtures: scenario.workflowTaskFixtures,
+    workflowProcessContextFixtures: scenario.workflowProcessContextFixtures,
+    approvalSettingsMode: scenario.approvalSettingsMode,
+    productionOrderReleased: scenario.productionOrderReleased,
+    workflowSourceTaskProducerFixtures: scenario.workflowSourceTaskProducerFixtures,
+    nowUnix: scenario.nowUnix,
+  }
+  const admin = ['admin', 'admin-expired', 'admin-disabled'].includes(scenario.auth)
+  if (scenario.mockAdminRpc || (admin && scenario.auth !== 'admin-expired')) {
+    await installAdminRpcMocks(page, mockOptions)
+  }
+  return admin
 }
 
 async function verifyScenarioContext(context, scenario) {
@@ -943,57 +1009,11 @@ async function verifyScenarioContext(context, scenario) {
   const page = await context.newPage()
   const errors = []
 
-  if (scenario.mockAdminRpc) {
-    await installAdminRpcMocks(page, {
-      baseURL,
-      adminProfileOverride: scenario.adminProfile,
-      themeMode: scenario.themeMode,
-      effectiveSessionOverride: scenario.effectiveSession,
-      workflowTaskFixtures: scenario.workflowTaskFixtures,
-      workflowProcessContextFixtures: scenario.workflowProcessContextFixtures,
-      approvalSettingsMode: scenario.approvalSettingsMode,
-      productionOrderReleased: scenario.productionOrderReleased,
-      workflowSourceTaskProducerFixtures:
-        scenario.workflowSourceTaskProducerFixtures,
-    })
-  }
-
-  if (
-    scenario.auth === 'admin' ||
-    scenario.auth === 'admin-expired' ||
-    scenario.auth === 'admin-disabled'
-  ) {
+  const admin = await installScenarioRpcMocks(page, scenario)
+  if (admin) {
     const token = createMockAdminToken()
-    if (scenario.auth === 'admin-expired') {
-      await installAdminAuthExpiredRpcMocks(page)
-    } else if (scenario.auth === 'admin-disabled') {
-      await installAdminRpcMocks(page, {
-        baseURL,
-        adminProfileOverride: scenario.adminProfile,
-        themeMode: scenario.themeMode,
-        effectiveSessionOverride: scenario.effectiveSession,
-        workflowTaskFixtures: scenario.workflowTaskFixtures,
-        workflowProcessContextFixtures: scenario.workflowProcessContextFixtures,
-        approvalSettingsMode: scenario.approvalSettingsMode,
-        productionOrderReleased: scenario.productionOrderReleased,
-        workflowSourceTaskProducerFixtures:
-          scenario.workflowSourceTaskProducerFixtures,
-      })
-      await installAdminDisabledRpcMocks(page)
-    } else {
-      await installAdminRpcMocks(page, {
-        baseURL,
-        adminProfileOverride: scenario.adminProfile,
-        themeMode: scenario.themeMode,
-        effectiveSessionOverride: scenario.effectiveSession,
-        workflowTaskFixtures: scenario.workflowTaskFixtures,
-        workflowProcessContextFixtures: scenario.workflowProcessContextFixtures,
-        approvalSettingsMode: scenario.approvalSettingsMode,
-        productionOrderReleased: scenario.productionOrderReleased,
-        workflowSourceTaskProducerFixtures:
-          scenario.workflowSourceTaskProducerFixtures,
-      })
-    }
+    if (scenario.auth === 'admin-expired') await installAdminAuthExpiredRpcMocks(page)
+    if (scenario.auth === 'admin-disabled') await installAdminDisabledRpcMocks(page)
     await page.addInitScript(
       ({ mockToken, profileOverride, entryTarget }) => {
         const fallbackProfile = {
@@ -1165,7 +1185,9 @@ async function verifyScenarioContext(context, scenario) {
       await waitForPath(page, scenario.expectPath)
     }
 
+    await checkRenderedBusinessTables(page, scenario.name)
     await scenario.verify(page)
+    await checkRenderedBusinessTables(page, scenario.name)
     await assertVisibleDiagrams(page, scenario.name)
     if (page.viewportSize()?.width <= 600) {
       await assertMobileEditableInputSize(page, scenario.name)
@@ -1309,12 +1331,32 @@ function tailLogs(text) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const termination = installStyleL1TerminationHandlers()
+  let finishTemporary
   try {
+    if (
+      !process.env.CI &&
+      !process.env.GITLAB_CI &&
+      path.dirname(outputDir) === path.join(repoRoot, 'output/style-l1') &&
+      path.basename(outputDir).startsWith('tmp-')
+    ) {
+      await fs.mkdir(outputDir, { recursive: true })
+      finishTemporary = registerTemporary(repoRoot, outputDir)
+      assert(finishTemporary, '[style:l1] 请使用独立、空白且名称有效的临时批次目录')
+    }
     await main()
+    const complete = finishTemporary
+    finishTemporary = undefined
+    complete?.(!termination.signal)
     if (!termination.signal) {
       rotateWebOutputs(repoRoot, { outputDir, port: externalBaseURL ? undefined : devServerPort })
     }
+  } catch (error) {
+    if (!process.argv.includes('--ci-parallel')) throw error
+    // 原始异常可能带有请求参数、断言原值或服务日志，不能交给 Node 的默认错误输出。
+    console.error(styleFailureSummary(error, 'runner', 'style-l1', 'run'))
+    process.exitCode = 1
   } finally {
     termination.dispose()
+    finishTemporary?.(false)
   }
 }

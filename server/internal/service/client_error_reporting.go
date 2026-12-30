@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	v1 "server/api/jsonrpc/v1"
+	"server/internal/biz"
 	"server/internal/errcode"
 
 	"golang.org/x/time/rate"
@@ -81,16 +82,31 @@ func oneOfClientError(value string, allowed ...string) bool {
 	return false
 }
 
+// Only fixed route names are diagnostic evidence. A role, task or template
+// remains masked even when its value happens to be another valid route name.
+var browserExtraRoutes = []string{
+	"/", "/erp", "/admin-login", "/entry", "/legal/privacy", "/legal/system-rules",
+	"/erp/history", "/erp/print-center/{page}", "/erp/print-workspace/{page}",
+	"/task-link/{page}", "/m/{page}", "/m/{page}/tasks",
+}
+
+var browserReportRoutes = func() map[string]bool {
+	paths := make(map[string]bool)
+	for _, menu := range biz.BuiltinAdminMenus() {
+		paths[menu.Path] = true
+	}
+	for _, path := range browserExtraRoutes {
+		paths[path] = true
+	}
+	return paths
+}()
+
 func safeBrowserReportPath(path string) string {
-	path = strings.SplitN(strings.SplitN(path, "?", 2)[0], "#", 2)[0]
-	segments := strings.Split(path, "/")
-	if len(segments) > 12 {
-		return "/unknown"
+	path, _, _ = strings.Cut(path, "?")
+	path, _, _ = strings.Cut(path, "#")
+	path = "/" + strings.Trim(path, "/")
+	if browserReportRoutes[path] {
+		return path
 	}
-	for i, segment := range segments {
-		if segment != "" && !oneOfClientError(segment, "erp", "mobile", "admin-login", "dashboard", "workbench", "workflow", "inventory", "purchase", "sales", "finance", "master-data", "products", "materials", "units", "warehouses", "customers", "suppliers", "shipments", "production", "quality", "outsourcing", "orders", "help", "print", "tasks", "{page}", "{id}") {
-			segments[i] = "{page}"
-		}
-	}
-	return "/" + strings.Trim(strings.Join(segments, "/"), "/")
+	return "/unknown"
 }

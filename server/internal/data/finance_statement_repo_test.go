@@ -52,6 +52,20 @@ func runFinanceStatementProjection(t *testing.T, data *Data, client *ent.Client,
 	credit := client.FinanceCreditNote.Create().SetCreditNoteNo("ST-CREDIT-" + suffix).SetFinanceFactID(fact.ID).SetAmount(decimal.NewFromInt(10)).SetCurrency("CNY").SetReason("模拟折让").SetIdempotencyKey("ST-CREDIT-" + suffix).SetIdempotencyPayloadHash(strings.Repeat("b", 64)).SetCreatedBy(actor.ID).SetCreatedAt(during).SaveX(ctx)
 	client.FinanceCreditNote.Create().SetCreditNoteNo("ST-CREDIT-R-" + suffix).SetFinanceFactID(fact.ID).SetReversalOfCreditNoteID(credit.ID).SetAmount(credit.Amount).SetCurrency("CNY").SetStatus("REVERSED").SetReason("次月冲销折让").SetIdempotencyKey("ST-CREDIT-R-" + suffix).SetIdempotencyPayloadHash(strings.Repeat("c", 64)).SetCreatedBy(actor.ID).SetCreatedAt(after).SaveX(ctx)
 	createPayment("ST-USD-", 999, during).SetCurrency("USD").SaveX(ctx)
+	// 期初原单的后续调整仍需逐单补核，不能只显示新月份的净余额。
+	month, err := biz.NewFinanceFactUsecase(&operationalFactRepo{data: data}).MonthReview(ctx, biz.MonthReviewQuery{Item: biz.MonthSettlement, Period: "2026-10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, line := range month.Lines {
+		if strings.Contains(line.Title, fact.FactNo) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("missing prior bill touched by reversal", month.Lines)
+	}
 	uc := biz.NewOperationalFactUsecase(NewOperationalFactRepo(data, log.NewStdLogger(io.Discard)))
 	query := biz.FinanceStatementQuery{CounterpartyType: "CUSTOMER", CounterpartyID: customer.ID, Currency: "CNY", DateFrom: "2026-09-01", DateTo: "2026-09-30", SnapshotAt: after.Add(time.Hour), Limit: 2}
 	statement, err := uc.GetFinanceStatement(ctx, query)

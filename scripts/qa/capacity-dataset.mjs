@@ -3,10 +3,6 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync,
-  mkdirSync,
-  renameSync,
-  writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -15,9 +11,21 @@ import { pathToFileURL } from "node:url";
 import { assertDisposableDatabaseTarget } from "./database-target.mjs";
 import { pressureDataScale } from "../../web/src/dev-workbench/config/devPressureData.mjs";
 import { pressureLogicFingerprint } from "./pressure-runtime.mjs";
+import { writeReport, redact } from "./lib/database-report.mjs";
 
 export function capacityDatasetLogicFingerprint() {
-  return pressureLogicFingerprint(["scripts/qa/capacity-dataset.mjs", "web/src/dev-workbench/config/devPressureData.mjs", "server/cmd/seed-capacity-attachments/main.go", "server/internal/data/model/schema/finance_fact.go", "server/internal/data/model/schema/production_fact.go", "server/internal/data/model/schema/workflow_task.go", "server/internal/data/model/schema/workflow_task_number_counter.go", "server/internal/core/value/workflow_task_number.go"]);
+  return pressureLogicFingerprint([
+    "scripts/qa/capacity-dataset.mjs",
+    "web/src/dev-workbench/config/devPressureData.mjs",
+    "server/cmd/seed-capacity-attachments/main.go",
+    "server/internal/data/model/schema/finance_fact.go",
+    "server/internal/data/model/schema/production_fact.go",
+    "server/internal/data/model/schema/product_sku.go",
+    "server/internal/data/model/schema/customer.go",
+    "server/internal/data/model/schema/workflow_task.go",
+    "server/internal/data/model/schema/workflow_task_number_counter.go",
+    "server/internal/core/value/workflow_task_number.go",
+  ]);
 }
 
 export const CAPACITY_DATASET_SCHEMA = "plush-capacity-dataset/v1";
@@ -31,15 +39,6 @@ export const CAPACITY_DATASET_TARGETS = Object.freeze(capacityDatasetTargets());
 
 function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
-}
-
-function redact(value) {
-  return String(value || "")
-    .replace(
-      /postgres(?:ql)?:\/\/[^:\s/@]+:[^@\s]+@/giu,
-      "postgres://<redacted>@",
-    )
-    .replace(/password=[^\s&]+/giu, "password=<redacted>");
 }
 
 function psql(databaseURL, sql) {
@@ -101,6 +100,8 @@ DECLARE
   existing_fixture bigint;
   actor_id bigint;
   production_product_id bigint;
+  production_sku_id bigint;
+  finance_customer_id bigint;
   production_unit_id bigint;
   production_warehouse_id bigint;
   task_number_created_at timestamptz := clock_timestamp();
@@ -124,15 +125,23 @@ BEGIN
     RAISE EXCEPTION 'capacity dataset requires enabled demo_pmc';
   END IF;
 
-  SELECT id, default_unit_id
-  INTO production_product_id, production_unit_id
-  FROM products
-  WHERE is_active = true
+  SELECT p.id, sku.id, u.id
+  INTO production_product_id, production_sku_id, production_unit_id
+  FROM products p
+  JOIN product_skus sku ON sku.product_id = p.id AND sku.is_active
+  JOIN units u ON u.id = COALESCE(sku.default_unit_id, p.default_unit_id) AND u.is_active
+  WHERE p.is_active
+  ORDER BY p.id, sku.id
+  LIMIT 1;
+  IF production_sku_id IS NULL THEN
+    RAISE EXCEPTION 'capacity dataset requires an active simulated product, SKU and unit';
+  END IF;
+
+  SELECT id INTO finance_customer_id
+  FROM customers
+  WHERE is_active
   ORDER BY id
   LIMIT 1;
-  IF production_product_id IS NULL OR production_unit_id IS NULL THEN
-    RAISE EXCEPTION 'capacity dataset requires an active simulated product and unit';
-  END IF;
 
   SELECT id INTO production_warehouse_id
   FROM warehouses
@@ -239,7 +248,7 @@ BEGIN
     1,
     'PRODUCT',
     production_product_id,
-    NULL,
+    production_sku_id,
     production_warehouse_id,
     production_unit_id,
     NULL,
@@ -301,7 +310,7 @@ BEGIN
     'DRAFT',
     1,
     'CUSTOMER',
-    NULL,
+    finance_customer_id,
     1,
     0,
     'CNY',
@@ -452,18 +461,6 @@ export function runCapacityDataset({
   });
 }
 
-function writeReport(outPath, report) {
-  const absolutePath = path.resolve(outPath);
-  mkdirSync(path.dirname(absolutePath), { recursive: true, mode: 0o700 });
-  const temporaryPath = `${absolutePath}.tmp-${process.pid}`;
-  writeFileSync(temporaryPath, `${JSON.stringify(report, null, 2)}\n`, {
-    mode: 0o600,
-  });
-  renameSync(temporaryPath, absolutePath);
-  chmodSync(absolutePath, 0o600);
-  return absolutePath;
-}
-
 function parseArgs(argv) {
   const options = {
     confirmation: "",
@@ -508,7 +505,7 @@ if (isDirectRun) {
       taskSourceID: options.taskSourceID,
       taskSourceType: options.taskSourceType,
     });
-    const outPath = writeReport(options.out, report);
+    const outPath = writeReport(options.out, report, 0o700);
     process.stdout.write(
       `[capacity-dataset] status=passed database=${report.databaseName} dataset=${report.datasetVersion} report=${path.relative(process.cwd(), outPath)}\n`,
     );

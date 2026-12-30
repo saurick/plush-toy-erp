@@ -7,4 +7,3 @@
 .erp-dev-action-relations__conditions { display: flex; align-items: baseline; gap: 16px; }
 .erp-dev-action-relations__conditions ul { margin: 0; padding-left: 18px; }
 .erp-dev-action-relations code { display: inline-block; margin: 0 8px 4px 0; overflow-wrap: anywhere; }
-[data-flow-print-current] .erp-dev-relation-filters { display: none; }

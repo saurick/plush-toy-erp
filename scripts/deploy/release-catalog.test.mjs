@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import fs, { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -9,6 +11,7 @@ import {
   validateReleaseManifest,
   writeReleaseManifest,
 } from "./release-catalog.mjs";
+import { rehearsalReceiptFixture } from "./release-catalog-test-fixtures.mjs";
 
 const SHA = "a".repeat(40);
 const HASH = "b".repeat(64);
@@ -121,72 +124,14 @@ function registryImages() {
 }
 
 function releaseRehearsalReceipt() {
-  const runtime = {
-    serverHealth: "passed",
-    serverReady: "passed",
-    webHealth: "passed",
-    webRoot: "passed",
-    runtimeIdentity: "passed",
-    authenticatedAdmin: "passed",
-    embeddedGitSha: SHA,
-  };
-  return {
-    schemaVersion: "plush-local-release-rehearsal/v1",
-    passed: true,
-    customer: "yoyoosun",
+  return rehearsalReceiptFixture({
+    artifact: fixtureManifest(),
+    gitSha: SHA,
     generatedAt: "2026-08-29T00:00:00.000Z",
     finishedAt: "2026-08-29T00:05:00.000Z",
-    git: { commit: SHA, head: SHA, worktreeClean: true },
-    artifact: {
-      manifestSchema: "plush-release-artifact/v1",
-      server: `sha256:${"c".repeat(64)}`,
-      web: `sha256:${"d".repeat(64)}`,
-      migrationSequenceSha256: HASH,
-      sbomSha256: HASH,
-    },
-    environment: {
-      kind: "local-isolated-release-compose",
-      composeSource: "server/deploy/compose/prod/compose.yml",
-      databaseIdentityBound: true,
-    },
-    migration: {
-      latest: "20260729000000",
-      sequenceSha256: HASH,
-      directoryValidation: "passed",
-      dryRun: "passed",
-      apply: "passed",
-      readback: "passed",
-    },
-    runtime: { initial: runtime, steadyStateRestart: runtime },
-    backupRestore: {
-      status: "passed",
-      backupSha256: "7".repeat(64),
-      backupSizeBytes: 1024,
-      dumpRetained: false,
-    },
-    recoveryRestart: {
-      status: "passed",
-      bootstrapSecretRemoved: true,
-      sameServerContentId: true,
-      sameWebContentId: true,
-      healthReadyAndLoginRecovered: true,
-      customerConfigRecovered: true,
-    },
-    cleanup: {
-      attempted: true,
-      passed: true,
-      residualContainers: 0,
-      temporaryDatabaseRetained: false,
-    },
-    failure: null,
-    redaction: {
-      containsSecrets: false,
-      containsCredentials: false,
-      containsFullDsn: false,
-      containsAbsoluteWorkspacePaths: false,
-      containsRawCustomerRows: false,
-    },
-  };
+    backupSha256: "7".repeat(64),
+    backupSizeBytes: 1024,
+  });
 }
 
 function buildCurrentRelease(overrides = {}) {
@@ -326,6 +271,59 @@ test("release catalog rejects failed strict and mutable image refs", () => {
   assert.throws(() => validateReleaseManifest(manifest), /image is invalid/u);
 });
 
+for (const same of [true, false]) {
+  test(`两个进程首次写入同一路径，${same ? "相同清单复用" : "不同清单拒绝覆盖"}`, (t) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "plush-release-race-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const file = path.join(root, "release-manifest.json");
+    const first = buildCurrentRelease({ version: "2026.07.29-1" });
+    const second = same ? first : buildCurrentRelease({ version: "2026.07.29-2" });
+    // 让第二个进程在第一个进程刷完临时文件、尚未发布时抢先写入。
+    const sync = fs.fsyncSync;
+    const barrier = t.mock.method(fs, "fsyncSync", (fd) => {
+      sync(fd);
+      barrier.mock.restore();
+      syncBuiltinESMExports();
+      const result = execFileSync(process.execPath, ["--input-type=module", "-e", `
+        import { readFileSync } from "node:fs";
+        import { writeReleaseManifest } from "./release-catalog.mjs";
+        const receipt = writeReleaseManifest(process.argv[1], JSON.parse(readFileSync(0, "utf8")));
+        console.log(JSON.stringify(receipt));
+      `, file], { cwd: import.meta.dirname, input: JSON.stringify(second), timeout: 10000 });
+      assert.equal(JSON.parse(result).reused, false);
+    });
+    syncBuiltinESMExports();
+    try {
+      const publish = () => writeReleaseManifest(file, first);
+      if (same) assert.equal(publish().reused, true);
+      else assert.throws(publish, /different content/u);
+      assert.equal(barrier.mock.callCount(), 1);
+      assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), second);
+      assert.deepEqual(fs.readdirSync(root), ["release-manifest.json"]);
+    } finally {
+      barrier.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+}
+
+test("文件系统不支持硬链接时停止发布并清理临时文件", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "plush-release-unsupported-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, "manifest.json");
+  const link = t.mock.method(fs, "linkSync", () => {
+    throw Object.assign(new Error("unsupported"), { code: "ENOTSUP" });
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => writeReleaseManifest(file, buildCurrentRelease()), { code: "ENOTSUP" });
+    assert.deepEqual(fs.readdirSync(root), []);
+  } finally {
+    link.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
 test("release catalog write is idempotent but never overwrites another identity", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "plush-release-catalog-"));
   try {
@@ -334,6 +332,10 @@ test("release catalog write is idempotent but never overwrites another identity"
     assert.equal(writeReleaseManifest(file, manifest).reused, false);
     assert.equal(writeReleaseManifest(file, manifest).reused, true);
     const written = JSON.parse(readFileSync(file, "utf8"));
+    const reversed = JSON.stringify(Object.fromEntries(Object.entries(written).reverse()));
+    writeFileSync(file, reversed);
+    assert.equal(writeReleaseManifest(file, manifest).reused, true);
+    assert.equal(readFileSync(file, "utf8"), reversed);
     assert.equal(Object.hasOwn(written, "schemaVersion"), false);
     const withoutRehearsal = structuredClone(manifest);
     delete withoutRehearsal.rehearsal;
@@ -352,4 +354,20 @@ test("release catalog write is idempotent but never overwrites another identity"
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("发布清单拒绝普通和悬空符号链接，不替换目录或写入链接目标", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "plush-release-link-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const target = path.join(root, "target");
+  const link = path.join(root, "manifest");
+  const manifest = buildCurrentRelease();
+  fs.symlinkSync(target, link);
+  assert.throws(() => writeReleaseManifest(link, manifest), /not a plain file/u);
+  assert.equal(fs.existsSync(target), false);
+  writeFileSync(target, JSON.stringify(manifest));
+  assert.throws(() => writeReleaseManifest(link, manifest), /not a plain file/u);
+  assert.equal(fs.readlinkSync(link), target);
+  assert.throws(() => writeReleaseManifest(root, manifest), /not a plain file/u);
+  assert.equal(readFileSync(target, "utf8"), JSON.stringify(manifest));
 });

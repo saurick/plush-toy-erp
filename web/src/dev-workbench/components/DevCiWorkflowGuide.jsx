@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { DevReferenceLink } from './DevReadingNavigation.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
@@ -39,7 +40,7 @@ function CiWorkflowSectionContent({ section }) {
           role="region"
           aria-label={`${section.label}明细表`}
         >
-          <table data-table-lines="appearance">
+          <AppReadTable>
             <caption>{section.label} · 当前合同</caption>
             <thead>
               <tr>
@@ -65,7 +66,7 @@ function CiWorkflowSectionContent({ section }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AppReadTable>
         </div>
       ) : null}
       {section.commands ? (

@@ -1,3 +1,4 @@
+import { chooseWorkbenchFilter } from './workbenchFilter.mjs'
 import { readFileSync } from 'node:fs'
 import { expect } from 'playwright/test'
 import { verifyLegendDivider, verifyReadingDivider } from './splitDividerAssertions.mjs'
@@ -15,6 +16,7 @@ import { getDevWorkspaceAreaTools } from '../../src/dev-workbench/config/devWork
 import { buildProjectGraph } from '../../src/dev-workbench/config/devProjectGraph.mjs'
 import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { chooseDiagramOverview, assertCompleteDiagramTools } from './diagramViewControlsAssertions.mjs'
 import { measureDiagramFit } from './diagramFitMeasurements.mjs'
 import { verifyRPCContractReviewTable, verifyRPCContractReviewWorkspace } from './devRPCContractReviewAssertions.mjs'
 import { installMissingCoverage } from './devTestingOverviewAssertions.mjs'
@@ -58,7 +60,7 @@ async function verifyIntegrationFilters(page, assert, assertNoHorizontalOverflow
   await chooseDomain()
   await search.fill('sales_order.save_sales_order_with_items')
   await search.press('Enter')
-  await expect(inventory.getByRole('heading', { name: '接口清单 · 1 项', exact: true })).toBeVisible()
+  await expect(inventory.getByText('接口清单 · 1 项', { exact: true })).toBeVisible()
   await filters.getByRole('button', { name: '移除领域筛选' }).click()
   await page.waitForURL((url) => !url.searchParams.has('domain'))
   await expect(search).toHaveValue('sales_order.save_sales_order_with_items')
@@ -105,8 +107,8 @@ export async function verifyIntegrationNavigation(page, { assert, assertNoHorizo
 
   await open(entry.href)
   await expect(page).toHaveTitle(/^接口与数据 · /u)
-  await expect(nav.getByRole('link')).toHaveText(['接口与数据', '网络与存储', '设计与组件', '文档与规范'])
-  await expect(primary.getByRole('tab')).toHaveText(['接口目录', '架构与数据', '接入核对'])
+  await expect(nav.getByRole('link')).toHaveText(['接口与数据', '网络与存储', '设计与组件', '文档与规范', 'Agent 规范与约束'])
+  await expect(primary.getByRole('tab')).toHaveText(['接口目录', '接口变更', '架构与数据', '接入核对'])
   await expect(inventory).toHaveAttribute('aria-selected', 'true')
   await expect(secondary).toHaveCount(0)
 
@@ -157,7 +159,7 @@ export async function verifyIntegrationNavigation(page, { assert, assertNoHorizo
   await expect(page).toHaveURL(inventoryHref.href)
   await expect(inventory).toHaveAttribute('aria-selected', 'true')
   const resumeHref = new URL(await access.getAttribute('href'), entry)
-  assert.equal(resumeHref.searchParams.get('view'), 'evidence')
+  assert.equal(resumeHref.searchParams.get('view'), 'verification')
   assert.equal(resumeHref.searchParams.has('access'), false)
   await access.click()
   await expect(page).toHaveURL(resumeHref.href)
@@ -174,11 +176,13 @@ export async function verifyIntegrationNavigation(page, { assert, assertNoHorizo
   await expect(guide).toHaveAttribute('aria-selected', 'true')
   await architecture.click()
   const architectureTabs = main.getByRole('tablist', { name: '架构与数据', exact: true })
-  await expect(architectureTabs.getByRole('tab')).toHaveText(['系统架构', '业务链路'])
+  await expect(architectureTabs.getByRole('tab')).toHaveText(['系统架构', '业务链路', '项目关系'])
   await expect(architectureTabs.getByRole('tab', { name: '业务链路', exact: true })).toHaveAttribute('aria-selected', 'true')
-  const graphTabs = main.getByRole('tablist', { name: '链路图形', exact: true })
-  await expect(graphTabs.getByRole('tab')).toHaveText(['ERD 实体关系', '数据血缘', '关键操作时序'])
-  await expect(graphTabs.getByRole('tab', { name: 'ERD 实体关系', exact: true })).toHaveAttribute('aria-selected', 'true')
+  const graphPicker = main.getByRole('button', { name: '链路图形：ERD 实体关系', exact: true })
+  await graphPicker.click()
+  const graphs = page.getByRole('dialog', { name: '选择链路图形' })
+  await expect(graphs.locator('.erp-filter-chip__label')).toHaveText(['ERD 实体关系', '数据血缘', '关键操作时序'])
+  await graphs.getByRole('button', { name: '关闭链路图形面板' }).click()
   await expect(main.getByRole('heading', { name: '销售受理到生产准备', exact: true })).toBeVisible()
   await expect(main.locator('[data-diagram-notation="entities"]')).toHaveText('ERD 实体关系图')
   await expect(main.getByRole('button', { name: '采购入库请求时序', exact: true })).toHaveCount(0)
@@ -341,7 +345,7 @@ export async function verifyIntegrationContent(page, { assert, assertNoHorizonta
   const main = page.getByRole('main')
   const catalog = main.getByRole('region', { name: '接口清单', exact: true })
   await page.goto(entry.href)
-  await catalog.getByRole('heading', { name: /^接口清单 · \d+ 项$/u }).waitFor()
+  await catalog.getByText(/^接口清单 · \d+ 项$/u).waitFor()
   await expect(catalog.getByRole('columnheader')).toHaveText(['业务接口 / 方法', '领域', '类别', '权限与状态', '调用用途'])
   const filterBox = await main.locator('.erp-dev-integration__filter-controls').evaluate((element) => {
     const controls = [...element.children].slice(0, 2).map((child) => child.getBoundingClientRect())
@@ -455,7 +459,7 @@ export async function verifyIntegrationContent(page, { assert, assertNoHorizonta
   await main.getByRole('button', { name: '重置筛选', exact: true }).click()
   await verifyIntegrationFilters(page, assert, assertNoHorizontalOverflow)
   await page.goto(entry.href)
-  await catalog.getByRole('heading', { name: /^接口清单 · \d+ 项$/u }).waitFor()
+  await catalog.getByText(/^接口清单 · \d+ 项$/u).waitFor()
 }
 
 export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizontalOverflow }) {
@@ -465,7 +469,7 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   await verifyIntegrationContent(page, { assert, assertNoHorizontalOverflow })
   const inventory = page.getByRole('region', { name: '接口清单', exact: true })
   const inventoryHeading = inventory.locator('.erp-business-operation-panel__command')
-  const permissionSource = inventoryHeading.getByRole('group', { name: '权限来源', exact: true })
+  const permissionSource = inventory.getByRole('group', { name: '权限来源', exact: true })
   const commonTools = page.locator('.erp-dev-page-header__tools')
   const exportDirectory = inventoryHeading.getByRole('button', { name: '导出目录', exact: true })
   await expect(exportDirectory).toBeVisible()
@@ -1081,28 +1085,21 @@ async function verifyVisibleProjectGraphTools(figure, assert) {
   const toolbar = figure.locator('.erp-dev-relations-plot__toolbar')
   const controls = toolbar.getByRole('group', { name: /视图操作$/u })
   await controls.waitFor()
-  const fullscreenAction = await controls.getAttribute('data-fullscreen') === 'true' ? 'close' : 'open'
-  const actions = await controls.getByRole('button').evaluateAll((buttons) => buttons.map((button) => {
-    if (button.closest('[data-diagram-notation]') && button.ariaLabel === '查看图形规范') return 'notation'
-    const { dataset } = button
-    return dataset.diagramLayoutAction ?? dataset.diagramZoomAction ?? dataset.diagramLegendAction ?? dataset.diagramExportAction ?? dataset.diagramFullscreenAction
-  }))
-  const hasLegend = await figure.locator('.erp-connections__legend, .erp-dev-relations__legend').count()
-  assert.deepEqual(actions, ['notation', 'toggle', 'fit-all', 'fit', 'zoom-out', 'zoom-in', 'reset', ...(hasLegend ? ['legend'] : []), 'svg', fullscreenAction])
+  await assertCompleteDiagramTools(figure.page(), '项目关系图')
   assert.equal(await toolbar.locator('[data-diagram-zoom-label]').count(), 1)
   assert.equal(await toolbar.locator(':scope > .erp-dev-relations__count').filter({ hasText: '%' }).count(), 0)
   assert.equal(await figure.getByRole('button', { name: /图形工具$/u }).count(), 0)
 }
 
 async function assertProjectGraphFits(figure, assert, { firstScreen = false } = {}) {
-  const fit = figure.locator('[data-diagram-zoom-action="fit-all"][aria-pressed="true"]')
-  await fit.waitFor()
+  const fit = figure.locator('[data-diagram-zoom-action="fit-all"]')
+  await chooseDiagramOverview(fit)
   const canvas = figure.locator('.erp-dev-relations-plot__viewport, .dev-project-model-figure')
   await canvas.locator('svg').waitFor()
   assert.equal(await figure.locator('[data-diagram-zoom-action][aria-pressed="true"]').count(), 1)
   const zoom = Number.parseFloat(await figure.locator('[data-diagram-zoom-label]').textContent())
   assert(zoom > 0 && zoom <= 100, `全图比例须大于零且不放大，实际 ${zoom}%`)
-  const fitState = await canvas.evaluate(async (viewport) => {
+  const readFit = () => canvas.evaluate(async (viewport) => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     const frame = viewport.getBoundingClientRect()
     const right = frame.left + viewport.clientWidth
@@ -1127,22 +1124,33 @@ async function assertProjectGraphFits(figure, assert, { firstScreen = false } = 
         drawing.right <= innerWidth + 1 && drawing.bottom <= innerHeight + 1,
     }
   })
+  // 全图收回滚动条和调整图例后，观察器才取得最终可用宽高。
+  await expect.poll(readFit, { message: '项目关系图全图取景稳定后不得裁切' }).toMatchObject({
+    clipped: [],
+    overflow: false,
+    centered: true,
+  })
+  const fitState = await readFit()
   assert(fitState.nodes > 0, '全图画布已有节点')
   assert.deepEqual(fitState.clipped, [], '节点、连线和标签均完整处于画布')
   assert.equal(fitState.overflow, false, '全图画布无需滚动')
   assert.equal(fitState.centered, true, '全图在画布内水平和垂直居中')
   const readings = await figure.evaluate(measureDiagramFit)
   assert(readings.some(({ layer }) => layer.endsWith('/content')), '实测项目关系图的节点、连线和标签')
-  assert.deepEqual(readings.filter((item) => item.error), [], '项目关系图可见内容完整居中')
-  if (firstScreen) assert.equal(fitState.firstScreen, true, `首次打开时整张图在浏览器首屏内 ${JSON.stringify(fitState.geometry)}`)
+  assert.deepEqual(readings.filter((item) => item.error), [], '项目关系图须完整居中且文字可放大阅读')
+  if (firstScreen) assert.equal(fitState.firstScreen, true, `主动选择全图后整张图在浏览器首屏内 ${JSON.stringify(fitState.geometry)}`)
+  const labels = readings.find((entry) => entry.layer === '.erp-dev-relations-plot__viewport/labels')
+  assert(labels?.font > 0, '项目关系图须测量文字的实际字号')
+  return labels.font
 }
 
 async function verifySystemArchitecture(page, { assert, assertNoHorizontalOverflow }) {
   const summary = page.getByRole('region', { name: '关系总图', exact: true })
   const inspector = page.getByRole('region', { name: '节点关系说明', exact: true })
+  // 主题切换前后共用区域名称，等新主题的节点出现后再操作工具栏。
+  await expect(summary.locator('[data-graph-node="web"]')).toBeVisible()
   await verifyVisibleProjectGraphTools(summary, assert)
   await assertProjectGraphFits(summary, assert)
-  await expect(summary.locator('[data-graph-node="web"]')).toBeVisible()
   await summary.locator('[data-graph-node="application"]').click()
   await inspector.getByRole('heading', { name: 'Go 业务服务', exact: true }).waitFor()
   await inspector.getByRole('heading', { name: /^节点依据\s*\d+/u }).waitFor()
@@ -1173,14 +1181,14 @@ async function verifySystemArchitecture(page, { assert, assertNoHorizontalOverfl
   await inspector.getByRole('heading', { name: 'PostgreSQL', exact: true }).waitFor()
   await inspector.getByRole('heading', { name: /^节点依据\s*\d+/u }).waitFor()
   await inspector.getByRole('link', { name: '后端分层', exact: true }).waitFor()
-  await page.locator('[aria-label="阅读方式"]').getByText('逐点追踪', { exact: true }).click()
+  await chooseWorkbenchFilter(page, '阅读方式', '逐点追踪')
   const nodeIndex = page.getByRole('navigation', { name: '图中节点', exact: true })
   await nodeIndex.waitFor()
   assert.equal(await nodeIndex.getByRole('button').count(), DEV_SYSTEM_ARCHITECTURE_FULL.nodes.length)
   assert.equal(await nodeIndex.getByRole('button', { name: 'PostgreSQL', exact: true }).getAttribute('aria-pressed'), 'true')
   await page.reload()
   await inspector.getByRole('link', { name: '后端分层', exact: true }).waitFor()
-  await page.locator('[aria-label="阅读方式"]').getByText('全图对照', { exact: true }).click()
+  await chooseWorkbenchFilter(page, '阅读方式', '全图对照')
   await full.first().waitFor()
   await page.goBack()
   await expect(nodeIndex.getByRole('button', { name: 'PostgreSQL', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -1197,10 +1205,9 @@ async function verifySystemArchitecture(page, { assert, assertNoHorizontalOverfl
 }
 
 export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizontalOverflow }) {
-  const resourceToolCount = getDevWorkspaceAreaTools('development-resources').length
-  assert.equal(await page.getByRole('table', { name: '研发资源工具清单' }).locator('tbody tr').count(), resourceToolCount)
-  assert.equal(await page.getByRole('tablist', { name: '研发资源查看方式' }).count(), 1)
-  await verifySlidingMotion(page, assert, '.erp-dev-product-view-tabs', 1)
+  await expect(page.getByRole('group', { name: '研发资源工作入口' }).getByRole('link')).toHaveCount(getDevWorkspaceAreaTools('development-resources').length)
+  await expect(page.getByRole('tab', { name: '项目关系', exact: true, selected: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: '架构与数据', exact: true, selected: true })).toBeVisible()
   const panel = page.getByRole('region', { name: '项目关系图', exact: true })
   const diagram = page.getByRole('region', { name: '关系总图', exact: true }).locator('.erp-dev-relations-plot')
   const canvas = diagram.locator('.erp-dev-relations-plot__viewport')
@@ -1262,7 +1269,7 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
   assert.equal(await topics.locator('.erp-directory-branch button').count(), Object.keys(DEV_PROJECT_GRAPH_EXAMPLES).length)
   const positionBeforeHover = await node('p').boundingBox()
   await node('p').hover()
-  await diagram.getByRole('tooltip').waitFor()
+  await diagram.locator('.erp-dev-relations-plot__hint[role="tooltip"]').waitFor()
   const positionWithHint = await node('p').boundingBox()
   assert.equal(positionBeforeHover.y, positionWithHint.y, '提示出现时节点不发生位移')
   await node('p').click()
@@ -1313,13 +1320,13 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
   await diagram.locator('[data-diagram-zoom-action="zoom-in"]').click()
   const zoom = await diagram.locator('[data-diagram-zoom-label]').textContent()
   assert.equal(await diagram.locator('[data-diagram-zoom-action][aria-pressed="true"]').count(), 0)
-  await page.locator('[aria-label="阅读方式"]').getByText('逐点追踪', { exact: true }).click()
+  await chooseWorkbenchFilter(page, '阅读方式', '逐点追踪')
   assert.equal(await page.getByRole('navigation', { name: '图中节点' }).getByRole('button', { name: '质量与 CI', exact: true }).getAttribute('aria-pressed'), 'true')
-  await page.locator('[aria-label="阅读方式"]').getByText('全图对照', { exact: true }).click()
+  await chooseWorkbenchFilter(page, '阅读方式', '全图对照')
   assert.equal(await diagram.locator('[data-diagram-zoom-label]').textContent(), zoom)
   await diagram.locator('[data-diagram-zoom-action="fit"]').click()
-  await page.locator('[aria-label="阅读方式"]').getByText('逐点追踪', { exact: true }).click()
-  await page.locator('[aria-label="阅读方式"]').getByText('全图对照', { exact: true }).click()
+  await chooseWorkbenchFilter(page, '阅读方式', '逐点追踪')
+  await chooseWorkbenchFilter(page, '阅读方式', '全图对照')
   assert.equal(await diagram.locator('[data-diagram-zoom-action="fit"]').getAttribute('aria-pressed'), 'true')
   await diagram.locator('[data-diagram-zoom-action="fit-all"]').click()
   await assertProjectGraphFits(diagram, assert)
@@ -1328,7 +1335,18 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
   const fullscreen = page.getByRole('dialog', { name: '项目整体关系', exact: true })
   await verifyVisibleProjectGraphTools(fullscreen, assert)
   await page.waitForFunction(() => document.activeElement?.dataset.diagramFullscreenAction === 'close')
-  await assertProjectGraphFits(fullscreen, assert)
+  const minimum = await assertProjectGraphFits(fullscreen, assert)
+  if (minimum < 12) {
+    const viewport = fullscreen.locator('.erp-dev-relations-plot__viewport')
+    await fullscreen.getByRole('button', { name: /^放大阅读/u }).click()
+    await expect(viewport).toBeFocused()
+    await expect.poll(() => viewport.evaluate((area) => {
+      const node = area.querySelector('[data-graph-node]')
+      return parseFloat(getComputedStyle(node).fontSize) * node.getBoundingClientRect().width / node.offsetWidth
+    })).toBeGreaterThanOrEqual(12)
+    await fullscreen.locator('[data-diagram-zoom-action="fit-all"]').click()
+    await assertProjectGraphFits(fullscreen, assert)
+  }
   await page.keyboard.press('Escape')
   await fullscreen.waitFor({ state: 'hidden' })
   await page.waitForFunction(() => document.activeElement?.dataset.diagramFullscreenAction === 'open')
@@ -1400,7 +1418,8 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
   assert(geometry.aligned && geometry.separate, '模型目录与图工作区应齐顶且互不遮挡')
   assert.equal(await panel.getByRole('button', { name: /^(?:目录|关闭关系图目录|隐藏关系图目录)$/u }).count(), 0)
   await catalog.waitFor()
-  await verifySlidingMotion(page, assert, '.erp-dev-product-view-tabs', 0, true)
+  await page.getByRole('tab', { name: '系统架构', exact: true }).click()
+  await page.getByRole('button', { name: /^架构层级：/u }).waitFor()
   assert.equal(await diagram.count(), 0)
   await page.goBack()
   await waitGraph('overview')
@@ -1410,9 +1429,9 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
     await page.setViewportSize({ width: 390, height: 844 })
     const workbenchNavigation = page.getByRole('navigation', { name: '开发页面导航', exact: true })
     await workbenchNavigation.waitFor({ state: 'hidden' })
-    await page.getByRole('button', { name: '控制台导航', exact: true }).click()
+    await page.getByRole('button', { name: '打开控制台导航', exact: true }).click()
     await workbenchNavigation.getByRole('link', { name: '文档与规范', exact: true }).waitFor()
-    await page.getByRole('button', { name: '关闭控制台导航', exact: true }).click()
+    await page.keyboard.press('Escape')
     await workbenchNavigation.waitFor({ state: 'hidden' })
     await catalog.waitFor({ state: 'hidden' })
     await panel.getByRole('button', { name: '目录', exact: true }).click()
@@ -1464,7 +1483,9 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
 
   const legacy = new URL('/__dev/product-engineering?view=relationships&model=tree&example=tree&node=master&references=1&loops=0&from=bookmark#project-graph', page.url())
   await page.goto(legacy.href)
-  await page.waitForURL((url) => url.pathname === '/__dev/development-resources')
+  await page.waitForURL((url) => url.pathname === '/__dev/integration')
+  legacy.searchParams.set('view', 'architecture')
+  legacy.searchParams.set('architectureTab', 'relationships')
   assert.equal(new URL(page.url()).search, legacy.search)
   assert.equal(new URL(page.url()).hash, legacy.hash)
   await waitGraph('tree', { references: true })

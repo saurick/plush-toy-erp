@@ -200,9 +200,6 @@ func (r *productionCompletionRepoStub) GetShipment(context.Context, int) (*Shipm
 func (r *productionCompletionRepoStub) ListShipments(context.Context, OperationalFactFilter) ([]*Shipment, int, error) {
 	return nil, 0, nil
 }
-func (r *productionCompletionRepoStub) CreateStockReservation(context.Context, *StockReservationCreate) (*StockReservation, error) {
-	return nil, ErrBadParam
-}
 func (r *productionCompletionRepoStub) CreateStockReservationFromSalesOrder(context.Context, *StockReservationFromSalesOrderCreate) (*StockReservation, error) {
 	return nil, ErrBadParam
 }

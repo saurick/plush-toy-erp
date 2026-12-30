@@ -15,7 +15,7 @@
 | [销售与采购](销售与采购.md) | 8 | 销售订单与采购订单的来源单据聚合及其行项目。 |
 | [库存与质检](库存与质检.md) | 15 | 采购收退货、库存作业、批次、余额、流水、预留与质量判定。 |
 | [生产与委外](生产与委外.md) | 15 | 生产订单、冻结需求与路线、WIP、生产事实、委外合同和委外事实。 |
-| [出货与财务](出货与财务.md) | 7 | 销售出货、财务事实、收付款、核销和红冲。 |
+| [出货与财务](出货与财务.md) | 9 | 销售出货、财务事实、收付款、核销和红冲。 |
 | [流程运行时、协同与审计](流程运行时.md) | 9 | ProcessRuntime、Workflow task、协同状态、运行标记、审计和跨业务附件证据。 |
 
 ## 真源与更新方式
@@ -36,10 +36,10 @@ go run ./cmd/schema-doc --write
 
 | 项目 | 数量 |
 | --- | ---: |
-| 应用表 | 83 |
-| 字段 | 1365 |
-| 外键 | 166 |
-| 显式索引 | 360 |
+| 应用表 | 85 |
+| 字段 | 1386 |
+| 外键 | 169 |
+| 显式索引 | 365 |
 | 其中 partial index | 35 |
 | 命名 / 表级 CHECK | 335 |
 
@@ -144,7 +144,9 @@ go run ./cmd/schema-doc --write
 | [`finance_allocations`](出货与财务.md#table-finance-allocations) | 财务核销分配 | Fact / 事实 | 保存结算款过账核销或已过账首款后续抵扣一条应收应付的金额，以及撤销原因。 |
 | [`finance_credit_notes`](出货与财务.md#table-finance-credit-notes) | 财务红冲 | Fact / 事实 | 保存针对财务事实的红冲及反向红冲记录。 |
 | [`finance_facts`](出货与财务.md#table-finance-facts) | 业务财务事实 | Fact / 事实 | 保存来源可追溯的应收、应付、发票和对账事实。 |
+| [`finance_month_reviews`](出货与财务.md#table-finance-month-reviews) | 财务与成本核对及交接版本 | Fact / 事实 | 按月份和分项保存经办、复核、退回及业务依据，包含逐笔匹配、差异、当时来源和交接凭据。恢复须保留全部版本和幂等键。 |
 | [`finance_payments`](出货与财务.md#table-finance-payments) | 收付款单 | Source Document / 源单据 | 保存结算款、关联订单的首款或预付款、关联原款的实际退款及其登记、审批、过账、账户凭据和金额。 |
+| [`production_cost_reviews`](出货与财务.md#table-production-cost-reviews) | 工单成本核对版本 | Fact / 事实 | 按工单和月份保存成本核对输入、来源、分摊结果与核对人。人工依据与确认历史不可重建，备份恢复须保留版本、幂等键、原始输入、快照和跨月关联。 |
 | [`purchase_invoice_checks`](出货与财务.md#table-purchase-invoice-checks) | 采购三单核对记录 | Fact / 事实 | 按修订号保存单张采购入库单对应的供应商发票分摊与当次三单（订单、净入库、发票）比对快照。 |
 | [`shipment_items`](出货与财务.md#table-shipment-items) | 出货明细 | Source Document / 源单据 | 保存销售订单行以及产品、SKU、仓库、批次、数量和商业快照。 |
 | [`shipments`](出货与财务.md#table-shipments) | 出货单 | Source Document / 源单据 | 保存销售交付的来源单、财务放行状态和显式出货时间。 |

@@ -11,7 +11,6 @@ import (
 	"github.com/go-kratos/kratos/v2/log"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
 	tracesdk "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/crypto/bcrypt"
@@ -74,6 +73,7 @@ type RuntimeAuditEventCreate struct {
 }
 
 type RuntimeAuditEventListFilter struct {
+	Focus       string
 	RiskLevel   string
 	DocumentID  int
 	Access      DocumentAuditAccess
@@ -136,6 +136,7 @@ type AdminManageRepo interface {
 }
 
 type AdminManageUsecase struct {
+	securityLimits        securityAuditLimits
 	repo                  AdminManageRepo
 	log                   *log.Helper
 	tracer                trace.Tracer
@@ -242,12 +243,10 @@ func (uc *AdminManageUsecase) requireActiveAdmin(ctx context.Context) (*AdminUse
 
 func (uc *AdminManageUsecase) GetCurrent(ctx context.Context) (admin *AdminUser, err error) {
 	ctx, span := uc.Tracer().Start(ctx, "admin_manage.get_current")
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 
 	admin, err = uc.requireActiveAdmin(ctx)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 
@@ -255,7 +254,6 @@ func (uc *AdminManageUsecase) GetCurrent(ctx context.Context) (admin *AdminUser,
 		attribute.Int("admin.id", admin.ID),
 		attribute.Bool("admin.is_super_admin", admin.IsSuperAdmin),
 	)
-	span.SetStatus(codes.Ok, "OK")
 	return admin, nil
 }
 
@@ -548,6 +546,12 @@ func runtimeAuditActionLabelAndRisk(eventKey string) (string, string) {
 type auditAction struct{ label, risk string }
 
 var auditActions = map[string]auditAction{
+	AuditListExport:                     {"登记敏感列表导出", "high"},
+	AuditOperationalListExport:          {"登记业务列表导出", "warning"},
+	AuditTemplatePDF:                    {"生成打印 PDF", "warning"},
+	AuditLoginSuccess:                   {"登录成功", "normal"},
+	AuditLoginFailure:                   {"登录失败", "warning"},
+	AuditPermissionDenied:               {"越权访问被拒绝", "high"},
 	"payment_method.create":             {"新增付款方式", "normal"},
 	"payment_method.update":             {"修改付款方式", "normal"},
 	"payment_method.delete":             {"删除未使用付款方式", "warning"},
@@ -573,6 +577,8 @@ var auditActions = map[string]auditAction{
 	"admin_bootstrap.blocked":           {"初始化阻止", "high"},
 	AuditAttachmentDownload:             {"读取附件原件", "warning"},
 	AuditBOMUsageExport:                 {"导出 BOM 用料明细", "high"},
+	AuditFinanceMonthReview:             {"查阅月末核对记录", "high"},
+	AuditProductionCost:                 {"查看工单成本与毛利", "high"},
 	AuditSalesExport:                    {"导出销售订单", "high"},
 }
 
@@ -590,6 +596,12 @@ func runtimeAuditSummary(event RuntimeAuditEvent) string {
 		return actor + " 确认已阅读并知悉规则版本 " + target
 	}
 	switch event.EventKey {
+	case AuditLoginSuccess:
+		return "账号 " + actor + " 登录成功"
+	case AuditLoginFailure:
+		return "登录失败，账号提示 " + anyToString(after["account_hint"])
+	case AuditPermissionDenied:
+		return "账号 " + actor + " 无权访问 " + target
 	case "payment_method.create":
 		return actor + " 新增付款方式 " + target
 	case "payment_method.update":
@@ -705,23 +717,18 @@ func (uc *AdminManageUsecase) ListRuntimeAuditEvents(
 
 func (uc *AdminManageUsecase) List(ctx context.Context) (list []*AdminUser, err error) {
 	ctx, span := uc.Tracer().Start(ctx, "admin_manage.list")
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 
 	_, err = uc.requireActiveAdmin(ctx)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 
 	list, err = uc.repo.ListAdmins(ctx)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	span.SetAttributes(attribute.Int("admin_manage.count", len(list)))
-	span.SetStatus(codes.Ok, "OK")
 	return list, nil
 }
 
@@ -749,72 +756,55 @@ func (uc *AdminManageUsecase) createAccount(ctx context.Context, displayName, us
 			attribute.Int("admin.role_count", len(roleKeys)),
 		),
 	)
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 
 	operator, err := uc.requireActiveAdmin(ctx)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 
 	displayName, err = NormalizeAdminDisplayName(displayName)
 	if err != nil {
-		span.SetStatus(codes.Error, ErrBadParam.Error())
 		return nil, ErrBadParam
 	}
 	username, err = NormalizeAdminUsername(username)
 	if err != nil {
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	phone = strings.TrimSpace(phone)
 	if password == "" {
-		span.SetStatus(codes.Error, ErrBadParam.Error())
 		return nil, ErrBadParam
 	}
 	normalizedPhone := ""
 	if phone != "" {
 		normalizedPhone, err = NormalizeLoginPhone(phone)
 		if err != nil {
-			span.SetStatus(codes.Error, err.Error())
 			return nil, err
 		}
 	}
 	if err := ValidateAdminPassword(password); err != nil {
-		span.SetStatus(codes.Error, ErrBadParam.Error())
 		return nil, ErrBadParam
 	}
 	normalizedRoleKeys, err := uc.normalizeAssignableAdminRoleKeys(ctx, roleKeys, operator)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 
 	if existing, checkErr := uc.repo.GetAdminByUsername(ctx, username); checkErr == nil && existing != nil {
-		span.SetStatus(codes.Error, ErrAdminExists.Error())
 		return nil, ErrAdminExists
 	} else if checkErr != nil && !errors.Is(checkErr, ErrAdminNotFound) && !errors.Is(checkErr, ErrBadParam) {
-		span.RecordError(checkErr)
-		span.SetStatus(codes.Error, checkErr.Error())
 		return nil, checkErr
 	}
 	if normalizedPhone != "" {
 		if existing, checkErr := uc.repo.GetAdminByPhone(ctx, normalizedPhone); checkErr == nil && existing != nil {
-			span.SetStatus(codes.Error, ErrAdminPhoneExists.Error())
 			return nil, ErrAdminPhoneExists
 		} else if checkErr != nil && !errors.Is(checkErr, ErrAdminNotFound) && !errors.Is(checkErr, ErrBadParam) {
-			span.RecordError(checkErr)
-			span.SetStatus(codes.Error, checkErr.Error())
 			return nil, checkErr
 		}
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 
@@ -830,11 +820,8 @@ func (uc *AdminManageUsecase) createAccount(ctx context.Context, displayName, us
 		},
 	})
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
-	span.SetStatus(codes.Ok, "OK")
 	return created, nil
 }
 
@@ -849,23 +836,18 @@ func (uc *AdminManageUsecase) SetRoles(
 			attribute.Int("admin.role_count", len(roleKeys)),
 		),
 	)
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 
 	operator, err := uc.requireActiveAdmin(ctx)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if adminID <= 0 {
-		span.SetStatus(codes.Error, ErrBadParam.Error())
 		return nil, ErrBadParam
 	}
 
 	target, err := uc.repo.GetAdminByID(ctx, adminID)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if operator.ID == target.ID {
@@ -875,7 +857,6 @@ func (uc *AdminManageUsecase) SetRoles(
 		return nil, ErrNoPermission
 	}
 	if err := ValidateAdminControlTarget(operator, target); err != nil {
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if target.AccountStatus() == AdminAccountStatusRevoked {
@@ -883,19 +864,14 @@ func (uc *AdminManageUsecase) SetRoles(
 	}
 	normalizedRoleKeys, err := uc.normalizeAssignableAdminRoleKeys(ctx, roleKeys, operator)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	target, err = uc.repo.SetAdminRolesWithAudit(ctx, &AdminRolesChange{
 		AdminID: adminID, OperatorID: operator.ID, RoleKeys: normalizedRoleKeys,
 	})
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
-	span.SetStatus(codes.Ok, "OK")
 	return target, nil
 }
 
@@ -1075,27 +1051,21 @@ func (uc *AdminManageUsecase) SetProfile(
 	ctx, span := uc.Tracer().Start(ctx, "admin_manage.set_profile",
 		trace.WithAttributes(attribute.Int("admin.id", adminID)),
 	)
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 
 	operator, err := uc.requireActiveAdmin(ctx)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if adminID <= 0 {
-		span.SetStatus(codes.Error, ErrBadParam.Error())
 		return nil, ErrBadParam
 	}
 
 	target, err := uc.repo.GetAdminByID(ctx, adminID)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if err := ValidateAdminProfileTarget(operator, target); err != nil {
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if target.AccountStatus() == AdminAccountStatusRevoked {
@@ -1103,14 +1073,12 @@ func (uc *AdminManageUsecase) SetProfile(
 	}
 	displayName, err = NormalizeAdminDisplayName(displayName)
 	if err != nil {
-		span.SetStatus(codes.Error, ErrBadParam.Error())
 		return nil, ErrBadParam
 	}
 	normalizedPhone := ""
 	if strings.TrimSpace(phone) != "" {
 		normalizedPhone, err = NormalizeLoginPhone(phone)
 		if err != nil {
-			span.SetStatus(codes.Error, err.Error())
 			return nil, err
 		}
 	}
@@ -1119,12 +1087,8 @@ func (uc *AdminManageUsecase) SetProfile(
 		AdminID: adminID, OperatorID: operator.ID, DisplayName: displayName, Phone: normalizedPhone,
 	})
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
-
-	span.SetStatus(codes.Ok, "OK")
 	return updated, nil
 }
 
@@ -1136,27 +1100,22 @@ func (uc *AdminManageUsecase) SetCurrentERPColumnOrder(
 ) (admin *AdminUser, err error) {
 	ctx, span := uc.Tracer().Start(ctx, "admin_manage.set_erp_column_order",
 		trace.WithAttributes(
-			attribute.String("erp.module_key", strings.TrimSpace(moduleKey)),
 			attribute.Int("erp.column_order_count", len(order)),
 		),
 	)
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 
 	moduleKey = normalizeAdminERPPreferenceModuleKey(moduleKey)
 	if moduleKey == "" {
-		span.SetStatus(codes.Error, ErrBadParam.Error())
 		return nil, ErrBadParam
 	}
 	normalizedOrder := NormalizeAdminERPColumnOrder(order)
 
 	currentAdmin, err := uc.getCurrentAdmin(ctx)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if currentAdmin.Disabled {
-		span.SetStatus(codes.Error, ErrUserDisabled.Error())
 		return nil, ErrUserDisabled
 	}
 
@@ -1164,19 +1123,14 @@ func (uc *AdminManageUsecase) SetCurrentERPColumnOrder(
 		hiddenColumns = NormalizeAdminERPColumnOrder(hiddenColumns)
 	}
 	if err = uc.repo.UpdateAdminERPColumnOrder(ctx, currentAdmin.ID, moduleKey, normalizedOrder, hiddenColumns); err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	admin, err = uc.repo.GetAdminByID(ctx, currentAdmin.ID)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	admin.ERPPreferences = NormalizeAdminERPPreferences(admin.ERPPreferences)
 	span.SetAttributes(attribute.Int("admin.id", admin.ID))
-	span.SetStatus(codes.Ok, "OK")
 	return admin, nil
 }
 
@@ -1209,44 +1163,34 @@ func (uc *AdminManageUsecase) SetDisabled(
 			attribute.Bool("admin.disabled", disabled),
 		),
 	)
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 
 	operator, err := uc.requireActiveAdmin(ctx)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if adminID <= 0 {
-		span.SetStatus(codes.Error, ErrBadParam.Error())
 		return nil, ErrBadParam
 	}
 
 	target, err := uc.repo.GetAdminByID(ctx, adminID)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if err := ValidateAdminControlTarget(operator, target); err != nil {
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if operator.ID == target.ID {
-		span.SetStatus(codes.Error, ErrNoPermission.Error())
 		return nil, ErrNoPermission
 	}
 	if target.AccountStatus() == AdminAccountStatusRevoked {
-		span.SetStatus(codes.Error, ErrAdminRevoked.Error())
 		return nil, ErrAdminRevoked
 	}
 	reason = strings.TrimSpace(reason)
 	if disabled && reason == "" {
-		span.SetStatus(codes.Error, ErrBadParam.Error())
 		return nil, ErrBadParam
 	}
 	if len([]rune(reason)) > 255 {
-		span.SetStatus(codes.Error, ErrBadParam.Error())
 		return nil, ErrBadParam
 	}
 	updated, _, err = uc.repo.ChangeAdminLifecycle(ctx, &AdminLifecycleChange{
@@ -1254,11 +1198,8 @@ func (uc *AdminManageUsecase) SetDisabled(
 		Reason: reason,
 	})
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
-	span.SetStatus(codes.Ok, "OK")
 	return updated, nil
 }
 
@@ -1323,30 +1264,24 @@ func (uc *AdminManageUsecase) resetPassword(
 	ctx, span := uc.Tracer().Start(ctx, "admin_manage.reset_password",
 		trace.WithAttributes(attribute.Int("admin.id", adminID)),
 	)
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 
 	operator, err := uc.requireActiveAdmin(ctx)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if useTemporaryPassword && !operator.IsSuperAdmin {
 		return nil, ErrNoPermission
 	}
 	if adminID <= 0 || ValidateAdminPassword(password) != nil {
-		span.SetStatus(codes.Error, ErrBadParam.Error())
 		return nil, ErrBadParam
 	}
 
 	target, err := uc.repo.GetAdminByID(ctx, adminID)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if err := ValidateAdminControlTarget(operator, target); err != nil {
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 	if target.AccountStatus() == AdminAccountStatusRevoked {
@@ -1355,8 +1290,6 @@ func (uc *AdminManageUsecase) resetPassword(
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 
@@ -1365,18 +1298,14 @@ func (uc *AdminManageUsecase) resetPassword(
 		UseTemporaryPassword: useTemporaryPassword,
 	})
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
-
-	span.SetStatus(codes.Ok, "OK")
 	return updated, nil
 }
 
-func (uc *AdminManageUsecase) ChangePassword(ctx context.Context, oldPassword, newPassword string) error {
+func (uc *AdminManageUsecase) ChangePassword(ctx context.Context, oldPassword, newPassword string) (err error) {
 	ctx, span := uc.Tracer().Start(ctx, "admin_manage.change_password")
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 	admin, err := uc.requireActiveAdmin(ctx)
 	if err != nil {
 		return err

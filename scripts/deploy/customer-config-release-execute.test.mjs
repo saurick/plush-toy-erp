@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildRuntimeManifest } from "../qa/customer-config-runtime-manifest.mjs";
 import { writeBaseReleaseEvidenceTestFixture } from "./base-release-evidence-test-fixture.mjs";
 import {
-  releaseReadyYoyoosunCustomerPackage,
+  manifestSha256, writeRuntimeManifest,
   releaseReadyYoyoosunRevision,
 } from "./customer-config-test-fixtures.mjs";
 import {
@@ -52,30 +50,6 @@ function runCustomerConfigRelease(options, runtime = {}) {
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const releaseCli = path.join(testDir, "customer-config-release-execute.mjs");
-
-function writeRuntimeManifest(root, revision) {
-  const manifestPath = path.join(
-    root,
-    "output/customers/yoyoosun/customer-config-runtime-manifest.json",
-  );
-  fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
-  fs.writeFileSync(
-    manifestPath,
-    JSON.stringify(
-      {...buildRuntimeManifest(releaseReadyYoyoosunCustomerPackage), ...(revision ? {revision} : {})},
-      null,
-      2,
-    ),
-  );
-  return "output/customers/yoyoosun/customer-config-runtime-manifest.json";
-}
-
-function manifestSha256(root, manifest) {
-  return crypto
-    .createHash("sha256")
-    .update(fs.readFileSync(path.join(root, manifest)))
-    .digest("hex");
-}
 
 function effectiveSessionPayload(root, manifest) {
   const payload = JSON.parse(

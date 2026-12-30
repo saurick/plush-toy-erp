@@ -10,6 +10,8 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { validBrowserObservation } from "./lib/browser-evidence.mjs";
+import { resolvePlanLayout } from "./lib/page-layout-plan.mjs";
 import { sha256File } from "../lib/file-digest.mjs";
 import { assertHistoryScanEvidence, CI_TRUST_SCHEMA, resolveHistoryScan } from "./ci-history-scan.mjs";
 import {
@@ -67,66 +69,18 @@ export function hasCompleteCiNodeLaneEvidence(value) {
   const expectedFiles = Object.keys(CI_NODE_TEST_LANES).flatMap((lane) =>
     expectedCiNodeTestLaneFiles(lane),
   );
-  const expectedJobs = Object.entries(CI_NODE_TEST_LANES);
   return (
-    value?.status === "passed" &&
-    value.laneCount === Object.keys(CI_NODE_TEST_LANES).length &&
-    value.testFileCount === expectedFiles.length &&
-    Number.isSafeInteger(value.durationMs) &&
-    value.durationMs >= 0 &&
-    Number.isSafeInteger(value.executed) &&
-    value.executed > 0 &&
-    value.passed === value.executed &&
-    value.failed === 0 &&
-    value.skipped === 0 &&
-    Array.isArray(value.jobs) &&
-    value.jobs.length === expectedJobs.length &&
-    value.jobs.every((job, index) => {
-      const [lane, definition] = expectedJobs[index];
-      return (
-        job?.lane === lane &&
-        job.job === definition.job &&
-        /^\d+$/u.test(String(job.jobId || "")) &&
-        Number.isFinite(Date.parse(job.startedAt)) &&
-        Number.isFinite(Date.parse(job.finishedAt)) &&
-        Number.isSafeInteger(job.durationMs) &&
-        job.durationMs >= 0 &&
-        Date.parse(job.finishedAt) - Date.parse(job.startedAt) ===
-          job.durationMs
-      );
-    })
+    hasCompleteCiStageLaneEvidence(value, CI_NODE_TEST_LANES) &&
+    value.testFileCount === expectedFiles.length
   );
 }
 
 export function hasCompleteCiResourceLaneEvidence(value) {
-  const expectedJobs = Object.entries(CI_RESOURCE_TEST_LANES);
   return (
-    value?.status === "passed" &&
-    value.laneCount === expectedJobs.length &&
+    hasCompleteCiStageLaneEvidence(value, CI_RESOURCE_TEST_LANES) &&
     value.caseCount === BOOTSTRAP_PRODUCTION_ADMIN_TEST_CASES.length &&
     value.scenarioCount === 86 &&
-    Number.isSafeInteger(value.durationMs) &&
-    value.durationMs >= 0 &&
-    value.executed === BOOTSTRAP_PRODUCTION_ADMIN_TEST_CASES.length &&
-    value.passed === value.executed &&
-    value.failed === 0 &&
-    value.skipped === 0 &&
-    Array.isArray(value.jobs) &&
-    value.jobs.length === expectedJobs.length &&
-    value.jobs.every((job, index) => {
-      const [lane, definition] = expectedJobs[index];
-      return (
-        job?.lane === lane &&
-        job.job === definition.job &&
-        /^\d+$/u.test(String(job.jobId || "")) &&
-        Number.isFinite(Date.parse(job.startedAt)) &&
-        Number.isFinite(Date.parse(job.finishedAt)) &&
-        Number.isSafeInteger(job.durationMs) &&
-        job.durationMs >= 0 &&
-        Date.parse(job.finishedAt) - Date.parse(job.startedAt) ===
-          job.durationMs
-      );
-    })
+    value.executed === BOOTSTRAP_PRODUCTION_ADMIN_TEST_CASES.length
   );
 }
 
@@ -169,9 +123,10 @@ export function hasCompleteCiServerLaneEvidence(value) {
   return hasCompleteCiStageLaneEvidence(value, CI_SERVER_QUALITY_LANES);
 }
 
-export function hasCompleteCiBrowserLaneEvidence(value) {
+export function hasCompleteCiBrowserLaneEvidence(value, routes = []) {
   return (
     hasCompleteCiStageLaneEvidence(value, CI_BROWSER_QUALITY_LANES) &&
+    validBrowserObservation(value.observation, CI_BROWSER_QUALITY_SCENARIOS, routes, value.durationMs) &&
     value.scenarioCount === CI_BROWSER_QUALITY_SCENARIOS.length &&
     value.productionBoundaryCount === 1 &&
     value.executed === CI_BROWSER_QUALITY_SCENARIOS.length + 1 &&
@@ -179,11 +134,11 @@ export function hasCompleteCiBrowserLaneEvidence(value) {
   );
 }
 
-export function hasCompleteCiBrowserCrossShardEvidence(browser, web) {
+export function hasCompleteCiBrowserCrossShardEvidence(browser, web, routes = []) {
   const browserInvariants = browser?.invariants || {};
   const webInvariants = web?.invariants || {};
   return (
-    hasCompleteCiBrowserLaneEvidence(browserInvariants.browserLanes) &&
+    hasCompleteCiBrowserLaneEvidence(browserInvariants.browserLanes, routes) &&
     browserInvariants.chromiumSandboxCleanup === "passed" &&
     browserInvariants.playwrightRuntimeCleanup === "passed" &&
     browserInvariants.browserRuntimeCleanup === "passed" &&
@@ -515,6 +470,7 @@ export async function aggregateCiQuality({
     !hasCompleteCiBrowserCrossShardEvidence(
       byShard.get("browser"),
       byShard.get("web"),
+      resolvePlanLayout(readCiReceiptJson(planPath, "CI plan")).layoutRoutes,
     ) ||
     byShard.get("security").invariants.dependencyAudit !== "passed" ||
     byShard.get("server").invariants.makeData !== "passed" ||
@@ -703,6 +659,7 @@ export async function aggregateCiQuality({
     webLanes: webLaneDurations,
     serverLanes: serverLaneDurations,
     browserLanes: browserLaneDurations,
+    browserObservation: byShard.get("browser").invariants.browserLanes.observation,
     dag: {
       wallDurationMs: shardWallFinished - shardWallStarted,
       criticalShard: criticalPath.shard,

@@ -1,3 +1,5 @@
+import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
+import { verifyProductionWorkspaces } from './businessCoreProductionChecks.mjs'
 import { openBusinessTableTool } from './businessTableTools.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
@@ -16,7 +18,109 @@ export function createProductionRecordScenarios(deps) {
     path,
     customerRuntimeEffectiveSession,
   } = deps
+  const reads = []
+  const refreshCases = [
+    ['warehouse', '/erp/warehouse/inbound?warehouse_view=completion', 'list_warehouse_production_work'],
+    ['receipt', '/erp/warehouse/inbound?warehouse_view=purchase', 'list_purchase_receipts'],
+    ['purchase', '/erp/purchase/accessories', 'list_purchase_orders'],
+    ['sales', '/erp/sales/project-orders/sales-orders', 'list_sales_orders'],
+    ['shipment', '/erp/warehouse/shipments', 'list_shipments'],
+  ]
   return [
+    ...refreshCases.map(([key, url, method]) => ({
+      name: `business-refresh-outcome-${key}`,
+      path: url,
+      auth: 'admin',
+      effectiveSession: customerRuntimeEffectiveSession,
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const refresh = page.getByRole('button', { name: '刷新当前页' })
+        await refresh.waitFor()
+        await waitForFiniteAnimations(page)
+        const success = page.getByText('当前页面数据已刷新', { exact: true })
+        let failed = false
+        const failRead = async (route) => {
+          const request = route.request().postDataJSON()
+          if (request.method !== method) return route.fallback()
+          failed = true
+          return route.fulfill({ json: { jsonrpc: '2.0', id: request.id,
+            result: { code: RpcErrorCode.INTERNAL, message: '读取失败', data: {} } } })
+        }
+        await page.route('**/rpc/*', failRead)
+        const trigger = () => Promise.all([
+          page.waitForResponse((response) => response.url().includes('/rpc/') &&
+            response.request().postDataJSON()?.method === method, { timeout: 10000 }),
+          refresh.click(),
+        ])
+        await trigger()
+        await page.locator('.ant-message-error:visible, .ant-alert-error:visible, .ant-alert-warning:visible').first().waitFor({ timeout: 5000 })
+        await waitForFiniteAnimations(page)
+        assert(failed)
+        assert.equal(await success.count(), 0, `${key} 读取失败不能提示成功`)
+        if (key === 'warehouse' || key === 'receipt') {
+          await page.getByRole('button', { name: '分栏', exact: true }).click()
+          const left = page.locator('.erp-split-pane--left')
+          await left.getByRole('button', { name: '刷新当前页' }).waitFor()
+          failed = false
+          await trigger()
+          await waitForFiniteAnimations(page)
+          assert(failed)
+          assert.equal(await left.getByRole('button', { name: '重新读取', exact: true }).count(), 1)
+          assert.equal(await left.getByRole('button', { name: '重试读取', exact: true }).count(), 0)
+          assert.equal(await success.count(), 0)
+          assert.equal(await left.locator('.ant-alert-error:visible').count(), 1)
+          await page.unroute('**/rpc/*', failRead)
+          await left.getByRole('button', { name: '重新读取', exact: true }).click()
+          await left.locator('.ant-alert-error').waitFor({ state: 'hidden' })
+          assert.equal(await left.getByRole('button', { name: /重试读取|重新读取/u }).count(), 0)
+          assert.equal(await success.count(), 0)
+        } else {
+          await page.unroute('**/rpc/*', failRead)
+        }
+        if (key === 'sales') {
+          await page.locator('.ant-message-error').waitFor({ state: 'hidden' })
+          const gate = Promise.withResolvers()
+          const started = Promise.withResolvers()
+          const failCustomer = async (route) => {
+            const body = route.request().postDataJSON()
+            if (body.method !== 'list_customers' || !body.params?.ids?.length) return route.fallback()
+            started.resolve()
+            await gate.promise
+            return route.fulfill({ json: { jsonrpc: '2.0', id: body.id,
+              result: { code: RpcErrorCode.INTERNAL, message: '客户资料读取失败', data: {} } } })
+          }
+          await page.route('**/rpc/*', failCustomer)
+          const waitCustomer = page.waitForRequest((request) =>
+            request.url().includes('/rpc/') && request.postDataJSON()?.method === 'list_customers' &&
+            request.postDataJSON().params?.ids?.length > 0, { timeout: 8000 })
+          try {
+            await Promise.all([trigger(), waitCustomer, started.promise])
+            await waitForFiniteAnimations(page)
+            assert.equal(await success.count(), 0, '客户资料读取未完成不能报成功')
+          } finally {
+            gate.resolve()
+          }
+          await page.locator('.ant-message-error:visible').first().waitFor({ timeout: 5000 })
+          assert.equal(await success.count(), 0, '客户资料失败不能报成功')
+          await page.unroute('**/rpc/*', failCustomer)
+        }
+        await trigger()
+        await success.waitFor({ timeout: 5000 })
+        assert.equal(await success.count(), 1)
+      },
+    })),
+    {
+      name: 'business-production-workspaces-refresh',
+      path: '/erp/production/scheduling',
+      auth: 'admin',
+      viewport: { width: 1440, height: 900 },
+      effectiveSession: {
+        ...customerRuntimeEffectiveSession,
+        actions: [...customerRuntimeEffectiveSession.actions, 'workflow.task.read', 'production.fact.read'],
+        workflow_visible_owner_role_keys_by_capability: { 'workflow.task.read': ['pmc'] },
+      },
+      verify: (page) => verifyProductionWorkspaces(page, deps),
+    },
     {
       name: 'business-production-exception-tabs-desktop',
       path: '/erp/production/exceptions',
@@ -37,252 +141,44 @@ export function createProductionRecordScenarios(deps) {
         },
       },
       viewport: { width: 1440, height: 900 },
+      beforeNavigate: async (page) => {
+        page.on('request', (request) => {
+          if (!request.url().includes('/rpc/')) return
+          const { method, params } = request.postDataJSON() || {}
+          if (method === 'list_production_exceptions' || method === 'list_tasks') reads.push({ method, params })
+        })
+        reads.length = 0
+      },
       verify: async (page) => {
-        const assertProductionExceptionTabGeometry = async (
-          scenarioName,
-          expectedTab
-        ) => {
-          const filterDialog = page.getByRole('dialog', { name: '筛选条件' })
-          if (expectedTab === '异常处理') {
-            await page
-              .locator(
-                '.erp-business-operation-panel button[aria-haspopup="dialog"]'
-              )
-              .click()
-            await filterDialog.waitFor()
-            await waitForFiniteAnimations(page)
-          }
-          const metrics = await page.evaluate(() => {
-            const visibleTables = Array.from(
-              document.querySelectorAll('.ant-table-wrapper')
-            ).filter((node) => {
-              const rect = node.getBoundingClientRect()
-              const style = window.getComputedStyle(node)
-              return (
-                rect.width > 0 &&
-                rect.height > 0 &&
-                style.display !== 'none' &&
-                style.visibility !== 'hidden'
-              )
-            })
-            const tabs = document.querySelector('[aria-label="生产记录工作区"]')
-            const tabList = tabs?.querySelector('[role="tablist"]')
-            const activeTab = tabs?.querySelector(
-              '[role="tab"][aria-selected="true"]'
-            )
-            const tabWorkspace = tabs?.closest(
-              '.erp-production-record-workspace'
-            )
-            const visibleTable = visibleTables[0]
-            const visibleTableCard = visibleTable?.closest(
-              '.erp-business-data-table-card'
-            )
-            const tabRect = tabs?.getBoundingClientRect()
-            const tableRect = visibleTable?.getBoundingClientRect()
-            const currentWorkspace = visibleTableCard?.closest(
-              '.erp-business-page-layout'
-            )
-            const currentOperationPanel = Array.from(
-              currentWorkspace?.children || []
-            ).find((node) => node.matches?.('.erp-business-operation-panel'))
-            const currentOperationPanelRect =
-              currentOperationPanel?.getBoundingClientRect()
-            const currentWorkspaceRowGap = currentWorkspace
-              ? Number.parseFloat(
-                  window.getComputedStyle(currentWorkspace).rowGap
-                )
-              : null
-            const currentWorkspaceRenderedGap =
-              currentOperationPanelRect && visibleTableCard
-                ? visibleTableCard.getBoundingClientRect().top -
-                  currentOperationPanelRect.bottom
-                : null
-            const decisionFilterLabels = [
-              '异常类型',
-              '审批状态',
-              '业务状态',
-            ].filter((label) =>
-              document.querySelector(
-                `.erp-business-filter-popover [aria-label="${label}"]`
-              )
-            )
-            const currentActionVisible = String(
-              currentOperationPanel?.textContent || ''
-            ).includes('当前操作')
-            const clearSelectionButton = Array.from(
-              currentOperationPanel?.querySelectorAll('button') || []
-            ).find(
-              (button) => String(button.textContent || '').trim() === '清空已选'
-            )
-            const selectionActionBar = currentOperationPanel?.querySelector(
-              '.erp-business-selection-action-bar'
-            )
-            const tableToolLabels = Array.from(
-              currentOperationPanel?.querySelectorAll(
-                '.erp-business-operation-panel__toolbar button'
-              ) || []
-            ).map((button) => String(button.textContent || '').trim())
-            const taskWorkspace = document.querySelector(
-              '.erp-workflow-business-page__tab-workspace'
-            )
-            const operationPanel = taskWorkspace?.querySelector(
-              '.erp-business-operation-panel'
-            )
-            const tableCard = taskWorkspace?.querySelector(
-              '.erp-business-data-table-card'
-            )
-            const taskWorkspaceRowGap = taskWorkspace
-              ? Number.parseFloat(window.getComputedStyle(taskWorkspace).rowGap)
-              : null
-            const taskWorkspaceRenderedGap =
-              operationPanel && tableCard
-                ? tableCard.getBoundingClientRect().top -
-                  operationPanel.getBoundingClientRect().bottom
-                : null
-            return {
-              activeTab: String(activeTab?.textContent || '').trim(),
-              tabOutsideCurrentTableCard:
-                Boolean(tabWorkspace) && !visibleTableCard?.contains(tabs),
-              tabBeforeCurrentTable:
-                Boolean(tabRect && tableRect) &&
-                tabRect.bottom <= tableRect.top + 1,
-              tabListClientWidth: tabList?.clientWidth || 0,
-              tabListScrollWidth: tabList?.scrollWidth || 0,
-              currentActionVisible,
-              currentOperationPanelExists: Boolean(currentOperationPanel),
-              currentWorkspaceRenderedGap,
-              currentWorkspaceRowGap,
-              decisionFilterLabels,
-              tableToolLabels,
-              clearSelectionDisabled:
-                clearSelectionButton?.disabled === true ||
-                selectionActionBar?.classList.contains(
-                  'erp-business-selection-action-bar--empty'
-                ) === true,
-              taskWorkspaceRenderedGap,
-              taskWorkspaceRowGap,
-              visibleTableCount: visibleTables.length,
-            }
+        const panel = page.locator('.erp-production-record-workspace')
+        const assertDecisionPanel = async (name) => {
+          await expectHeading(page, '异常处理')
+          await expectText(page, '暂无生产异常处置申请')
+          await waitForFiniteAnimations(page)
+          assert.equal(await panel.locator('.ant-table-wrapper:visible').count(), 1)
+          assert.equal(await panel.getByRole('tab', { name: '待审批' }).count(), 0)
+          await assertTextAbsent(page, '任务编号')
+          await assertBusinessPageRefreshEntrypoint(page, { scenarioName: name })
+          const bounds = await panel.evaluate((node) => {
+            const toolbar = node.querySelector('.erp-business-operation-panel')
+            const table = node.querySelector('.erp-business-data-table-card')
+            return { gap: table.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom,
+              expected: parseFloat(getComputedStyle(node).rowGap) }
           })
-          assert.equal(
-            metrics.activeTab,
-            expectedTab,
-            `${scenarioName} 应只激活目标页签: ${JSON.stringify(metrics)}`
-          )
-          assert.equal(
-            metrics.visibleTableCount,
-            1,
-            `${scenarioName} 不应同时纵向挂载两张业务表: ${JSON.stringify(
-              metrics
-            )}`
-          )
-          assert.equal(
-            metrics.tabOutsideCurrentTableCard,
-            true,
-            `${scenarioName} 页签应由共享工作区承载，不随当前表格重建: ${JSON.stringify(
-              metrics
-            )}`
-          )
-          assert.equal(
-            metrics.tabBeforeCurrentTable,
-            true,
-            `${scenarioName} 页签应位于当前表格上方: ${JSON.stringify(metrics)}`
-          )
-          assert(
-            metrics.tabListScrollWidth <= metrics.tabListClientWidth + 1,
-            `${scenarioName} 页签栏不应横向溢出: ${JSON.stringify(metrics)}`
-          )
-          assert.equal(
-            metrics.currentOperationPanelExists,
-            true,
-            `${scenarioName} 当前工作区应有筛选与操作区域: ${JSON.stringify(
-              metrics
-            )}`
-          )
-          assert.equal(
-            metrics.currentWorkspaceRowGap,
-            0,
-            `${scenarioName} 应复用业务页面标准模块间距: ${JSON.stringify(
-              metrics
-            )}`
-          )
-          assert(
-            Math.abs(metrics.currentWorkspaceRenderedGap - 9) <= 0.5,
-            `${scenarioName} 操作区与表格应保持 9px 间距: ${JSON.stringify(
-              metrics
-            )}`
-          )
-          assert.deepEqual(
-            metrics.tableToolLabels,
-            ['列设置'],
-            `${scenarioName} 应只保留列顺序，不展示业务数据导出: ${JSON.stringify(
-              metrics
-            )}`
-          )
-          if (expectedTab === '异常处理') {
-            assert.deepEqual(
-              metrics.decisionFilterLabels,
-              ['异常类型', '审批状态', '业务状态'],
-              `${scenarioName} 应展示三项真实后端筛选: ${JSON.stringify(
-                metrics
-              )}`
-            )
-            assert.equal(
-              metrics.currentActionVisible,
-              true,
-              `${scenarioName} 应展示当前操作区: ${JSON.stringify(metrics)}`
-            )
-            assert.equal(
-              metrics.clearSelectionDisabled,
-              true,
-              `${scenarioName} 未选择记录时清空选择应禁用: ${JSON.stringify(
-                metrics
-              )}`
-            )
-          }
-          if (expectedTab === '待审批') {
-            assert.equal(
-              metrics.taskWorkspaceRowGap,
-              0,
-              `${scenarioName} 应复用业务页面标准模块间距: ${JSON.stringify(
-                metrics
-              )}`
-            )
-            assert(
-              Math.abs(metrics.taskWorkspaceRenderedGap - 9) <= 0.5,
-              `${scenarioName} 操作区与表格应保持 9px 间距: ${JSON.stringify(
-                metrics
-              )}`
-            )
-          }
-          if (expectedTab === '异常处理') {
-            await filterDialog
-              .getByRole('button', { name: '收起', exact: true })
-              .click()
-          }
-          await assertNoHorizontalOverflow(page, scenarioName)
+          assert.ok(bounds.gap >= 0 && Math.abs(bounds.gap - bounds.expected) <= 1, JSON.stringify(bounds))
+          await assertNoHorizontalOverflow(page, name)
         }
-
-        await expectHeading(page, '生产记录')
-        await expectText(page, '暂无生产异常处置申请')
-        await page
-          .locator(
-            '.erp-business-operation-panel button[aria-haspopup="dialog"]'
-          )
-          .click()
-        await expectText(page, '全部异常类型')
-        await expectText(page, '全部审批状态')
-        await expectText(page, '全部业务状态')
-        await page
-          .getByRole('dialog', { name: '筛选条件' })
-          .getByRole('button', { name: '收起', exact: true })
-          .click()
-        await expectText(page, '当前操作')
-        await expectText(page, '请选择一条记录')
-        await assertProductionExceptionTabGeometry(
-          'business-production-exceptions-decisions-tab',
-          '异常处理'
-        )
+        await assertDecisionPanel('business-production-exceptions-decisions-tab')
+        await panel.getByRole('group', { name: '异常审批状态' }).getByRole('button', { name: /^待审批/u }).click()
+        await panel.getByRole('button', { name: '筛选', exact: true }).click()
+        const filters = page.getByRole('dialog', { name: '筛选条件' })
+        for (const name of ['异常类型', '业务状态']) {
+          const filter = filters.getByRole('group', { name, exact: true })
+          await filter.getByRole('button', { name: '不限', exact: true }).waitFor()
+          assert.equal(await filter.getByRole('button', { name: '不限', exact: true }).getAttribute('aria-pressed'), 'true')
+        }
+        await filters.getByRole('button', { name: '收起', exact: true }).click()
+        await filters.waitFor({ state: 'hidden' })
         await openBusinessTableTool(page, '列设置')
         const decisionColumnOrderDialog = page.getByRole('dialog', {
           name: '列设置',
@@ -291,46 +187,14 @@ export function createProductionRecordScenarios(deps) {
         await expectText(page, '异常单号')
         await decisionColumnOrderDialog.locator('.ant-modal-close').click()
         await decisionColumnOrderDialog.waitFor({ state: 'hidden' })
+        const before = reads.length
+        assert.ok(before >= 2)
+        assert.ok(reads.every(({ method }) => method === 'list_production_exceptions'))
         await page.getByRole('button', { name: '刷新当前页' }).click()
-        await expectText(page, '异常处理申请已刷新')
-        await page.screenshot({
-          path: path.join(
-            outputDir,
-            'business-production-exceptions-decisions-tab.png'
-          ),
-          fullPage: true,
-        })
-        await page
-          .getByText('异常处理申请已刷新', { exact: true })
-          .waitFor({ state: 'hidden', timeout: 6_000 })
-
-        await page.getByRole('tab', { name: '待审批' }).click()
-        await expectText(page, '暂无待审批的生产异常处置申请。')
-        await assertTextAbsent(page, '暂无生产异常处置申请')
-        await assertProductionExceptionTabGeometry(
-          'business-production-exceptions-tasks-tab',
-          '待审批'
-        )
-        await openBusinessTableTool(page, '列设置')
-        const taskColumnOrderDialog = page.getByRole('dialog', {
-          name: '列设置',
-        })
-        await taskColumnOrderDialog.waitFor({ state: 'visible' })
-        await expectText(page, '任务编号')
-        await taskColumnOrderDialog.locator('.ant-modal-close').click()
-        await taskColumnOrderDialog.waitFor({ state: 'hidden' })
-        await page.getByRole('button', { name: '刷新当前页' }).click()
-        await expectText(page, '异常处理任务已刷新')
-        await page.screenshot({
-          path: path.join(
-            outputDir,
-            'business-production-exceptions-tasks-tab.png'
-          ),
-          fullPage: true,
-        })
-
-        await page.getByRole('tab', { name: '异常处理' }).click()
-        await expectText(page, '暂无生产异常处置申请')
+        await expectText(page, '当前页面数据已刷新')
+        assert.equal(reads.length, before + 1)
+        assert.deepEqual(reads.at(-1).params, reads.at(-2).params)
+        await page.screenshot({ path: path.join(outputDir, 'business-production-exceptions-decisions-tab.png'), fullPage: true })
         await clickERPThemeOption(page, '暗色')
         await assertERPThemeMode(page, {
           scenarioName: 'business-production-exceptions-saved-dark',
@@ -344,10 +208,7 @@ export function createProductionRecordScenarios(deps) {
           expectedMode: 'dark',
           expectedEffectiveTheme: 'dark',
         })
-        await assertProductionExceptionTabGeometry(
-          'business-production-exceptions-decisions-tab-dark',
-          '异常处理'
-        )
+        await assertDecisionPanel('business-production-exceptions-decisions-tab-dark')
         await page.screenshot({
           path: path.join(
             outputDir,
@@ -370,32 +231,11 @@ export function createProductionRecordScenarios(deps) {
           expectedMode: 'light',
           expectedEffectiveTheme: 'light',
         })
-        await assertProductionExceptionTabGeometry(
-          'business-production-exceptions-decisions-tab-mobile',
-          '异常处理'
-        )
+        await assertDecisionPanel('business-production-exceptions-decisions-tab-mobile')
         await page.screenshot({
           path: path.join(
             outputDir,
             'business-production-exceptions-decisions-tab-mobile.png'
-          ),
-          fullPage: true,
-        })
-        await page.getByRole('tab', { name: '待审批' }).click()
-        await expectText(page, '暂无待审批的生产异常处置申请。')
-        await assertProductionExceptionTabGeometry(
-          'business-production-exceptions-tasks-tab-mobile',
-          '待审批'
-        )
-        await page
-          .locator(
-            '.erp-workflow-business-page__tab-workspace .erp-business-data-table-card'
-          )
-          .scrollIntoViewIfNeeded()
-        await page.screenshot({
-          path: path.join(
-            outputDir,
-            'business-production-exceptions-tasks-tab-mobile.png'
           ),
           fullPage: true,
         })

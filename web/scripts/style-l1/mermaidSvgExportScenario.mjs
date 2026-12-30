@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect } from 'playwright/test'
 import { buildDevDocsLocation } from '../../src/dev-workbench/pages/devDocsNavigation.mjs'
-import { expectDiagramControlTooltip } from './diagramViewControlsAssertions.mjs'
+import { chooseDiagramOverview, expectDiagramControlTooltip } from './diagramViewControlsAssertions.mjs'
 import { openERPAppearance } from './themeAssertions.mjs'
 
 function diagramContent(svg) {
@@ -91,7 +91,7 @@ export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverf
       const mobile = { width: 390, height: 660 }
       await page.setViewportSize(mobile)
       await assertNoHorizontalOverflow(page, 'SVG 导出工具栏 390')
-      await expect(controls.locator('[data-diagram-zoom-action="fit-all"]')).toHaveAttribute('aria-pressed', 'true')
+      await chooseDiagramOverview(controls.locator('[data-diagram-zoom-action="fit-all"]'))
       await expect.poll(() => viewport.evaluate((area) => area.scrollWidth <= area.clientWidth + 1)).toBe(true)
       await controls.locator('[data-diagram-zoom-action="reset"]').click()
       await controls.locator('[data-diagram-zoom-action="zoom-in"]').click()
@@ -224,10 +224,24 @@ export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverf
         await sequenceGraph.locator('.erp-markdown-mermaid__canvas > svg').waitFor()
         await expect(sequenceGraph.locator('svg > title')).toHaveText(sequenceTitle)
         await expect(sequenceGraph.locator('[data-diagram-layout-action]')).toBeDisabled()
-        await expect(sequenceGraph.locator('[data-diagram-legend-action]')).toHaveCount(0)
+        await expect(sequenceGraph.locator('[data-diagram-legend-action]')).toHaveAttribute('aria-pressed', 'true')
+        await expect(sequenceGraph.locator('.erp-connections > aside[data-diagram-legend-target]')).toContainText('横向消息')
+        await expect(sequenceGraph.locator('.erp-diagram-view-controls [data-diagram-legend-target]')).toHaveCount(0)
+        await chooseDiagramOverview(sequenceGraph.locator('[data-diagram-zoom-action="fit-all"]'))
         await expect(sequenceGraph.getByRole('button', { name: '查看图形规范', exact: true })).toBeVisible()
-        await expect(sequenceGraph.locator('.erp-diagram-view-controls__actions button')).toHaveCount(8)
-        await expect(sequenceGraph.locator('.erp-diagram-view-controls button')).toHaveCount(9)
+        await expect(sequenceGraph.locator('.erp-diagram-view-controls__actions button')).toHaveCount(9)
+        const reading = sequenceGraph.getByRole('button', { name: /^放大阅读/u })
+        await expect(reading).toBeVisible()
+        await expect(sequenceGraph.locator('.erp-diagram-view-controls button')).toHaveCount(11)
+        const smallest = () => sequenceGraph.locator('.erp-markdown-mermaid__canvas svg text').evaluateAll((items) =>
+          Math.min(...items.filter((item) => item.textContent.trim()).map((item) =>
+            parseFloat(getComputedStyle(item).fontSize) * item.getScreenCTM().d)))
+        await expect.poll(smallest).toBeLessThan(12)
+        await reading.click()
+        await expect.poll(smallest).toBeGreaterThanOrEqual(12)
+        await expect(sequenceGraph.locator('.erp-diagram-view-controls button')).toHaveCount(10)
+        await sequenceGraph.locator('[data-diagram-zoom-action="fit-all"]').click()
+        await expect(reading).toBeVisible()
         const sequenceExport = sequenceGraph.getByRole('button', { name: '导出 SVG', exact: true })
         await expect(sequenceExport).toBeEnabled()
         const sequence = await openDownload(`${sequenceTitle}.svg`, () => sequenceExport.press('Enter'))

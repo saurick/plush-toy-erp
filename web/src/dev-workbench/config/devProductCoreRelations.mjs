@@ -2,6 +2,7 @@ import {
   DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
   DEV_BUSINESS_RULES_ROUTE,
   DEV_CUSTOMER_CONFIG_ROUTE,
+  DEV_DELIVERY_ROUTE,
   DEV_DRILL_RECOVERY_ROUTE,
   DEV_FLOW_EXPLORER_ROUTE,
   DEV_PERMISSION_RELATIONSHIPS_ROUTE,
@@ -73,11 +74,16 @@ export function isProductCoreReadingDestination(value) {
       (!query.has('stepFocus') || Boolean(scenario?.stepKeys.includes(query.get('stepFocus')))) &&
       (!query.has('step') || Object.hasOwn(DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS[query.get('chain')].steps, query.get('step')))
   }
-  if (url.pathname === DEV_DRILL_RECOVERY_ROUTE) {
+  if (url.pathname === DEV_DELIVERY_ROUTE || url.pathname === DEV_DRILL_RECOVERY_ROUTE) {
+    if (!Object.hasOwn(DEV_CUSTOMER_SCOPE_REGISTRY, query.get('customer')) ||
+      !DEV_DELIVERY_TARGETS.some(({ key }) => key === query.get('target'))) {
+      return false
+    }
+    if (url.pathname === DEV_DELIVERY_ROUTE) {
+      return onlyKeys(['view', 'customer', 'target']) && query.get('view') === 'environments'
+    }
     return onlyKeys(['view', 'drill', 'customer', 'target']) &&
-      query.get('view') === 'drills' && query.get('drill') === 'backup-restore-isolated' &&
-      Object.hasOwn(DEV_CUSTOMER_SCOPE_REGISTRY, query.get('customer')) &&
-      DEV_DELIVERY_TARGETS.some(({ key }) => key === query.get('target'))
+      query.get('view') === 'drills' && query.get('drill') === 'backup-restore-isolated'
   }
   if (url.pathname === DEV_BUSINESS_RULES_ROUTE) {
     return onlyKeys(['view']) && query.get('view') === 'finance_records'

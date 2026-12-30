@@ -1,6 +1,7 @@
 import React from 'react'
 import { ArrowRightOutlined } from '@ant-design/icons'
 import { Button, Card, Space, Typography } from 'antd'
+import WorkflowTaskRouteTag from './WorkflowTaskRouteTag.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
 import { buildWorkflowTaskResponsibilityItems } from '../../utils/workflowTaskEventPresentation.mjs'
@@ -70,7 +71,7 @@ export function TaskBoardProgressRail({
 const PRODUCT_CORE_REVIEW_ENTRIES = Object.freeze([
   {
     key: 'business-dashboard',
-    title: '进度看板',
+    title: '交付进度',
     path: '/erp/business-dashboard',
     description: '查看业务数量、办理情况和需要关注的事项。',
   },
@@ -121,7 +122,7 @@ const PRODUCT_CORE_CONTROL_ENTRIES = Object.freeze([
   },
   {
     key: 'audit',
-    title: '系统操作记录',
+    title: '操作审计日志',
     path: '/erp/system/audit-logs',
     description: '查看客户业务设置变更和系统管理操作记录。',
   },
@@ -241,14 +242,14 @@ export function TaskLane({ lane, keyword = '', loading = false, sort, onSort, on
         rowKey={getWorkflowTaskStableKey}
         loading={loading}
         dataSource={lane.tasks}
-        scroll={{ x: 900 }}
+        scroll={{ x: 1040 }}
         rowClassName="erp-task-table-row"
         columns={[
           {
             align: 'left',
             title: '任务与关联内容',
             key: 'identity',
-            width: '45%',
+            width: '34%',
             render: (_, task) => (
               <div className="erp-workbench-task-cell">
                 <WorkflowTaskIdentity
@@ -279,11 +280,13 @@ export function TaskLane({ lane, keyword = '', loading = false, sort, onSort, on
           },
           {
             align: 'left',
-            title: lane.key === 'exception' ? '阻塞原因' : '状态与说明',
-            key: 'reason',
+            title: '状态',
+            key: 'status',
+            width: '16%',
             render: (_, task) => (
               <div className="erp-workbench-task-cell">
                 <Space size={[4, 4]} wrap>
+                  <WorkflowTaskRouteTag task={task} showCritical={lane.key !== 'risk'} />
                   {[
                     ...getWorkflowTaskStatusRiskTags(task, nowMs),
                     ...(lane.key === 'risk' ? getWorkflowTaskBoardRiskTags(task) : []),
@@ -293,20 +296,21 @@ export function TaskLane({ lane, keyword = '', loading = false, sort, onSort, on
                     </WorkflowTaskStatusTag>
                   ))}
                 </Space>
-                {getWorkflowTaskReason(task) ? (
-                  <Text
-                    type={
-                      task.task_status_key === 'blocked' ? 'danger' : undefined
-                    }
-                  >
-                    {getWorkflowTaskReason(task)}
-                  </Text>
-                ) : null}
               </div>
             ),
           },
           {
-            title: '负责岗位 / 处理人',
+            align: 'left',
+            title: lane.key === 'exception' ? '阻塞原因' : '说明',
+            key: 'reason',
+            render: (_, task) => (
+              <Text type={task.task_status_key === 'blocked' ? 'danger' : undefined}>
+                {getWorkflowTaskReason(task) || '—'}
+              </Text>
+            ),
+          },
+          {
+            title: '岗位与办理人',
             key: 'responsibility',
             width: 180,
             render: (_, task) => (

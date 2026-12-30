@@ -1,9 +1,9 @@
-import { cancelMobileListSearch, mobileSearchPage, openMobileListSearch, submitMobileListSearch } from './mobileListSearchActions.mjs'
-import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import path from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
-import { openMobileTaskView } from './mobileTaskNavigation.mjs'
+import { clickTaskCardContent, assertTaskCopy } from './taskCopyAssertions.mjs'
+import { cancelMobileListSearch, mobileSearchPage, openMobileListSearch, submitMobileListSearch } from './mobileListSearchActions.mjs'
+import { openMobileTaskView, returnFromMobileTaskAction } from './mobileTaskNavigation.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertMobileBackToTop } from './mobileBackToTopAssertions.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
@@ -23,7 +23,6 @@ import { createMobileFilterScrollScenarios } from './mobileFilterScrollScenarios
 import { assertMobileFilterClearControl } from './mobileFilterConsistencyAssertions.mjs'
 import { createMobileTaskBlockerScenarios } from './mobileTaskBlockerScenarios.mjs'
 import { assertSeparateCards, createMobileCardFooterScenarios } from './mobileCardFooterScenarios.mjs'
-import { assertTaskCopy } from './taskCopyAssertions.mjs'
 
 async function selectDeliveryView(page, panel, label) {
   const trigger = panel.getByRole('button', { name: /^交付查看方式/u })
@@ -137,8 +136,8 @@ async function verifyMobilePrimaryTabGeometry(page, assert, outputDir, theme) {
     const expected = await read(progressSelector)
     assert.equal(expected.height, 46, '内容页签保留紧凑高度与 44px 触区')
     assert.equal(expected.top, 0, '页签与页面顶部齐平')
-    await progress.getByText('生产执行', { exact: true }).click()
-    await progress.getByRole('tab', { name: '生产执行', exact: true, selected: true }).waitFor()
+    await progress.getByText('生产进度', { exact: true }).click()
+    await progress.getByRole('tab', { name: '生产进度', exact: true, selected: true }).waitFor()
     equal(await read(progressSelector), expected, `${width} 生产执行`)
     if (width === 390) await page.screenshot({ path: path.join(outputDir, `primary-tabs-progress-${theme}.png`), clip: { x: 0, y: 0, width, height: 172 } })
     await page.getByTestId('mobile-role-nav-tasks').click()
@@ -225,7 +224,7 @@ export function createMobileProgressScenarios({
       effectiveSession: {
         ...customerRuntimeEffectiveSession,
         actions: permissions,
-        pages: [...new Set([...(customerRuntimeEffectiveSession.pages||[]).filter(key=>key !== 'business-dashboard'),'task-board',...(allowed ? ['business-dashboard'] : [])])],
+        pages: [...new Set([...(customerRuntimeEffectiveSession.pages || []).filter((key) => key !== 'business-dashboard'), 'task-board', ...(allowed ? ['business-dashboard'] : [])])],
         workflow_visible_owner_role_keys_by_capability: {
           'workflow.task.read': [role],
           ...(role === 'boss'
@@ -361,9 +360,9 @@ data: {
               total: 21, rows: [{ ...sample, id: 101, number: 'TASK-NEXT-101', label: '核对交付资料' }],
             } } } })
           }
-          if(method==='list_progress_tasks'){
-            const records=progressFixtureData(params,{detail:true}).sections.tasks
-            return route.fulfill({json:{jsonrpc:'2.0',id,result:{code:0,data:{rows:records.slice(params.offset,params.offset+params.limit),total:records.length}}}})
+          if (method === 'list_progress_tasks') {
+            const records = progressFixtureData(params, { detail: true }).sections.tasks
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: { rows: records.slice(params.offset, params.offset + params.limit), total: records.length } } } })
           }
           if (!['list_progress', 'get_progress'].includes(method)) {
             return route.fallback()
@@ -388,9 +387,9 @@ data: {
             const [line] = data.sections.lines
             Object.assign(data.row, { product_count: 3, product_type_count: 3, open_tasks: 0, blocked_tasks: 0, blocked: false, attention_task_id: 0, attention_task: '' })
             data.sections.lines = [
-              { ...line, id: 101, product_id: 7, quantity: '120.000000', status: '工程资料已完成', date: '2026-09-22', note: '已出货 48' },
-              { ...line, id: 102, number: '2', label: '星星挂兔', product_id: 8, quantity: '120.000000', unit: '套', status: '待完善工程资料', note: '已出货 0' },
-              { ...line, id: 103, number: '3', label: '长名称产品：森林系列刺绣抱枕与可拆卸背包配件套装', quantity: '12.345600', status: '已取消', date: '', note: '出货关联待核对' },
+              { ...line, id: 101, product_id: 7, quantity: '120.000000', production_base: '126', status: '工程资料已完成', date: '2026-09-22', note: '已出货 48' },
+              { ...line, id: 102, number: '2', label: '星星挂兔', product_id: 8, quantity: '120.000000', production_base: '126', unit: '套', status: '待完善工程资料', note: '已出货 0' },
+              { ...line, id: 103, number: '3', label: '长名称产品：森林系列刺绣抱枕与可拆卸背包配件套装', quantity: '12.345600', production_base: '18.3456', status: '已取消', date: '', note: '出货关联待核对' },
             ]
           }
           data.access.tasks = !hideTaskAccess
@@ -485,8 +484,10 @@ data: {
                 (item) => item.getAttribute('aria-label')?.split('，')[0]
               )
             ),
-          allowed ? ['进度', '工作概览', '任务管理', '我的'] : ['工作概览', '任务管理', '我的']
+          allowed ? ['待办', '进度', '我的'] : ['待办', '我的']
         )
+        await nav.getByRole('tab', { name: '待办', selected: true }).waitFor()
+        if (allowed) await nav.getByRole('tab', { name: '进度', exact: true }).tap()
         if (!allowed) {
           assert.equal(calls.length, 0)
           assert.equal(imageCalls.length, 0)
@@ -515,8 +516,12 @@ data: {
         const searchPage = mobileSearchPage(page)
         const searchInput = searchPage.getByLabel('搜索进度')
         const prefix = role === 'pmc' ? 'MO' : 'SO'
+        const productionOnly = role === 'pmc'
+        const overviewTab = productionOnly ? '总览' : '业务追溯'
+        const taskLabel = productionOnly ? '任务' : '本单任务'
+        const productionTab = productionOnly ? '生产' : overviewTab
         assert.equal(await panel.getByRole('button', { name: '按单据汇总', exact: true }).count(), 0)
-        await panel.getByRole('tab', { name: role === 'pmc' ? '生产执行' : '订单交付', exact: true }).click()
+        await panel.getByRole('tab', { name: role === 'pmc' ? '生产进度' : '订单交付', exact: true }).click()
         await panel
           .getByRole('button', {
             name: `查看 ${prefix}-0001 进度`,
@@ -570,7 +575,7 @@ data: {
           const savedTop = await scroll.evaluate((node) => node.scrollTop)
           await clickTaskCardContent(card, identity)
           const drawer = page.locator('.erp-progress-drawer--mobile')
-          await drawer.locator('.mobile-task-flow-header').getByRole('button', { name: '返回进度看板', exact: true }).click()
+          await drawer.locator('.mobile-task-flow-header').getByRole('button', { name: '返回交付进度', exact: true }).click()
           await drawer.waitFor({ state: 'hidden' })
           assert.equal(await cards.count(), 24)
           assert(Math.abs(await scroll.evaluate((node) => node.scrollTop) - savedTop) <= 1, '返回到续读位置')
@@ -730,8 +735,10 @@ data: {
           await waitForFiniteAnimations(page)
           const selected = drawer.locator('[data-progress-line-selected]')
           assert.equal(await selected.getAttribute('data-progress-detail-line'), '101')
-          const products = drawer.locator('[data-progress-detail-line]')
-          assert.deepEqual(await products.locator('.ant-tag').allTextContents(), ['工程资料已完成', '待完善工程资料', '已取消'])
+          const engineering = drawer.locator('[data-progress-stage="engineering"] [data-progress-detail-line]')
+          const products = drawer.locator('[data-progress-stage="shipment"] [data-progress-detail-line]')
+          assert.deepEqual(await engineering.locator('.ant-tag').allTextContents(), ['工程资料已完成', '待完善工程资料', '已取消'])
+          assert.deepEqual(await products.locator('.ant-tag').allTextContents(), ['已取消'])
           assert.deepEqual(await products.locator('.erp-progress-product-quantities').allTextContents(), [
             '订购 120 只已出货 48 只', '订购 120 套已出货 0 套', '订购 12.3456 只出货关联待核对',
           ])
@@ -763,7 +770,7 @@ data: {
           await page.getByRole('button', { name: '关闭图片预览', exact: true }).waitFor({ state: 'hidden' })
           await selected.waitFor()
           assert.equal(calls.findLast(({ method }) => method === 'get_progress').params.id, 1)
-          await drawer.getByLabel('返回进度看板', { exact: true }).click()
+          await drawer.getByLabel('返回交付进度', { exact: true }).click()
           await openLine.waitFor()
           await assertNoHorizontalOverflow(page, 'mobile-delivery-board')
           await page.screenshot({ path: path.join(outputDir, 'mobile-delivery-board.png') })
@@ -1059,7 +1066,7 @@ data: {
           const directReceipt = page.getByTestId('mobile-task-receipt-screen')
           await directReceipt.waitFor()
           assert.equal(await directReceipt.getAttribute('data-outcome'), 'confirmed')
-          await directReceipt.getByText('模拟核验：本单交付资料已经核对完成。', { exact:true }).first().waitFor()
+          await directReceipt.getByText('模拟核验：本单交付资料已经核对完成。', { exact: true }).first().waitFor()
           await page.screenshot({
             path: path.join(
               outputDir,
@@ -1108,7 +1115,7 @@ data: {
             await panel.getByRole('alert').waitFor()
             assert.equal(await panel.getByRole('tab').count(), 0, '读取失败时不显示上一单内容')
           } else {
-            await panel.getByRole('tab', { name: '总览', selected: true }).waitFor()
+            await panel.getByRole('tab', { name: overviewTab, selected: true }).waitFor()
           }
         }
         await openFirstProgress()
@@ -1169,11 +1176,11 @@ data: {
             footerButtons: [...footer.querySelectorAll('button')].map((button) => ({ text: button.textContent, height: button.getBoundingClientRect().height })),
           }
         })
-        assert.deepEqual(overviewGeometry.tabs, ['总览', '产品', '生产', '任务'])
+        assert.deepEqual(overviewGeometry.tabs, productionOnly ? ['总览', '产品', '生产', '任务'] : ['业务追溯', '本单任务', '本单流程'])
         assert.equal(overviewGeometry.facts, 2)
         assert(overviewGeometry.top >= overviewGeometry.navBottom && overviewGeometry.navTop >= overviewGeometry.headerBottom - 1)
         assert(overviewGeometry.paddingRight >= 24)
-        assert.deepEqual(overviewGeometry.footerButtons.map((button) => button.text), ['返回进度看板'])
+        assert.deepEqual(overviewGeometry.footerButtons.map((button) => button.text), ['返回交付进度'])
         assert(overviewGeometry.footerButtons.every((button) => button.height >= 44))
         const metricButton = stageRegion.locator(`[data-progress-stage="${factualStage}"] .erp-progress-metric-trigger`)
         await metricButton.tap()
@@ -1185,21 +1192,22 @@ data: {
         await page.screenshot({ path: path.join(outputDir, `mobile-progress-${role}-detail.png`) })
         if (role === 'boss') {
           assert.equal(await drawer.getByRole('button', { name: '查看全部关联任务', exact: true }).count(), 0)
-          await drawer.getByRole('tab', { name: '任务', exact: true }).tap()
-          await drawer.getByRole('tab', { name: '任务', exact: true, selected: true }).waitFor()
+          await drawer.getByRole('tab', { name: taskLabel, exact: true }).tap()
+          await drawer.getByRole('tab', { name: taskLabel, exact: true, selected: true }).waitFor()
           const numberCopy = drawer.locator('.erp-progress-record').filter({ hasText: 'TASK-0100' })
             .getByRole('button', { name: '复制任务编号', exact: true })
           await assertTaskCopy(page, numberCopy, 'TASK-0100')
           const box = await numberCopy.boundingBox()
           assert(box && box.width >= 44 && box.height >= 44, '手机端复制编号有独立触区')
-          await drawer.getByRole('tab', { name: '总览', exact: true }).tap()
+          await drawer.getByRole('tab', { name: overviewTab, exact: true }).tap()
           assert.equal(await stageRegion.isVisible(), true)
         }
-        await drawer.getByRole('tab', { name: '产品', exact: true }).click()
-        assert.equal(await drawer.locator('.erp-progress-record').count(), 1)
-        await drawer.getByRole('tab', { name: '生产', exact: true }).click()
         const execution = drawer.getByRole('tablist', { name: '生产执行记录分类' })
         const groups = execution.getByRole('tab')
+        if (productionOnly) {
+          await drawer.getByRole('tab', { name: '产品', exact: true }).click()
+        assert.equal(await drawer.locator('.erp-progress-record').count(), 1)
+        await drawer.getByRole('tab', { name: productionTab, exact: true }).click()
         assert.deepEqual(await groups.allTextContents(), ['生产单 1', '工序批次 1', '领料 1'])
         assert.ok(await groups.evaluateAll((tabs) => tabs.every((tab) => tab.getBoundingClientRect().height >= 44)))
         await groups.nth(1).tap()
@@ -1207,12 +1215,17 @@ data: {
         assert.equal(await execution.getByRole('tab', { selected: true }).count(), 1)
         await execution.locator('..').getByRole('table', { name: '工序批次' }).getByText('BATCH-01', { exact: true }).waitFor()
         await groups.nth(2).tap()
+        } else {
+          assert.equal(await execution.count(), 0)
+          await drawer.locator('[data-progress-stage="production"]').getByText('BATCH-01', { exact: true }).waitFor()
+          await drawer.locator('[data-progress-stage="engineering"] .erp-order-stage-body').waitFor()
+        }
         const materials = drawer.getByRole('table', { name: '逐项领料核对' })
         await materials.getByText('短毛绒面料', { exact: true }).waitFor()
         assert.equal(await materials.getByText(/\.000000/u).count(), 0)
         assert.equal(await materials.getByRole('button').count(), 0, '手机核对材料不跳转单据')
         assert(await materials.evaluate((table) => table.scrollWidth <= table.parentElement.clientWidth + 1))
-        await groups.first().tap()
+        if (productionOnly) await groups.first().tap()
         if (role === 'pmc') {
           await drawer.getByRole('region', { name: '生产执行记录' }).getByRole('tabpanel').getByText('MO-0001', { exact: true }).waitFor()
           assert.equal(await drawer.locator('[data-progress-production-id]').count(), 0)
@@ -1221,37 +1234,43 @@ data: {
         }
         assert.equal(await drawer.getByRole('button', { name: '打开原单', exact: true }).count(), 0)
         assert.equal(await drawer.getByRole('button', { name: '查看 1', exact: true }).count(), 0)
-        await drawer.getByRole('tab', { name: '任务', exact: true }).click()
-        await drawer.getByRole('tab', { name: '任务', exact: true, selected: true }).waitFor()
+        await drawer.getByRole('tab', { name: taskLabel, exact: true }).click()
+        await drawer.getByRole('tab', { name: taskLabel, exact: true, selected: true }).waitFor()
         await page.waitForTimeout(350)
         await page.screenshot({
           path: path.join(outputDir, `mobile-progress-${role}-tasks.png`),
         })
         await drawer.getByText('TASK-0100', { exact: true }).waitFor()
+        const inspectProgressTask = async () => {
+          const tabs = page.getByTestId('mobile-task-flow-steps')
+          await tabs.getByRole('tab', { name: '任务资料', exact: true }).click()
+          await page.getByTestId('mobile-task-detail-screen').waitFor()
+        }
         const taskDetailEntry = drawer.getByRole('button', { name: '打开任务详情 TASK-0100', exact: true })
         await taskDetailEntry.waitFor()
         if (role === 'boss') {
           const pendingFilter = drawer.getByRole('button', { name: '待处理', exact: true })
           await pendingFilter.click()
           await taskDetailEntry.click()
+          await inspectProgressTask()
           await page.getByTestId('mobile-task-detail-screen').getByRole('heading', { name: '确认面料交期', exact: true }).waitFor()
           await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回关联任务', exact: true }).click()
-          await drawer.getByRole('tab', { name: '任务', exact: true, selected: true }).waitFor()
+          await drawer.getByRole('tab', { name: taskLabel, exact: true, selected: true }).waitFor()
           assert.equal(await pendingFilter.getAttribute('aria-pressed'), 'true')
           await taskDetailEntry.and(page.locator(':focus')).waitFor()
         }
         assert.equal(page.url(), progressDetailURL)
-        await drawer.locator('.mobile-task-flow-header').getByRole('button', { name: '返回进度看板', exact: true }).click()
+        await drawer.locator('.mobile-task-flow-header').getByRole('button', { name: '返回交付进度', exact: true }).click()
         await drawer.waitFor({ state: 'hidden' })
         await panel.getByRole('button', { name: `查看 ${prefix}-0001 的关联任务`, exact: true }).click()
         const taskList = drawer
         await drawer.getByRole('heading', { name: `${prefix}-0001`, exact: true }).waitFor()
-        await drawer.getByRole('tab', { name: '任务', selected: true }).waitFor()
+        await drawer.getByRole('tab', { name: taskLabel, selected: true }).waitFor()
         await drawer.getByRole('button', { name: '待处理', pressed: true }).waitFor()
         assert.equal(await page.getByRole('region', { name: '本单关联任务' }).count(), 0)
         assert.equal(await firstProgressCard.locator('.erp-progress-record').count(), 0)
         await taskList.getByRole('button', { name: '打开任务详情 TASK-0100', exact: true }).click()
-        await page.getByTestId('mobile-task-detail-screen').waitFor()
+        await inspectProgressTask()
         await drawer.waitFor({ state: 'hidden' })
         const taskGeometry = await assertMobileDetailSurface(
           page.getByTestId('mobile-task-detail-screen'),
@@ -1262,10 +1281,6 @@ data: {
           .getByRole('heading', { name: '确认面料交期', exact: true })
           .waitFor()
         const taskActionAllowed = permissions.includes('workflow.task.update')
-        await page.waitForFunction((expectedGrow) => {
-          const attachment = document.querySelector('button[data-testid="mobile-task-attachment-action"]')
-          return attachment && getComputedStyle(attachment).flexGrow === expectedGrow
-        }, taskActionAllowed ? '0' : '1')
         const taskLayout = await taskSurface.evaluate((root) => {
           const hero = root.querySelector('.workflow-task-info-card[aria-label="任务信息"]')
           const attachment = root.querySelector(
@@ -1295,15 +1310,11 @@ data: {
         assert.equal(taskLayout.attachmentInHero, false)
         assert.equal(taskLayout.attachmentInFooter, true)
         assert(taskLayout.attachmentHeight >= 44, JSON.stringify(taskLayout))
-        assert.equal(taskLayout.footerButtons.length, taskActionAllowed ? 2 : 1)
-        if (taskActionAllowed) {
-          assert(Math.abs(taskLayout.footerButtons[0].top - taskLayout.footerButtons[1].top) <= 1, JSON.stringify(taskLayout))
-          assert(Math.abs(taskLayout.footerButtons[0].height - taskLayout.footerButtons[1].height) <= 1, JSON.stringify(taskLayout))
-          assert(taskLayout.attachmentWidth < taskLayout.heroWidth / 2, JSON.stringify(taskLayout))
-        } else {
-          assert(Math.abs(taskLayout.attachmentWidth - taskLayout.footerWidth) <= 1, JSON.stringify(taskLayout))
-        }
-        assert.deepEqual(taskLayout.steps, ['任务信息', '任务办理', '结果回执'], '任务详情首屏保留完整三步引导')
+        assert.ok(taskLayout.footerButtons.every((button) => button.height >= 44))
+        assert.deepEqual(taskLayout.steps, [
+          ...(taskActionAllowed ? ['任务办理'] : []),
+          '任务资料', '同单关联', '处理记录',
+        ], '同单任务使用单层导航，权限决定能否办理')
         await writeFile(
           path.join(outputDir, `mobile-progress-${role}-detail-geometry.json`),
           JSON.stringify(
@@ -1317,7 +1328,7 @@ data: {
         })
         assert.equal(await page.getByTestId('mobile-role-bottom-nav').isVisible(), false)
         await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回关联任务', exact: true }).click()
-        await taskList.locator('.mobile-task-flow-header').getByRole('button', { name: '返回进度看板', exact: true }).click()
+        await taskList.locator('.mobile-task-flow-header').getByRole('button', { name: '返回交付进度', exact: true }).click()
         await drawer.waitFor({ state: 'hidden' })
         failDetail = true
         await openFirstProgress()
@@ -1332,7 +1343,7 @@ data: {
         longDetail = true
         failRecent = true
         await drawer.getByRole('button', { name: '重试', exact: true }).click()
-        await drawer.getByRole('tab', { name: '总览', exact: true }).click()
+        await drawer.getByRole('tab', { name: overviewTab, exact: true }).click()
         await drawer
           .getByRole('button', { name: '重新读取记录', exact: true })
           .waitFor()
@@ -1369,13 +1380,13 @@ data: {
             ),
           })
           await drawer
-            .getByRole('tab', { name: '生产', exact: true })
+            .getByRole('tab', { name: productionTab, exact: true })
             .click()
           assert(await assertMobileBackToTop(page, drawer.locator('.erp-progress-detail-scroll'), { screenshotPath: path.join(outputDir, `mobile-back-top-${role}-detail-${width}.png`), keyboard: true }), '长进度详情支持回到顶部')
           const contentGeometry = await drawer.locator('.erp-progress-detail-scroll').evaluate((node) => ({ height: node.clientHeight, padding: parseFloat(getComputedStyle(node).paddingRight), overflow: node.scrollWidth - node.clientWidth }))
           assert(contentGeometry.height >= 120 && contentGeometry.padding >= 24 && contentGeometry.overflow <= 1, JSON.stringify(contentGeometry))
           const narrowGroupGeometry = await drawer
-            .getByRole('tablist', { name: '生产执行记录分类' })
+            .getByRole('tablist', { name: productionOnly ? '生产执行记录分类' : '进度明细分类' })
             .evaluate((root) => {
               const rootRect = root.getBoundingClientRect()
               return {
@@ -1413,14 +1424,14 @@ data: {
             ),
           })
           await drawer
-            .getByRole('tab', { name: '总览', exact: true })
+            .getByRole('tab', { name: overviewTab, exact: true })
             .click()
         }
         await page.setViewportSize({ width: 320, height: 568 })
         const shortViewport = await drawer.locator('.erp-progress-detail-scroll').evaluate((node) => ({ height: node.clientHeight, overflow: node.scrollWidth - node.clientWidth }))
         assert(shortViewport.height >= 100 && shortViewport.overflow <= 1, JSON.stringify(shortViewport))
         await page.setViewportSize({ width: 390, height: 844 })
-        const taskTab = drawer.getByRole('tab', { name: '任务', exact: true })
+        const taskTab = drawer.getByRole('tab', { name: taskLabel, exact: true })
         await taskTab.click()
         await drawer.getByRole('button', { name: '全部任务', exact: true }).click()
         await drawer.getByText('TASK-0100', { exact: true }).waitFor()
@@ -1430,19 +1441,19 @@ data: {
         await nextTask.scrollIntoViewIfNeeded()
         const appendedTop = await scroll.evaluate((node) => node.scrollTop)
         assert(appendedTop > 0)
-        await drawer.getByRole('tab', { name: '生产', exact: true }).click()
+        await drawer.getByRole('tab', { name: productionTab, exact: true }).click()
         await taskTab.click()
         await nextTask.waitFor()
         await page.waitForFunction((top) => Math.abs(document.querySelector('.erp-progress-drawer--mobile .erp-progress-detail-scroll').scrollTop - top) <= 1, appendedTop)
         assert.equal(page.url(), progressDetailURL)
 
         await drawer
-          .getByRole('tab', { name: '生产', exact: true })
+          .getByRole('tab', { name: productionTab, exact: true })
           .click()
-        await drawer.getByRole('region', { name: '生产执行记录', exact: true }).getByRole('tabpanel').waitFor()
+        await drawer.getByRole('region', { name: productionOnly ? '生产执行记录' : '阶段进度', exact: true }).waitFor()
         await drawer
           .locator('.mobile-task-flow-header')
-          .getByRole('button', { name: '返回进度看板', exact: true })
+          .getByRole('button', { name: '返回交付进度', exact: true })
           .click()
         await drawer.waitFor({ state: 'hidden' })
         longDetail = false
@@ -1452,11 +1463,11 @@ data: {
             exact: true,
           })
           .click()
-        await drawer.getByRole('tab', { name: '任务', selected: true }).waitFor()
-        await drawer.locator('.mobile-task-flow-header').getByRole('button', { name: '返回进度看板' }).click()
+        await drawer.getByRole('tab', { name: taskLabel, selected: true }).waitFor()
+        await drawer.locator('.mobile-task-flow-header').getByRole('button', { name: '返回交付进度' }).click()
         await drawer.waitFor({ state: 'hidden' })
         await openFirstProgress()
-        await drawer.getByRole('tab', { name: '生产', exact: true }).click()
+        await drawer.getByRole('tab', { name: productionTab, exact: true }).click()
         if (role !== 'pmc') {
           const productionEntry = drawer.getByRole('button', { name: '生产单 MO-0010', exact: true })
           const beforeURL = page.url()
@@ -1482,7 +1493,8 @@ data: {
           assert.equal(await productionEntry.getAttribute('aria-expanded'), 'false')
           assert(await productionEntry.evaluate((node) => node === document.activeElement))
         }
-        await execution.getByRole('tab', { name: '生产单 1', selected: true }).waitFor()
+        if (productionOnly) await execution.getByRole('tab', { name: '生产单 1', selected: true }).waitFor()
+        else await drawer.getByRole('tab', { name: overviewTab, selected: true }).waitFor()
         await page.goBack()
         await drawer.waitFor({ state: 'hidden' })
         if (role === 'boss') {
@@ -1507,12 +1519,13 @@ data: {
           0
         )
         await drawer
-          .getByRole('tab', { name: '生产', exact: true })
+          .getByRole('tab', { name: productionTab, exact: true })
           .click()
-        assert.deepEqual(await groups.allTextContents(), ['生产单 0', '工序批次 0', '领料 0'])
+        if (productionOnly) assert.deepEqual(await groups.allTextContents(), ['生产单 0', '工序批次 0', '领料 0'])
+        else assert.deepEqual(await drawer.locator('.erp-progress-detail-tabs [role="tab"]').allTextContents(), overviewGeometry.tabs)
         await drawer
           .locator('.mobile-task-flow-header')
-          .getByRole('button', { name: '返回进度看板', exact: true })
+          .getByRole('button', { name: '返回交付进度', exact: true })
           .click()
         await drawer.waitFor({ state: 'hidden' })
         sparseDetail = false
@@ -1688,7 +1701,7 @@ data: {
         await filterPanel.getByText('未结束', { exact: true }).click()
         await page.setViewportSize({ width: 390, height: 844 })
         assert.equal(
-          await filterPanel.getByRole('textbox', { name: '处理人或业务负责人' }).count(),
+          await filterPanel.getByRole('textbox', { name: '办理人或业务负责人' }).count(),
           0,
           '手机进度只保留一个主搜索，负责人包含在主搜索中'
         )
@@ -1882,18 +1895,19 @@ data: {
             path: path.join(outputDir, `mobile-progress-${role}-action.png`),
           })
           await action.getByRole('button', { name: '解除任务阻塞', exact: true }).click()
-          const collaboration=page.getByRole('dialog',{name:'解除任务阻塞',exact:true})
-          await collaboration.getByRole('textbox',{name:'处理说明（选填）'}).fill('模拟核验：交期已确认，恢复协同处理。')
-          const posted=page.waitForResponse(res=>res.url().endsWith('/rpc/workflow') &&
-            res.request().postDataJSON()?.method==='resume_task_action')
-          await collaboration.getByRole('button',{name:'解除阻塞',exact:true}).click()
-          const resumed=(await (await posted).json()).result
-          assert.equal(resumed.code,0)
-          assert.equal(resumed.data.task.task_status_key,'ready')
-          const outcome=page.getByTestId('workflow-task-action-receipt').filter({visible:true})
-          await outcome.waitFor({timeout:6000}).catch(async err=>{throw new Error(err.message+' '+(await page.locator('body').innerText()).slice(-1400))})
-          await page.screenshot({path:path.join(outputDir,`mobile-progress-${role}-receipt.png`)})
-          await page.getByRole('dialog').filter({has:outcome}).getByRole('button',{name:'关闭',exact:true}).last().click()
+          const collaboration = page.getByRole('dialog', { name: '解除任务阻塞', exact: true })
+          await collaboration.getByRole('textbox', { name: '处理说明（选填）' }).fill('模拟核验：交期已确认，恢复协同处理。')
+          const posted = page.waitForResponse((res) => res.url().endsWith('/rpc/workflow') &&
+            res.request().postDataJSON()?.method === 'resume_task_action')
+          await collaboration.getByRole('button', { name: '解除阻塞', exact: true }).click()
+          const resumed = (await (await posted).json()).result
+          assert.equal(resumed.code, 0)
+          assert.equal(resumed.data.task.task_status_key, 'ready')
+          const outcome = page.getByTestId('workflow-task-action-receipt').filter({ visible: true })
+          await outcome.waitFor({ timeout: 6000 }).catch(async (err) => { throw new Error(`${err.message} ${(await page.locator('body').innerText()).slice(-1400)}`) })
+          await page.screenshot({ path: path.join(outputDir, `mobile-progress-${role}-receipt.png`) })
+          await page.getByRole('dialog').filter({ has: outcome }).getByRole('button', { name: '关闭', exact: true }).last()
+.click()
           await page.goBack()
           await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回关联任务', exact: true }).click()
           await drawer.waitFor()
@@ -1960,6 +1974,7 @@ data: {
       })
     },
     verify: async (page) => {
+      await page.getByTestId('mobile-role-nav-progress').tap()
       const panel = page.getByTestId('mobile-progress-panel')
       await panel.getByText('冬日企鹅毛绒公仔', { exact: true }).waitFor({ timeout: 10000 })
       await waitForFiniteAnimations(page)
@@ -1985,7 +2000,7 @@ data: {
       await page.screenshot({ path: path.join(outputDir, 'orders-mobile.png'), animations: 'disabled' })
       assert.equal(summaryLayout.length, 6)
       assert(summaryLayout.every(({ height, reason, aligned, gaps }) =>
-        aligned && height - reason <= 210 && gaps[0] === 8 && gaps[1] === 4
+        aligned && height - reason <= 210 && gaps[0] === 4 && gaps[1] === 4
       ), JSON.stringify(summaryLayout))
       assert(summaryLayout.slice(0, 3).every(({ visible }) => visible), '首屏完整呈现受阻、常规、多项三种双栏卡片')
       await page.getByTestId('mobile-role-nav-workbench').click()
@@ -1997,7 +2012,7 @@ data: {
       await input.fill('无匹配模拟单号')
       await input.press('Enter')
       await home.getByText('暂无符合条件的记录').waitFor({ timeout: 6000 })
-      await navigation.getByRole('tab', { name: '材料汇总' }).click()
+      await navigation.getByRole('tab', { name: '材料核对' }).click()
       await home.getByRole('button', { name: '重试' }).click({ timeout: 6000 })
       await home.getByText('米白短毛绒', { exact: false }).first().waitFor({ timeout: 6000 })
       assert.equal(await home.getByRole('button', { name: '同意' }).count(), 0)
@@ -2055,7 +2070,7 @@ owner_role_key: 'warehouse',
       await page.getByTestId('mobile-role-nav-progress').click()
       const tabs = panel.getByRole('tablist', { name: '进度视图' })
       await tabs.waitFor()
-      assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['订单交付', '生产执行'])
+      assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['订单交付', '生产进度'])
       const checkViews = async () => {
         assert.equal(await panel.getByRole('tab', { name: '经营统计' }).count(), 0)
         assert.equal(await panel.locator('.erp-statistics-results').count(), 0)
@@ -2063,7 +2078,7 @@ owner_role_key: 'warehouse',
       }
       await panel.getByRole('button', { name: '查看 SO-0001 进度', exact: true }).waitFor()
       await checkViews()
-      await tabs.getByRole('tab', { name: '生产执行' }).click()
+      await tabs.getByRole('tab', { name: '生产进度' }).click()
       await panel.getByRole('button', { name: '查看 MO-0001 进度', exact: true }).waitFor()
       await checkViews()
       await page.evaluate(() => {
@@ -2096,12 +2111,13 @@ owner_role_key: 'warehouse',
     ...scenarios.find((scenario) => scenario.name === 'mobile-progress-boss'),
     name: 'mobile-progress-top-search',
     verify: async (page) => {
+      await page.getByTestId('mobile-role-nav-progress').tap()
       const panel = page.getByTestId('mobile-progress-panel')
       const scroll = panel.locator('.mobile-progress-scroll')
       const search = page.getByRole('region', { name: '顶栏搜索', exact: true })
       const input = search.getByRole('searchbox', { name: '搜索进度', exact: true })
       await panel.getByRole('button', { name: '查看 SO-0001 进度', exact: true }).waitFor()
-      for (const [view, prefix] of [['订单交付', 'SO'], ['生产执行', 'MO']]) {
+      for (const [view, prefix] of [['订单交付', 'SO'], ['生产进度', 'MO']]) {
         await panel.getByRole('tab', { name: view, exact: true }).click()
         await panel.getByRole('button', { name: `查看 ${prefix}-0001 进度`, exact: true }).waitFor()
         const top = await scroll.evaluate((node) => {
@@ -2121,7 +2137,7 @@ owner_role_key: 'warehouse',
         await matchedNumber.waitFor()
         assert.equal(await results.locator('.mobile-progress-card').count(), 1)
         await clickTaskCardContent(results.locator('.mobile-progress-card-selection'), results.locator('.erp-progress-identity strong').first())
-        const back = page.locator('.erp-progress-drawer .mobile-task-flow-header').getByRole('button', { name: '返回进度看板', exact: true })
+        const back = page.locator('.erp-progress-drawer .mobile-task-flow-header').getByRole('button', { name: '返回交付进度', exact: true })
         await back.click()
         await matchedNumber.waitFor()
         if (prefix === 'SO') {
@@ -2183,8 +2199,9 @@ owner_role_key: 'warehouse',
           const links = page.locator('.erp-progress-drawer--mobile')
           await links.getByRole('tab', { name: '任务', selected: true }).waitFor()
           await links.getByRole('button', { name: '打开任务详情 TASK-0100', exact: true }).click()
+          await returnFromMobileTaskAction(page)
           await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回关联任务', exact: true }).click()
-          await links.locator('.mobile-task-flow-header').getByRole('button', { name: '返回进度看板', exact: true }).click()
+          await links.locator('.mobile-task-flow-header').getByRole('button', { name: '返回交付进度', exact: true }).click()
           await related.waitFor()
           assert.equal(await input.inputValue(), '还没提交的订单号')
           await results.getByRole('status').getByText('“SO-”', { exact: true }).waitFor()
@@ -2276,8 +2293,9 @@ owner_role_key: 'warehouse',
     ...scenarios.find((scenario) => scenario.name === 'mobile-progress-pmc'),
     name: 'mobile-progress-status-counts',
     verify: async (page) => {
+      await page.getByTestId('mobile-role-nav-progress').tap()
       const panel = page.getByTestId('mobile-progress-panel')
-      await panel.getByRole('tab', { name: '生产执行', exact: true }).click()
+      await panel.getByRole('tab', { name: '生产进度', exact: true }).click()
       await panel.getByRole('button', { name: '查看 MO-0001 进度', exact: true }).waitFor()
       await panel.getByRole('button', { name: '筛选进度', exact: true }).click()
       const filters = page.getByRole('dialog', { name: '筛选进度', exact: true })

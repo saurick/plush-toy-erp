@@ -2,7 +2,6 @@ import React from 'react'
 import { Space, Typography } from 'antd'
 import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import { statusTagColors } from '../../utils/businessStatusTone.mjs'
-import { QualityInspectionStatus } from '../../../common/consts/statuses.generated.mjs'
 import ProductIdentity from '../master-data/ProductIdentity.jsx'
 import { inspectionGroupLabels } from './qualityInspectionGroups.mjs'
 import { QUALITY_RESULT_OPTIONS } from './qualityInspectionResultOptions.mjs'
@@ -15,7 +14,12 @@ import { businessSubjectLabel, referenceLabel, inventoryLotStatusLabel, productR
 import { getTaskOverviewProducts } from '../../utils/workflowTaskIdentity.mjs'
 
 const { Text } = Typography
-const inspectionSubjectTitle = `产品 / 材料 / ${businessSubjectLabel('WIP')}`
+function inspectionSubjectTitle(group) {
+  if (group === 'INCOMING') return '来料材料'
+  if (group === 'PROCESS') return businessSubjectLabel('WIP')
+  if (group === 'FINAL' || group === 'FINISHED_GOODS') return '产品'
+  return '检验对象'
+}
 
 export const QUALITY_INSPECTIONS_MODULE_KEY = 'quality-inspections'
 
@@ -75,21 +79,6 @@ function qualityResultTag(result) {
   )
 }
 
-export function qualityInspectionListStatusText(record, { emptyText = '-' } = {}) {
-  if (record?.superseded_at) return `已替代 · ${QUALITY_RESULT_LABELS[record?.result] || QUALITY_STATUS_LABELS[record?.status] || '原记录'}`
-  if (record?.status === QualityInspectionStatus.PASSED) {
-    return QUALITY_RESULT_LABELS[record?.result] || '判定待核对'
-  }
-  return QUALITY_STATUS_LABELS[record?.status] || (record?.status ? '质检状态' : emptyText)
-}
-
-function qualityInspectionListStatusTag(_value, record) {
-  const color = record?.superseded_at ? 'default' : record?.status === QualityInspectionStatus.PASSED
-    ? QUALITY_RESULT_COLORS[record?.result]
-    : QUALITY_STATUS_COLORS[record?.status]
-  return <BusinessStatusTag color={color || 'default'}>{qualityInspectionListStatusText(record)}</BusinessStatusTag>
-}
-
 function renderStackCell(primary, secondaryItems = []) {
   const secondary = secondaryItems
     .map((item) => String(item || '').trim())
@@ -137,11 +126,9 @@ export function isProductionStageQualityInspection(record) {
 }
 
 function productionWipProductLabel(record, options) {
-  const code = visibleBusinessText(record?.product_code, options)
-  return [
-    options?.overviewNumbers?.has(code) ? '' : code,
-    visibleBusinessText(record?.product_name, options),
-  ].filter(Boolean).join(' / ')
+  const code = String(record?.product_code ?? '').trim()
+  const name = String(record?.product_name ?? '').trim()
+  return visibleBusinessText([options?.overviewNumbers?.has(code) ? '' : code, name].filter(Boolean).join(' '), options)
 }
 
 function productionWipSourceParts(record, options) {
@@ -152,16 +139,20 @@ function productionWipSourceParts(record, options) {
   ].filter(([, value]) => value).map(([label, value]) => `${label}：${value}`)
 }
 
-function productionWipSubjectParts(record, options) {
-  const quantity = visibleBusinessText(record?.batch_quantity, options)
-  return [
-    productionWipProductLabel(record, options),
-    quantity && `批次数量：${quantity}`,
-  ]
+function productionWipDetails(record) {
+  const quantity = visibleBusinessText(record?.batch_quantity, { emptyText: '' })
+  return quantity ? [`批次数量：${quantity}`] : []
 }
 
-function productionWipBatchLabel(record, options) {
-  return visibleBusinessText(record?.wip_batch_no, options)
+function productionWipBatchNumber(record) {
+  return record?.wip_batch_no
+}
+
+export function inspectionBatchNumber(record, lotNumbers, emptyText = '') {
+  const number = isProductionStageQualityInspection(record)
+    ? productionWipBatchNumber(record)
+    : record?.lot_no ?? lotNumbers?.get(Number(record?.inventory_lot_id))
+  return visibleBusinessText(number, { emptyText })
 }
 
 function qualityDefectRateText(record, options) {
@@ -233,33 +224,17 @@ function subjectLabel(record, materialOptions, productOptions, options) {
   return options?.emptyText ?? '-'
 }
 
-function subjectParts(
-  record,
-  materialOptions,
-  productOptions,
-  warehouseOptions,
-  options
-) {
-  if (isProductionStageQualityInspection(record)) {
-    return productionWipSubjectParts(record, options)
-  }
-  return [
-    subjectLabel(record, materialOptions, productOptions, options),
-    referenceLabel(warehouseOptions, record?.warehouse_id, '仓库', options),
-    record?.original_lot_status
-      ? `原批次状态 ${lotStatusText(record.original_lot_status)}`
-      : '',
-  ]
-}
-
 export function buildQualityInspectionExportColumns({
   allPurchaseReceiptItemOptions = [],
-  inventoryLotOptions = [],
+  activeGroup,
+  lotNumbers,
   materialOptions = [],
   productOptions = [],
   purchaseReceiptOptions = [],
   warehouseOptions = [],
 }) {
+  const subjectTitle = inspectionSubjectTitle(activeGroup)
+  const batchNumber = (record) => inspectionBatchNumber(record, lotNumbers)
   return [
     {
       title: '质检单号',
@@ -311,8 +286,8 @@ export function buildQualityInspectionExportColumns({
     },
     {
       align: 'left',
-      title: inspectionSubjectTitle,
-      exportTitle: inspectionSubjectTitle,
+      title: subjectTitle,
+      exportTitle: subjectTitle,
       dataIndex: 'subject_type',
       width: 220,
       exportValue: (record) =>
@@ -337,16 +312,11 @@ export function buildQualityInspectionExportColumns({
       title: '批次',
       exportTitle: '批次',
       dataIndex: 'inventory_lot_id',
-      width: 150,
-      sortType: 'number',
-      render: (value, record) =>
-        isProductionStageQualityInspection(record)
-          ? '—'
-          : referenceLabel(inventoryLotOptions, value, '批次'),
-      exportValue: (record) =>
-        isProductionStageQualityInspection(record)
-          ? ''
-          : referenceLabel(inventoryLotOptions, record?.inventory_lot_id, '批次', { emptyText: '' }),
+      width: 170,
+      sortType: 'text',
+      sortValue: batchNumber,
+      render: (_value, record) => batchNumber(record) || '—',
+      exportValue: batchNumber,
     },
     {
       title: '原批次状态',
@@ -402,14 +372,15 @@ export function buildQualityInspectionExportColumns({
   ]
 }
 
-export function buildQualityInspectionDataColumns({
-  allPurchaseReceiptItemOptions = [],
-  inventoryLotOptions = [],
-  materialOptions = [],
-  productOptions = [],
-  purchaseReceiptOptions = [],
-  warehouseOptions = [],
-}) {
+export function buildQualityInspectionDataColumns(options) {
+  const {
+    activeGroup,
+    allPurchaseReceiptItemOptions = [],
+    materialOptions = [],
+    productOptions = [],
+    purchaseReceiptOptions = [],
+  } = options
+  const fields = Object.fromEntries(buildQualityInspectionExportColumns(options).map((column) => [column.dataIndex, column]))
   const renderSubject = (record, overviewTask) => {
     const productID = isProductionStageQualityInspection(record)
       ? record.product_id
@@ -417,13 +388,8 @@ export function buildQualityInspectionDataColumns({
         ? record.subject_id
         : 0
     const overview = getTaskOverviewProducts(overviewTask, 'quality_inspection', record.id).get(productID)
-    const [subject, ...secondary] = subjectParts(
-      record,
-      materialOptions,
-      productOptions,
-      warehouseOptions,
-      { overviewNumbers: overview?.numbers }
-    )
+    const subject = subjectLabel(record, materialOptions, productOptions, { overviewNumbers: overview?.numbers })
+    const secondary = isProductionStageQualityInspection(record) ? productionWipDetails(record) : []
     return productID ? (
       <ProductIdentity productId={productID} name={subject}>
         {renderStackCell(subject, secondary)}
@@ -442,34 +408,13 @@ export function buildQualityInspectionDataColumns({
       detailCopyable: true,
       width: 170,
     },
+    { ...fields.status, defaultPriority: 20, sortValue: fields.status.exportValue },
+    { ...fields.result, defaultPriority: 25, sortValue: fields.result.exportValue },
+    { ...fields.superseded_at, defaultPriority: 30, width: 120, sortValue: fields.superseded_at.exportValue },
+    { ...fields.defect_rate_percent, defaultPriority: 60 },
     {
-      defaultPriority: 20,
-      title: '状态 / 判定',
-      exportTitle: '状态 / 判定',
-      dataIndex: 'status',
-      width: 130,
-      sortValue: qualityInspectionListStatusText,
-      exportValue: (record) => qualityInspectionListStatusText(record, { emptyText: '' }),
-      render: qualityInspectionListStatusTag,
-    },
-    {
-      align: 'right',
-      defaultPriority: 60,
-      title: '估算不良比例',
-      exportTitle: '估算不良比例',
-      dataIndex: 'defect_rate_percent',
-      width: 140,
-      sortable: false,
-      exportValue: (record) => qualityDefectRateText(record, { emptyText: '' }),
-      render: (_value, record) => qualityDefectRateText(record),
-    },
-    {
-      align: 'left',
+      ...fields.inspection_type,
       defaultPriority: 50,
-      title: '检验来源',
-      exportTitle: '检验来源',
-      dataIndex: 'inspection_type',
-      width: 240,
       widthGrow: 1,
       copyable: {
         resolveValue: (_value, record) => sourceParts(record, purchaseReceiptOptions, allPurchaseReceiptItemOptions, { emptyText: '' }),
@@ -484,93 +429,46 @@ export function buildQualityInspectionDataColumns({
             allPurchaseReceiptItemOptions
           )
         ),
-      exportValue: (record) =>
-        [
-          inspectionTypeLabel(record),
-          ...sourceParts(record, purchaseReceiptOptions, allPurchaseReceiptItemOptions, { emptyText: '' }),
-        ].filter(Boolean).join(' '),
     },
     {
-      align: 'left',
+      ...fields.subject_type,
       defaultPriority: 40,
-      title: inspectionSubjectTitle,
-      exportTitle: inspectionSubjectTitle,
-      dataIndex: 'subject_type',
+      sortType: 'text',
+      sortValue: fields.subject_type.exportValue,
       width: 260,
       widthGrow: 2,
       className: 'erp-product-identity-cell',
       render: (_value, record) => renderSubject(record),
-      detailLabel: (record) => businessSubjectLabel(qualityInspectionSubjectType(record), '检验对象'),
+      detailLabel: (record) => activeGroup && !['ALL', 'OUTSOURCING_RETURN'].includes(activeGroup)
+        ? fields.subject_type.title
+        : businessSubjectLabel(qualityInspectionSubjectType(record), '检验对象'),
       detailValue: renderSubject,
       taskDetailValue: (record, _task, overviewTask) => renderSubject(record, overviewTask),
-      exportValue: (record) =>
-        subjectParts(record, materialOptions, productOptions, warehouseOptions, { emptyText: '' })
-          .filter(Boolean)
-          .join(' '),
     },
     {
+      ...fields.inspected_at,
+      title: '检验日期',
+      exportTitle: '检验日期',
       align: 'left',
       defaultPriority: 70,
-      title: '检验日期',
-      dataIndex: 'inspected_at',
       width: 128,
-      sortType: 'date',
       render: (value) => formatUnixDate(value, { emptyText: '—' }),
-      exportValue: (record) => formatUnixDate(record?.inspected_at, { emptyText: '' }),
     },
+    fields.decision_note,
+    { ...fields.warehouse_id, defaultHidden: true, sortType: 'text', sortValue: fields.warehouse_id.exportValue },
     {
-      align: 'left',
-      title: '判定备注',
-      exportTitle: '判定备注',
-      dataIndex: 'decision_note',
-      width: 220,
-      render: (_value, record) => qualityRemarkText(record),
-      exportValue: (record) => qualityRemarkText(record, { emptyText: '' }),
+      ...fields.inventory_lot_id,
+      defaultPriority: 45,
+      copyable: { label: '批次号', resolveValue: (_value, record) => fields.inventory_lot_id.exportValue(record) },
+      detailCopyable: true,
     },
-    ...buildQualityInspectionExportColumns({
-      allPurchaseReceiptItemOptions,
-      inventoryLotOptions,
-      materialOptions,
-      productOptions,
-      purchaseReceiptOptions,
-      warehouseOptions,
-    })
-      .filter((column) =>
-        [
-          'warehouse_id',
-          'inventory_lot_id',
-          'original_lot_status',
-          'inspector_id',
-        ].includes(column.dataIndex)
-      )
-      .map((column) => {
-        if (column.dataIndex === 'inventory_lot_id') {
-          const batchLabel = (record, options) =>
-            isProductionStageQualityInspection(record)
-              ? productionWipBatchLabel(record, options)
-              : referenceLabel(inventoryLotOptions, record?.inventory_lot_id, '批次', options)
-          return {
-            ...column,
-            defaultPriority: 45,
-            copyable: { label: '批次号', resolveValue: (_value, record) => batchLabel(record, { emptyText: '' }) },
-            detailCopyable: true,
-            width: 170,
-            sortType: 'text',
-            sortValue: (record) => batchLabel(record, { emptyText: '' }),
-            render: (_value, record) => batchLabel(record, { emptyText: '—' }),
-            exportValue: (record) => batchLabel(record, { emptyText: '' }),
-          }
-        }
-        if (column.dataIndex === 'inspector_id') {
-          return {
-            ...column,
-            defaultPriority: 80,
-            width: 120,
-            sortType: 'text',
-            sortValue: (record) => qualityInspectorText(record, { emptyText: '' }),
-          }
-        }
-        return { ...column, defaultHidden: true, detailHidden: true }
-      }),
+    { ...fields.original_lot_status, defaultHidden: true, sortValue: fields.original_lot_status.exportValue },
+    {
+      ...fields.inspector_id,
+      defaultPriority: 80,
+      width: 120,
+      sortType: 'text',
+      sortValue: fields.inspector_id.exportValue,
+    },
   ])
 }

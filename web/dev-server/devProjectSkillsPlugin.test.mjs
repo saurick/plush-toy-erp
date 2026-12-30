@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -233,6 +234,32 @@ test('read failures return a stable message without internal paths', async () =>
   const response = await run()
   assert.equal(response.status, 503)
   assert(!JSON.stringify(response).includes('/private/path'))
+})
+
+test('Skill 文件增改删只通知快照失效，忽略相邻目录并在服务关闭时解除监听', (t) => {
+  const { root } = fixture(t)
+  const directory = path.join(root, '.agents/skills')
+  const watcher = new EventEmitter()
+  const httpServer = new EventEmitter()
+  const watched = []
+  const messages = []
+  watcher.add = (file) => watched.push(file)
+  createDevProjectSkillsPlugin({ projectRoot: root }).configureServer({
+    watcher, httpServer,
+    ws: { send: (message) => messages.push(message) },
+    middlewares: { use() {} },
+  })
+  assert.deepEqual(watched, [directory])
+  watcher.emit('all', 'change', path.join(root, '.agents/skills-other/SKILL.md'))
+  watcher.emit('all', 'change', path.join(root, 'AGENTS.md'))
+  watcher.emit('all', 'addDir', path.join(directory, 'plush-three'))
+  assert.equal(messages.length, 0)
+  watcher.emit('all', 'add', path.join(directory, 'plush-one/agents/openai.yaml'))
+  watcher.emit('all', 'change', path.join(directory, 'plush-one/SKILL.md'))
+  watcher.emit('all', 'unlink', path.join(directory, 'README.md'))
+  assert.deepEqual(messages, Array(3).fill({ type: 'custom', event: 'plush:project-skills-update' }))
+  httpServer.emit('close')
+  assert.equal(watcher.listenerCount('all'), 0)
 })
 
 test('dev middleware hot-loads updated parser modules through Vite ssrLoadModule', async (t) => {

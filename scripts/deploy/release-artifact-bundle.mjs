@@ -6,7 +6,6 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -18,12 +17,12 @@ import process from "node:process";
 import { spawn, spawnSync } from "node:child_process";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { fileURLToPath } from "node:url";
 
 import { sha256File } from "../lib/file-digest.mjs";
 import { runSourceArchiveReleaseCheck } from "./source-archive-release-check.mjs";
 import { printTemplateCatalog } from "../../web/src/erp/config/printTemplates.mjs";
 import { isNamespacedPackageKey } from "../qa/customer-package-lint.mjs";
+import { isMainModule } from "../lib/cli.mjs";
 
 const SCHEMA_VERSION = "plush-release-artifact/v1";
 const CUSTOMER_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -1268,18 +1267,7 @@ migration sequence and customer-config source fingerprints, and fails on populat
 sensitive image metadata. It does not push images, contact 133, deploy, migrate a
 target, or prove remote CI/UAT. Existing output directories are never overwritten.`;
 
-function isMainModule() {
-  try {
-    return (
-      realpathSync(fileURLToPath(import.meta.url)) ===
-      realpathSync(process.argv[1])
-    );
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   try {
     const options = parseReleaseArtifactArgs(process.argv.slice(2));
     if (options.help) {

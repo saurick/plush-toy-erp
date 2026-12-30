@@ -14,6 +14,7 @@ export default function BusinessActionRelations({
   selectedKey,
   onSelect,
   allowClear = false,
+  showGraph = true,
   listedRoles,
   readingViewportRef,
   initialReadingViewport,
@@ -60,7 +61,7 @@ export default function BusinessActionRelations({
       headingLevel={4}
     >
       {selector && <WorkbenchToolbar>{selector}</WorkbenchToolbar>}
-      <BusinessFlowDiagram
+      {showGraph && <BusinessFlowDiagram
         notation="lineage"
         key={action.key}
         relationships
@@ -68,7 +69,7 @@ export default function BusinessActionRelations({
         readingViewportRef={readingViewportRef}
         initialReadingViewport={initialReadingViewport}
         label={`${action.label}动作上下游关系图`}
-      />
+      />}
       <WorkbenchFacts
         layout="rows"
         items={[

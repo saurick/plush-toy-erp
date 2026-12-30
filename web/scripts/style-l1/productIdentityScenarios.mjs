@@ -58,7 +58,7 @@ function createBOMProductListScenarios({ customerRuntimeEffectiveSession, output
         id: 51 - index,
         product_id: index === 50 ? 4 : index === 2 ? 3 : index === 1 ? 2 : 1,
         version: `BOM-VIEW-${51 - index}`,
-        source_order_no: index === 0 ? 'YS9-XD-150' : '',
+        source_order_no: index === 0 ? 'YS10-XD-150' : '',
         status: 'DRAFT',
       }))
       page.bomProductProbe = { products, requests: [], details: 0, fail: mode === 'retry' }
@@ -103,7 +103,7 @@ function createBOMProductListScenarios({ customerRuntimeEffectiveSession, output
         const missingProduct = rows.filter({ hasText: 'BOM-VIEW-49' })
         assert.equal(await missingProduct.getByRole('button', { name: '复制产品编号', exact: true }).count(), 0)
         assert.equal(await missingProduct.getByRole('button', { name: '复制来源订单号', exact: true }).count(), 0)
-        const fields = [['产品编号', 'BOM-P-001'], ['物料清单（BOM）版本', 'BOM-VIEW-51'], ['来源订单号', 'YS9-XD-150']]
+        const fields = [['产品编号', 'BOM-P-001'], ['物料清单（BOM）版本', 'BOM-VIEW-51'], ['来源订单号', 'YS10-XD-150']]
         for (const [label, value] of fields) {
           const button = first.getByRole('button', { name: `复制${label}`, exact: true })
           const spacing = await button.evaluate((node) => {

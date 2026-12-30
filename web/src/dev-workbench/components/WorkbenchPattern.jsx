@@ -89,7 +89,7 @@ function observeGroupRow(row, boundary = '*') {
 export function WorkbenchGroups({ as: Element = 'div', children, ...props }) {
   const row = useRef(null)
   useLayoutEffect(() => {
-    if (!row.current.closest('[data-workbench-area="operations"]')) return
+    if (!row.current.closest('[data-workbench-area="operations"], [data-demo-workbench-area="operations"]')) return
     return observeGroupRow(row.current)
   }, [children])
   return <Element {...props} ref={row} data-workbench-groups="">{children}</Element>

@@ -53,7 +53,7 @@ func invoiceCheckResult(check *biz.PurchaseInvoiceCheck) *v1.JsonrpcResult {
 	c := check.Comparison
 	lines := make([]any, 0, len(c.Lines))
 	for _, line := range c.Lines {
-		lines = append(lines, map[string]any{"receipt_item_id": line.ReceiptItemID, "order_no": line.OrderNo, "line_no": line.LineNo, "material": line.Material, "unit": line.Unit, "ordered": line.Ordered.String(), "received": line.Received.String(), "order_price": optionalDecimalString(line.OrderPrice), "receipt_price": optionalDecimalString(line.ReceiptPrice), "invoiced": line.Invoiced.String(), "invoice_amount": line.InvoiceAmount.String(), "differences": invoiceCheckMessages(line.Differences)})
+		lines = append(lines, map[string]any{"receipt_item_id": line.ReceiptItemID, "order_no": line.OrderNo, "line_no": line.LineNo, "material": line.Material, "unit": line.Unit, "ordered": line.Ordered.String(), "received": line.Received.String(), "order_price": optionalDecimalString(line.OrderPrice), "receipt_price": optionalDecimalString(line.ReceiptPrice), "invoiced": line.Invoiced.String(), "invoice_amount": line.InvoiceAmount.String(), "differences": toAnySliceString(line.Differences)})
 	}
 	entries := []any{}
 	supplier, currency := "", ""
@@ -63,12 +63,5 @@ func invoiceCheckResult(check *biz.PurchaseInvoiceCheck) *v1.JsonrpcResult {
 			entries = append(entries, map[string]any{"receipt_item_id": part.ReceiptItemID, "invoice_no": part.InvoiceNo, "quantity": part.Quantity.String(), "unit_price": part.UnitPrice.String(), "amount": part.Amount.String()})
 		}
 	}
-	return okData(map[string]any{"revision": check.Revision, "created_at": check.CreatedAt, "created_by": check.CreatedBy, "receipt_no": c.ReceiptNo, "supplier_name": c.SupplierName, "currency": c.Currency, "invoice_supplier": supplier, "invoice_currency": currency, "items": entries, "lines": lines, "differences": invoiceCheckMessages(c.Differences)})
-}
-func invoiceCheckMessages(messages []string) []any {
-	out := make([]any, 0, len(messages))
-	for _, m := range messages {
-		out = append(out, m)
-	}
-	return out
+	return okData(map[string]any{"receipt_id": check.ReceiptID, "revision": check.Revision, "created_at": check.CreatedAt, "created_by": check.CreatedBy, "receipt_no": c.ReceiptNo, "supplier_name": c.SupplierName, "currency": c.Currency, "invoice_supplier": supplier, "invoice_currency": currency, "items": entries, "lines": lines, "differences": toAnySliceString(c.Differences)})
 }

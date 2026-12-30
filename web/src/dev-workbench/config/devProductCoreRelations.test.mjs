@@ -52,7 +52,7 @@ test('需求变更和反向引用沿用同一组台账名称及链路，不推�
 test('关联导航只开放已登记对象和发布记录，不生成通用跨页快捷入口', () => {
   assert(isProductCoreReadingDestination('/__dev/version-center?view=history'))
   for (const url of [
-    '', '/__dev/product-core', '/__dev/status-flows', '/__dev/business-chain-audit',
+    '', '/__dev/product-core', '/__dev/business-rules', '/__dev/business-chain-audit',
     '/__dev/flow-explorer', '/__dev/flow-explorer?chain=unknown',
     '/__dev/flow-explorer?chain=production_exception&new=blank',
     '/__dev/business-chain-audit?chain=all', '/__dev/business-chain-audit?chain=unknown',
@@ -91,15 +91,27 @@ test('验收场景与恢复回执链接只接受登记的链路、步骤和目�
   assert.equal(isProductCoreReadingDestination(`${recovery.replace('yoyoosun', 'unknown')}&target=demo-133`), false)
 })
 
+test('版本与部署、部署拓扑只可查阅指定客户和目标的环境证据', () => {
+  const entry = '/__dev/delivery?view=environments'
+  const target = `${entry}&customer=yoyoosun&target=demo-133`
+  assert(isProductCoreReadingDestination(target))
+  for (const invalid of [
+    entry, `${entry}&customer=yoyoosun`, `${entry}&target=demo-133`,
+    target.replace('demo-133', 'unknown'), target.replace('yoyoosun', 'unknown'),
+    target.replace('environments', 'overview'), `${target}&target=production-133`,
+    `${target}&customer=yoyoosun`, `${target}&action=release`, `${target}#detail`,
+  ]) assert.equal(isProductCoreReadingDestination(invalid), false, invalid)
+})
+
 test('拒绝已移除的任务查询和含账款身份的设计链接', () => {
-  const tracking = '/__dev/status-flows?view=tracking&chain=purchase_to_inventory'
+  const tracking = '/__dev/flow-explorer?view=tracking&chain=purchase_to_inventory'
   assert(!isProductCoreReadingDestination(tracking))
-  assert(!isProductCoreReadingDestination('/__dev/status-flows?view=tracking'))
+  assert(!isProductCoreReadingDestination('/__dev/flow-explorer?view=tracking'))
   assert(!isProductCoreReadingDestination(`${tracking}&node=purchase_receipt`))
   assert(!isProductCoreReadingDestination(`${tracking}&node=sales_order`))
-  assert(!isProductCoreReadingDestination('/__dev/status-flows?view=tracking&node=purchase_receipt'))
+  assert(!isProductCoreReadingDestination('/__dev/flow-explorer?view=tracking&node=purchase_receipt'))
   assert(isProductCoreReadingDestination('/__dev/business-rules?view=finance_records'))
   assert(!isProductCoreReadingDestination('/__dev/business-rules?view=finance_records&finance_fact_id=9'))
   assert.equal(isProductCoreReadingDestination(`${tracking}&task_id=17`), false)
-  assert.equal(isProductCoreReadingDestination('/__dev/status-flows?view=tracking&chain=unknown'), false)
+  assert.equal(isProductCoreReadingDestination('/__dev/flow-explorer?view=tracking&chain=unknown'), false)
 })

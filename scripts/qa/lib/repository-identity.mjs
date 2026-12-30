@@ -63,6 +63,14 @@ export function assertRepositoryIdentityEqual(expected, actual) {
   return normalizedExpected;
 }
 
+// Consumers can report the failure category without exposing Git output or paths.
+export class RepositoryIdentityError extends Error {
+  constructor(reason, message) {
+    super(message);
+    this.reason = reason;
+  }
+}
+
 function asBuffer(value) {
   return Buffer.isBuffer(value) ? value : Buffer.from(value || "");
 }
@@ -116,17 +124,22 @@ export function buildRepositoryFingerprint({
 }
 
 async function gitBytes(projectRoot, args, maxBuffer) {
-  const { stdout } = await execFileAsync(
-    "git",
-    ["-c", "diff.autoRefreshIndex=false", ...args],
-    {
-      cwd: projectRoot,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
-      encoding: null,
-      maxBuffer,
-    },
-  );
-  return asBuffer(stdout);
+  try {
+    const { stdout } = await execFileAsync(
+      "git",
+      ["-c", "diff.autoRefreshIndex=false", ...args],
+      {
+        cwd: projectRoot,
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+        encoding: null,
+        maxBuffer,
+      },
+    );
+    return asBuffer(stdout);
+  } catch (error) {
+    const reason = error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? "size_limit" : "git_read";
+    throw new RepositoryIdentityError(reason, "repository Git snapshot is unavailable");
+  }
 }
 
 async function readGitSnapshot(projectRoot, maxBuffer) {
@@ -137,7 +150,7 @@ async function readGitSnapshot(projectRoot, maxBuffer) {
   );
   const commit = commitBytes.toString("utf8").trim();
   if (!/^[a-f0-9]{40,64}$/u.test(commit)) {
-    throw new Error("repository commit is unavailable");
+    throw new RepositoryIdentityError("git_read", "repository commit is unavailable");
   }
   const porcelainBytes = await gitBytes(
     projectRoot,
@@ -174,7 +187,7 @@ function decodeRepositoryPath(pathBytes) {
   try {
     relativePath = utf8Decoder.decode(pathBytes);
   } catch {
-    throw new Error("repository identity found a non-UTF-8 untracked path");
+    throw new RepositoryIdentityError("unsupported_entry", "repository identity found a non-UTF-8 untracked path");
   }
   const segments = relativePath.split("/");
   if (
@@ -182,7 +195,7 @@ function decodeRepositoryPath(pathBytes) {
     path.posix.isAbsolute(relativePath) ||
     segments.some((segment) => !segment || segment === "." || segment === "..")
   ) {
-    throw new Error("repository identity found an unsafe untracked path");
+    throw new RepositoryIdentityError("unsupported_entry", "repository identity found an unsafe untracked path");
   }
   return relativePath;
 }
@@ -207,20 +220,32 @@ function sameStat(left, right) {
   );
 }
 
+function snapshotChanged() {
+  return new RepositoryIdentityError("changed", "repository changed while identity was collected");
+}
+
+// Git already listed this path. A missing entry during collection is a
+// different snapshot, while access failures cannot be treated as drift.
+function untrackedReadFailure(error) {
+  if (error instanceof RepositoryIdentityError) throw error;
+  if (error.code === "ENOENT" || error.code === "ENOTDIR") throw snapshotChanged();
+  throw new RepositoryIdentityError("file_read", "repository untracked file is unavailable");
+}
+
 async function readUntrackedFile(projectRoot, pathBytes, maxFileBytes) {
   const relativePath = decodeRepositoryPath(pathBytes);
   const absolutePath = path.join(projectRoot, ...relativePath.split("/"));
   const before = await lstat(absolutePath, { bigint: true });
   if (before.isSymbolicLink()) {
-    throw new Error("repository identity refuses untracked symbolic links");
+    throw new RepositoryIdentityError("unsupported_entry", "repository identity refuses untracked symbolic links");
   }
   if (!before.isFile()) {
-    throw new Error(
-      "repository identity refuses non-regular untracked entries",
+    throw new RepositoryIdentityError(
+      "unsupported_entry", "repository identity refuses non-regular untracked entries",
     );
   }
   if (before.size > BigInt(maxFileBytes)) {
-    throw new Error("repository identity refuses an oversized untracked file");
+    throw new RepositoryIdentityError("size_limit", "repository identity refuses an oversized untracked file");
   }
 
   const noFollow = constants.O_NOFOLLOW || 0;
@@ -231,12 +256,12 @@ async function readUntrackedFile(projectRoot, pathBytes, maxFileBytes) {
       !opened.isFile() ||
       !sameStat(statIdentity(before), statIdentity(opened))
     ) {
-      throw new Error("repository changed while identity was collected");
+      throw snapshotChanged();
     }
     const content = await handle.readFile();
     const after = await handle.stat({ bigint: true });
     if (!sameStat(statIdentity(opened), statIdentity(after))) {
-      throw new Error("repository changed while identity was collected");
+      throw snapshotChanged();
     }
     return {
       pathBytes: Buffer.from(pathBytes),
@@ -277,11 +302,11 @@ export async function readRepositoryIdentity(
       root,
       pathBytes,
       maxUntrackedFileBytes,
-    );
+    ).catch(untrackedReadFailure);
     untrackedTotalBytes += entry.pathBytes.length + entry.content.length;
     if (untrackedTotalBytes > maxUntrackedTotalBytes) {
-      throw new Error(
-        "repository identity refuses oversized untracked content",
+      throw new RepositoryIdentityError(
+        "size_limit", "repository identity refuses oversized untracked content",
       );
     }
     untrackedEntries.push(entry);
@@ -289,12 +314,12 @@ export async function readRepositoryIdentity(
 
   const second = await readGitSnapshot(root, maxGitOutputBytes);
   if (!sameGitSnapshot(first, second)) {
-    throw new Error("repository changed while identity was collected");
+    throw snapshotChanged();
   }
   for (const entry of untrackedEntries) {
-    const after = await lstat(entry.absolutePath, { bigint: true });
+    const after = await lstat(entry.absolutePath, { bigint: true }).catch(untrackedReadFailure);
     if (!after.isFile() || !sameStat(entry.stat, statIdentity(after))) {
-      throw new Error("repository changed while identity was collected");
+      throw snapshotChanged();
     }
   }
 

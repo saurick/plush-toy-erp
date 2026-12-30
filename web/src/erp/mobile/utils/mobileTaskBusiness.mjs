@@ -25,10 +25,6 @@ const FOLLOWUP_TARGETS = Object.freeze({
   shipment: ['/erp/warehouse/shipments', 'shipment_id'],
 })
 
-export function mobileTaskSupportsPayment(task) {
-  return ['sales_order', 'purchase_order', 'outsourcing_order', 'shipment', 'purchase_receipt'].includes(task?.source_type)
-}
-
 // A task must identify a real source record before its business workspace can
 // mount. Keyword-only links cannot select a different record on the phone.
 export function resolveMobileTaskBusinessEntry(task) {

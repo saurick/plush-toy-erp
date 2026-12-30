@@ -26,7 +26,6 @@ import { PaymentMethodField } from '../PaymentMethodInput.jsx'
 import { DateInput, InheritedDateInput } from '../business-list/BusinessDateInputs.jsx'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 import {
-  unitPrecisionFromOptions,
   unitSuffixTextFromOptions,
 } from '../business-list/FieldWithUnitSuffix.jsx'
 import BusinessLineItemsSummaryValue from '../business-list/BusinessLineItemsSummaryValue.jsx'
@@ -59,7 +58,7 @@ import {
 } from '../../utils/catalogFillRows.mjs'
 import { formatNumeric20Scale6Summary } from '../../utils/numeric20Scale6.mjs'
 import { optionalMoneyRule } from '../../utils/sourceOrderValidation.mjs'
-import { unitQuantityRule } from '../../utils/unitQuantity.mjs'
+import { quantityPrecisionRule } from '../../utils/unitQuantity.mjs'
 import { BusinessLineItemRow, BusinessLineResult } from '../business-list/BusinessLineItemsTable.jsx'
 import { purchaseMaterialMatchesSupplier, purchaseMaterialOption } from '../../utils/purchaseMaterialSupplier.mjs'
 import { canReadReference } from '../../utils/remoteReferences.mjs'
@@ -98,17 +97,6 @@ function sourceDefaultUnitText(unitOptions, unitID) {
   return (
     unitSuffixTextFromOptions(unitOptions, normalizedID, '单位已关联') ||
     '单位已关联'
-  )
-}
-
-function quantityPrecisionRule({ form, fieldName, unitOptions }) {
-  return unitQuantityRule(
-    () =>
-      unitPrecisionFromOptions(
-        unitOptions,
-        form.getFieldValue(['items', fieldName, 'unit_id'])
-      ),
-    { positive: true }
   )
 }
 

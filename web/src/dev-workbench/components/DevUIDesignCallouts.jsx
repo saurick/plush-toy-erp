@@ -1,8 +1,10 @@
 import React, { useId, useLayoutEffect, useRef } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import { designSourceSearch } from '../config/devUIDesignReading.mjs'
 import '../styles/dev-ui-design-callouts.css'
 
 export default function DevUIDesignCallouts({ points, children, selectWholeRegion = false, renderLinks }) {
+  const location = useLocation()
   const [params, setParams] = useSearchParams()
   const root = useRef(null)
   const pendingTarget = useRef(null)
@@ -30,7 +32,7 @@ export default function DevUIDesignCallouts({ points, children, selectWholeRegio
       return
     }
     pendingTarget.current = { destination, focus }
-    const next = new URLSearchParams(window.location.search)
+    const next = new URLSearchParams(designSourceSearch(location))
     if (key === points[0].key) next.delete('point')
     else next.set('point', key)
     setParams(next, { preventScrollReset: true })

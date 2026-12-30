@@ -10,7 +10,7 @@ import { calculateMonthlyCost, formatTrialAmount, MONTHLY_COST_FIELDS, MONTHLY_C
 export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, onApply, onClose }) {
   const controlId = useId()
   const [input, setInput] = useState(trial)
-  const result = calculateMonthlyCost(input)
+  const result = input === trial && trial.savedResult ? trial.savedResult : calculateMonthlyCost(input)
   const amount = formatTrialAmount
   const status = result.ready
     ? `${amount(result.total)} = 在制 ${amount(result.ending)} + 完工 ${amount(result.finished)}`

@@ -8,7 +8,7 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import AppTable from '@/common/components/table/AppTable.jsx'
 import { PermissionLabel } from '@/common/consts/permissions.generated.mjs'
 import { businessChainRoleLabel } from '../../config/devBusinessChainNodeCatalog.mjs'
-import { WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
+import { WorkbenchSection, WorkbenchSurface, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import { Text } from './FlowStateShared.jsx'
@@ -221,6 +221,7 @@ function StateRulesView({
   onSelectState,
   onSelectTransition,
   onOpenView,
+  onOpenNode,
   relatedApprovals = [],
   initialGraphViewport,
   graphViewportRef,
@@ -264,7 +265,7 @@ function StateRulesView({
   const related = useMemo(() => buildDevFlowStateRelatedViews(catalog, flow), [catalog, flow])
   const relatedItems = [
     ...related.facts.map((item) => ({ key: `fact:${item.factKey}`, label: `${item.label} · 事实规则`, view: 'facts', patch: { fact: item.factKey } })),
-    ...related.chains.map((item) => ({ key: item.key, label: `${item.chainLabel} / ${item.nodeLabel}`, view: 'chain', patch: { chain: item.chainKey, node: item.nodeKey } })),
+    ...related.chains.map((item) => ({ key: item.key, label: `${item.chainLabel} / ${item.nodeLabel}`, chain: item.chainKey, node: item.nodeKey })),
   ]
   const selection = state?.label || (flow && transition && getDevFlowStateTransitionPresentation(flow, transition).actionLabel)
   const showRelated = Boolean(flow && relatedItems.length && onOpenView)
@@ -287,6 +288,7 @@ function StateRulesView({
             items: relatedItems.map(({ key, label }) => ({ key, label })),
             onClick: ({ key }) => {
               const item = relatedItems.find((item) => item.key === key)
+              if (item.chain) return onOpenNode(item.chain, item.node)
               onOpenView(item.view, item.patch, { returnFocusLabel: '关联查看' })
             },
           }}
@@ -359,7 +361,11 @@ function StateRulesView({
           ruleAction={ruleAction}
           onSelectRuleAction={onSelectRuleAction}
         />
-      ) : <Empty description="请选择状态对象" />}
+      ) : (
+        <WorkbenchSurface>
+          <Empty description="请选择状态对象" />
+        </WorkbenchSurface>
+      )}
     </div>
   )
 }

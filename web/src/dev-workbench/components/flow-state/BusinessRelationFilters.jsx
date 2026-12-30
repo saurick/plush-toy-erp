@@ -44,13 +44,26 @@ export function BusinessChainRoleFilter({ catalog, actions, filters, onChange })
         options={roleOptions}
         onChange={(role) => onChange({ role })}
       />
-      <AppliedRelationFilters
-        keys={activeKeys(filters).filter((key) => key !== 'role')}
-        catalog={catalog}
-        actions={actions}
-        filters={filters}
-        onChange={onChange}
-      />
+      {['machine', 'permission'].map((dimension) => {
+        const values = new Set(actions.flatMap((action) => action[dimension === 'machine' ? 'machineKeys' : 'permissionKeys'] || []))
+        const selected = filters[dimension]
+        if (selected && selected !== 'all') values.add(selected)
+        return (
+          <FixedFilterPicker
+            key={dimension}
+            className="erp-dev-fulfillment-guide__role-select"
+            label={labels[dimension]}
+            emptyLabel={dimension === 'machine' ? '全部对象' : '全部权限'}
+            emptyValue="all"
+            value={selected}
+            options={[...values].map((value) => ({
+              value,
+              label: relationFilterLabel(catalog, actions, dimension, value),
+            }))}
+            onChange={(value) => onChange({ [dimension]: value })}
+          />
+        )
+      })}
     </div>
   )
 }

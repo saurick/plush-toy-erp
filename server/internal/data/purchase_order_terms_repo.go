@@ -119,27 +119,15 @@ func (r *purchaseOrderRepo) CompletePurchaseOrderTerms(ctx context.Context, in *
 			line["previous_unit_price"], line["currency"] = item.UnitPrice, order.Currency
 			line["unit_price"], line["amount"] = input.UnitPrice.String(), amount.String()
 		}
-		if input.ExpectedArrivalDate == nil {
-			update.ClearExpectedArrivalDate()
-		} else {
-			update.SetExpectedArrivalDate(*input.ExpectedArrivalDate)
-		}
+		replaceOptional(input.ExpectedArrivalDate, update.SetExpectedArrivalDate, update.ClearExpectedArrivalDate)
 		if _, err := update.Save(ctx); err != nil {
 			return nil, err
 		}
 		lines = append(lines, line)
 	}
 	update := tx.PurchaseOrder.Update().Where(purchaseorder.ID(order.ID), purchaseorder.Version(in.ExpectedVersion)).AddVersion(1)
-	if in.ExpectedArrivalDate == nil {
-		update.ClearExpectedArrivalDate()
-	} else {
-		update.SetExpectedArrivalDate(*in.ExpectedArrivalDate)
-	}
-	if in.SupplierConfirmedArrivalDate == nil {
-		update.ClearSupplierConfirmedArrivalDate()
-	} else {
-		update.SetSupplierConfirmedArrivalDate(*in.SupplierConfirmedArrivalDate)
-	}
+	replaceOptional(in.ExpectedArrivalDate, update.SetExpectedArrivalDate, update.ClearExpectedArrivalDate)
+	replaceOptional(in.SupplierConfirmedArrivalDate, update.SetSupplierConfirmedArrivalDate, update.ClearSupplierConfirmedArrivalDate)
 	affected, err := update.Save(ctx)
 	if err != nil {
 		return nil, err

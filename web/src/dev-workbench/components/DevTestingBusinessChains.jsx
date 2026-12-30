@@ -19,7 +19,7 @@ import {
 } from '../config/devTestingBusinessChains.mjs'
 import { formatDevTimestamp } from '../config/devTimestamp.mjs'
 import { DevReferenceLink } from './DevReadingNavigation.jsx'
-import { WorkbenchSection } from './WorkbenchPattern.jsx'
+import { WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
 
 const DETAIL_ID = 'testing-overview-chain-detail'
 
@@ -234,42 +234,22 @@ export default function DevTestingBusinessChains({ onRead, guide, children }) {
   }
 
   const controls = (
-    <>
-      <div className="erp-dev-testing-chain__batch">
-        <div className="erp-dev-testing-chain__select">
-          <label htmlFor="testing-overview-batch">实测批次</label>
-          <Select
-            id="testing-overview-batch"
-            value={batch || undefined}
-            onChange={(id) => select({ selectedBatch: id, filter: 'all' })}
-            disabled={!batches.length}
-            allowClear={false /* 不可清空：有回执时整张链路图必须对应一个确定批次。 */}
-            placeholder={loading ? '正在读取批次' : '暂无可读批次'}
-            optionLabelProp="brief"
-            options={batches.map((entry) => {
-              const brief = `${formatDevTimestamp(entry.generatedAt)} · ${testingBatchChainCount(entry)} 条链路`
-              return { value: entry.id, brief, label: [brief, entry.title].filter(Boolean).join(' · ') }
-            })}
-          />
-        </div>
-        <div className="erp-dev-testing-chain__batch-status" aria-live="polite">
-          {error ? (
-            <>
-              <strong role="alert">{error}</strong>
-              <Button size="small" onClick={() => setRevision((value) => value + 1)}>重试读取</Button>
-            </>
-          ) : null}
-          {loading ? <span>正在核对回执</span> : null}
-          {audit ? (
-            <>
-              <Tag>{TESTING_REPORT_FRESHNESS[audit.freshness]}</Tag>
-              <span>本批 {matrix.recorded} / {matrix.total} 条链路有记录</span>
-              <strong>{matrix.recordedSteps} / {matrix.steps} 个当前环节有记录</strong>
-            </>
-          ) : null}
-          {!error && !loading && !audit ? <span>{invalidCount ? '暂无可读链路回执' : '暂无链路实测回执'}</span> : null}
-          {invalidCount ? <span>{invalidCount} 个批次无法读取</span> : null}
-        </div>
+    <WorkbenchToolbar tools={<ReportButton chain="all" batch={batch}>链路实测报告</ReportButton>}>
+      <div className="erp-dev-testing-chain__select">
+        <label htmlFor="testing-overview-batch">实测批次</label>
+        <Select
+          id="testing-overview-batch"
+          value={batch || undefined}
+          onChange={(id) => select({ selectedBatch: id, filter: 'all' })}
+          disabled={!batches.length}
+          allowClear={false /* 不可清空：有回执时整张链路图必须对应一个确定批次。 */}
+          placeholder={loading ? '正在读取批次' : '暂无可读批次'}
+          optionLabelProp="brief"
+          options={batches.map((entry) => {
+            const brief = `${formatDevTimestamp(entry.generatedAt)} · ${testingBatchChainCount(entry)} 条链路`
+            return { value: entry.id, brief, label: [brief, entry.title].filter(Boolean).join(' · ') }
+          })}
+        />
       </div>
       {audit && (
         <FilterChipGroup
@@ -279,16 +259,34 @@ export default function DevTestingBusinessChains({ onRead, guide, children }) {
           onChange={(value) => select({ filter: value, selectedChain: '' })}
         />
       )}
-    </>
+    </WorkbenchToolbar>
   )
   return (
     <WorkbenchSection
-      title="业务链路验证"
+      aria-label="业务链路验证"
       className="erp-dev-testing-chain"
       controls={children ? controls : null}
-      actions={<ReportButton chain="all" batch={batch}>链路实测报告</ReportButton>}
     >
-      {children || controls}
+      {!children && controls}
+      <div className="erp-dev-testing-chain__batch-status" aria-live="polite">
+        {error ? (
+          <>
+            <strong role="alert">{error}</strong>
+            <Button size="small" onClick={() => setRevision((value) => value + 1)}>重试读取</Button>
+          </>
+        ) : null}
+        {loading ? <span>正在核对回执</span> : null}
+        {audit ? (
+          <>
+            <Tag>{TESTING_REPORT_FRESHNESS[audit.freshness]}</Tag>
+            <span>本批 {matrix.recorded} / {matrix.total} 条链路有记录</span>
+            <strong>{matrix.recordedSteps} / {matrix.steps} 个当前环节有记录</strong>
+          </>
+        ) : null}
+        {!error && !loading && !audit ? <span>{invalidCount ? '暂无可读链路回执' : '暂无链路实测回执'}</span> : null}
+        {invalidCount ? <span>{invalidCount} 个批次无法读取</span> : null}
+      </div>
+      {children}
       {audit ? (
         <div className="erp-dev-test-legend">
           {Object.entries(marks).filter(([key]) => markTypes.has(key)).map(([key, [, label]]) => (

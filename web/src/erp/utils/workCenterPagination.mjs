@@ -9,3 +9,17 @@ export function normalizeWorkCenterPageSize(value) {
     ? size
     : WORK_CENTER_DEFAULT_PAGE_SIZE
 }
+
+export function createWorkCenterTablePagination({ current, pageSize, total, onChange }) {
+  return {
+    current,
+    pageSize,
+    total,
+    showSizeChanger: { 'aria-label': '每页条数', showSearch: false },
+    pageSizeOptions: WORK_CENTER_PAGE_SIZE_OPTIONS,
+    onChange(page, nextPageSize = pageSize) {
+      const size = normalizeWorkCenterPageSize(nextPageSize)
+      onChange(size === pageSize ? page : 1, size)
+    },
+  }
+}

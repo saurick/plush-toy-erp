@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react'
 import { Tag } from 'antd'
 
-import { FinanceAllocationStatus, FinanceAdjustmentDirection, FinancePaymentKind } from '../../../common/consts/statuses.generated.mjs'
+import { FinancePaymentDirection, FinanceAllocationStatus, FinanceAdjustmentDirection, FinancePaymentKind } from '../../../common/consts/statuses.generated.mjs'
 
 import { formatUnixDateTime } from '../../utils/masterDataOrderView.mjs'
 
@@ -17,7 +17,7 @@ import {
 
 const amountSortTooltip = { title: '同币种内按金额排序', target: 'sorter-icon' }
 
-export default function useFinancePaymentColumns({ customers, suppliers }) {
+export default function useFinancePaymentColumns({ customers, suppliers, direction }) {
   const paymentColumns = useMemo(() => {
     const counterpartyLabel = (record) => {
       const source =
@@ -99,7 +99,8 @@ export default function useFinancePaymentColumns({ customers, suppliers }) {
       },
       {
         defaultPriority: 67,
-        title: '待抵扣 / 可退余额',
+        title: direction === FinancePaymentDirection.RECEIPT ? '待抵扣余额'
+          : direction === FinancePaymentDirection.DISBURSEMENT ? '可退余额' : '可用余额',
         dataIndex: 'available_amount',
         width: 170,
         align: 'right',
@@ -167,7 +168,7 @@ export default function useFinancePaymentColumns({ customers, suppliers }) {
         exportValue: (record) => formatUnixDateTime(record?.occurred_at, { emptyText: '' }),
       },
     ]
-  }, [customers, suppliers])
+  }, [customers, suppliers, direction])
 
   const creditColumns = useMemo(
     () => [

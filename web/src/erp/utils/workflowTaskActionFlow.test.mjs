@@ -7,8 +7,6 @@ import {
   workflowTaskCollaborationModes,
   workflowTaskHandlingModes,
   workflowTaskPrimaryModes,
-  resolveWorkflowTaskActionInitialStep,
-  resolveWorkflowTaskActionStep,
 } from './workflowTaskActionFlow.mjs'
 import { getWorkflowTaskReceiptOutcome, WORKFLOW_TASK_RECEIPT_OUTCOMES } from './workflowTaskReceipt.mjs'
 
@@ -59,9 +57,13 @@ test('mobile ordering preserves permissions, single-action access and empty stat
   )
 })
 
-test('task action flow opens on context unless an action was explicitly preselected', () => {
-  assert.equal(resolveWorkflowTaskActionInitialStep(), 'context')
-  assert.equal(resolveWorkflowTaskActionInitialStep('urge'), 'action')
+test('办理与关联页签独立按能力开放，资料与记录常驻', () => {
+  for (const canHandle of [true, false]) {
+    for (const canRelate of [true, false]) {
+      assert.deepEqual(getWorkflowTaskActionStepAvailability({ canHandle, canRelate }),
+        { action: canHandle, context: true, related: canRelate, history: true })
+    }
+  }
 })
 
 test('confirmation requires an allowed action and any required reason', () => {
@@ -101,8 +103,7 @@ test('confirmation requires an allowed action and any required reason', () => {
   )
 })
 
-test('receipt stays locked until an outcome exists, and finished tasks retain all steps', () => {
-  assert.deepEqual(getWorkflowTaskActionStepAvailability(), { context: true, action: true, confirm: false })
+test('回执只依赖真实结果，未提交和终态分开', () => {
   const task = { id: 9, task_status_key: 'ready' }
   assert.equal(getWorkflowTaskReceiptOutcome({ task }), null)
   assert.equal(getWorkflowTaskReceiptOutcome({ task: { ...task, task_status_key: 'done' } }), 'recorded')
@@ -110,9 +111,6 @@ test('receipt stays locked until an outcome exists, and finished tasks retain al
   for (const status of Object.values(WORKFLOW_TASK_RECEIPT_OUTCOMES)) {
     const receiptOutcome = getWorkflowTaskReceiptOutcome({ task, receipt: { status } })
     assert.equal(receiptOutcome, status)
-    const availability = getWorkflowTaskActionStepAvailability({ receiptOutcome })
-    assert.deepEqual(availability, { context: true, action: true, confirm: true })
-    assert.equal(resolveWorkflowTaskActionStep({ requestedStep: 'confirm', availability }), 'confirm')
   }
 })
 

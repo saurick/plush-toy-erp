@@ -281,6 +281,7 @@ export function mobileTaskHistoryFiltersScenario({ assert, path, outputDir }) {
       })
       await close()
       await clickMobileThemeOption(page, '暗色')
+      await page.getByLabel('任务状态', { exact: true }).getByText('已办', { exact: true }).click()
       await trigger.waitFor()
       await open()
       await waitForFiniteAnimations(page)

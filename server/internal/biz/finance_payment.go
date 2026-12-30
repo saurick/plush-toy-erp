@@ -236,8 +236,8 @@ func (uc *FinanceFactUsecase) CancelFinancePayment(ctx context.Context, in *Fina
 	return repo.CancelFinancePayment(ctx, in, actorID)
 }
 func (uc *FinanceFactUsecase) ReverseFinancePayment(ctx context.Context, in *FinancePaymentReverse, actorID int) (_ *FinancePayment, err error) {
-	ctx, finish := startBusinessTrace(ctx, "finance.reverse_payment")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "finance.reverse_payment")
+	defer endBusinessTrace(span, &err)
 	repo, ok := uc.financePaymentRepo()
 	if !ok || in == nil || in.ID <= 0 || in.ExpectedVersion <= 0 || actorID <= 0 || strings.TrimSpace(in.Reason) == "" {
 		return nil, ErrBadParam
@@ -248,7 +248,9 @@ func (uc *FinanceFactUsecase) ReverseFinancePayment(ctx context.Context, in *Fin
 	}
 	return repo.ReverseFinancePayment(ctx, in, actorID)
 }
-func (uc *FinanceFactUsecase) CreateFinanceCreditNote(ctx context.Context, in *FinanceCreditNoteCreate, actorID int) (*FinanceCreditNote, error) {
+func (uc *FinanceFactUsecase) CreateFinanceCreditNote(ctx context.Context, in *FinanceCreditNoteCreate, actorID int) (_ *FinanceCreditNote, err error) {
+	ctx, span := startBusinessTrace(ctx, "finance.create_credit_note")
+	defer endBusinessTrace(span, &err)
 	repo, ok := uc.financePaymentRepo()
 	if !ok || in == nil || actorID <= 0 {
 		return nil, ErrBadParam
@@ -259,7 +261,9 @@ func (uc *FinanceFactUsecase) CreateFinanceCreditNote(ctx context.Context, in *F
 	}
 	return repo.CreateFinanceCreditNote(ctx, &n, actorID, h)
 }
-func (uc *FinanceFactUsecase) ReverseFinanceCreditNote(ctx context.Context, in *FinanceCreditNoteReverse, actorID int) (*FinanceCreditNote, error) {
+func (uc *FinanceFactUsecase) ReverseFinanceCreditNote(ctx context.Context, in *FinanceCreditNoteReverse, actorID int) (_ *FinanceCreditNote, err error) {
+	ctx, span := startBusinessTrace(ctx, "finance.reverse_credit_note")
+	defer endBusinessTrace(span, &err)
 	repo, ok := uc.financePaymentRepo()
 	if !ok || in == nil || in.CreditNoteID <= 0 || actorID <= 0 {
 		return nil, ErrBadParam

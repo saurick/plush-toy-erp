@@ -19,11 +19,44 @@ test('所有环节保留办理规则和受阻处理，关联岗位路径只读�
   const root = harness.container
   for (const step of catalog.fulfillment_flow) {
     const navigateToStage = navigate
-    await harness.act(() => navigateToStage(`/__dev/status-flows?flow_stage=${step.stage}`))
+    await harness.act(() => navigateToStage(`/__dev/flow-explorer?flow_stage=${step.stage}`))
+    const panels = root.querySelectorAll('[data-stage-normal]')
+    assert.equal(panels.length, 1, step.stage)
+    assert.equal(panels[0].dataset.stageNormal, step.stage)
+    assert.equal(panels[0].querySelectorAll('[data-selected-substep]').length, step.subflow ? 1 : 0, step.stage)
+    const related = root.querySelector('[aria-label="关联业务链"]')
+    assert.equal(related.querySelector('strong').textContent, businessCatalog.businessChains.find((chain) => chain.key === step.business_chain).label)
+    assert.equal(related.querySelector('a'), null)
+    if (step.subflow) assert(root.querySelector('.erp-dev-fulfillment-guide__subflow [data-business-flow]'))
+    else assert(root.querySelector('[data-count-handoff]'))
+    await harness.act(() => root.querySelector(`[data-stage-exception="${step.stage}"]`).click())
+    await harness.flush()
     const rules = root.querySelector('[data-stage-handling]')
+    assert.equal(rules.dataset.stageHandling, step.stage)
+    const choices = rules.querySelectorAll('[aria-label="异常情形"] button')
+    assert.equal(choices.length, step.handling.guides.length ? step.handling.guides.length + 1 : 0)
+    for (const [index, key] of step.handling.guides.entries()) {
+      await harness.act(() => choices[index].click())
+      await harness.flush()
+      const guide = catalog.exception_guides.find((item) => item.key === key)
+      assert.equal(rules.querySelector('[data-exception-guide]').dataset.exceptionGuide, key)
+      for (const plan of guide.plans) {
+        if (guide.plans.length > 1) {
+          await harness.act(() => rules.querySelector(`[data-handling-plan="${plan.key}"]`).click())
+          await harness.flush()
+        }
+        assert.equal(rules.querySelector('[data-exception-plan]').dataset.exceptionPlan, plan.key)
+        assert.equal(rules.querySelectorAll('[data-business-flow]').length, 1)
+        assert(rules.textContent.includes(plan.closure) && rules.textContent.includes(plan.recovery))
+      }
+    }
+    if (choices.length) {
+      await harness.act(() => choices[choices.length - 1].click())
+      await harness.flush()
+      assert.equal(rules.querySelector('[data-exception-guide]'), null)
+    }
     for (const text of [step.handling.issues, step.handling.action, step.handling.resume]) assert(rules.textContent.includes(text))
     assert.equal(rules.closest('details'), null, '一般受阻说明直接显示')
-    if (step.subflow) assert(root.querySelector('.erp-dev-fulfillment-guide__subflow [data-business-flow]'))
     const relatedStages = step.handling.task_stages.filter((key) => !step.stages.includes(key))
     assert.deepEqual(
       [...rules.querySelectorAll('.erp-dev-fulfillment-guide__links > span')].map((node) => node.textContent),
@@ -33,36 +66,38 @@ test('所有环节保留办理规则和受阻处理，关联岗位路径只读�
       })
     )
     assert(!rules.querySelector('a[href^="/erp/"]'))
-    const related = root.querySelector('[aria-label="关联业务链"]')
-    assert.equal(related.querySelector('strong').textContent, businessCatalog.businessChains.find((chain) => chain.key === step.business_chain).label)
-    assert.equal(related.querySelector('a'), null)
   }
 })
 
-test('异常详情只展示当前方案和链路说明，财务关联概览使用独立页签', async (t) => {
+test('异常详情与总图同屏，财务关联不在总图挂载', async (t) => {
   const harness = await createReactTestHarness(t)
   const { default: Guide } = await import('./TaskFulfillmentGuide.jsx')
+  const { default: SidePanelLayout } = await import('../../../common/components/layout/SidePanelLayout.jsx')
   const exception = catalog.exception_guides.find((guide) => guide.key === 'production_quality')
   const render = (search) => harness.render(h(MemoryRouter, {
     key: search,
-    initialEntries: [`/__dev/status-flows?${search}`],
+    initialEntries: [`/__dev/flow-explorer?${search}`],
     future: { v7_startTransition: true, v7_relativeSplatPath: true },
-  }, h(Guide, { businessCatalog })))
+  }, h(SidePanelLayout, { documentFlow: true }, h(Guide, { businessCatalog }))))
   const plan = exception.plans[0]
-  await render(`flow_tab=exceptions&flow_exception=${exception.key}&flow_decision=${plan.key}`)
+  await render(`flow_exception=${exception.key}&flow_decision=${plan.key}`)
   const root = harness.container
   const detail = root.querySelector('[aria-label="流程详情"]')
   assert(detail.querySelector(`[data-exception-plan="${plan.key}"] [data-business-flow]`))
-  assert(!root.querySelector('[data-relation-filters]'))
+  assert(root.querySelector('[data-relation-filters]'))
   assert.deepEqual([...detail.querySelectorAll('.erp-dev-reading-section > h3')].map((heading) => heading.textContent), ['完成条件与撤销规则'])
   assert.equal(detail.querySelector('a'), null)
   assert.equal(detail.querySelector('[aria-label="关联业务链"] p').textContent, businessCatalog.businessChains.find((chain) => chain.key === exception.business_chain).summary)
-  await render('flow_tab=finance&flow_role=purchase')
-  await harness.flush()
-  assert.deepEqual([...root.querySelectorAll('[aria-label="流程视图"] [role="tab"]')].map((node) => node.textContent),
-    ['订单全流程', '异常处理', '财务关联概览'])
-  assert.ok(root.querySelector('[data-finance-relationships]'))
-  assert(!root.querySelector('[data-relation-filters]'))
-  assert.equal(root.querySelectorAll('[data-finance-overview] [data-finance-node]').length, 12)
-  assert(!root.querySelector('[data-finance-overview] [data-role-match]'))
+  assert(root.querySelector('[data-fulfillment-chain]'))
+  assert(!root.querySelector('[data-finance-relationships]'))
+  for (const invalid of [
+    'flow_exception_origin=sales_order',
+    'flow_decision=not_registered',
+    'flow_exception_step=reinspect',
+    'flow_decision=original_rework&flow_exception_step=end:original',
+  ]) {
+    await render(`flow_exception=production_quality&${invalid}`)
+    assert.match(root.querySelector('[role="alert"]').textContent, /未登记组合不生成数据/u)
+    assert.equal(root.querySelectorAll('[data-exception-guide], [data-exception-plan], [data-selected-exception-node]').length, 0)
+  }
 })

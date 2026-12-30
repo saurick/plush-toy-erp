@@ -426,14 +426,16 @@ export function activateRuntimeBundle(root, id, evidence) {
   const last = previousActivation(pointer);
   if (last) {
     history = [last.id, ...(last.previousIds || [])];
-    previousLogs = [last.runtime?.logFile, ...(last.previousLogs || [])]
+    // 复用当前版本时不能把当前日志重复记作回滚日志。
+    const priorLogs = last.id === id ? last.previousLogs || [] : [last.runtime?.logFile];
+    previousLogs = priorLogs
       .filter((value) => typeof value === "string")
       .map((value) => path.basename(value))
-      .slice(0, 2);
+      .slice(0, 1);
   }
   const previousIds = [...new Set(history)]
     .filter((value) => ID.test(value) && value !== id)
-    .slice(0, 2);
+    .slice(0, 1);
   const active = {
     ...evidence,
     id,

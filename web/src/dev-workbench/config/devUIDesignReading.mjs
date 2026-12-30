@@ -5,6 +5,11 @@ import { erpDesignMobilePath, erpDesignPreviewLocation, erpDesignPreviewParams }
 import { DEV_DOCS_ROUTE, DEV_PAGE_TITLE_BY_ROUTE, DEV_UI_DESIGN_ROUTE } from './devRoutes.mjs'
 import { getWorkCenterDesignTopic, WORK_CENTER_DESIGN_TOPICS } from './devWorkCenterDesign.mjs'
 
+// A split document owns the browser URL. The left pane still owns its design filters.
+export function designSourceSearch(source, live = window.location) {
+  return live.pathname === source.pathname ? live.search : source.search
+}
+
 export const TASK_FULFILLMENT_CHAPTER = '全端任务与成品入库--task-fulfillment'
 
 export const TASK_FILTER_QUESTIONS = [
@@ -25,9 +30,9 @@ function previewLink(mode, path, label) {
 const purchases = previewLink('desktop', BUSINESS_ROUTE_PATHS.purchaseOrders, '采购订单')
 const orders = previewLink('desktop', BUSINESS_ROUTE_PATHS.salesOrders, '销售订单')
 const inventory = previewLink('desktop', BUSINESS_ROUTE_PATHS.inventory, '库存查询')
-const dashboard = previewLink('desktop', erpDesignPreviewLocation(new URLSearchParams()).path, '工作概览')
+const dashboard = previewLink('desktop', erpDesignPreviewLocation(new URLSearchParams()).path, '业务汇总')
 const taskBoard = previewLink('desktop', '/erp/task-board', '任务管理')
-const progress = previewLink('desktop', BUSINESS_ROUTE_PATHS.businessDashboard, '进度看板')
+const progress = previewLink('desktop', BUSINESS_ROUTE_PATHS.businessDashboard, '交付进度')
 const mobileLink = (role) => previewLink('mobile-tasks', erpDesignMobilePath(role), '手机岗位')
 const principle = (desktop, check) => ({ scope: '通用原则', desktop, check })
 const business = (desktop, check, mobileCheck, role = 'warehouse') => ({
@@ -42,7 +47,7 @@ const workCenterRules = {
   'task-cards': { label: '任务卡片', rule: '任务卡片的条件差异', use: business(taskBoard, '在待办列表核对办理事项，在任务查询筛选独立任务并核对经办人', '进入任务管理，核对卡片标题和关联清单') },
   'task-handling': { label: '办理信息', rule: 'task-action-input', use: business(taskBoard, '打开待办，核对可选动作及所需资料', '进入任务管理，打开可办理的待办核对输入') },
   'work-progress': { label: '进度数字', rule: '7-订单进度与详情', use: business(progress, '核对订单交付与生产执行，在订单详情查看卡点、按需查本单流程并返回', '在「进度」对照订单交付与生产执行', 'all') },
-  'work-tracking': { label: '流程跟踪', rule: '流程跟踪', use: business(previewLink('desktop', '/erp/task-board?tracking=visible', '工作跟踪'), '在流程追溯和异常跟踪的分栏中切换关联、资料和记录，核对当前环节、异常责任和办理后的返回位置', '进入流程跟踪，核对单页返回和底栏') },
+  'work-tracking': { label: '流程跟踪', rule: '流程跟踪', use: business(previewLink('desktop', '/erp/task-board?tracking=visible', '任务管理 · 流程追溯'), '在流程追溯和异常跟踪的分栏中切换关联、资料和记录，核对当前环节、异常责任和办理后的返回位置', '进入流程跟踪，核对单页返回和底栏') },
   'work-exceptions': { label: '异常', rule: 'exception-follow-up', use: business(previewLink('desktop', '/erp/task-board?tracking=visible&view=exceptions', '异常跟踪'), '查异常跟踪中的责任、原因和处理历史', '在异常跟踪核对当前卡点和责任') },
   'work-results': { label: '办理结果', rule: '提交结果', use: business(taskBoard, '办理演示任务后，核对回执和返回去向', '在任务管理办理演示任务，核对结果和下一步') },
   'work-overview': { label: '待办日历', rule: '待办日历', use: business(taskBoard, '从待我处理切到日历，点年月选年，核对同月的任务截止日期', '从待办切到日历，试选年份、取消和回到今天') },
@@ -327,12 +332,12 @@ export function resolveUIDesignReading(chapters, topics, params, hash, view = 's
     : linkedRule
   const questionLink = view === 'specification' && TASK_FILTER_QUESTIONS.some(({ value }) => value === params.get('point'))
   const fallbackKey = params.get('page') === 'task-handling' ? 'task-handling' : questionLink ? 'fulfillment' : null
-  const fallbackTopic = fallbackKey ? topics.find(({ key }) => key === fallbackKey) : topics[0]
+  const fallbackTopic = topics.find(({ key }) => key === fallbackKey) ?? topics[0]
   const current = requestedTopic || fallbackTopic
   const direct = current?.direct
   const rule = scopedRule || (direct || (read === 'reference' && !chapterParam && !hash) ? current?.rule : undefined)
   const chapter = rule?.chapterId ? chapters.find(({ id }) => id === rule.chapterId) : rule
-  const topic = rule && requestedTopic?.rule !== rule ? undefined : current
+  const topic = rule && requestedTopic?.rule !== rule && (linkedRule || !direct) ? undefined : current
   const mode = read === 'full' && chapter ? 'full'
     : rule && rule === chapter && chapter.sections.length && !['rule', 'search-rule'].includes(read) &&
       (!hash || hash === chapter.id || chapter.aliases.includes(hash)) && (!topic || topic.direct) ? 'chapter'
@@ -428,17 +433,34 @@ export function designRuleGuides(view, chapters, topics) {
   return guides
 }
 
-export function designScopeOptions(topics) {
-  return Array.from(new Set(topics.map(({ use }) => use.scope)), (label) => ({ label, value: `范围：${label}` }))
+export function getUIDesignDirectory(topics, results, requestedScope) {
+  const scopes = new Map(topics.map(({ key, use }) => [key, use.scope]))
+  const labels = [...new Set(scopes.values())]
+  const scope = labels.includes(requestedScope) ? requestedScope : ''
+  // 普通目录的工作中心只有一个入口。搜索结果逐项列图解，原文按关联图解归类。
+  const workCenter = topics.find((topic) => topic.workCenter)
+  const groups = results?.groups ?? Array.from(Map.groupBy(
+    topics.filter((topic) => !topic.workCenter || topic === workCenter), ({ group }) => group
+  ), ([label, entries]) => ({ label, entries }))
+  const entryScope = (entry) => scopes.get(entry.resultId ? entry.guide : entry.key)
+  const rows = groups.flatMap(({ entries }) => entries)
+  const options = [{ value: '', label: '全部', count: rows.length }, ...labels.map((label) => ({
+    value: label, label, count: rows.filter((entry) => entryScope(entry) === label).length,
+  }))]
+  const matches = (entry) => !scope || entryScope(entry) === scope
+  const visible = groups.map(({ label, entries }) => ({ label, entries: entries.filter(matches) }))
+    .filter(({ entries }) => entries.length)
+  return {
+    scope,
+    options,
+    groups: visible,
+    first: visible[0]?.entries[0],
+    topics: (results?.topics ?? topics).filter(matches),
+    rules: (results?.rules ?? []).filter(matches),
+  }
 }
 
 export function searchUIDesign(documents, view, query) {
-  // 快捷范围复用搜索历史。普通全文搜索仍保留原文命中，不把正文提到的页面算作使用证据。
-  const scope = designScopeOptions(documents[view].topics).find(({ value }) => value === query)?.label
-  if (scope) {
-    const topics = documents[view].topics.filter((topic) => topic.use.scope === scope)
-    return { topics, rules: [], groups: [{ label: scope, entries: topics }], first: topics[0] }
-  }
   const rules = Object.entries(documents).flatMap(([key, document]) =>
     filterUIDesignRules(document.chapters, query).map((entry) => ({
       ...entry,

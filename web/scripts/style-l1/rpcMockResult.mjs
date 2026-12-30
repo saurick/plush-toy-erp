@@ -51,3 +51,11 @@ export function stylePaginatedRpcData(
     offset,
   }
 }
+
+export function fulfillStyleRpc(route, id, data) {
+  return route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ jsonrpc: '2.0', id, result: styleRpcResult(data) }),
+  })
+}

@@ -11,7 +11,6 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const linter = new Linter()
 const directories = new Set([
   'components/DevPageNav.jsx',
-  'components/DevToolTable.jsx',
 ])
 const recoveryBoundary = 'components/DevRuntimeRecoveryBoundary.jsx'
 const permissionSurfaces = new Set([
@@ -30,6 +29,7 @@ const ruleDocuments = new Map([
   ['components/quality-gates/QualityGateRulesView.jsx', ['flow.document', 'scripts/README.md']],
 ])
 const contextualTargets = new Map([
+  ['pages/modeling/ModelGuide.jsx', ['destination']],
   ['components/DevTestingProcessMap.jsx', ['link.to']],
   ['components/DevTestingBusinessChains.jsx', ["chainStepAuditURL(chain, '', batch)"]],
   ['components/DevProductCoreDecisionDiff.jsx', ['value']],
@@ -43,26 +43,26 @@ const contextualTargets = new Map([
   ]],
   ['components/DevUIPaginationExample.jsx', ['/__dev/ui-design?page=controls&control=mobile-list-continuation']],
   ['pages/DevDocsPage.jsx', ['buildDevDocsLocation({ path: DEV_DOCS_HOME_PATH })']],
+  ['components/DevDocsContractBanner.jsx', ['ssotHost.to']],
+  ['components/DevDocsAtlas.jsx', [/^buildSourceLocation\(/u]],
   ['components/DevWorkspaceSearchResults.jsx', [
     'to', 'DEV_VISUALIZATION_ROUTE',
   ]],
   ['components/DevProjectRelationships.jsx', ['route']],
   ['components/DevRelationshipReading.jsx', ['source.route ?? buildDevDocsLocation(source)']],
   ['components/DevSharedComponentGuide.jsx', ['path']],
-  ['components/DevTestingOverview.jsx', ['to']],
+  ['components/DevTestingOverview.jsx', ['to', '/__dev/integration?view=changes', 'latestResultLinks.guide.to']],
   ['components/DevTestingStrategyGuide.jsx', ['buildDevDocsLocation({ path: DEV_TESTING_STRATEGY_SOURCE_PATH, headingId: anchor })']],
   ['components/DevUIDesignChapter.jsx', ['counterpart.to', 'sourceLocation(questionRule)', 'sourceLocation(chapter)']],
   ['components/DevUIDesignDocument.jsx', ['sourceLocation(rule, hash)', 'target.href']],
+  ['components/DevProjectSkillsHarness.jsx', ['source.to', 'evidence.to', 'related.to']],
   ['components/DevProjectSkillsRules.jsx', ['to', 'flow', 'projectRuleSkillLocation(row, target.id)',
     /^`\$\{DEV_DATABASE_MIGRATION_ROUTE\}\?view=history&operation=\$\{record\.id\}`$/u]],
   ['components/DevUIInputExamples.jsx', ['/__dev/ui-design?page=controls&control=source-picker&controlSection=usage']],
   ['components/DevUIPageLayoutGuide.jsx', ['area.example', 'area.rule']],
   ['components/WorkbenchPattern.jsx', ['item.to']],
   ['pages/DevQualityGatesPage.jsx', [/^`\$\{DEV_TESTING_ROUTE\}\?view=guide`$/u]],
-  ['pages/DevTestingPage.jsx', [
-    'to',
-    /^`\/__dev\/delivery\?\$\{new URLSearchParams\(\{ \.\.\.Object\.fromEntries\(params\), view: 'environments', section: '' \}\)\}`$/u,
-  ]],
+  ['pages/DevTestingPage.jsx', ['to']],
   ['pages/DevDatabaseMigrationPage.jsx', ['DEV_DELIVERY_ROUTE']],
   ['pages/delivery/recovery/SecurityPanel.jsx', ['to']],
   ['pages/delivery/version/ManualGuidePage.jsx', [/^`\$\{DEV_DELIVERY_ROUTE\}\$\{search\}`$/u]],
@@ -70,7 +70,7 @@ const contextualTargets = new Map([
     'scoped(DEV_VERSION_CENTER_ROUTE)',
     /^scoped\(`\$\{DEV_VERSION_CENTER_ROUTE\}\?view=overview`\)$/u,
     'DEV_DATABASE_MIGRATION_ROUTE',
-    /^scoped\(`\$\{DEV_TESTING_ROUTE\}\?view=server&section=targets`\)$/u,
+    /^scoped\(`\$\{DEV_DELIVERY_ROUTE\}\?view=environments`\)$/u,
     'scoped(DEV_DRILL_RECOVERY_ROUTE)',
   ]],
   ['components/flow-state/BusinessChainLegend.jsx', [
@@ -81,7 +81,11 @@ const contextualTargets = new Map([
     /^`\$\{DEV_INTEGRATION_ROUTE\}\?view=architecture&architecture=entities&chain=purchase_to_inventory`$/u,
   ]],
   ['components/flow-state/DecisionRulesView.jsx', ['link.to', 'receiptFlowURL', /^`\$\{guideURL\}&topic=dmn`$/u]],
-  ['components/flow-state/ModelingGuide.jsx', ['current.destination']],
+  ['components/flow-state/ModelingGuide.jsx', [
+    'current.destination',
+    /^`\$\{DEV_VISUALIZATION_ROUTE\}\?view=semantics&legend=symbols`$/u,
+  ]],
+  ['components/flow-state/TaskFulfillmentGuide.jsx', ['sceneURL(current.business_chain)']],
   ['components/flow-state/TaskFlowView.jsx', ['approvalDefinitionURL(definition, node)', 'stateRuleURL(flow.key)', 'receiptDecisionURL']],
   ['pages/customer-config/CustomerStrategyReview.jsx', ['approvalDefinitionURL(current.selection.canonicalProcessDefinition)']],
   ['pages/customer-config/CustomerConfigImpact.jsx', [/^`\$\{DEV_TESTING_ROUTE\}\?view=coverage&coverage=business`$/u]],
@@ -89,12 +93,16 @@ const contextualTargets = new Map([
 // 查阅组件只控制展示方式，不证明目标属于当前任务。按发起组件和目标对象核对，
 // 允许删除入口；新增目的地、从对象定位退回通用页面或重复入口时重新核对交互。
 const readingTargets = new Map([
+  ['pages/DevWorkbenchAreaPage.jsx', ['DEV_VERSION_CENTER_ROUTE']],
+  ['pages/DevInfrastructurePage.jsx', ['/__dev/drill-recovery', '/__dev/drill-recovery?view=backups']],
+  ['components/flow-state/BusinessChainDesignDetails.jsx', ['devFlowExplorerLibraryURL']],
   // 证据限定到当前链路、批次、步骤、提交或目标环境。
-  ['components/DevDeploymentTopology.jsx', ['DEV_TESTING_ROUTE']],
+  ['components/DevDeploymentTopology.jsx', ['DEV_DELIVERY_ROUTE']],
   ['components/DevProductCoreRelations.jsx', ['devFlowExplorerChainURL']],
   ['components/DevProductCoreTrace.jsx', ['historyUrl']],
   ['components/DevTestingSourceCases.jsx', ['DEV_TESTING_ROUTE', 'to']],
-  ['pages/delivery/version/buildVersionWorkspace.jsx', ['DEV_DRILL_RECOVERY_ROUTE', 'DEV_TESTING_ROUTE']],
+  ['pages/delivery/version/VersionOverview.jsx', ['DEV_DRILL_RECOVERY_ROUTE']],
+  ['pages/delivery/version/buildVersionWorkspace.jsx', ['DEV_DELIVERY_ROUTE']],
   // 业务对象有明确的引用、验证或配置目标。场景主视图统一从页头进入。
   ['components/DevProductChangeImpact.jsx', ['to']],
   ['pages/DevFlowStateObservatoryPage.jsx', ['DEV_BUSINESS_RULES_ROUTE']],
@@ -115,7 +123,6 @@ const transitions = new Map([
   ['components/DevExecutionRecords.jsx', ['returnTo']],
   ['components/DevReadingNavigation.jsx', ['to', 'pathname', 'previous.pathname']],
   ['components/DevUIDesignDocument.jsx', ['to']],
-  ['components/DevWorkspaceDocumentNav.jsx', ['readingPositions.current.get(key) || key']],
   ['components/flow-state/BusinessMapViewSwitch.jsx', ['modelReadingTarget']],
   ['pages/modeling/FlowTools.jsx', ['workspaceURL']],
   ['pages/modeling/Composition.jsx', ['workspaceURL']],
@@ -125,10 +132,10 @@ const transitions = new Map([
   ['components/useDevReadingHistory.js', ['pathname']],
   ['erp-preview/entry.jsx', ['next']],
   ['pages/DevCustomerConfigPage.jsx', ['REVIEW_TASK', 'task']],
-  ['pages/DevDocsPage.jsx', ['buildDevDocsLocation', 'to']],
-  ['pages/DevFlowStateObservatoryPage.jsx', ['viewRoute', 'previous.pathname', 'nextPathname', 'DEV_STATUS_FLOWS_ROUTE', 'devFlowExplorerLibraryURL']],
+  ['pages/DevDocsPage.jsx', ['buildDevDocsLocation', 'buildSourceLocation', 'to']],
+  ['pages/DevFlowStateObservatoryPage.jsx', ['previous.pathname', 'destination', 'DEV_BUSINESS_RULES_ROUTE']],
   ['pages/DevQualityGatesPage.jsx', ['/__dev/testing?view=closeout']],
-  ['pages/DevTestingPage.jsx', ['to', 'pathname', 'DEV_QUALITY_GATES_ROUTE']],
+  ['pages/DevTestingPage.jsx', ['to', 'pathname', 'DEV_QUALITY_ROUTE']],
   ['pages/customer-config/CustomerConfigImpact.jsx', ['REVIEW_TASK', 'RELEASE_TASK']],
   ['pages/customer-config/CustomerStrategyReview.jsx', ['RELEASE_TASK']],
   ['pages/delivery/version/ManualGuidePage.jsx', ['pathname']],
@@ -176,7 +183,7 @@ const navigationCallbacks = /\b(?:onOpenView|onOpenTopics|onExploreChain|onExplo
 const permissionCallbacks = /\b(?:openRoleSettings|openChain|openDutyChain|onOpenRole|onOpenChain)\b/u
 
 function permissionDestination(target) {
-  return /^\/erp\/system\/permissions(?:\?|$)/u.test(target) || /^\/__dev\/status-flows(?:\?|$)/u.test(target)
+  return /^\/erp\/system\/permissions(?:\?|$)/u.test(target)
 }
 
 function sourceFiles(directory) {
@@ -403,6 +410,11 @@ test('整页在主区打开，只有正文和可独立展示的单条回执进�
     ...Object.keys(routes.DEV_PAGE_TITLE_BY_ROUTE),
     '/__dev/version-center?view=overview&target=demo-133',
     '/__dev/testing?view=server&section=targets',
+    '/__dev/delivery?view=environments',
+    '/__dev/quality?view=checks',
+    '/__dev/quality?view=gaps',
+    '/__dev/integration?view=changes',
+    '/__dev/testing?view=guide',
     '/__dev/testing?view=coverage&coverage=business',
     '/__dev/quality-gates?view=run&operation=',
     '/__dev/testing?view=data-records&dataReceipt=a&dataReceipt=b',
@@ -422,6 +434,11 @@ test('测试指引按具体环节或规则查证据，整批、覆盖与门禁�
     '/__dev/testing?view=coverage&coverage=business',
     '/__dev/testing?view=coverage&coverage=rules',
     '/__dev/testing?view=server&section=targets',
+    '/__dev/delivery?view=environments',
+    '/__dev/quality?view=checks',
+    '/__dev/quality?view=gaps',
+    '/__dev/integration?view=changes',
+    '/__dev/testing?view=guide',
     '/__dev/quality-gates?view=governance',
   ]) assert.equal(testingDetailTarget(link), null)
 })

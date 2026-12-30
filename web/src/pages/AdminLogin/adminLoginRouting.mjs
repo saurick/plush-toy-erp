@@ -1,3 +1,4 @@
+import { resolveDesktopLoginHome } from '../../erp/utils/currentNavigationEntry.mjs'
 import {
   ENTRY_TARGET,
   getEnabledMobileRoleKeys,
@@ -60,7 +61,8 @@ export function resolveAdminPostLoginPath({
       if (shouldRemember) {
         rememberChoice(ENTRY_TARGET.DESKTOP)
       }
-      return redirectTo.startsWith('/erp/') ? redirectTo : defaultRedirect
+      if (redirectTo.startsWith('/erp/')) return redirectTo
+      return defaultRedirect === '/erp/dashboard' ? resolveDesktopLoginHome(adminProfile) : defaultRedirect
     }
     return '/entry'
   }

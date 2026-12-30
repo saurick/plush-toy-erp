@@ -253,8 +253,7 @@ export function createTableDensityScenarios(deps) {
           'density-dev-quality-history'
         )
         await page.getByRole('link', { name: '质量门禁', exact: true }).click()
-        await page.getByRole('tab', { name: '同源真源核对', selected: true }).waitFor()
-        await page.getByRole('tab', { name: '门禁规则', exact: true }).click()
+        await page.getByRole('tab', { name: '门禁规则', selected: true }).waitFor()
         await roundTrip(
           page,
           '.erp-dev-quality-governance-view tbody tr[data-row-key]',

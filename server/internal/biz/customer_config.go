@@ -301,7 +301,9 @@ func (uc *CustomerConfigUsecase) ValidateCustomerConfig(_ context.Context, in Cu
 	}, nil
 }
 
-func (uc *CustomerConfigUsecase) PublishCustomerConfig(ctx context.Context, in CustomerConfigPublishInput, publishedBy int) (*CustomerConfigRevision, error) {
+func (uc *CustomerConfigUsecase) PublishCustomerConfig(ctx context.Context, in CustomerConfigPublishInput, publishedBy int) (_ *CustomerConfigRevision, err error) {
+	ctx, span := startBusinessTrace(ctx, "customer_config.publish")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil {
 		return nil, ErrBadParam
 	}
@@ -319,7 +321,9 @@ func (uc *CustomerConfigUsecase) PublishCustomerConfig(ctx context.Context, in C
 	return uc.repo.PublishCustomerConfig(ctx, normalized, hash, publishedBy, time.Now())
 }
 
-func (uc *CustomerConfigUsecase) ActivateCustomerConfig(ctx context.Context, customerKey, revision, expectedConfigHash, expectedProductVersion, expectedActiveRevision string, activatedBy int) (*CustomerConfigRevision, error) {
+func (uc *CustomerConfigUsecase) ActivateCustomerConfig(ctx context.Context, customerKey, revision, expectedConfigHash, expectedProductVersion, expectedActiveRevision string, activatedBy int) (_ *CustomerConfigRevision, err error) {
+	ctx, span := startBusinessTrace(ctx, "customer_config.activate")
+	defer endBusinessTrace(span, &err)
 	if activatedBy <= 0 {
 		return nil, ErrBadParam
 	}
@@ -349,7 +353,9 @@ func (uc *CustomerConfigUsecase) ActivateCustomerConfig(ctx context.Context, cus
 	)
 }
 
-func (uc *CustomerConfigUsecase) RollbackCustomerConfig(ctx context.Context, customerKey, targetRevision, expectedConfigHash, expectedProductVersion, expectedActiveRevision string, actorID int) (*CustomerConfigRevision, error) {
+func (uc *CustomerConfigUsecase) RollbackCustomerConfig(ctx context.Context, customerKey, targetRevision, expectedConfigHash, expectedProductVersion, expectedActiveRevision string, actorID int) (_ *CustomerConfigRevision, err error) {
+	ctx, span := startBusinessTrace(ctx, "customer_config.rollback")
+	defer endBusinessTrace(span, &err)
 	if actorID <= 0 {
 		return nil, ErrBadParam
 	}

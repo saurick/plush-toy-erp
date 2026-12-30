@@ -1,6 +1,6 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { measureDiagramFit } from './diagramFitMeasurements.mjs'
+import { measureOpeningAndOverview } from './diagramFitMeasurements.mjs'
 import { readDrawing } from './diagramMeasurements.mjs'
 import { DiagramViewer } from '../../src/common/components/diagram/DiagramViewer.jsx'
 import { DiagramPresentationContext } from '../../src/common/components/diagram/DiagramPresentationContext.mjs'
@@ -34,9 +34,10 @@ export async function renderBatch(items) {
     // 与原生画布巡检一致，先等图例分栏完成，再等视口观察器按新栏宽完成取景。
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    return [...host.children].map((element) => ({
+    const fits = await measureOpeningAndOverview(host)
+    return [...host.children].map((element, index) => ({
       ...readDrawing(element, element.dataset.geometryCase),
-      fit: measureDiagramFit(element),
+      fit: fits[index],
     }))
   } finally {
     root.unmount()

@@ -1,3 +1,5 @@
+import { BrowserReportRoutes } from '../consts/browserReportRoutes.generated.mjs'
+
 const errorNames = new Set([
   'Error',
   'TypeError',
@@ -8,43 +10,29 @@ const errorNames = new Set([
   'EvalError',
   'AggregateError',
 ])
-const pathSegments = new Set([
-  'erp',
-  'mobile',
-  'admin-login',
-  'dashboard',
-  'workbench',
-  'workflow',
-  'inventory',
-  'purchase',
-  'sales',
-  'finance',
-  'master-data',
-  'products',
-  'materials',
-  'units',
-  'warehouses',
-  'customers',
-  'suppliers',
-  'shipments',
-  'production',
-  'quality',
-  'outsourcing',
-  'orders',
-  'help',
-  'print',
-  'tasks',
-])
+const paths = new Set(BrowserReportRoutes)
+const templates = BrowserReportRoutes.filter((path) =>
+  path.includes('{page}')
+).map((path) => ({ path, segments: path.split('/') }))
 
 export function safeBrowserPath(path) {
-  const segments = String(path || '/')
-    .split(/[?#]/u)[0]
-    .split('/')
-  if (segments.length > 12) return '/unknown'
-  return `/${segments
-    .filter(Boolean)
-    .map((segment) => (pathSegments.has(segment) ? segment : '{page}'))
-    .join('/')}`
+  const value =
+    String(path || '/')
+      .split(/[?#]/u)[0]
+      .replace(/\/+$/u, '') || '/'
+  if (paths.has(value)) return value
+  const parts = value.split('/')
+  return (
+    templates.find(
+      ({ segments }) =>
+        segments.length === parts.length &&
+        segments.every((segment, index) =>
+          segment === '{page}'
+            ? Boolean(parts[index])
+            : segment === parts[index]
+        )
+    )?.path ?? '/unknown'
+  )
 }
 
 function fingerprint(text) {
@@ -61,11 +49,14 @@ function fingerprint(text) {
 
 function safeFrames(stack) {
   const frames = []
-  for (const match of String(stack || '')
+  for (const line of String(stack || '')
     .slice(0, 16_000)
-    .matchAll(
-      /(?:https?:\/\/[^\s/]+)?(\/(?:assets|src)\/[A-Za-z0-9_./-]+\.(?:js|jsx|mjs|ts|tsx))(?::|\?[^\s:)]*:)(\d{1,7}):(\d{1,7})/gu
-    )) {
+    .split('\n')) {
+    // Parse a frame, never a URL embedded in the message or a query parameter.
+    const match = line.match(
+      /^(?:\s*at (?:[^\n(]*\()?|[^\s@]*@)(?:https?:\/\/[^\s/?#]+)?(\/(?:assets|src)\/[A-Za-z0-9_./-]{1,180}\.(?:js|jsx|mjs|ts|tsx))(?:\?[^\s/)]*)?:(\d{1,7}):(\d{1,7})\)?\s*$/u
+    )
+    if (!match) continue
     const frame = `${match[1]}:${match[2]}:${match[3]}`
     if (frame.length <= 210 && !frame.includes('..')) frames.push(frame)
     if (frames.length === 5) break
@@ -82,11 +73,13 @@ export function createBrowserErrorReporter({
   let windowStart = now()
   let sent = 0
   const seen = new Set()
-  return (error, kind = 'runtime') => {
+  return (error, kind = 'runtime', originRequestId = undefined) => {
     try {
       // RPC failures already have server request evidence. Report browser faults
       // without serializing messages, arbitrary rejection values or form data.
-      if (error?.name === 'RpcError') return Promise.resolve(false)
+      if (error?.name === 'RpcError' && originRequestId === undefined) {
+        return Promise.resolve(false)
+      }
       if (now() - windowStart >= 60_000) {
         windowStart = now()
         sent = 0
@@ -101,9 +94,9 @@ export function createBrowserErrorReporter({
       sent++
       seen.add(key)
       const originId =
-        typeof error?.requestId === 'string' &&
-        /^[A-Za-z0-9._:-]{1,128}$/u.test(error.requestId)
-          ? error.requestId
+        typeof originRequestId === 'string' &&
+        /^[A-Za-z0-9._:-]{1,128}$/u.test(originRequestId)
+          ? originRequestId
           : ''
       return Promise.resolve()
         .then(() =>

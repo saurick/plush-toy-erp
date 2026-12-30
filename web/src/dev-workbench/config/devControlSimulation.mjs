@@ -206,7 +206,7 @@ function preset(samples, key, state) {
         ...next,
         review: false,
         warn: false,
-        step: ['已通过', '已退回'].includes(state) ? 'confirm' : state === '只读' ? 'context' : 'action',
+        step: state === '只读' ? 'context' : 'action',
         decision: state === '已退回' ? '退回' : '通过',
         note:
           state === '已退回'

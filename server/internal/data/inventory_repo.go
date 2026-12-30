@@ -399,20 +399,6 @@ func (r *inventoryRepo) GetInventoryBalance(ctx context.Context, key biz.Invento
 	return entInventoryBalanceToBiz(row), nil
 }
 
-func activeReservedQuantityForBalance(ctx context.Context, client *ent.Client, row *ent.InventoryBalance) (decimal.Decimal, error) {
-	if row == nil {
-		return decimal.Zero, nil
-	}
-	return activeReservedQuantityForInventoryKey(ctx, client, biz.InventoryBalanceKey{
-		SubjectType:  row.SubjectType,
-		SubjectID:    row.SubjectID,
-		ProductSkuID: row.ProductSkuID,
-		WarehouseID:  row.WarehouseID,
-		LotID:        row.LotID,
-		UnitID:       row.UnitID,
-	})
-}
-
 func (r *inventoryRepo) ListInventoryLots(ctx context.Context, filter biz.InventoryLotFilter) ([]*biz.InventoryLot, int, error) {
 	return r.listInventoryLots(ctx, filter, biz.WarehouseDataScope{Mode: biz.DataScopeModeAll})
 }
@@ -1501,6 +1487,11 @@ func (r *inventoryRepo) CopyBOMVersion(ctx context.Context, sourceHeaderID int, 
 		}
 		copiedItems = append(copiedItems, entBOMItemToBiz(item))
 	}
+	snapshot := bomSnapshot(target, len(copiedItems))
+	snapshot["copied_from"] = source.Version
+	if err := appendMasterChange(ctx, tx.Client(), "bom", target.ID, bomAuditKey(target), "copied", nil, snapshot); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -1559,16 +1550,19 @@ func activateBOMVersion(ctx context.Context, client *ent.Client, id int, sqlDial
 		if err := validateBOMActivationReferences(ctx, client, target, items, sqlDialect == dialect.Postgres); err != nil {
 			return nil, err
 		}
-		if _, err := client.BOMHeader.Update().
-			Where(
-				bomheader.ProductID(target.ProductID),
-				bomheader.Status(biz.BOMStatusActive),
-				bomheader.IDNEQ(id),
-			).
-			SetStatus(biz.BOMStatusArchived).
-			Save(ctx); err != nil {
+		active, err := client.BOMHeader.Query().Where(bomheader.ProductID(target.ProductID), bomheader.Status(biz.BOMStatusActive), bomheader.IDNEQ(id), masterDataUpdateLock).All(ctx)
+		if err != nil {
 			return nil, err
 		}
+		for _, existing := range active {
+			if err := client.BOMHeader.UpdateOneID(existing.ID).SetStatus(biz.BOMStatusArchived).Exec(ctx); err != nil {
+				return nil, err
+			}
+			if err := auditBOMStatus(ctx, client, existing, biz.BOMStatusArchived); err != nil {
+				return nil, err
+			}
+		}
+		previous := target
 		target, err = client.BOMHeader.UpdateOneID(id).
 			SetStatus(biz.BOMStatusActive).
 			Save(ctx)
@@ -1576,6 +1570,9 @@ func activateBOMVersion(ctx context.Context, client *ent.Client, id int, sqlDial
 			if ent.IsConstraintError(err) {
 				return nil, biz.ErrBOMActiveConflict
 			}
+			return nil, err
+		}
+		if err := auditBOMStatus(ctx, client, previous, biz.BOMStatusActive); err != nil {
 			return nil, err
 		}
 	}
@@ -1588,7 +1585,12 @@ func activateBOMVersion(ctx context.Context, client *ent.Client, id int, sqlDial
 
 func (r *inventoryRepo) ArchiveBOMVersion(ctx context.Context, id int) (_ *biz.BOMHeader, resultErr error) {
 	defer func() { resultErr = mapInventoryPersistenceError(resultErr, biz.ErrBOMRecordConflict) }()
-	row, err := r.data.postgres.BOMHeader.Get(ctx, id)
+	tx, err := r.data.postgres.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { rollbackEntTx(ctx, tx, r.log) }()
+	row, err := tx.BOMHeader.Query().Where(bomheader.ID(id), masterDataUpdateLock).Only(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrBOMHeaderNotFound
@@ -1601,12 +1603,20 @@ func (r *inventoryRepo) ArchiveBOMVersion(ctx context.Context, id int) (_ *biz.B
 	if !biz.CanTransitionBOMStatus(row.Status, biz.BOMStatusArchived) {
 		return nil, biz.ErrBadParam
 	}
-	row, err = r.data.postgres.BOMHeader.UpdateOneID(id).
+	previous := row
+	row, err = tx.BOMHeader.UpdateOneID(id).
 		SetStatus(biz.BOMStatusArchived).
 		Save(ctx)
 	if err != nil {
 		return nil, err
 	}
+	if err := auditBOMStatus(ctx, tx.Client(), previous, biz.BOMStatusArchived); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	tx = nil
 	return entBOMHeaderToBiz(row), nil
 }
 

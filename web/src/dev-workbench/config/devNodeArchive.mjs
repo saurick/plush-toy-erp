@@ -1,28 +1,26 @@
 import { businessNodeRules, modelEntryKind, nodePortLabels } from './devBusinessComposition.mjs'
 import { businessChainStepStates, compareBusinessActionStates } from './devBusinessChainProjection.mjs'
 import { describeFactBoundary } from './devChainEvidenceLabels.mjs'
-import { CHAIN_DESIGN_TYPES as types } from './devBusinessChainDesign.mjs'
 import { businessTestKey } from './devBusinessRules.mjs'
-import { commandRequest } from './devBusinessCommandBindings.mjs'
-import { buildDecisionCatalog } from './devDecisionCatalog.mjs'
+import { resolveNodeErpBinding } from './devModelErpBindings.mjs'
 import { purchaseChainNodeContract } from './devPurchaseChainContracts.mjs'
 import { getDevFlowStateTransitionPresentation as present } from '../pages/devFlowStateRulePresentation.mjs'
 
 const archivePanes = [
-  ['impact', '节点全貌'],
-  ['conditions', '规则与异常'],
-  ['states', '状态与任务'],
-  ['facts', '事实与技术'],
-  ['uses', '测试与审计'],
+  ['impact', '契约全貌'],
+  ['conditions', '准入规则'],
+  ['states', '状态跃迁'],
+  ['collaboration', '协同分工'],
+  ['facts', '账本事实'],
+  ['uses', '验证依据'],
 ]
 
-// 历史主题地址只决定打开哪一个页签。
 const topicPanes = new Map([
-  ['inputs', 'impact'], ['actions', 'impact'],
-  ['pre', 'conditions'], ['rules', 'conditions'], ['exceptions', 'conditions'], ['correct', 'conditions'],
-  ['state', 'states'], ['roles', 'states'], ['tasks', 'states'], ['approval', 'states'],
-  ['docs', 'states'], ['events', 'states'],
-  ['records', 'facts'], ['version', 'facts'], ['technology', 'facts'],
+  ['inputs', 'impact'], ['actions', 'impact'], ['version', 'impact'], ['technology', 'impact'],
+  ['pre', 'conditions'], ['rules', 'conditions'], ['exceptions', 'conditions'],
+  ['state', 'states'], ['events', 'states'],
+  ['roles', 'collaboration'], ['tasks', 'collaboration'], ['approval', 'collaboration'], ['docs', 'collaboration'],
+  ['records', 'facts'], ['correct', 'facts'],
   ['tests', 'uses'], ['audit', 'uses'],
 ])
 
@@ -31,12 +29,13 @@ export function validArchivePaneParam(value) {
 }
 
 export function archiveTabs({ model, actions, tables, changes, facts, tests }) {
+  const object = !actions.length && modelEntryKind(model.node) === 'object'
   const panes = actions.length ? archivePanes : [
-    ['impact', modelEntryKind(model.node) === 'object' ? '对象全貌' : '环节全貌'],
-    ['states', '关联状态与分工'],
+    ['impact', object ? '对象全貌' : '环节全貌'],
+    ['states', object ? '生命周期' : '协同引用'],
   ]
   const counts = actions.length ? {
-    conditions: tables.length > 0 ? `${tables.length} DMN` : '',
+    conditions: tables.length,
     states: changes.length,
     facts: facts.length,
     uses: tests.length,
@@ -51,32 +50,11 @@ export function archiveTabs({ model, actions, tables, changes, facts, tests }) {
 
 export function resolveArchivePane(pane, detail) {
   const mapped = topicPanes.get(pane) || pane || 'impact'
+  if (!detail.actions.length && mapped === 'collaboration') {
+    return 'states'
+  }
   const tabs = archiveTabs(detail)
   return tabs.some((t) => t.value === mapped) ? mapped : 'impact'
-}
-
-function buildArchiveSpokes({
-  node,
-  role,
-  tablesCount,
-  changesCount,
-  inboundText,
-  outputText,
-  testsCount,
-  rulesCount,
-  blockedText,
-  rpcText,
-}) {
-  return [
-    ['roles', '岗位与权限', role, 'purple'],
-    ['rules', '规则清单 (DMN)', `${tablesCount} 张决策表 · ${changesCount} 跃迁`, 'orange'],
-    ['input', '输入来源', inboundText, 'blue'],
-    ['output', '输出去向', outputText, 'green'],
-    ['tests', '测试与验证', `${testsCount} 项依据 · ${rulesCount} 条规则`, 'blue'],
-    ['blocked', '阻断与恢复', blockedText, 'red'],
-    ['api', '接口与架构', rpcText, 'green'],
-    ['center', node.label, `${types[node.type]} · ${node.chainLabel}`, 'center'],
-  ].map(([key, label, sub, tone]) => ({ key, label, sub, tone }))
 }
 
 const unique = (values) => [...new Set(values.filter(Boolean))]
@@ -102,7 +80,7 @@ function actionView(catalog, step) {
 
 // 资料档案只引用登记关系。载体与别名不能继承邻接动作的写入权限和过账结果。
 export function nodeArchive(catalog, library, entry) {
-  const { node: position, contract, incoming, outgoing, uses } = entry
+  const { node: position, contract, uses } = entry
   const action = contract.nodeRole === 'action'
   const node = action && entry.actionSource ? entry.actionSource.node : position
   const source = library.byId.get(position.representedBy)
@@ -123,22 +101,11 @@ export function nodeArchive(catalog, library, entry) {
     : []
   const ports = nodePortLabels(entry)
   const facts = action ? catalog.factDefinitions.filter((f) => contract.facts.includes(f.factKey)) : []
-  const methods = action ? contract.actions.map(commandRequest).filter(Boolean) : []
-  const rpc = unique([...access.map((x) => x.action), ...methods.map((x) => x.key)])
-  // 整单交接供并排核对，不能合并到逐行入库的直接决策依赖。
+  const binding = resolveNodeErpBinding(entry, catalog, library)
+  const methods = action ? binding.requests : []
+  const rpc = action ? binding.rpc : []
   const tables = action ? [...contract.tables] : []
-  const related =
-    action && purchase?.command && !contract.decisionKeys.includes('purchase.complete')
-      ? buildDecisionCatalog(catalog).find((d) => d.key === 'purchase.complete')
-      : null
-  if (related) tables.push(related)
   const role = node.type === 'system' ? '系统处理' : node.roleLabels.join('、') || '按关联动作核对'
-  const inbound =
-    action && position.input ? [position.input] : unique(incoming.map((e) => library.byId.get(e.from)?.label))
-  const destinations =
-    action && position.output ? [position.output] : unique(outgoing.map((e) => library.byId.get(e.to)?.label))
-  const direction = (list, label) =>
-    list.length ? `${list.length} 项${label} · ${list[0]}` : `无登记${label}`
   const flow =
     node.processNode && catalog.processDefinitions.find((d) => d.key === node.processNode.definitionKey)
   const scenarios = step
@@ -148,7 +115,7 @@ export function nodeArchive(catalog, library, entry) {
     : []
   const layers = [
     ['交互入口', node.label],
-    ['岗位与权限', role + (permissions.length ? ` · ${permissions.join('、')}` : '')],
+    ['岗位与权限', permissions.length ? `${role} · ${permissions.join('、')}` : role],
     ['业务协同', uses.length ? `场景与履约引用 · ${uses.length} 处` : '未单独登记场景或履约引用'],
     ['领域能力 / RPC', rpc.join('、') || '未单列办理接口'],
     [
@@ -163,22 +130,6 @@ export function nodeArchive(catalog, library, entry) {
         .join('、') || (action ? contract.fiveTuple.commit.at(-1) : '按关联动作核对原始凭证'),
     ],
   ].map(([label, sub], i) => ({ key: `layer-${i}`, label, sub }))
-  const inboundText = direction(inbound, '上游')
-  const outputText = direction(destinations, '去向')
-  const spokes = action
-    ? buildArchiveSpokes({
-        node,
-        role,
-        tablesCount: tables.length,
-        changesCount: states.changes.length,
-        inboundText,
-        outputText,
-        testsCount: tests.length,
-        rulesCount: rules.length,
-        blockedText: facts.length ? '异常拦截 · 事后纠正' : '办理条件 · 恢复依据',
-        rpcText: `${rpc.length} 项 RPC · ${layers.length} 层映射`,
-      })
-    : []
   return {
     entry,
     node,
@@ -186,9 +137,9 @@ export function nodeArchive(catalog, library, entry) {
     source,
     role,
     overview,
+    binding,
     states,
     tables,
-    related,
     rules,
     tests,
     access,
@@ -201,9 +152,6 @@ export function nodeArchive(catalog, library, entry) {
     flow,
     step,
     layers,
-    spokes,
-    inboundText,
-    outputText,
     scenarios,
   }
 }
@@ -332,7 +280,7 @@ export function archiveDetail(catalog, library, composition, entry) {
     model.entry.incoming.map((edge) => library.byId.get(edge.from)?.label),
     model.entry.outgoing.map((edge) => library.byId.get(edge.to)?.label),
   ].map((values) => unique(values))
-  const summary = {
+  return {
     model,
     members,
     actions,
@@ -346,22 +294,4 @@ export function archiveDetail(catalog, library, composition, entry) {
     stops,
     ports,
   }
-  if (members.length && actions.length) {
-    summary.model = {
-      ...model,
-      spokes: buildArchiveSpokes({
-        node: model.node,
-        role: `${actions.length} 个动作 · 按成员核对`,
-        tablesCount: tables.length,
-        changesCount: changes.length,
-        inboundText: model.inboundText,
-        outputText: model.outputText,
-        testsCount: tests.length,
-        rulesCount: rules.length,
-        blockedText: '按成员核对阻断与恢复',
-        rpcText: `${unique(actions.flatMap((a) => a.rpc)).length} 项 RPC · 成员引用`,
-      }),
-    }
-  }
-  return summary
 }

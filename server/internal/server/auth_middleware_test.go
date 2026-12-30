@@ -209,6 +209,9 @@ func newAuthMiddlewareFixture(t *testing.T, issuedAt, tokenExpiresAt time.Time) 
 }
 
 func runAuthMiddleware(t *testing.T, auth *biz.AdminAuthUsecase, logger log.Logger, token string) context.Context {
+	return runAuthMiddlewareContext(t, context.Background(), auth, logger, token)
+}
+func runAuthMiddlewareContext(t *testing.T, parent context.Context, auth *biz.AdminAuthUsecase, logger log.Logger, token string) context.Context {
 	t.Helper()
 
 	tr := &authMiddlewareTransport{
@@ -217,7 +220,7 @@ func runAuthMiddleware(t *testing.T, auth *biz.AdminAuthUsecase, logger log.Logg
 		}),
 		replyHeader: authMiddlewareHeader(http.Header{}),
 	}
-	requestContext := transport.NewServerContext(context.Background(), tr)
+	requestContext := transport.NewServerContext(parent, tr)
 	var handlerContext context.Context
 	handler := AuthClaimsMiddleware(auth, logger)(func(ctx context.Context, req any) (any, error) {
 		handlerContext = ctx
@@ -381,5 +384,30 @@ func TestAuthClaimsMiddlewareRealJWTSessionChainRejectsInvalidStates(t *testing.
 				t.Fatal("raw JWT must not be written to authentication logs")
 			}
 		})
+	}
+}
+
+func TestAuthMiddlewareSessionLookupCancellation(t *testing.T) {
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, tc := range []struct {
+		ctx  context.Context
+		err  error
+		want biz.AuthState
+	}{
+		{canceled, fmt.Errorf("lookup: %w", context.Canceled), biz.AuthCanceled},
+		{canceled, errors.Join(context.Canceled, errors.New("database failure")), biz.AuthUnavailable},
+		{canceled, context.DeadlineExceeded, biz.AuthUnavailable},
+		{t.Context(), context.Canceled, biz.AuthUnavailable},
+	} {
+		fixture := newAuthMiddlewareFixture(t, time.Now().Add(-time.Minute), time.Now().Add(time.Hour))
+		fixture.repo.sessionErr = tc.err
+		ctx := runAuthMiddlewareContext(t, tc.ctx, fixture.auth, log.NewStdLogger(io.Discard), fixture.token)
+		if biz.AuthStateFrom(ctx) != tc.want {
+			t.Fatalf("state=%v want=%v", biz.AuthStateFrom(ctx), tc.want)
+		}
+		if _, ok := biz.GetClaimsFromContext(ctx); ok {
+			t.Fatal("canceled lookup authenticated a user")
+		}
 	}
 }

@@ -1,5 +1,6 @@
 import React from 'react'
 import { Space, Tag, Typography } from 'antd'
+import { AppMatrixTable } from '@/common/components/table/AppReadTable.jsx'
 import { buildQualityGateCoverageMatrix } from '../../config/devQualityGates.mjs'
 import { COVERAGE_STATUS } from '../../config/qualityGatePresentation.mjs'
 
@@ -26,7 +27,7 @@ export function QualityGateCoverageMatrix({ categories, stale = false, selectedK
         </Text>
       </div>
       <div className="erp-dev-quality-coverage__table-wrap">
-        <table data-table-lines="appearance" aria-label={stale ? '上次读取的风险与门禁覆盖关系，当前状态待核实' : '当前筛选范围内的风险与门禁覆盖关系'}>
+        <AppMatrixTable aria-label={stale ? '上次读取的风险与门禁覆盖关系，当前状态待核实' : '当前筛选范围内的风险与门禁覆盖关系'}>
           <thead>
             <tr>
               <th scope="col">风险</th>
@@ -76,7 +77,7 @@ export function QualityGateCoverageMatrix({ categories, stale = false, selectedK
               </tr>
             ))}
           </tbody>
-        </table>
+        </AppMatrixTable>
       </div>
     </section>
   )

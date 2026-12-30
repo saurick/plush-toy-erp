@@ -8,7 +8,7 @@ import { SALES_ORDER_STATUS_LABELS, PURCHASE_ORDER_STATUS_LABELS, OUTSOURCING_OR
 import { PRODUCTION_ORDER_STATUS_META } from './productionOrderModel.mjs'
 import { PAYMENT_STATUS_META } from '../components/finance/financePaymentStatus.mjs'
 import { QUALITY_RESULT_LABELS, QUALITY_STATUS_LABELS } from './qualityInspectionLabels.mjs'
-import { getApprovalSettingsVersionEvidence } from './auditLogChanges.mjs'
+import { getApprovalSettingsVersionEvidence, summarizeChange } from './auditLogChanges.mjs'
 import { APPROVAL_SETTINGS_APPLY_AUDIT_ACTION } from './auditActionFilters.mjs'
 
 const statusLabels = {
@@ -162,7 +162,13 @@ export function auditComparison(event) {
 export function auditResultFields(event, { groupResultOnly = false } = {}) {
   const { event_key: action, event_type: kind, payload = {} } = event
   const result = []
-  if (event.source === 'business') {
+  if (event.source === 'security') {
+    const { login_method, account_hint, rpc_method, suppressed_count } = payload.after || {}
+    if (login_method) result.push(['登录方式', { admin_login: '密码', sms_login: '短信', partner_login: '合作方' }[login_method] || '未记录'])
+    if (account_hint) result.push(['账号提示', account_hint])
+    if (rpc_method) result.push(['访问接口', rpc_method === 'unknown' ? '未登记接口' : rpc_method])
+    if (suppressed_count) result.push(['同类省略记录', String(suppressed_count)])
+  } else if (event.source === 'business') {
     if (resultOnly(event)) {
       if (action === 'reject' && ['sales_order', 'purchase_order'].includes(kind)) {
         result.push(['办理结果', '单据已取消', 'danger'])
@@ -188,6 +194,13 @@ export function auditResultFields(event, { groupResultOnly = false } = {}) {
     for (const row of payload.approval_changes) result.push([row.label, `${row.before} → ${row.after}`])
   } else if (action === PermissionCode.CUSTOMER_CONFIG_PUBLISH) {
     result.push(['保存版本', getApprovalSettingsVersionEvidence(payload).after], ['保存结果', '已保存，是否启用请核对生效记录'])
+  } else if (event.source === 'sensitive_access' && ['business_list.export', 'business_list.export_operational'].includes(action)) {
+    const detail = payload.after || {}
+    result.push(['服务端结果', '已登记导出'], ['列表', detail.record_label], ['行数', String(detail.row_count)], ['列数', String(detail.column_count)], ['文件名摘要', detail.filename])
+    result.push(['导出标识', detail.export_key])
+    if (detail.scope) result.push(['历史来源', detail.scope])
+  } else if (event.source === 'sensitive_access' && action === 'print_template.render_pdf') {
+    result.push(['服务端结果', '已生成 PDF'], ['模板标识', payload.after?.template_key], ['文件大小', `${payload.after?.pdf_bytes} 字节`])
   } else if (event.source === 'sensitive_access') {
     result.push(['服务端结果', action === 'attachment.download' ? '已读取附件原件' : '已生成导出结果'], ['记录数', String(payload.record_count ?? '未记录')])
     if (action === 'attachment.download' && payload.target?.id) result.push(['附件编号', String(payload.target.id)])
@@ -200,6 +213,7 @@ export function auditResultFields(event, { groupResultOnly = false } = {}) {
 }
 
 export function auditEvidenceSummary(event, { limit } = {}) {
+  if (event.source === 'masterdata') return summarizeChange(event.payload, { limit })
   const comparison = auditComparison(event)
   const parts = []
   if (comparison) {

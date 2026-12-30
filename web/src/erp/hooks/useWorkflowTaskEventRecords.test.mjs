@@ -144,3 +144,26 @@ test('task and effective permission changes cancel old reads and never reveal th
   assert.equal(app.current.task.items.length, 0)
   assert.equal(app.current.flow.status, 'loading')
 })
+
+test('returning to a paged task starts both scopes at the newest batch', async (t) => {
+  const app = await mount(t)
+  await app.render({ task, profile })
+  for (const scope of ['task', 'flow']) {
+    const first = app.pending.find((call) => call.scope === scope)
+    await app.flush(() => first.resolve({ items: [{ id: 9 }, { id: 8 }], truncated: true }))
+    await app.flush(() => app.current[scope].loadOlder())
+    assert.equal(app.pending.at(-1).beforeEventId, 8)
+    await app.flush(() => app.pending.at(-1).resolve({ items: [{ id: 7 }], truncated: false }))
+  }
+  await app.render({ task: { ...task, id: 42 }, profile })
+  const other = app.pending.slice(-2)
+  await app.flush(() => other[0].resolve({ items: [{ id: 12 }], truncated: false }))
+  await app.render({ task, profile })
+  await app.flush(() => other[1].resolve({ items: [{ id: 12 }], truncated: false }))
+  for (const call of app.pending.slice(-2)) {
+    assert.equal(call.id, task.id)
+    assert.equal(call.beforeEventId, 0)
+    await app.flush(() => call.resolve({ items: [{ id: 9 }, { id: 8 }], truncated: true }))
+    assert.deepEqual(app.current[call.scope].items.map(({ id }) => id), [9, 8])
+  }
+})

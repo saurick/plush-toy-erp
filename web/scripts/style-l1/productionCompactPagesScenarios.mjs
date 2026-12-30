@@ -212,7 +212,7 @@ export function createProductionCompactPagesScenarios({
             .count(),
           0
         )
-        const historyEvent = { event_key: 'approve', action_label: '批准', from_status: 'SUBMITTED', to_status: 'APPROVED', reason: '已核对品质意见' }
+        const historyEvent = { event_key: 'approve', action_label: '批准', from_status: 'SUBMITTED', to_status: 'APPROVED', reason: '历史审批已核对处理依据' }
         const preparedHistory = await prepareDocumentHistory(page, historyEvent)
         await row.dblclick()
         const drawer = page.getByRole('dialog', {
@@ -411,7 +411,17 @@ export function createProductionCompactPagesScenarios({
           name: '确认生产异常处置',
           exact: true,
         })
-        await confirmation.getByLabel('执行原因', { exact: true }).waitFor()
+        const reason = confirmation.getByLabel('执行原因', { exact: true })
+        await reason.fill('复核异常批次')
+        await confirmation.getByRole('button', { name: '返回', exact: true }).click()
+        await page.getByRole('button', { name: '继续编辑', exact: true }).click()
+        assert.equal(await reason.inputValue(), '复核异常批次')
+        await reason.press('Escape')
+        await page.getByRole('button', { name: '放弃修改', exact: true }).click()
+        await confirmation.waitFor({ state: 'hidden' })
+        await page.getByRole('button', { name: /查看异常详情/u }).click()
+        await drawer.getByRole('button', { name: '确认执行', exact: true }).click()
+        assert.equal(await reason.inputValue(), '')
         await confirmation
           .getByRole('button', { name: '返回', exact: true })
           .click()

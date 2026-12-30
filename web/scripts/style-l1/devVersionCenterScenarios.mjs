@@ -1,3 +1,4 @@
+import { chooseWorkbenchFilter } from './workbenchFilter.mjs'
 import { expect } from 'playwright/test'
 import { DELIVERY_RELEASE_ASSETS } from '../../../scripts/deploy/delivery-provider.mjs'
 import { DEV_DELIVERY_TARGETS, deliveryOperationRetryPolicy, filterDevOperationHistory, validateDevDeliverySummary } from '../../src/dev-workbench/config/devDelivery.mjs'
@@ -562,7 +563,7 @@ async function assertManualGuideViewport(page, assert) {
         contentHeight: content.height,
         dialogs: document.querySelectorAll('[role="dialog"]').length,
         header: document
-          .querySelector('.erp-dev-version-guide-page > header')
+          .querySelector('.erp-dev-version-guide-page > .erp-dev-page-header')
           .getBoundingClientRect()
           .toJSON(),
         toc: document
@@ -665,7 +666,7 @@ async function verifyHistoryIsolationRecovery(page, assert, assertNoHorizontalOv
           const texts = await history.locator('tbody tr').allTextContents()
           assert.equal(texts.some((text) => text.includes(label === '历史制品 · GitHub' ? 'test 环境' : 'GitHub Release')), false)
           if (label === '历史制品 · GitHub') {
-            await filters.getByRole('button', { name: '已通过', exact: true }).click()
+            await chooseWorkbenchFilter(page, '结果', '已通过')
             await history.getByText('匹配 6 / 共 6 条记录', { exact: true }).waitFor()
             await filters.getByRole('button', { name: '清空筛选', exact: true }).click()
             await history.getByText('共 6 条记录', { exact: true }).waitFor()
@@ -847,7 +848,9 @@ export function createDevVersionCenterScenarios({
         await page.getByRole('tab', { name: '候选资格', exact: true }).click()
         await waitForView(page, 'overview')
         await assertEnvironment(testTarget)
-        await page.getByRole('table', { name: '准备条件清单' }).waitFor()
+        const summaryTable = page.getByRole('table', { name: '发布状态摘要' })
+        await summaryTable.getByRole('rowgroup', { name: '准备条件' }).waitFor()
+        assert.equal(await summaryTable.locator('tbody tr[data-kind]').count(), 7)
         await page.getByRole('table', { name: '发布状态摘要' }).waitFor()
         await page.goBack()
         await waitForView(page, 'versions')
@@ -867,7 +870,7 @@ export function createDevVersionCenterScenarios({
         await historyView.getByText('共 52 条记录', { exact: true }).waitFor()
         const filters = page.locator('.erp-dev-version-context[data-workbench-area="operations"]').getByRole('search', { name: '筛选发布与部署记录' })
         const action = filters.getByRole('button', { name: /^动作：/u })
-        const results = filters.getByRole('group', { name: '筛选结果' })
+        const results = filters.getByRole('button', { name: /^结果：/u })
         const clearFilters = filters.getByRole('button', { name: '清空筛选', exact: true })
         const statistics = historyView.getByRole('group', { name: '当前筛选的操作统计' })
         await statistics.getByText('通过 51', { exact: true }).waitFor()
@@ -879,7 +882,9 @@ export function createDevVersionCenterScenarios({
           (field) => {
             const box = field.getBoundingClientRect()
             return {
-              x: box.x, center: box.y + box.height / 2, width: box.width,
+              x: box.x,
+              center: box.y + box.height / 2,
+              width: box.width,
               basis: getComputedStyle(field).flexBasis,
               groupWidth: field.parentElement.clientWidth,
               groupGap: getComputedStyle(field.parentElement).columnGap,
@@ -898,15 +903,15 @@ export function createDevVersionCenterScenarios({
         await expect(actionOptions.first()).toBeFocused()
         await actionOptions.nth(1).click()
         await page.waitForURL((url) => url.searchParams.get('history_action') === 'promote')
-        await results.getByRole('button', { name: '需处理', exact: true }).click()
+        await chooseWorkbenchFilter(page, '结果', '需处理')
         await statistics.getByText('匹配 1 / 共 52 条记录', { exact: true }).waitFor()
-        assert.equal(await results.getByRole('button', { name: '需处理', exact: true }).getAttribute('aria-pressed'), 'true')
+        await expect(results).toHaveAccessibleName('结果：需处理')
         const filteredBoxes = await filterBoxes()
         assert(filteredBoxes.every((box, index) => ['x', 'center', 'width'].every((dimension) => Math.abs(box[dimension] - initialBoxes[index][dimension]) <= 1)), '启用清空和切换已选条件时，筛选控件应保持原位')
         await clearFilters.click()
         await statistics.getByText('共 52 条记录', { exact: true }).waitFor()
         assert.equal(await clearFilters.isDisabled(), true)
-        assert.equal(await results.getByRole('button', { name: '全部', exact: true }).getAttribute('aria-pressed'), 'true')
+        await expect(results).toHaveAccessibleName('结果：全部')
         assert(!new URL(page.url()).searchParams.has('history_action'))
         const desktopViewport = page.viewportSize()
         await page.setViewportSize({ width: 420, height: 720 })
@@ -925,7 +930,7 @@ export function createDevVersionCenterScenarios({
             const { bottom, height, left, right, top } = node.getBoundingClientRect()
             return { bottom, height, left, right, top }
           }))
-          assert.equal(touchBoxes.length, 5)
+          assert.equal(touchBoxes.length, 6)
           assert(touchBoxes.every(({ height }) => height >= 44), `窄屏选择、搜索和操作保持 44px 触区 ${JSON.stringify(touchBoxes)}`)
           assert(touchBoxes.every((box, index) => touchBoxes.slice(index + 1).every((next) =>
             box.right <= next.left + 1 || box.bottom <= next.top + 1
@@ -1018,10 +1023,14 @@ export function createDevVersionCenterScenarios({
           const ciGuide = guidePage.getByRole('region', {
             name: 'CI/CD 流程与原理',
           })
-          await ciGuide
-            .locator('[data-section="delivery"] [data-mermaid-status="rendered"]')
-            .waitFor()
-          for (const diagram of await ciGuide.locator('.erp-markdown-mermaid').all()) {
+          const diagrams = ciGuide.locator('.erp-markdown-mermaid')
+          const chartCount = CI_WORKFLOW_SECTIONS.reduce(
+            (count, { chart, charts }) => count + (charts?.length ?? Number(Boolean(chart))),
+            0
+          )
+          await expect(diagrams).toHaveCount(chartCount)
+          await ciGuide.locator('[data-section="delivery"] [data-mermaid-status="rendered"]').waitFor()
+          for (const diagram of await diagrams.all()) {
             await waitForMermaidFit(guidePage, diagram)
             await assertMermaidFits(diagram, assert)
             await assertMermaidZoomMode(diagram, assert, 'fit-all')
@@ -1033,7 +1042,7 @@ export function createDevVersionCenterScenarios({
           ]) {
             await guidePage.setViewportSize(viewport)
             await assertManualGuideViewport(guidePage, assert)
-            for (const diagram of await ciGuide.locator('.erp-markdown-mermaid').all()) {
+            for (const diagram of await diagrams.all()) {
               await waitForMermaidFit(guidePage, diagram)
               await assertMermaidFits(diagram, assert)
             }
@@ -1072,13 +1081,7 @@ export function createDevVersionCenterScenarios({
               `${section.label}应直接展开可读`
             )
           }
-          assert.equal(
-            await ciGuide.locator('.erp-markdown-mermaid').count(),
-            CI_WORKFLOW_SECTIONS.reduce(
-              (count, { chart, charts }) => count + (charts?.length ?? Number(Boolean(chart))),
-              0
-            )
-          )
+          assert.equal(await diagrams.count(), chartCount)
           const chapterNav = guidePage.getByRole('navigation', {
             name: '发布指引章节目录',
           })
@@ -1246,6 +1249,7 @@ export function createDevVersionCenterScenarios({
         await page.goBack()
         await assertEnvironment(testTarget)
         await selectDeploymentEnvironment(page, demoTarget.key)
+        await assertEnvironment(demoTarget)
         await openVersionRecordView(page)
         await waitForView(page, 'history')
         assert.equal(new URL(page.url()).searchParams.get('target'), 'demo-133')

@@ -1,6 +1,6 @@
+import { expect } from 'playwright/test'
 import { purchaseReadbackFixture } from '../test/purchaseReadbackFixture.mjs'
 import { selectModelTool } from './modelWorkspaceMenu.mjs'
-import { expect } from 'playwright/test'
 import { chooseChainScope } from './devFlowExplorerControls.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import {
@@ -36,6 +36,7 @@ export function createDevPurchaseChainVerificationScenarios({
         const missingBatch = 'rejection-other-action'
         const observed = '该批读回：拒收行生成退厂处置草稿。'
         const attachment = { path: 'disposition.json', label: '处置草稿读回' }
+        const handoff = { path: 'handoff.json', label: '岗位交接回执' }
         const unrelated = { path: 'other-disposition.json', label: '其他链路的处置读回' }
         const action = {
           key: actionKey,
@@ -52,7 +53,7 @@ export function createDevPurchaseChainVerificationScenarios({
           actions: ['登记退厂处置'],
           results: ['处置草稿待确认'],
           facts: ['本步登记草稿'],
-          evidence: [attachment],
+          evidence: [attachment, handoff],
         }
         const chain = (key, label, step) => ({
           key,
@@ -71,11 +72,16 @@ export function createDevPurchaseChainVerificationScenarios({
           definitionComparison: {
             status: 'changed',
             chains: [{
-              key: chainKey, label: '采购拒收与补换', status: 'changed', currentExists: true, recorded: true,
-              stepChanges: [{ key: actionKey, label: action.label, status: 'changed' }], unrecordedSteps: [],
+              key: chainKey,
+              label: '采购拒收与补换',
+              status: 'changed',
+              currentExists: true,
+              recorded: true,
+              stepChanges: [{ key: actionKey, label: action.label, status: 'changed' }],
+              unrecordedSteps: [],
             }],
           },
-          files: matches ? [attachment] : [unrelated],
+          files: matches ? [attachment, handoff] : [unrelated],
           report: {
             title: '隔离采购拒收报告',
             verdict: '本批结果',
@@ -139,6 +145,16 @@ export function createDevPurchaseChainVerificationScenarios({
           batch: matchingBatch, file: attachment.path,
         })}`, origin)
         await page.route(attachmentURL.href, (route) => route.fulfill({ json: { quantity: 6 } }))
+        const handoffURL = new URL(attachmentURL)
+        handoffURL.searchParams.set('file', handoff.path)
+        await page.route(handoffURL.href, (route) => route.fulfill({ json: {
+          stages: [{ key: 'reject', tasks: [], lines: [], txns: [], dispositions: [] }],
+          entries: [{ role: 'purchase', task: 'CG-66', entry: '待办事项' }],
+          browserRPC: [
+            { role: 'purchase', method: 'create_purchase_rejection_disposition', requestID: 'OP-1', code: 0 },
+            { role: 'purchase', method: '查询', requestID: 'READ-1', code: 0 },
+          ],
+        } }))
         const openReport = async () => {
           const query = new URLSearchParams({ view: 'evidence', chain: chainKey, step: actionKey })
           await page.goto(new URL(`/__dev/business-chain-audit?${query}`, origin).href)
@@ -187,6 +203,26 @@ export function createDevPurchaseChainVerificationScenarios({
         await expect(record.getByText('6', { exact: true })).toBeVisible()
         await record.press('Escape')
         await expect(preview).toBeFocused()
+        const handoffButton = step.getByRole('button', { name: handoff.label })
+        await handoffButton.click()
+        const receipt = page.getByRole('dialog', { name: handoff.label })
+        const table = receipt.getByRole('table')
+        await expect(table).toHaveCount(1)
+        await expect(table).toContainText('判定拒收')
+        const choose = (label) => receipt.locator('[aria-label="交接对照内容"]').getByText(label, { exact: true }).click()
+        await choose('任务入口')
+        await expect(table).toHaveCount(1)
+        await expect(table).toContainText('CG-66')
+        await choose('页面请求')
+        await expect(table).toHaveCount(1)
+        await expect(table).toContainText('OP-1')
+        await expect(table).not.toContainText('READ-1')
+        await receipt.getByText('全部请求', { exact: true }).click()
+        await choose('数据库读回')
+        await choose('页面请求')
+        await expect(table).toContainText('READ-1')
+        await receipt.press('Escape')
+        await expect(handoffButton).toBeFocused()
         await assertNoHorizontalOverflow(page)
         await page.screenshot({ path: path.join(outputDir, 'dev-purchase-rejection-action-evidence-4k.png'), animations: 'disabled' })
 
@@ -251,20 +287,22 @@ export function createDevPurchaseChainVerificationScenarios({
       },
       verify: async (page) => {
         const views = page.getByLabel('业务地图视图', { exact: true })
-        await expect(views.getByRole('tab', { name: /^建模目录/u })).toHaveAttribute('aria-selected', 'true')
+        await expect(views.getByRole('tab', { name: /^L0 /u })).toHaveAttribute('aria-selected', 'true')
+        await views.getByRole('tab', { name: /^L2 /u }).click()
+        await expect(views.getByRole('tab', { name: /^L2 /u })).toHaveAttribute('aria-selected', 'true')
         await expect(page.getByRole('heading', { name: /^建模清单/u })).toBeVisible()
         await expect(page.locator('[data-selected-node]')).toHaveAttribute('data-selected-node', 'step:purchase_accepted:posts_fact:purchase_lot')
-        const archivePath = page.getByRole('region', { name: '输入、办理与结果', exact: true })
-        await expect(archivePath).toContainText('已入库的合格批次')
+        await page.locator('[data-chart="contract"] [data-graph-node="output"]').click()
+        await expect(page.locator('[data-contract-detail="output"]')).toContainText('已入库的合格批次')
         await expect(page.getByRole('dialog')).toHaveCount(0)
-        await views.getByRole('tab', { name: '业务地图与订单履约', exact: true }).click()
-        // 链路图应用入口后即清理定位参数，分别核对导航目标和落地范围。
+        await views.getByRole('tab', { name: /^L1 /u }).click()
+        await expect(page).toHaveURL(/scene=production_to_inventory/u)
         await Promise.all([
-          page.waitForURL((url) => url.searchParams.get('chain') === 'all', { timeout: 5000 }),
-          selectModelTool(page, '链路图'),
+          page.waitForURL((url) => url.searchParams.get('chain') === 'production_to_inventory', { timeout: 5000 }),
+          selectModelTool(page, '节点拓扑'),
         ])
         await expect(page).toHaveURL(/\/__dev\/flow-explorer$/u)
-        await expect(page.getByRole('button', { name: '流程范围：业务全流程地图', exact: true })).toBeVisible()
+        await expect(page.getByRole('button', { name: '流程范围：生产执行、成品入库与包装', exact: true })).toBeVisible()
         await chooseChainScope(page, '采购下单到入库应付')
         const editor = page.getByRole('region', { name: '流程探索', exact: true })
         await expect(editor.getByRole('button', { name: '流程范围：采购下单到入库应付', exact: true })).toBeVisible()
@@ -345,7 +383,7 @@ export function createDevPurchaseChainVerificationScenarios({
         await open.click()
         const dialog = page.getByRole('dialog', { name: '单据核对', exact: true })
         await expect(dialog.locator('a[href]')).toHaveCount(0)
-        await dialog.getByRole('tab', {name:'收货单核对', exact:true}).click()
+        await dialog.getByRole('tab', { name: '收货单核对', exact: true }).click()
         const input = dialog.getByLabel('采购收货单号或 ID')
         const read = dialog.getByRole('button', { name: '读取记录', exact: true })
         await input.fill('61')
@@ -392,9 +430,9 @@ export function createDevPurchaseChainVerificationScenarios({
           observed: '隔离演练读回库存存在差异。',
           evidence: [{ path: file, label: '重复确认回执' }],
           preconditions: [],
-actions: [],
-results: [],
-facts: [],
+          actions: [],
+          results: [],
+          facts: [],
         }
         writes.set(page, [])
         await page.route('**/__dev/api/**', (route) => {
@@ -497,6 +535,8 @@ facts: [],
         await expect(evidence.getByRole('table', { name: '库存流水' }).locator('tbody tr')).toHaveCount(2)
         await expect(evidence.getByRole('table', { name: '匹配请求日志' }).locator('tbody tr')).toHaveCount(2)
         const requests = evidence.getByRole('table', { name: '匹配请求日志' })
+        await evidence.getByRole('button', { name: '请求日志 · 2 条' }).press('Enter')
+        await expect(evidence.getByRole('heading', { name: '已匹配 2 条请求日志' })).toBeFocused()
         await expect(requests.getByText('接口返回成功', { exact: true })).toHaveCount(2)
         await expect(requests).not.toContainText('first-request')
         await evidence.getByRole('checkbox', { name: '显示请求与追踪编号' }).check()
@@ -515,7 +555,7 @@ facts: [],
         await page.setViewportSize({ width: 390, height: 844 })
         await waitForFiniteAnimations(page)
         assert(await assertions.evaluate((table) => {
-          const cells = table.tHead.rows[0].cells
+          const { cells } = table.tHead.rows[0]
           const expected = cells[2].getBoundingClientRect()
           const actual = cells[3].getBoundingClientRect()
           const clip = table.parentElement.getBoundingClientRect()

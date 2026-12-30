@@ -17,9 +17,10 @@ import {
 import { NODE_TEST_GROUPS } from "./node-test-groups.mjs";
 import { MIGRATION_CONTRACT_TESTS } from "./migration-contracts.mjs";
 import { discoverWebUnitTests } from "../../web/scripts/runUnitTests.mjs";
-import { BUSINESS_RULES } from "./lib/business-rule-catalog.mjs";
+import { BUSINESS_RULES, businessRuleTests } from "./lib/business-rule-catalog.mjs";
 import { requiresRPCContractCheck } from "../lib/rpc-contract-review.mjs";
 import { RECEIPT_DOCUMENT_TESTS, isReceiptDocumentInput } from "../docs/workbench-documents.mjs";
+import { isSourceProbeInput } from "../docs/document-contracts.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(SCRIPT_DIR, "../..");
@@ -595,6 +596,7 @@ function addNodeTests(state, files, reason, scope) {
   );
   addReason(state, id, reason);
   state.affectedScopes.add(commandScope);
+  return id;
 }
 
 function selectPrePushNodeTests(changedFiles, commands, directTests, fixtureTests, root) {
@@ -625,14 +627,20 @@ function selectPrePushNodeTests(changedFiles, commands, directTests, fixtureTest
   }
   if (changedFiles.some((file) =>
     /^web\/scripts\/styleL1(?:\.test)?\.mjs$/u.test(file) ||
-    file === "scripts/qa/ci-quality-stage-lane.mjs"
+    /^web\/scripts\/style-l1\/(?:previewColdStart|browserResources|adminRpcMocks|taskCalendarScenarios)\.mjs$/u.test(file) ||
+    file === "scripts/qa/ci-quality-stage-lane.mjs" || file === "scripts/qa/lib/browser-evidence.mjs"
   )) {
     selected.add("web/scripts/styleL1.test.mjs");
+  }
+  if (changedFiles.some((file) => /^(?:scripts\/qa\/lib\/browser-evidence|web\/scripts\/style-l1\/pageLayoutWorkbench)\.mjs$/u.test(file))) {
+    selected.add("scripts/qa/ci-quality-stage-lane.test.mjs");
+    selected.add("scripts/qa/ci-quality-aggregate.test.mjs");
   }
   if (changedFiles.some((file) => isDiagramInput(file, root))) selected.add(DIAGRAM_TEST);
   if (changedFiles.some(isReceiptDocumentInput)) {
     for (const suite of RECEIPT_DOCUMENT_TESTS) selected.add(suite);
   }
+  if (changedFiles.some(isSourceProbeInput)) selected.add("scripts/qa/source-probes.test.mjs");
   if (changedFiles.some((file) => file.endsWith(".md") || WORKBENCH_DOCUMENT_SOURCES.has(file))) {
     selected.add("scripts/qa/docs-inventory.test.mjs");
   }
@@ -685,7 +693,16 @@ function selectPrePushNodeTests(changedFiles, commands, directTests, fixtureTest
   return uniqueSorted([...selected]);
 }
 
+// 仅 Git 确认的删除可跳过。改名后重建的旧路径、拼错或不可读的目标仍须检查。
+function removedScript(state, file) {
+  if (fs.lstatSync(path.join(state.root, file), { throwIfNoEntry: false })) return false;
+  if (!fs.existsSync(path.join(state.root, ".git"))) return false;
+  state.deleted ??= new Set(collectChangedFiles({ root: state.root, base: state.base, diffFilter: "D" }));
+  return state.deleted.has(file);
+}
+
 function addSyntaxCheck(state, file) {
+  if (removedScript(state, file)) return;
   const id = `node-check:${file}`;
   state.commands.set(
     id,
@@ -695,6 +712,7 @@ function addSyntaxCheck(state, file) {
 }
 
 function addShellCheck(state, file) {
+  if (removedScript(state, file)) return;
   const id = `bash-n:${file}`;
   state.commands.set(
     id,
@@ -748,6 +766,7 @@ const WORKBENCH_DOCUMENT_SOURCES = new Set([
   "scripts/qa/lib/business-rule-catalog.mjs",
   "scripts/docs/workbench-documents.mjs",
   "scripts/docs/document-sync.mjs",
+  "scripts/docs/document-contracts.mjs",
   "scripts/docs/check-document-sync.mjs",
   "scripts/docs/document-baselines.json",
   "web/vite.docs.mjs",
@@ -789,15 +808,19 @@ function isDevPageGovernancePath(file) {
     /^web\/src\/dev-workbench\/(?:DevWorkbenchRoutes\.jsx|pages\/|styles\/)/u.test(
       file,
     ) ||
-    /^web\/src\/dev-workbench\/(?:components\/Dev(?:EnvironmentEvidencePanel|PageHeader|PageNav|PipelineTimingPanel|PressurePanel|PressureDataset|ProductCoreRelations|ReadingNavigation|TaskNav)\.jsx|components\/flow-state\/FlowRuleTables\.jsx|config\/dev(?:BusinessUsability|ControlUsageLocations|CustomerConfig|DataPreparation|Delivery|Docs|FactLedgerCatalog|FinanceWorkbench|FlowActionRules|FlowState|BusinessChainCustomerReview|Hub|Integration|Pressure|ProductCore|Prototypes|QualityGates|Routes|RuntimeRecovery|Testing|VersionCenter)[^/]*\.mjs)$/u.test(
+    /^web\/src\/dev-workbench\/(?:components\/Dev(?:EnvironmentEvidencePanel|PageHeader|PageNav|PipelineTimingPanel|PressurePanel|PressureDataset|ProductCoreRelations|ReadingNavigation|TaskNav)\.jsx|components\/flow-state\/FlowRuleTables\.jsx|config\/dev(?:BusinessUsability|ControlUsageLocations|CustomerConfig|DataPreparation|Delivery|Docs|FactLedgerCatalog|FinanceWorkbench|FlowActionRules|FlowState|Hub|Integration|Pressure|ProductCore|Prototypes|QualityGates|Routes|RuntimeRecovery|Testing|VersionCenter)[^/]*\.mjs)$/u.test(
       file,
     ) ||
     /^web\/scripts\/style-l1\/(?:scenarios|dev[A-Z][^/]*)\.mjs$/u.test(file)
   );
 }
 
+function isAgentPolicyHelper(file) {
+  return file === "web/dev-server/codex-subagents.py" || file === "web/dev-server/gemini-delegation.py";
+}
+
 function isPrivilegedDevServerPath(file) {
-  if (file === "web/dev-server/codex-subagents.py") return true;
+  if (isAgentPolicyHelper(file)) return true;
   return /^web\/dev-server\/dev(?:CustomerImportDryRun|DataPreparation|DatabaseMigration|DeliveryBridge|QaTesting|QaPressureReports|QualityGate|ServerSecurity|SubagentPolicyPlugin)/u.test(
     file,
   );
@@ -830,11 +853,12 @@ function devBrowserScenarioNames(file) {
   const nodeLookup = /DevFlowNodeDirectory|BusinessNodeFlow|devFlowExplorerNavigation|BusinessChainDesignDetails|[Tt]askFulfillmentGuide|devBusinessChainNodeCatalog|devBusinessChainNavigationScenarios|devFlow(?:ViewContext|StateQuery)|DevFlowStateObservatoryPage/u.test(file)
     ? ["dev-business-node-lookup-desktop"]
     : [];
-  const rules = /BusinessRules|business-rules|stateRules\.css|StateRulesView|FlowRuleTables|devFlowViewContext|devFlowState(?:Query|RulePresentation)|DevFlowStateObservatoryPage|devRoutes|devHub|DevWorkbenchRoutes|devRelationshipPerspectives|BusinessActionRelations|TaskFulfillmentGuide|BusinessChainViews/u.test(file)
+  const rules = /BusinessRules|business-rules|stateRules\.css|StateRulesView|FlowRuleTables|devFlowViewContext|devFlowState(?:Query|RulePresentation)|DevFlowStateObservatoryPage|devRoutes|devWorkspaceTools|DevWorkbenchRoutes|devRelationshipPerspectives|BusinessActionRelations|TaskFulfillmentGuide|FulfillmentChainCanvas/u.test(file)
     ? ["dev-business-rules-navigation-desktop", "dev-business-rules-context-return-desktop", "dev-business-rules-selection-recovery-desktop"]
     : [];
   const directory = [
     [/dev-workbench-shared\.css|DevUIDesignDocument|dev-ui-design\.css|devUIDesignDetailScenarios/u, "dev-ui-design-directory"],
+    [/WorkbenchReadingViews/u, ["dev-node-archive-sections", "dev-model-review-configuration", "dev-flow-state-details-desktop-light"]],
     [/dev-workbench-(?:shared|pattern)\.css|WorkbenchPattern|DevProjectRelationships|DevRelationshipCatalog|DevPermissionRelationshipsPage|dev-(?:project-relationships|permission-relationships)\.css/u, "dev-workbench-reading-directory-states"],
     [/WorkbenchPattern|dev-workbench-pattern\.css/u, ["dev-data-preparation-workflow-desktop", "dev-data-preparation-4k", "dev-data-preparation-recheck"]],
     [/dev-workbench-shared\.css|DevFlowStateObservatoryPage|DevRPCContractReview|dev-(?:flow-state-observatory|rpc-contract-review)\.css/u, "dev-workbench-flow-and-contract-menus"],
@@ -875,9 +899,12 @@ function devBrowserScenarioNames(file) {
     "dev-workbench-document-and-guide-menus", "dev-ui-shared-component-catalog", "dev-business-chain-design-mainline-desktop",
     "dev-quality-gates-desktop-light",
   );
-  const qualityMenu = /devWorkspaceTools|devRoutes|DevTestingPage|DevTestingSourceCases|DevChainScenarioMatrix|DevBusinessChainAuditPage|DataPreparationReport|DevQualityGatesPage|QualityGateRulesView|devQualityGateGuide/u.test(file)
+  const qualityMenu = /devWorkspaceTools|devRoutes|DevTestingPage|DevTestingSourceCases|dev-business-rules\.css|DevChainScenarioMatrix|DevBusinessChainAuditPage|DataPreparationReport|DevQualityGatesPage|QualityGateRulesView|devQualityGateGuide/u.test(file)
     ? ["dev-quality-menu-navigation-desktop-light"]
     : [];
+  if (/DevChainScenarioMatrix|dev-testing-overview\.css|dev-quality-workflow\.css/u.test(file)) {
+    qualityMenu.push("dev-testing-report-layout-desktop-light");
+  }
   if (/DevTestingSourceCases|devTestingOverview\.mjs|dev-business-rules\.css/u.test(file)) {
     qualityMenu.push("dev-testing-source-cases");
   }
@@ -926,16 +953,16 @@ function devBrowserScenarioNames(file) {
     [/DevFlowExplorerPage|BusinessChainDesignCanvas|devFlowExplorerNavigation|TaskFulfillmentGuide|devBusinessChain(?:Catalog|StepContracts|Verification|Audit)|DevBusinessChainAuditPage|devFlowStateQuery/u, ["dev-purchase-chain-verification"]],
     [/BusinessChainDesignDetails|DevFlowExplorerPage|BusinessChainDesignCanvas|PurchaseChainReceiptReadback|devPurchaseChainContracts/u, ["dev-purchase-receipt-readback"]],
     [
-      /BusinessChainCustomerReview|devBusinessChainPrint/u,
-      ["dev-business-chain-customer-review-print"],
+      /TaskFulfillmentGuide|FulfillmentChainCanvas|FulfillmentExceptionDetails|FulfillmentSubflow|devBusinessChainScenarios|fulfillmentChainAssertions/u,
+      ["dev-business-chain-reading", "dev-order-role-flow-desktop", "dev-business-chain-navigation-desktop"],
     ],
     [
       /pages\/DevFlowStateObservatoryPage\.jsx$|styles\/dev-flow-state-observatory\.css$/u,
-      ["dev-business-chain-customer-review-print", "dev-flow-state-observatory-desktop-light"],
+      ["dev-business-rules-navigation-desktop", "dev-flow-state-observatory-desktop-light"],
     ],
     [/DrillRecovery|drill-recovery/u, ["dev-drill-recovery-desktop-light"]],
     [
-      /FlowState|BusinessChain|FactLedger|status-flows|flow-state-observatory/u,
+      /FlowState|BusinessChain|FactLedger|flow-state-observatory/u,
       ["dev-flow-state-observatory-desktop-light"],
     ],
     [/DevVerificationEvidence|devVerificationEvidence|dev-verification-evidence/u, ["dev-server-verification-layout-desktop-light"]],
@@ -944,7 +971,7 @@ function devBrowserScenarioNames(file) {
     [/QualityGateRules|dev-quality-guide/u, ["dev-quality-gates-rules-desktop-light"]],
     [/devQualityGateLayoutScenarios/u, ["dev-quality-gates-layout-desktop-light", "dev-quality-gates-local-diagnostics-desktop-light"]],
     [/QualityGateGovernanceViews|QualityGateEvidenceCharts|QualityGateRunView|DevQualityGatesPage/u, ["dev-quality-gates-layout-desktop-light", "dev-quality-gates-desktop-light", "dev-quality-gates-local-diagnostics-desktop-light", "dev-quality-gates-rules-desktop-light"]],
-    [/devWorkspaceTools|DevWorkspaceSearch|devWorkbenchRecent|DeliveryWorkspace|DevWorkbenchRoutes|DevPageNav|devHub/u, ["dev-workbench-tool-views-desktop", "dev-page-product-engineering-desktop-light"]],
+    [/devWorkspaceTools|DevWorkspaceSearch|devWorkbenchRecent|DeliveryWorkspace|DevWorkbenchRoutes|DevPageNav/u, ["dev-workbench-tool-views-desktop", "dev-page-product-engineering-desktop-light", "dev-page-product-core-desktop-light"]],
     [/DevProjectSkills|devProjectSkills|dev-project-skills/u, ["dev-project-skills-guidance-desktop-light"]],
     [/DevVisualization|devVisualization|dev-visualization|DevInteractionExamples|devWorkspaceDocumentViews/u, ["dev-visualization-standards-desktop", "dev-visualization-interactions"]],
     [/DataPreparationReport|devDataPreparation|data-preparation(?:\/|\.css)/u, ["dev-data-preparation-workflow-desktop", "dev-data-preparation-4k", "dev-data-preparation-recheck", "dev-quality-menu-navigation-desktop-light", "dev-workbench-contextual-reading-desktop"]],
@@ -1045,6 +1072,10 @@ function isCustomerPrivateSourcePath(file) {
   );
 }
 
+const postgresPaths = new Set(businessRuleTests("postgres").flatMap(
+  ({ file, implementation }) => implementation ? [file, implementation] : [file],
+));
+
 function isBusinessFactPath(file) {
   return (
     /^server\/internal\/(?:biz|data)\//u.test(file) &&
@@ -1071,9 +1102,10 @@ function isWorkflowRoleTaskConservationPath(file) {
   ].some((pattern) => pattern.test(file));
 }
 
-export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
+export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
   const changedFiles = uniqueSorted(files);
   const state = {
+    root, base,
     commands: new Map(),
     followUps: new Map(),
     affectedScopes: new Set(["T0"]),
@@ -1096,6 +1128,7 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
   );
 
   for (const file of changedFiles) {
+    if (isSourceProbeInput(file)) directTests.add("scripts/qa/source-probes.test.mjs");
     if (/^web\/src\/(?:common|erp|dev-workbench)\/.*\.(?:jsx?|tsx?|mjs)$/u.test(file) && !/\.(?:test|spec|d)\./u.test(file)) {
       directTests.add("web/src/common/components/contentVisibility.test.mjs");
     }
@@ -1151,7 +1184,7 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
         "web/src/dev-workbench/config/devBusinessFlowGraph.test.mjs",
       ], file, "T5");
       addFollowUp(state, "shared-visual-semantics-browser", "T5",
-        "运行 STYLE_L1_SCENARIOS=dev-page-docs-desktop-light,dev-flow-explorer-overview-lanes-desktop,dev-business-chain-design-viewport-desktop,dev-visualization-standards-desktop,dev-workbench-mermaid-accent,dev-business-chain-customer-review-print,unified-sales-interactions,finance-visual-status-semantics pnpm --dir web style:l1。核对工具栏悬停和聚焦提示、布局切换、图标尺寸、语义色、明暗主题、手机操作和固定浅色打印。", file);
+        "运行 STYLE_L1_SCENARIOS=dev-page-docs-desktop-light,dev-flow-explorer-overview-lanes-desktop,dev-business-chain-design-viewport-desktop,dev-visualization-standards-desktop,dev-workbench-mermaid-accent,dev-business-chain-reading,unified-sales-interactions,finance-visual-status-semantics pnpm --dir web style:l1。核对工具栏悬停和聚焦提示、布局切换、图标尺寸、语义色、明暗主题、手机操作和画布 SVG 下载。", file);
     }
     if (/components\/(?:purchase-receipts\/PurchaseReceiptExceptionModal|inventory\/InventoryOperationModal|outsourcing-orders\/OutsourcingOrderSourceFactModal)\.jsx|warehouseDraftPageScenarios\.mjs/u.test(file)) {
       addNodeTests(state, ["web/src/erp/components/inventory/InventoryOperationModal.behavior.test.mjs", "web/src/erp/components/inventory/InventoryOperationRecordsModal.test.mjs", "web/src/erp/components/purchase-receipts/PurchaseReceiptExceptionModal.test.mjs", "web/src/erp/components/outsourcing-orders/OutsourcingOrderSourceFactModal.test.mjs"], file, "T5");
@@ -1189,6 +1222,10 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
       ], file, "T5");
       addFollowUp(state, "dev-toolbar-composition-browser", "T5",
         "运行 STYLE_L1_SCENARIOS=dev-ui-purchase-production-tabs,dev-ui-toolbar-composition,dev-ui-toolbar-category-growth,dev-ui-toolbar-data-growth pnpm --dir web style:l1，分别使用 Chromium 与 WebKit 核对采购与生产页签位置、职责与搜索恢复、四业务组合、职责标注、分类增长与 30 项名单、真实详情与列设置、本地导出及零业务请求；控制台样例采用浅色桌面轻量验收。", file);
+    }
+    if (/(?:PurchaseOrdersPage\.jsx|usePurchaseFollowups\.js|purchaseFollowupScenarios\.mjs|businessPaginationMutationContract\.test\.mjs)$/u.test(file)) {
+      addFollowUp(state, "purchase-followup-refresh", "T5",
+        "运行 STYLE_L1_SCENARIOS=purchase-followup-server-pagination pnpm --dir web style:l1，核对跟进刷新保留查询、失败不误报和重试恢复。", file);
     }
     if (/BusinessListLayout\.jsx|BusinessFormPage\.jsx|business-form-page\.css|BusinessToolbarWorkspace\.test\.mjs|useBusinessListStickyHeader\.js|BusinessVisualizationFrame\.jsx|(?:WarehouseHandling|PurchaseOrders|SalesOrders|HistoryRecords)Page\.jsx|businessToolbarCompositionScenarios\.mjs/u.test(file)) {
       addNodeTests(state, ["web/src/erp/components/business-list/BusinessToolbarWorkspace.test.mjs", "web/src/erp/components/business-list/BusinessSelectionActionBar.test.mjs", "web/src/erp/utils/businessModuleGroups.test.mjs"], file, "T5");
@@ -1348,10 +1385,10 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
         "web/src/dev-workbench/config/devCiWorkflow.test.mjs",
       ], file, "T5");
     }
-    if (/[Dd]evTestingOverview|devWorkspaceTools|DevEvidenceNavigation|devWorkbenchRecent|useLocalDiagnostics/u.test(file)) {
+    if (/[Dd]evTestingOverview|devWorkspaceTools|devRoutes|DevWorkspaceSearch|DevEvidenceNavigation|devWorkbenchRecent|useLocalDiagnostics/u.test(file)) {
       addNodeTests(state, [
         "web/src/dev-workbench/config/devTestingOverview.test.mjs",
-        "web/src/dev-workbench/config/devHub.test.mjs",
+        "web/src/dev-workbench/config/devWorkspaceTools.test.mjs",
       ], file, "T5");
     }
     if (/devWorkbenchRequest|devQualityGates|DevQualityGatesPage|DevVerificationEvidence|devVerificationEvidence/u.test(file)) {
@@ -1545,6 +1582,7 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
       continue;
     }
 
+    if (postgresPaths.has(file)) addFixed(state, "pgTest", file);
     if (isWorkflowRoleTaskConservationPath(file)) {
       addFixed(state, "pgTest", file);
       addFollowUp(
@@ -1800,7 +1838,7 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     }
 
     if (file.startsWith("web/dev-server/")) {
-      if (file === "web/dev-server/codex-subagents.py") {
+      if (isAgentPolicyHelper(file)) {
         directTests.add("web/dev-server/devSubagentPolicyPlugin.test.mjs");
       } else if (file.endsWith(".test.mjs")) {
         if (fs.existsSync(path.join(root, file))) {
@@ -1903,6 +1941,11 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
       continue;
     }
 
+    if (file === "scripts/qa/lib/source-probes.mjs" || file === "scripts/qa/check-source-probes.mjs") {
+      addSyntaxCheck(state, file);
+      directTests.add("scripts/qa/source-probes.test.mjs");
+      continue;
+    }
     if (file === "scripts/qa/lib/scene-mapping-gate.mjs") {
       addSyntaxCheck(state, file);
       directTests.add("scripts/qa/affected.test.mjs");
@@ -1999,20 +2042,45 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     if (state.commands.has("migration-contracts")) {
       for (const file of MIGRATION_CONTRACT_TESTS) directTests.delete(file);
     }
-    if (state.webNeedsAllTests) {
-      const webRoot = path.join(root, "web");
-      const fullWebTests = new Set(
-        fs.existsSync(webRoot)
-          ? discoverWebUnitTests(webRoot).map((file) => `web/${file.split(path.sep).join("/")}`)
-          : [],
-      );
-      for (const testFile of [...directTests]) {
-        if (fullWebTests.has(testFile)) {
-          directTests.delete(testFile);
-        }
+    // 三组共用 server 目录和 go test -count=1，按包的包含关系合并。
+    for (const [owner, subset] of [
+      ["server-api", "server-domain"],
+      ["server-all", "server-api"],
+      ["server-all", "server-domain"],
+      ["server-all", "server-data"],
+    ]) {
+      if (state.commands.has(owner) && state.commands.delete(subset)) {
+        for (const reason of state.reasons.get(subset)) addReason(state, owner, reason);
+      }
+    }
+    const covered = new Map();
+    if (state.webNeedsAllTests && fs.existsSync(path.join(root, "web"))) {
+      for (const file of discoverWebUnitTests(path.join(root, "web"))) {
+        const target = "web/" + file.split(path.sep).join("/");
+        covered.set(target, "web-test");
+        // 在拼装部署串行组之前，剔除已由完整 Web 套件覆盖的直接测试。
+        if (directTests.delete(target)) addReason(state, "web-test", target);
       }
     }
     addNodeTests(state, directTests, "改动文件或同名实现的直接测试");
+    const groups = [...state.commands.values()].filter(({ id, args }) =>
+      id.startsWith("node-tests:") && !args.includes("--test-concurrency=1"),
+    );
+    for (const { id } of groups) state.commands.delete(id);
+    for (const { id, args, scope } of groups) {
+      const tests = args.slice(args.indexOf("--test") + 1);
+      const remaining = tests.filter((file) => !covered.has(file));
+      const reasons = [...state.reasons.get(id)];
+      for (const file of tests) {
+        if (covered.has(file)) {
+          for (const reason of reasons) addReason(state, covered.get(file), reason);
+        }
+      }
+      if (!remaining.length) continue;
+      const owner = addNodeTests(state, remaining, reasons[0], scope);
+      for (const reason of reasons.slice(1)) addReason(state, owner, reason);
+      for (const file of remaining) covered.set(file, owner);
+    }
   }
 
   // The normal full gate runs the portable lock contract, not the isolated adapter suite.
@@ -2081,6 +2149,7 @@ export function collectChangedFiles({
   root = DEFAULT_ROOT,
   base,
   staged = false,
+  diffFilter,
 } = {}) {
   const range = base ? (base.includes("..") ? base : `${base}...HEAD`) : "";
   return uniqueSorted(
@@ -2089,7 +2158,8 @@ export function collectChangedFiles({
       range,
       includeWorktree: !staged,
       includeStaged: true,
-      includeUntracked: !staged,
+      includeUntracked: !staged && !diffFilter,
+      diffFilter,
     }).map(normalizeFile),
   );
 }
@@ -2325,7 +2395,7 @@ async function main() {
           base: options.base,
           staged: options.staged,
         });
-  const plan = buildAffectedPlan(files, { root: DEFAULT_ROOT });
+  const plan = buildAffectedPlan(files, { root: DEFAULT_ROOT, base: options.base });
   if (options.json) {
     console.log(JSON.stringify(plan, null, 2));
   } else {

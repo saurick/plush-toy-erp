@@ -140,6 +140,23 @@ export const CONNECTION_TONES = {
   relation: 'var(--erp-visual-closed-text)',
 }
 
+// 路径解释顺序流的业务含义，不改变箭头或线型。默认流斜杠和活动条件菱形分别由图源指定。
+const bpmnPaths = {
+  main: { name: '常规流转', tone: CONNECTIONS.main.tone },
+  otherwise: { name: '默认路径', tone: CONNECTIONS.main.tone, flowOrigin: 'default' },
+  condition: CONNECTIONS.condition,
+  exception: CONNECTIONS.exception,
+  return: CONNECTIONS.return,
+  handoff: CONNECTIONS.handoff,
+  passed: { name: '通过与放行', tone: 'success' },
+  idle: { name: '未经过的路径', tone: CONNECTIONS.main.tone, weight: 1.2 },
+}
+
+export const bpmnPathTypes = Object.freeze(Object.fromEntries(
+  Object.entries(bpmnPaths).map(([key, { name, tone, flowOrigin, weight }]) =>
+    [key, { name, color: CONNECTION_TONES[tone], flowOrigin, weight }])
+))
+
 // 同一个业务结果在不同记法下保留语义色，箭头和线型遵循当前图形的规则。
 const transitions = {
   main: '常规转换',
@@ -269,7 +286,7 @@ function checkBpmnWire({ kind, flowOrigin }, from, to) {
   }
 }
 
-export function connectionIndex({ nodes, edges, pathTypes, symbolTypes, notation }) {
+export function connectionIndex({ nodes, edges, pathTypes, symbolTypes, nodeCategories, notation }) {
   if (!Array.isArray(nodes) || nodes.some((node) => !node.key || !node.label)) {
     throw new Error('图例节点必须有标识和名称')
   }
@@ -324,6 +341,20 @@ export function connectionIndex({ nodes, edges, pathTypes, symbolTypes, notation
       groups.get(key).push({ nodeKey: node.key })
     }
     index.symbols = Object.entries(symbolTypes).filter(([type]) => groups.has(`symbol/${type}`))
+  }
+  if (nodeCategories) {
+    for (const { key, category } of nodes) {
+      if (!Object.hasOwn(nodeCategories.types, category)) throw new Error('图例缺少节点分类')
+      const group = `category/${category}`
+      if (!groups.has(group)) groups.set(group, [])
+      // 分类按节点计数，关联线随节点点亮，不把另一端计为命中。
+      const edgeKeys = edges.filter(({ from, to }) => from === key || to === key).map((edge) => edge.key)
+      groups.get(group).push({ nodeKey: key, edgeKeys })
+    }
+    index.categories = {
+      label: nodeCategories.label,
+      items: Object.entries(nodeCategories.types).filter(([type]) => groups.has(`category/${type}`)),
+    }
   }
   return index
 }

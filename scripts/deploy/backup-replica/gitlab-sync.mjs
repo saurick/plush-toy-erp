@@ -7,7 +7,7 @@ import { command } from "./process.mjs";
 import { SSHSource, prelude } from "./transport.mjs";
 import {
   planRetention,
-  readProtection,
+  readCleanupProtection,
   readRetentionLedger,
   recordCleanup,
   saveRetentionLedger,
@@ -195,20 +195,24 @@ export async function synchronizeGitlab(
   const inventory = validateGitlabInventory(await source.inventory());
   const records = gitlabIndex(root, c.source.id);
   const ledger = readRetentionLedger(root, c.source.id);
+  const protection = await readCleanupProtection(root, source, ledger, records);
   const interrupted = new Set(
     Object.entries(ledger.records)
       .filter(([, x]) => x.state === "cleaning")
       .map(([name]) => name),
   );
-  for (const name of Object.keys(records))
-    if (
-      ["cleaned", "cleaning"].includes(ledger.records[name]?.state) &&
-      !fs.existsSync(path.join(root, name))
-    ) {
-      ledger.records[name].state = "cleaned";
-      ledger.records[name].cleanedAt ??= now();
-      delete records[name];
-    }
+  for (const name of Object.keys(records)) {
+    ensureTarget();
+    if (fs.lstatSync(path.join(root, name), { throwIfNoEntry: false })) continue;
+    const entry = ledger.records[name];
+    requireValue(
+      ["cleaned", "cleaning"].includes(entry?.state),
+      "gitlab_replica_missing",
+    );
+    entry.state = "cleaned";
+    entry.cleanedAt ??= now();
+    delete records[name];
+  }
   const names = [
     ...new Set([...inventory.keys(), ...Object.keys(records)]),
   ].sort((a, b) => bundleTime(b) - bundleTime(a));
@@ -224,10 +228,6 @@ export async function synchronizeGitlab(
     age >= 0 && age <= c.maxSourceAgeHours * 3600,
     "source_backup_stale",
   );
-  const protection = {
-    ...readProtection(root),
-    ...((await source.protection?.()) ?? {}),
-  };
   const plan = planRetention(
     names.map((name) => ({
       id: name,
@@ -311,28 +311,26 @@ export async function synchronizeGitlab(
   const expired = Object.keys(records).filter((n) => !selected.includes(n));
   for (const name of expired) {
     ensureTarget();
-    if (fs.existsSync(path.join(root, name))) {
-      if (interrupted.has(name)) {
-        const directory = path.join(root, name);
-        requireValue(
-          fs.realpathSync(directory) === directory &&
-            fs.readdirSync(directory).every((n) => bundleFiles.includes(n)),
-          "unsafe_gitlab_bundle",
-        );
-        for (const file of records[name].files) {
-          const target = path.join(root, file.name);
-          if (fs.existsSync(target))
-            requireValue(
-              fs.lstatSync(target).isFile() &&
-                (await digest(target, signal)) === file.sha256,
-              "replica_checksum_mismatch",
-            );
-        }
-      } else await checkBundle(root, name, records[name].files, signal);
-      recordCleanup(root, ledger, ledger.records[name], () =>
-        fs.rmSync(path.join(root, name), { recursive: true }),
+    if (interrupted.has(name)) {
+      const directory = path.join(root, name);
+      requireValue(
+        fs.realpathSync(directory) === directory &&
+          fs.readdirSync(directory).every((n) => bundleFiles.includes(n)),
+        "unsafe_gitlab_bundle",
       );
-    }
+      for (const file of records[name].files) {
+        const target = path.join(root, file.name);
+        if (fs.existsSync(target))
+          requireValue(
+            fs.lstatSync(target).isFile() &&
+              (await digest(target, signal)) === file.sha256,
+            "replica_checksum_mismatch",
+          );
+      }
+    } else await checkBundle(root, name, records[name].files, signal);
+    recordCleanup(root, ledger, ledger.records[name], () =>
+      fs.rmSync(path.join(root, name), { recursive: true }),
+    );
     delete records[name];
     save();
   }

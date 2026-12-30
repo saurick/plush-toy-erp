@@ -11,6 +11,7 @@ import {
   normalizePositiveNumeric20Scale6,
   numeric20Scale6Units,
 } from './numeric20Scale6.mjs'
+import { factActionInput } from './factActionInput.mjs'
 
 const LIST_REQUEST_KEYS = new Set(['customer_key', 'production_order_id'])
 const CREATE_REQUEST_KEYS = new Set([
@@ -27,11 +28,9 @@ const CREATE_REQUEST_KEYS = new Set([
   'note',
 ])
 
-function invalidContract(message = '生产领料内容不完整，请重新核对') {
-  const error = new Error(message)
-  error.isInvalidResponse = true
-  return error
-}
+const { invalidContract, requiredText, optionalText } = factActionInput(
+  '生产领料内容不完整，请重新核对'
+)
 
 function requirePlainObject(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -46,21 +45,6 @@ function requireAllowedKeys(value, allowed) {
       throw invalidContract('生产领料内容有误，请刷新页面后重新填写')
     }
   }
-}
-
-function requiredText(value, maxLength = 128) {
-  if (typeof value !== 'string') throw invalidContract()
-  const text = value.trim()
-  if (!text || [...text].length > maxLength) throw invalidContract()
-  return text
-}
-
-function optionalText(value, maxLength = 255) {
-  if (value === undefined || value === null || value === '') return undefined
-  if (typeof value !== 'string') throw invalidContract()
-  const text = value.trim()
-  if (!text || [...text].length > maxLength) throw invalidContract()
-  return text
 }
 
 function requiredID(value) {

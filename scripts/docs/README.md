@@ -9,6 +9,7 @@
 | `node scripts/docs/check-document-sync.mjs --check` | 只读核对文档、引用、接口生成物和数据字典。人工复核提示不阻断。 |
 | `node scripts/docs/check-document-sync.mjs --verify` | 执行同一核对，并在本机记录接口与字典的版本依据，供开发控制台复用。 |
 | `node scripts/docs/check-document-sync.mjs --json` | 不重跑 Go，输出按文档分组的结果、登记来源和比对指纹。可与 `--check` 或 `--verify` 合用。 |
+| `node scripts/qa/check-source-probes.mjs` | 按[文档合同](document-contracts.mjs)核对源码符号、项目 Skill 步骤和控制台宿主。需安装 Web 锁定依赖。加 `--json` 读取分项计数和问题，失败返回非零。 |
 | `node scripts/docs/project-manuals.mjs` | 从共享页面说明、办理规则及岗位内容生成业务使用手册 Markdown |
 | `node scripts/docs/project-manuals.mjs --check` | 只读核对生成文件与当前内容完全一致 |
 | `node scripts/docs/project-manuals.mjs --export` | 更新生成文件，再导出三册 Markdown、HTML、PDF、阅读首页及 SHA256 来源清单 |
@@ -21,6 +22,16 @@
 2. 在本机读取结构化结果，按 `file` 定位。人工正文只跟踪明确链接到项目源码目录的代码和样式文件，代码围栏、普通文字、外部地址与目录不计入。业务手册另查登记的办理页面。[专项章节](document-sync.mjs)还对比本节及明确登记的来源。未绑定章节不自动宣称已核实。
 3. 对照 `sources` 与对应规则、用例、原文。修正手写说明或确认仍然适用后，重新取当前 `fingerprint`，仅替换[比对基准](document-baselines.json)中该文档的一项。取消关联前先查消费者，与确认过的说明一并移除失效基准。不得批量刷新来消除提醒。
 4. 接口与字典复用公共契约及数据字典生成器。开发机回执 `output/qa/document-sync/verified.json` 仅保存核对状态和输入、输出指纹，核对期间有变不记通过。静态包不读取本机回执。CI 与提交检查各自对受检版本执行，不接受工作区回执替代。
+
+<a id="source-probes"></a>
+
+## 文档归属与源码核对 / Source Probes
+
+准入仍由文档清单和披露规则决定。[文档合同](document-contracts.mjs)按专题和目录分配一个完整查阅入口。虚拟模块的 `contract` 仅提供文档角色、宿主、登记数量与维度，目录项直接读取 `contractRole`、`roleLabel`、`ssotHost`、`probeCount`、`probeGroup`。零项表示尚未绑定。登记数量、同步状态和本次检查结果分别查阅。
+
+[源码核对](../qa/lib/source-probes.mjs)的 L1 检查文件、章节、Go 声明、RPC 分发、Ent 表、权限常量、模块导出、路由和 Skill 步骤。Go 只识别直接声明与约定的字符串分发，生产订单方法表与分发双向核对。L2 核对宿主路由和业务补充文档中的控制台路径。路径有效不代表查询参数、运行权限或操作结果已验证。
+
+变更时核对正式定义、文档和对应反例。检查失败先定位缺失或重复项，再复核关联和实际行为。定向和推送选测由 `affected` 按登记输入选择，测试见[源码探针回归](../qa/source-probes.test.mjs)。只在本机查看明细，控制台不执行命令。
 
 ## 导出环境与版本身份
 

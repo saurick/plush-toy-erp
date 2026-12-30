@@ -1,9 +1,42 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { workflowTaskRouteRole } from '../../common/utils/workflowRouteRole.mjs'
 import { normalizeTaskDiscoveryFilters, taskDiscoveryRequest, taskStagePath, workflowTaskDiscoveryCatalog } from './workflowTaskDiscovery.mjs'
 import { buildMobileRoleTaskQuery, mobileTaskQueryScope } from './mobileTaskQueries.mjs'
 import { buildWorkflowTaskBoardRequest, readWorkflowTaskBoardFiltersFromSearch, writeWorkflowTaskBoardFiltersToSearch } from './workflowTaskBoard.mjs'
 import { businessTaskSource, followupSource, operationalFactTaskContext } from './workflowFollowup.mjs'
+
+test('任务目录每个环节显式指定路线，组级登记唯一且优先于环节', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../../../../server/internal/biz/workflow_task_catalog.json', import.meta.url), 'utf8'))
+  const roles = ['mainline', 'blocking_branch', 'exception_route', 'non_blocking_branch']
+  assert.deepEqual(catalog.route_roles.map(({ key }) => key).sort(), roles.sort())
+  assert.deepEqual(workflowTaskDiscoveryCatalog.route_roles, catalog.route_roles)
+  assert.deepEqual(workflowTaskDiscoveryCatalog.stages, catalog.stages)
+  const overrides = new Map()
+  for (const role of catalog.route_roles) {
+    for (const group of role.groups) {
+      assert(group.trim() && !overrides.has(group), group)
+      overrides.set(group, role.key)
+      assert.equal(workflowTaskRouteRole({ task_group: group }).key, role.key, group)
+    }
+  }
+  const groups = new Map(overrides)
+  for (const stage of catalog.stages) {
+    assert(roles.includes(stage.route_role), stage.key)
+    for (const group of stage.groups ?? []) {
+      const expected = overrides.get(group) ?? stage.route_role
+      assert(group.trim() && (!groups.has(group) || groups.get(group) === expected), group)
+      groups.set(group, expected)
+      assert.equal(workflowTaskRouteRole({ task_group: group, discovery: { stage_key: stage.key } }).key, expected, group)
+    }
+  }
+  // 当前组清单分布在环节和路线内。若新增独立清单，不能仅靠 unclassified 命中。
+  for (const item of catalog.task_groups ?? []) {
+    const key = typeof item === 'string' ? item : item.key
+    assert(groups.has(key), key)
+  }
+})
 
 test('通用分类不进入请求，电脑保留办理人而手机清除隐藏人员条件', () => {
   const old = { moduleKey: 'quality', chainKey: 'fulfillment', stageKey: 'cutting_quality', assignee: '12' }

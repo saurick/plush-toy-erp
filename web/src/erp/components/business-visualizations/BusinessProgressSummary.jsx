@@ -127,7 +127,7 @@ function OrderConcerns({ access, tasks, onSelectSection }) {
                 </div>
                 <div className="erp-progress-concern-owner">
                   {getWorkflowTaskOwnerRoleLabel({ owner_role_key: task.role })}
-                  <span>{task.owner || '未分配处理人'}</span>
+                  <span>{task.owner || '未分配办理人'}</span>
                 </div>
               </article>
             )

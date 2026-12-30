@@ -99,6 +99,7 @@ export default function BusinessFormPage({
   readOnly: sourceReadOnly = false,
   initialDirty = false,
   hasChanges = false,
+  leaveBlockedReason = '',
   validateOnSave = true,
   okText = '保存',
   okButtonProps = {},
@@ -206,11 +207,13 @@ export default function BusinessFormPage({
       (initialDirty || businessFormSnapshot(form?.getFieldsValue(true)) !== baseline)
     ))
   )
-  currentRef.current = { dirty, saving: busy, attachmentBusy, onCancel, title }
+  // 回执待确认时仍允许重试，离开保护不能把它当成可放弃的草稿。
+  const protectedChanges = dirty || Boolean(leaveBlockedReason)
+  currentRef.current = { dirty, saving: busy, attachmentBusy, onCancel, title, leaveBlockedReason }
   useEffect(() => {
-    editorGroup?.updateState(editorOwner, dirty, busy, { form, title })
+    editorGroup?.updateState(editorOwner, protectedChanges, busy, { form, title })
     return () => editorGroup?.updateState(editorOwner, false, false)
-  }, [editorGroup, editorOwner, dirty, busy, form, title])
+  }, [editorGroup, editorOwner, protectedChanges, busy, form, title])
 
   useEffect(() => {
     if (!open || !canFullscreen) {
@@ -316,7 +319,12 @@ export default function BusinessFormPage({
     leavingRef.current = false
     // Hiding an editor for a nested form keeps its original return target.
     if (!triggerCapturedRef.current) {
-      triggerRef.current = document.activeElement
+      // 更多操作里的按钮随菜单收起，返回时应聚焦仍可见的菜单入口。
+      const trigger = document.activeElement
+      const menu = trigger?.closest('.erp-business-selection-action-menu')
+      triggerRef.current = menu?.id
+        ? document.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`)
+        : trigger
       triggerCapturedRef.current = true
     }
     const scroller = pageRef.current?.closest('[data-erp-split-pane], .app-panel-body, .erp-admin-content, .mobile-role-tasks-page__detail-main')
@@ -390,6 +398,10 @@ export default function BusinessFormPage({
       )
       return false
     }
+    if (currentRef.current.leaveBlockedReason) {
+      message.warning(currentRef.current.leaveBlockedReason)
+      return false
+    }
     if (!currentRef.current.dirty) return true
     if (confirmingRef.current) return false
     confirmingRef.current = true
@@ -428,7 +440,7 @@ export default function BusinessFormPage({
   }, [confirmDiscard, open, registerPageLeaveGuard, editorGroup, editorOwner, pane?.value, split?.handlingNavigation])
 
   useEffect(() => {
-    if (!open || (!dirty && !busy)) return undefined
+    if (!open || (!protectedChanges && !busy)) return undefined
     const warnBeforeUnload = (event) => {
       if (leavingRef.current) return
       event.preventDefault()
@@ -436,11 +448,11 @@ export default function BusinessFormPage({
     }
     window.addEventListener('beforeunload', warnBeforeUnload)
     return () => window.removeEventListener('beforeunload', warnBeforeUnload)
-  }, [busy, dirty, open])
+  }, [busy, protectedChanges, open])
 
   const close = async () => {
     if (onReturn) {
-      if (!currentRef.current.saving) await onReturn({ dirty: currentRef.current.dirty })
+      if (!currentRef.current.saving && !currentRef.current.leaveBlockedReason) await onReturn({ dirty: currentRef.current.dirty })
       return
     }
     if (await (editorGroup ? editorGroup.confirmLeave() : confirmDiscard())) onCancel?.()
@@ -485,10 +497,11 @@ export default function BusinessFormPage({
                   : '尚未修改'}
         </span>
       ) : null}
+      {leaveBlockedReason && <strong role="alert">{leaveBlockedReason}</strong>}
       {footerSummary}
       <div className="erp-business-form-page__actions">
         {showCancel && !taskFocused ? (
-          <Button onClick={close} disabled={busy || initializing}>
+          <Button onClick={close} disabled={busy || initializing || Boolean(leaveBlockedReason)}>
             返回列表
           </Button>
         ) : null}
@@ -534,9 +547,9 @@ export default function BusinessFormPage({
           onChange={setFormChange}
         />
       ) : null}
-      {open && !editorGroup && !split?.handlingNavigation && (dirty || busy) ? (
+      {open && !editorGroup && !split?.handlingNavigation && (protectedChanges || busy) ? (
         <NavigationGuard
-          dirty={dirty}
+          dirty={protectedChanges}
           saving={busy}
           leavingRef={leavingRef}
           confirmDiscard={confirmDiscard}

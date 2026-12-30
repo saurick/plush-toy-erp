@@ -98,9 +98,19 @@ test('scenario coverage retains registration and only projects attributable step
   assert.equal(cell(audit).status, 'covered')
   assert.deepEqual(cell(audit).stepResults, { first: 'passed', second: 'passed' })
   assert.equal(cell(audit).label, '正常主路径')
-  assert.equal(cell(audit).statusLabel, '当批覆盖')
+  assert.equal(cell(audit).statusLabel, '步骤已覆盖')
+  assert.equal(cell(audit).independent, null)
   const historicalRule = { ...audit, files: [{ path: 'test-results.json' }] }
-  assert.deepEqual(coverage(historicalRule).summary, { chains: 1, scenarios: 1, failures: null, pending: 1 })
+  assert.deepEqual(coverage(historicalRule).summary, { chains: 1, scenarios: 1, failures: null, pending: 1, independent: 0, covered: 0 })
+  assert.equal(cell(historicalRule).statusLabel, '仅规则检查')
+  assert.equal(cell({ ...historicalRule, report: { chains: [] } }).status, 'missing')
+  assert.equal(cell(audit, { unavailable: true }).status, 'unavailable')
+  assert.equal(cell(audit, { loading: true }).passed, 0)
+  assert.equal(cell({ ...audit, files: [] }).statusLabel, '缺少步骤凭据')
+  const drift = { ...audit, definitionComparison: { chains: [{ key: 'chain', status: 'changed', stepChanges: [{ label: '启动受理' }] }] } }
+  assert.equal(cell(drift).statusLabel, '定义已变')
+  assert.match(cell(drift).reason, /启动受理/u)
+  assert.equal(coverage(drift).summary.pending, 1)
   assert.equal(cell(historicalRule).status, 'unverified')
   assert.deepEqual(cell(historicalRule).stepResults, {})
   assert.equal(cell({ ...audit, execution: { status: 'not_proven' } }).status, 'unverified')
@@ -113,6 +123,33 @@ test('scenario coverage retains registration and only projects attributable step
   audit.report.chains[0].steps[0].status = 'failed'
   assert.equal(cell(audit).status, 'failed')
   assert.equal(coverage(audit).summary.failures, 1)
+})
+
+test('共用同一环节不能让其他场景取得独立断言，错批及变化的定义不采信', () => {
+  const scenarios = ['idempotency', 'wrong_state'].map((key) => ({ key, stepKeys: ['post'], expectedOutcome: key }))
+  const chains = [{ key: 'purchase', acceptanceScenarios: scenarios }]
+  const audit = {
+    execution: { status: 'verified', outcome: 'passed' },
+    definitionComparison: { chains: [{ key: 'purchase', status: 'unchanged' }] },
+    files: [{ path: 'execution.json' }, { path: 'report.md' }],
+    report: { chains: [{
+      key: 'purchase',
+      steps: [{ key: 'post', status: 'passed', evidence: [{ path: 'report.md' }] }],
+      scenarios: scenarios.map((row) => ({
+        ...row,
+        assertion: { scenarioKey: 'idempotency', expectedOutcome: 'idempotency', stepKey: 'post', observed: '只入库一次', path: 'execution.json' },
+      })),
+    }] },
+  }
+  const result = () => buildTestingScenarioCoverage(chains, audit)
+  assert.deepEqual(result().rows[0].cells.map((cell) => cell.independent), ['只入库一次', null])
+  assert.equal(result().summary.covered, 2)
+  audit.files.shift()
+  assert.equal(result().summary.independent, 0)
+  audit.files.push({ path: 'execution.json' })
+  audit.definitionComparison.chains[0].status = 'changed'
+  assert.equal(result().summary.independent, 0)
+  assert.equal(result().summary.pending, 2)
 })
 
 test('coverage summary distinguishes freshness, a failed read and no receipt', () => {

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Input, Tag } from 'antd'
+import { BusinessLineageEmptyState } from '@/erp/components/help/BusinessLineage.jsx'
 import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import { statusTagColor } from '../../utils/businessStatusTone.mjs'
@@ -12,7 +13,7 @@ import useWorkflowTaskBusinessResult from '../../hooks/useWorkflowTaskBusinessRe
 import WorkflowSourceProgressButton from '../workflow/WorkflowSourceProgressButton.jsx'
 import { useProcessSubmissionReceipt } from '../workflow/ProcessSubmissionReceipt.jsx'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
-import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
+import BusinessFormModal from '@/erp/components/business-list/BusinessFormModal.jsx'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
@@ -142,12 +143,9 @@ function mutationReceiptMatches(item, action, reason, actorID) {
   return true
 }
 
-export default function ProductionExceptionDecisionPanel({
-  adminProfile,
-  onRefreshReady,
-}) {
+export default function ProductionExceptionDecisionPanel({ adminProfile }) {
   const reportBusinessResult = useWorkflowTaskBusinessResult()
-  const taskBusiness = useBusinessPageContext()?.taskBusiness
+  const { taskBusiness, registerPageRefresh } = useBusinessPageContext() || {}
   const inTask = Boolean(taskBusiness)
   const showProcessSubmissionReceipt = useProcessSubmissionReceipt()
   const [searchParams, setSearchParams] = useBusinessSearchParams()
@@ -155,6 +153,7 @@ export default function ProductionExceptionDecisionPanel({
   const [rows, setRows] = useState([])
   const [total, setTotal] = useState(0)
   const [pagination, setPagination] = useBusinessPageState('exceptionPagination', { current: 1, pageSize: DEFAULT_BUSINESS_PAGE_SIZE })
+  const [listFailed, setListFailed] = useState(false)
   const [loading, setLoading] = useState(false)
   const [action, setAction] = useState(null)
   const [selectedID, setSelectedID] = useBusinessPageState('exceptionSelectedID', null)
@@ -211,7 +210,8 @@ export default function ProductionExceptionDecisionPanel({
     resetBusinessPaginationCurrent(setPagination)
   }, [linkedProductionExceptionID, setHandlingStatus, setKeyword, setDecisionTypeFilter, setExecutionStatusFilter, setPagination])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (external = false) => {
+    setListFailed(false)
     const request = beginLatestRequest('production-exception-decisions')
     setStatusCounts(null)
     if (!canRead) {
@@ -297,6 +297,8 @@ export default function ProductionExceptionDecisionPanel({
       setRows([])
       setTotal(0)
       setSelectedID(null)
+      setListFailed(true)
+      if (external) throw error
       message.error(getActionErrorMessage(error, '读取生产异常处置申请'))
       return null
     } finally {
@@ -322,9 +324,8 @@ export default function ProductionExceptionDecisionPanel({
     routeProductionOrderID,
   ])
   useEffect(() => {
-    onRefreshReady?.(load)
-    return () => onRefreshReady?.(null)
-  }, [load, onRefreshReady])
+    if (!inTask && canRead) return registerPageRefresh?.(async () => (await load(true)) ? true : null)
+  }, [canRead, inTask, load, registerPageRefresh])
   useEffect(() => {
     load()
   }, [load])
@@ -501,7 +502,7 @@ export default function ProductionExceptionDecisionPanel({
       },
       {
         defaultPriority: 25,
-        title: '处置对象 / 批次',
+        title: '处置对象与批次',
         key: 'source_identity',
         width: 255,
         render: (_, record) => renderExceptionSource(record),
@@ -626,6 +627,7 @@ export default function ProductionExceptionDecisionPanel({
   return (
     <>
       <BusinessOperationPanel
+        lineage={{ pageKey: 'production-exceptions' }}
         compact
         filters={
           <>
@@ -840,7 +842,7 @@ export default function ProductionExceptionDecisionPanel({
                 production_exception_id: selectedRecord.id,
               })
             }
-            onRecovered={load}
+            onRecovered={() => load()}
           />
         </SelectionActionBar>
       </BusinessOperationPanel>
@@ -875,7 +877,14 @@ export default function ProductionExceptionDecisionPanel({
                 })
           }
         scroll={{ x: 960 }}
-        emptyDescription="暂无生产异常处置申请"
+        emptyDescription={listFailed ? '处置申请读取失败，请刷新重试' : (
+          <BusinessLineageEmptyState
+            pageKey="production-exceptions"
+            filtered={Boolean(hasListFilters || activeFilterCount)}
+            onClear={() => { clearFilters(); setHandlingStatus(''); setKeyword('') }}
+          >暂无生产异常处置申请
+          </BusinessLineageEmptyState>
+        )}
       />
       {columnOrderModal}
       <ProductionRecordDrawer
@@ -890,11 +899,11 @@ export default function ProductionExceptionDecisionPanel({
           <Button type="primary" disabled={actionAvailability.execute.disabled} onClick={beginExecution}>确认执行</Button>
         ) : null}
       />
-      <BusinessModal
+      <BusinessFormModal
         taskInline
         size="confirm"
         title="确认生产异常处置"
-        hasChanges={reason.length > 0}
+        dirty={reason.length > 0}
         open={Boolean(action)}
         confirmLoading={loading}
         maskClosable={!loading}
@@ -917,6 +926,7 @@ export default function ProductionExceptionDecisionPanel({
           <label htmlFor="production-exception-reason">{reasonLabel}</label>
           <Input.TextArea
             id="production-exception-reason"
+            disabled={loading}
             aria-label={reasonLabel}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
@@ -926,7 +936,7 @@ export default function ProductionExceptionDecisionPanel({
             placeholder={`请填写${reasonLabel}`}
           />
         </div>
-      </BusinessModal>
+      </BusinessFormModal>
     </>
   )
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   numeric20Scale6AggregateUnits,
+  numeric20Scale6TextFromUnits,
   numeric20Scale6Units,
 } from "../../web/src/erp/utils/numeric20Scale6.mjs";
 
@@ -202,6 +203,125 @@ async function inventoryTransactions(rpc, lotID) {
   );
 }
 
+async function approveInventoryOperation(rpc, plan, operation, tasks, apply) {
+  let data = await ensureProcess(
+    rpc,
+    plan,
+    "warehouse",
+    "inventory_adjustment",
+    "inventory_operation_id",
+    operation.id,
+    apply,
+  );
+  if (operation.status === "DRAFT" && apply) {
+    data = await executeNode(
+      rpc,
+      plan,
+      data,
+      "warehouse",
+      "execute_inventory_adjustment_submit",
+      "submit_inventory_adjustment",
+      "inventory_operation_id",
+      operation.id,
+    );
+    operation = data.source_readback;
+  }
+  tasks.push(
+    await completeHuman(rpc, plan, data, {
+      actor: "boss",
+      sourceType: "inventory_operation",
+      sourceID: operation.id,
+      nodeKey: "inventory_adjustment_approval",
+      decision: {},
+      apply,
+    }),
+  );
+  data = await readProcess(
+    rpc,
+    "warehouse",
+    "inventory_adjustment",
+    "inventory_operation_id",
+    operation.id,
+  );
+  tasks.push(
+    await completeHuman(rpc, plan, data, {
+      actor: "warehouse",
+      sourceType: "inventory_operation",
+      sourceID: operation.id,
+      nodeKey: "inventory_adjustment_execution",
+      apply,
+    }),
+  );
+  data = await readProcess(
+    rpc,
+    "warehouse",
+    "inventory_adjustment",
+    "inventory_operation_id",
+    operation.id,
+  );
+  operation = data.source_readback;
+  if (operation.status === "APPROVED" && apply) {
+    data = await executeNode(
+      rpc,
+      plan,
+      data,
+      "warehouse",
+      "execute_inventory_adjustment_post",
+      "post_inventory_adjustment",
+      "inventory_operation_id",
+      operation.id,
+    );
+    operation = data.source_readback;
+  }
+  return { data, operation };
+}
+
+export async function ensureStockOperations({ rpc, plan, purchase, apply, warehouseID }) {
+  const source = purchase.purchaseReceipts.filter((row) => row.status === "POSTED").at(-1).items[0];
+  const grain = { line_no: "1", subject_type: "MATERIAL", subject_id: source.material_id,
+    unit_id: source.unit_id, from_warehouse_id: source.warehouse_id, from_lot_id: source.lot_id };
+  assert.ok(warehouseID && warehouseID !== grain.from_warehouse_id && grain.from_lot_id);
+  const records = [];
+  const stock = (method, params) => call(rpc, "warehouse", "inventory", method, params);
+  for (const [index, operation_type] of ["TRANSFER", "CYCLE_COUNT"].entries()) {
+    const operation_no = businessNo(plan, "KCTZ", 851 + index);
+    const transfer = operation_type === "TRANSFER";
+    const existing = await list(rpc, "warehouse", "inventory", "list_inventory_operations", "inventory_operations", { operation_type });
+    let row = exact(existing, "operation_no", operation_no);
+    if (!row && apply) {
+      const item = { ...grain };
+      if (transfer) {
+        Object.assign(item, { to_warehouse_id: warehouseID, adjustment_quantity: "1" });
+      } else {
+        const balances = await stock("list_inventory_balances", { lot_id: source.lot_id, warehouse_id: source.warehouse_id, limit: 20 });
+        const current = balances.inventory_balances.find((b) => b.subject_id === source.material_id && b.unit_id === source.unit_id &&
+          b.warehouse_id === source.warehouse_id && b.lot_id === source.lot_id);
+        const units = numeric20Scale6Units(current?.quantity);
+        assert.ok(units !== null && BigInt(units) > 0n, "盘点来源缺少可核对的账面数");
+        item.expected_quantity = current.quantity;
+        item.counted_quantity = numeric20Scale6TextFromUnits(String(BigInt(units) + 1000000n));
+      }
+      row = (await stock("create_inventory_operation", { operation_no, operation_type, items: [item],
+        reason: transfer ? "备料调入在制仓" : "盘点复核发现余料一单位", idempotency_key: identity(plan, operation_no) })).inventory_operation;
+    }
+    requireRecord(row, operation_no);
+    const read = async () => (await stock("get_inventory_operation", { id: row.id })).inventory_operation;
+    row = await read();
+    match(row, { operation_no, operation_type }, operation_no);
+    assert.equal(row.items.length, 1);
+    match(row.items[0], { ...grain, adjustment_quantity: "1", ...(transfer ? { to_warehouse_id: warehouseID } : {}) }, operation_no);
+    if (transfer && apply && row.status === "DRAFT") {
+      await stock("post_inventory_operation", { id: row.id, expected_version: row.version });
+    }
+    if (!transfer) await approveInventoryOperation(rpc, plan, row, [], apply);
+    row = await read();
+    assert.equal(row.status, "POSTED");
+    if (!transfer) assert.ok(row.approved_by && row.approved_by !== row.created_by);
+    records.push({ id: row.id, operation_type, status: row.status });
+  }
+  return records;
+}
+
 export async function ensureInventoryAdjustmentChain({
   rpc,
   plan,
@@ -273,75 +393,8 @@ export async function ensureInventoryAdjustmentChain({
       { ...grain, adjustment_quantity: "1" },
       operationNo,
     );
-    let data = await ensureProcess(
-      rpc,
-      plan,
-      "warehouse",
-      "inventory_adjustment",
-      "inventory_operation_id",
-      operation.id,
-      apply,
-    );
-    if (operation.status === "DRAFT" && apply) {
-      data = await executeNode(
-        rpc,
-        plan,
-        data,
-        "warehouse",
-        "execute_inventory_adjustment_submit",
-        "submit_inventory_adjustment",
-        "inventory_operation_id",
-        operation.id,
-      );
-      operation = data.source_readback;
-    }
-    tasks.push(
-      await completeHuman(rpc, plan, data, {
-        actor: "boss",
-        sourceType: "inventory_operation",
-        sourceID: operation.id,
-        nodeKey: "inventory_adjustment_approval",
-        decision: {},
-        apply,
-      }),
-    );
-    data = await readProcess(
-      rpc,
-      "warehouse",
-      "inventory_adjustment",
-      "inventory_operation_id",
-      operation.id,
-    );
-    tasks.push(
-      await completeHuman(rpc, plan, data, {
-        actor: "warehouse",
-        sourceType: "inventory_operation",
-        sourceID: operation.id,
-        nodeKey: "inventory_adjustment_execution",
-        apply,
-      }),
-    );
-    data = await readProcess(
-      rpc,
-      "warehouse",
-      "inventory_adjustment",
-      "inventory_operation_id",
-      operation.id,
-    );
-    operation = data.source_readback;
-    if (operation.status === "APPROVED" && apply) {
-      data = await executeNode(
-        rpc,
-        plan,
-        data,
-        "warehouse",
-        "execute_inventory_adjustment_post",
-        "post_inventory_adjustment",
-        "inventory_operation_id",
-        operation.id,
-      );
-      operation = data.source_readback;
-    }
+    let { data, operation: posted } = await approveInventoryOperation(rpc, plan, operation, tasks, apply);
+    operation = posted;
     if (finalStatus === "CANCELLED" && operation.status === "POSTED" && apply) {
       operation = (
         await call(
@@ -1815,79 +1868,84 @@ export async function ensureOutsourcingDispositionChain({
     "REJECT",
     apply,
   );
-  const dispositionNo = businessNo(plan, "WWCZ", 1);
-  let disposition = exact(
-    await list(
-      rpc,
-      "admin",
-      "operational_fact",
-      "list_outsourcing_return_dispositions",
-      "outsourcing_return_dispositions",
-      { quality_inspection_id: inspection.id },
-    ),
-    "disposition_no",
-    dispositionNo,
-  );
-  if (!disposition && apply) {
-    disposition = (
-      await call(
+  // 冲正释放同一拒收行的可退数量，重新办理的返厂保留有效出库。
+  const records = [];
+  for (const [index, target] of ["CANCELLED", "POSTED"].entries()) {
+    const dispositionNo = businessNo(plan, "WWCZ", index + 1);
+    let disposition = exact(
+      await list(
         rpc,
         "admin",
         "operational_fact",
-        "create_outsourcing_return_disposition",
-        {
-          disposition_no: dispositionNo,
-          quality_inspection_id: inspection.id,
-          disposition_type: "RETURN_TO_VENDOR",
-          quantity: batch.quantity,
-          reason: NOTE,
-          idempotency_key: identity(plan, dispositionNo),
-        },
-      )
-    ).outsourcing_return_disposition;
+        "list_outsourcing_return_dispositions",
+        "outsourcing_return_dispositions",
+        { quality_inspection_id: inspection.id },
+      ),
+      "disposition_no",
+      dispositionNo,
+    );
+    if (!disposition && apply) {
+      disposition = (
+        await call(
+          rpc,
+          "admin",
+          "operational_fact",
+          "create_outsourcing_return_disposition",
+          {
+            disposition_no: dispositionNo,
+            quality_inspection_id: inspection.id,
+            disposition_type: "RETURN_TO_VENDOR",
+            quantity: batch.quantity,
+            reason: NOTE,
+            idempotency_key: identity(plan, dispositionNo),
+          },
+        )
+      ).outsourcing_return_disposition;
+    }
+    match(
+      disposition,
+      {
+        disposition_no: dispositionNo,
+        quality_inspection_id: inspection.id,
+        outsourcing_return_fact_id: returned.id,
+        disposition_type: "RETURN_TO_VENDOR",
+        production_wip_batch_id: null,
+        quantity: batch.quantity,
+      },
+      dispositionNo,
+    );
+    if (disposition.status === "DRAFT" && apply) {
+      disposition = (
+        await call(
+          rpc,
+          "admin",
+          "operational_fact",
+          "post_outsourcing_return_disposition",
+          {
+            id: disposition.id,
+            expected_version: disposition.version,
+          },
+        )
+      ).outsourcing_return_disposition;
+    }
+    if (target === "CANCELLED" && disposition.status === "POSTED" && apply) {
+      disposition = (
+        await call(
+          rpc,
+          "admin",
+          "operational_fact",
+          "cancel_outsourcing_return_disposition",
+          {
+            id: disposition.id,
+            expected_version: disposition.version,
+            reason: NOTE,
+          },
+        )
+      ).outsourcing_return_disposition;
+    }
+    assert.equal(disposition.status, target);
+    records.push(disposition);
   }
-  match(
-    disposition,
-    {
-      disposition_no: dispositionNo,
-      quality_inspection_id: inspection.id,
-      outsourcing_return_fact_id: returned.id,
-      disposition_type: "RETURN_TO_VENDOR",
-      production_wip_batch_id: null,
-      quantity: batch.quantity,
-    },
-    dispositionNo,
-  );
-  if (disposition.status === "DRAFT" && apply) {
-    disposition = (
-      await call(
-        rpc,
-        "admin",
-        "operational_fact",
-        "post_outsourcing_return_disposition",
-        {
-          id: disposition.id,
-          expected_version: disposition.version,
-        },
-      )
-    ).outsourcing_return_disposition;
-  }
-  if (disposition.status === "POSTED" && apply) {
-    disposition = (
-      await call(
-        rpc,
-        "admin",
-        "operational_fact",
-        "cancel_outsourcing_return_disposition",
-        {
-          id: disposition.id,
-          expected_version: disposition.version,
-          reason: NOTE,
-        },
-      )
-    ).outsourcing_return_disposition;
-  }
-  assert.equal(disposition.status, "CANCELLED");
   const decisionNo = businessNo(plan, "SCYC", 983);
   const expectedDecision = {
     decision_no: decisionNo,
@@ -1991,7 +2049,7 @@ export async function ensureOutsourcingDispositionChain({
   );
   const txns = await inventoryTransactions(rpc, returned.lot_id);
   return {
-    records: [disposition],
+    records,
     reworkDecision: decision,
     processes: [execution.data.process_context],
     tasks: execution.tasks,
@@ -2125,7 +2183,7 @@ export function assertManualAcceptanceExceptionChainCoverage(data) {
   assert.equal(outsourcing.returnFact.subject_type, "PRODUCT");
   assert.equal(
     outsourcing?.records?.length,
-    1,
+    2,
     "outsourcing disposition specimens are missing",
   );
   match(
@@ -2229,6 +2287,16 @@ export function assertManualAcceptanceExceptionChainCoverage(data) {
     outsourcing.wipInspection.production_wip_batch_id,
     outsourcing.batch.id,
   );
+  const active = match(outsourcing.records[1], {
+    disposition_type: "RETURN_TO_VENDOR", status: "POSTED",
+    outsourcing_return_fact_id: outsourcing.returnFact.id,
+    quality_inspection_id: outsourcing.inspection.id,
+  }, "effective outsourcing return");
+  assert.notEqual(active.id, outsourcing.records[0].id);
+  const out = outsourcing.txns.filter((txn) =>
+    txn.source_type === "OUTSOURCING_RETURN_DISPOSITION" && txn.source_id === active.id);
+  assert.equal(out.length, 1, "effective outsourcing return ledger is missing");
+  match(out[0], { lot_id: outsourcing.returnFact.lot_id, direction: -1, quantity: active.quantity }, "return posting");
   const postings = outsourcing.txns.filter(
     (txn) =>
       txn.source_type === "OUTSOURCING_RETURN_DISPOSITION" &&

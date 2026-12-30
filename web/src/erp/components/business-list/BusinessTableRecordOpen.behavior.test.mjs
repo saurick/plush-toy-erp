@@ -3,6 +3,43 @@ import test from 'node:test'
 import { createElement } from 'react'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 
+test('单选表格共用行与单选框的选择入口，保留禁用、复制和行内操作', async (t) => {
+  const { render, act } = await createReactTestHarness(t)
+  const { useBusinessTableRecordOpen } = await import('./BusinessListLayout.jsx')
+  const changes = []
+  function Rows() {
+    const dataSource = [{ id: 1 }, { id: 2 }, { id: 3 }]
+    const interaction = useBusinessTableRecordOpen({
+      dataSource,
+      rowKey: 'id',
+      onOpenRecord: () => {},
+      rowSelection: {
+        type: 'radio',
+        onChange: (keys, rows) => changes.push([keys[0], rows[0].id]),
+        getCheckboxProps: (record) => ({ disabled: record.id === 3 }),
+      },
+    })
+    return createElement('div', null, ...dataSource.map((row) =>
+      createElement(
+        'div',
+        { key: row.id, id: `row${row.id}`, ...interaction.onRow(row) },
+        createElement('span', { id: `cell${row.id}` }, '金额'),
+        createElement('button', { id: `button${row.id}` }, '查看')
+      )
+    ))
+  }
+  await render(createElement(Rows))
+  const click = (id) => act(async () => document.getElementById(id).click())
+  await click('cell1')
+  await click('cell2')
+  await click('button1')
+  await click('cell3')
+  window.getSelection().selectAllChildren(document.getElementById('cell1'))
+  await click('cell1')
+  assert.deepEqual(changes, [[1, 1], [2, 2]])
+  assert.equal(document.getElementById('row3').title, '双击打开')
+})
+
 test('原生双击遇到选择工具栏位移时只打开原记录，并拒绝交互控件、失效或歧义来源', async (t) => {
   const { render, act } = await createReactTestHarness(t)
   const { useBusinessTableRecordOpen } = await import('./BusinessListLayout.jsx')

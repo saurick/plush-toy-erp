@@ -256,8 +256,8 @@ func (uc *ShipmentUsecase) ValidateShipmentReleaseForShipping(ctx context.Contex
 }
 
 func (uc *ShipmentUsecase) ShipShipment(ctx context.Context, id int) (_ *Shipment, err error) {
-	ctx, finish := startBusinessTrace(ctx, "shipment.ship")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "shipment.ship")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || id <= 0 {
 		return nil, ErrBadParam
 	}
@@ -265,8 +265,8 @@ func (uc *ShipmentUsecase) ShipShipment(ctx context.Context, id int) (_ *Shipmen
 }
 
 func (uc *ShipmentUsecase) ShipShipmentWithActor(ctx context.Context, id int, actorID int) (_ *Shipment, err error) {
-	ctx, finish := startBusinessTrace(ctx, "shipment.ship")
-	defer func() { finish(err) }()
+	ctx, span := startBusinessTrace(ctx, "shipment.ship")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || id <= 0 || actorID <= 0 {
 		return nil, ErrBadParam
 	}
@@ -281,14 +281,18 @@ func (uc *ShipmentUsecase) GetShipment(ctx context.Context, id int) (*Shipment, 
 	return uc.repo.GetShipment(ctx, id)
 }
 
-func (uc *ShipmentUsecase) CancelShippedShipment(ctx context.Context, id int) (*Shipment, error) {
+func (uc *ShipmentUsecase) CancelShippedShipment(ctx context.Context, id int) (_ *Shipment, err error) {
+	ctx, span := startBusinessTrace(ctx, "shipment.cancel_shipped")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || id <= 0 {
 		return nil, ErrBadParam
 	}
 	return uc.repo.CancelShippedShipment(ctx, id)
 }
 
-func (uc *ShipmentUsecase) CancelShippedShipmentWithActor(ctx context.Context, id int, actorID int) (*Shipment, error) {
+func (uc *ShipmentUsecase) CancelShippedShipmentWithActor(ctx context.Context, id int, actorID int) (_ *Shipment, err error) {
+	ctx, span := startBusinessTrace(ctx, "shipment.cancel_shipped")
+	defer endBusinessTrace(span, &err)
 	if uc == nil || uc.repo == nil || id <= 0 || actorID <= 0 {
 		return nil, ErrBadParam
 	}

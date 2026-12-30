@@ -49,7 +49,7 @@ function ContractTemplate({ data: rawData, kind }) {
   )
 }
 
-function EngineeringTemplatePreview({ template }) {
+function EngineeringTemplatePreview({ template, instruction = false }) {
   const sample = template?.sample || {}
   const detailLines = Array.isArray(sample.lines)
     ? sample.lines.slice(0, 6)
@@ -78,9 +78,9 @@ function EngineeringTemplatePreview({ template }) {
         <table className="erp-print-table" data-table-lines="fixed">
           <thead>
             <tr>
-              <th>物料 / 步骤</th>
+              <th>{instruction ? '步骤' : '物料'}</th>
               <th>部位</th>
-              <th>用量 / 方法</th>
+              <th>{instruction ? '方法' : '用量'}</th>
               <th>备注</th>
             </tr>
           </thead>
@@ -91,11 +91,9 @@ function EngineeringTemplatePreview({ template }) {
                 <td>{renderPrintValue(line.position, '')}</td>
                 <td>
                   {renderPrintValue(
-                    coalescePrintValues(
-                      line.totalUsage,
-                      line.unitUsage,
-                      line.processMethod
-                    ),
+                    instruction
+                      ? line.processMethod
+                      : coalescePrintValues(line.totalUsage, line.unitUsage),
                     ''
                   )}
                 </td>
@@ -184,7 +182,7 @@ export default function PrintTemplateRenderer({ template }) {
   }
 
   if (template.key === 'engineering-work-instruction') {
-    return <EngineeringTemplatePreview template={template} />
+    return <EngineeringTemplatePreview template={template} instruction />
   }
 
   return null

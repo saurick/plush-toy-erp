@@ -20,6 +20,7 @@ import {
   startBrowserSmokeDevServer,
   stopBrowserSmokeDevServer,
   writeBrowserSmokeJsonReport,
+  waitForBrowserSmokeServer,
 } from './browserSmokeRuntime.mjs'
 
 const webDir = path.resolve(import.meta.dirname, '..')
@@ -249,25 +250,9 @@ function startDevServer() {
 }
 
 async function waitForServer(url, role) {
-  const deadline = Date.now() + 30_000
-  let lastError = 'server did not become ready'
-
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(url, { redirect: 'manual' })
-      if (response.ok || response.status === 302 || response.status === 304) {
-        return
-      }
-      lastError = `unexpected status ${response.status}`
-    } catch (error) {
-      lastError = error.message
-    }
-    await delay(300)
-  }
-
-  throw new Error(
+  return waitForBrowserSmokeServer(url, (lastError) => new Error(
     `[mobile-auth-login-route-smoke] 无法启动 ${role.roleKey} 预览：${lastError}\n最近 vite 输出：\n${tailLogs(devServerLogs)}`
-  )
+  ))
 }
 
 async function ensureDevServer(url, role) {

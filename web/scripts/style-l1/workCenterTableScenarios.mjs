@@ -1,4 +1,5 @@
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
+import { assertInViewport } from './pageLayoutViewport.mjs'
 import { createDashboardTaskScenarios } from './dashboardTaskScenarios.mjs'
 import { createTaskTrackingScenarios } from './taskTrackingScenarios.mjs'
 import { createBusinessProgressScenarios } from './businessProgressScenarios.mjs'
@@ -144,6 +145,7 @@ async function verifyStickyTable(page, assert) {
       Math.abs(toolbarBox.top - root.getBoundingClientRect().top) <= 1 &&
       Math.abs(header.getBoundingClientRect().top - toolbarBox.bottom) <= 1
   })
+  await assertInViewport(page.locator('[data-page-table-toolbar]'), '工作中心滚动后工具栏')
   const metrics = await page.locator('.erp-work-center-table').evaluate((table) => {
     const region = table.closest('[data-page-table-region]')
     const toolbar = region.querySelector('[data-page-table-toolbar]')
@@ -201,6 +203,7 @@ export function createWorkCenterTableScenarios(deps) {
       await rows.first().waitFor()
       const pager = page.locator('.erp-task-pagination')
       await pager.getByText('第 1-20 条 / 共 105 条', { exact: true }).waitFor()
+      await assertInViewport(page.locator('[data-page-table-toolbar]'), '工作中心长列表工具栏', { initial: true })
       assert.equal(await rows.count(), 20)
       await verifySeparatedPanels(page, assert)
       for (const size of [50, 100]) {
@@ -437,8 +440,14 @@ completed_at: 1791367300,
               tasks: summary.current_tasks,
               current_task_access: summary.current_tasks.map(({ task_id }) => ({ task_id, can_read: true, can_handle: false })),
               events: summary === subject ? [{
-                id: 51, task_id: subject.id, event_type: 'created', to_status_key: blocked.status, reason: null,
-                created_at: subject.started_at, actor_display_name: '', actor_role_key: null,
+                id: 51,
+task_id: subject.id,
+event_type: 'created',
+to_status_key: blocked.status,
+reason: null,
+                created_at: subject.started_at,
+actor_display_name: '',
+actor_role_key: null,
               }] : [],
               events_truncated: false,
               next_event_id: 0,
@@ -530,7 +539,7 @@ offset: params.offset || 0,
         await page.locator('.erp-workflow-tracking-controls').screenshot({ path: path.join(outputDir, 'work-center-tracking-toolbar-detail.png') })
         assert.equal(await page.getByRole('tab', { name: '任务查询', selected: true }).count(), 1)
         const taskLocation = page.url()
-        await page.getByRole('menuitem', { name: '工作跟踪', exact: true }).click()
+        await page.getByRole('tab', { name: '流程追溯', exact: true }).click()
         const tabs = '.erp-task-tracking-views'
         await page.locator(tabs).getByRole('tab', { name: '流程追溯', selected: true }).waitFor()
         const exceptionRecord = page.getByRole('button', { name: 'EX-UNRELATED', exact: true })
@@ -610,7 +619,7 @@ offset: params.offset || 0,
           const layout = await table.evaluate((node) => {
             const rows = Array.from(node.querySelectorAll('tbody tr'))
             const header = node.querySelector('th')
-            const cells = rows[0].cells
+            const { cells } = rows[0]
             return {
               rows: rows.length,
               orders: new Set(rows.map((row) => row.dataset.progressOrderId).filter(Boolean)).size,
@@ -647,7 +656,7 @@ offset: params.offset || 0,
         assert.equal(page.url(), listURL)
         await checkPage(4)
         await pager.getByText('第 21-24 条 / 共 24 条', { exact: true }).waitFor()
-        await table.getByRole('columnheader', { name: '订单 / 产品', exact: true }).press('Enter')
+        await table.getByRole('columnheader', { name: '订单与产品', exact: true }).press('Enter')
         await table.locator('tbody tr:first-child[data-progress-order-id="1"]').waitFor()
         const orderHead = table.locator('th').first()
         const headBox = await orderHead.boundingBox()
@@ -659,7 +668,7 @@ offset: params.offset || 0,
         await detail.getByRole('button', { name: '关闭订单进度', exact: true }).click()
         await table.locator('tbody tr:first-child[data-progress-order-id="25"]').waitFor()
         assert.equal(await table.locator('th[aria-sort="descending"]').count(), 1)
-        await table.getByRole('columnheader', { name: '订单 / 产品', exact: true }).press('Enter')
+        await table.getByRole('columnheader', { name: '订单与产品', exact: true }).press('Enter')
         await table.locator('tbody tr:first-child[data-progress-order-id="1"]').waitFor()
         assert.equal(await table.locator('th[aria-sort]').count(), 0)
         await page.setViewportSize({ width: 1440, height: 600 })

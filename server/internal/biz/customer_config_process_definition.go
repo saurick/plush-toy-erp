@@ -15,12 +15,12 @@ func activeModulePageReferences(moduleKey string, snapshot map[string]any, candi
 		active[key] = struct{}{}
 	}
 	out := []string{}
-	for _, key := range normalizeStringList(candidatePageKeys) {
+	for _, key := range NormalizeConfigKeys(candidatePageKeys) {
 		if _, ok := active[key]; ok {
 			out = append(out, key)
 		}
 	}
-	return normalizeStringList(out)
+	return NormalizeConfigKeys(out)
 }
 
 func activeModuleProcessReferences(moduleKey string, snapshot map[string]any) []string {
@@ -40,7 +40,7 @@ func activeModuleProcessReferences(moduleKey string, snapshot map[string]any) []
 			}
 		}
 	}
-	return normalizeStringList(out)
+	return NormalizeConfigKeys(out)
 }
 
 func ensureCustomerConfigProcessModulesEnabledForStart(
@@ -177,7 +177,7 @@ func processDefinitionReferencedModuleKeys(processKey string, businessRefType st
 		}
 	}
 	out = append(out, defaultProcessReferencedModuleKeys(processKey, businessRefType)...)
-	return normalizeStringList(out)
+	return NormalizeConfigKeys(out)
 }
 
 func defaultProcessReferencedModuleKeys(processKey string, businessRefType string) []string {
@@ -230,7 +230,7 @@ func customerConfigRuntimeProcessKeysForModule(moduleKey string) []string {
 			}
 		}
 	}
-	return normalizeStringList(out)
+	return NormalizeConfigKeys(out)
 }
 
 func customerConfigProcessDefinition(snapshot map[string]any, processKey string) (map[string]any, error) {
@@ -586,8 +586,8 @@ func processDefinitionNodeExplanations(definition map[string]any) ([]CustomerPro
 			CommandKey:                      commandKey,
 			RuntimeBindingStatus:            getStringFromAnyMap(contract, "runtime_binding_status"),
 			ProcessRuntimeHandlerRegistered: boolValueFromAny(contract["process_runtime_handler_registered"]),
-			RuntimeLoaderBlockers:           sortedUniqueStrings(contractLoaderBlockers),
-			RuntimeExecuteBlockers:          sortedUniqueStrings(contractExecuteBlockers),
+			RuntimeLoaderBlockers:           NormalizeConfigKeys(contractLoaderBlockers),
+			RuntimeExecuteBlockers:          NormalizeConfigKeys(contractExecuteBlockers),
 			WritesFact:                      writesFact,
 		}
 		nodes = append(nodes, node)
@@ -610,7 +610,7 @@ func processDefinitionStartBlockedReasons(explanation *CustomerProcessDefinition
 		reasons = append(reasons, "runtime_builder_not_registered")
 	}
 	reasons = append(reasons, explanation.RuntimeLoaderBlockers...)
-	return sortedUniqueStrings(reasons)
+	return NormalizeConfigKeys(reasons)
 }
 
 func processDefinitionExecuteBlockedReasons(explanation *CustomerProcessDefinitionExplanation) []string {
@@ -627,7 +627,7 @@ func processDefinitionExecuteBlockedReasons(explanation *CustomerProcessDefiniti
 			reasons = append(reasons, "fact_posting_contract_not_allowed")
 		}
 	}
-	return sortedUniqueStrings(reasons)
+	return NormalizeConfigKeys(reasons)
 }
 
 func customerConfigProcessManifestCanStart(status string) bool {

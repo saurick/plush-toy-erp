@@ -27,6 +27,8 @@ const (
 	// session/account source because that source failed. It must not be treated as
 	// an anonymous or invalid-token success path by sensitive endpoints such as logout.
 	AuthUnavailable
+	// AuthCanceled records a canceled session lookup, never a verified identity.
+	AuthCanceled
 )
 
 func WithAuthState(ctx context.Context, st AuthState) context.Context {

@@ -42,10 +42,10 @@ func TestDefaultCoreDemoReferenceSeedDatasetIsExact(t *testing.T) {
 			{Code: "KG", Name: "千克", Precision: 3},
 		},
 		Warehouses: []CoreDemoWarehouseSeed{
-			{Code: "YS9-CK-01", Name: "原料仓", Type: "MATERIAL"},
-			{Code: "YS9-CK-02", Name: "成品仓", Type: "FINISHED_GOODS"},
-			{Code: "YS9-CK-03", Name: "待检仓", Type: "MATERIAL"},
-			{Code: "YS9-CK-04", Name: "在制仓", Type: "MATERIAL"},
+			{Code: "YS10-CK-01", Name: "原料仓", Type: "MATERIAL"},
+			{Code: "YS10-CK-02", Name: "成品仓", Type: "FINISHED_GOODS"},
+			{Code: "YS10-CK-03", Name: "待检仓", Type: "MATERIAL"},
+			{Code: "YS10-CK-04", Name: "在制仓", Type: "MATERIAL"},
 		},
 	}
 	got := DefaultCoreDemoReferenceSeedDataset()
@@ -173,7 +173,10 @@ func TestSeedCoreDemoReferencesRetiresExactLegacyReferencesWithoutRewritingHisto
 		t.Fatalf("sqlmock.New() error = %v", err)
 	}
 	dataset := DefaultCoreDemoReferenceSeedDataset()
-	legacy := LegacyCoreDemoReferenceSeedDatasets()[0]
+	datasets := LegacyCoreDemoReferenceSeedDatasets()
+	if len(datasets) != 5 {
+		t.Fatalf("unexpected legacy prefixes: %v", datasets)
+	}
 
 	mock.ExpectBegin()
 	for index, unit := range dataset.Units {
@@ -186,20 +189,34 @@ func TestSeedCoreDemoReferencesRetiresExactLegacyReferencesWithoutRewritingHisto
 			WithArgs(warehouse.Code, warehouse.Name, warehouse.Type).
 			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(21 + index))
 	}
-	mock.ExpectQuery("SELECT id, name, precision, is_active").
-		WithArgs(legacy.Units[0].Code).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "precision", "is_active"}).AddRow(1, legacy.Units[0].Name, legacy.Units[0].Precision, true))
-	mock.ExpectExec("UPDATE units").
-		WithArgs(1).
-		WillReturnResult(sqlmock.NewResult(0, 1))
-	for index, warehouse := range legacy.Warehouses {
-		id := 31 + index
-		mock.ExpectQuery("SELECT id, name, type, is_active").
-			WithArgs(warehouse.Code).
-			WillReturnRows(sqlmock.NewRows([]string{"id", "name", "type", "is_active"}).AddRow(id, warehouse.Name, warehouse.Type, true))
-		mock.ExpectExec("UPDATE warehouses").
-			WithArgs(id).
-			WillReturnResult(sqlmock.NewResult(0, 1))
+	expectedUnits, expectedWarehouses := map[string]int{}, map[string]int{}
+	for i, legacy := range datasets {
+		prefix := []string{"YS5", "YS6", "YS7", "YS8", "YS9"}[i]
+		if legacy.Prefix != prefix || len(legacy.Units) != []int{1, 11, 11, 11, 0}[i] || len(legacy.Warehouses) != 4 {
+			t.Fatalf("unexpected references for %s: %#v", prefix, legacy)
+		}
+		for _, unit := range legacy.Units {
+			if !strings.HasPrefix(unit.Code, prefix+"-DW-") {
+				t.Fatalf("unexpected legacy unit %s", unit.Code)
+			}
+			id := 100 + len(expectedUnits)
+			expectedUnits[unit.Code] = id
+			mock.ExpectQuery("SELECT id, name, precision, is_active").
+				WithArgs(unit.Code).
+				WillReturnRows(sqlmock.NewRows([]string{"id", "name", "precision", "is_active"}).AddRow(id, unit.Name, unit.Precision, true))
+			mock.ExpectExec("UPDATE units").WithArgs(id).WillReturnResult(sqlmock.NewResult(0, 1))
+		}
+		for _, warehouse := range legacy.Warehouses {
+			if !strings.HasPrefix(warehouse.Code, prefix+"-CK-") {
+				t.Fatalf("unexpected legacy warehouse %s", warehouse.Code)
+			}
+			id := 200 + len(expectedWarehouses)
+			expectedWarehouses[warehouse.Code] = id
+			mock.ExpectQuery("SELECT id, name, type, is_active").
+				WithArgs(warehouse.Code).
+				WillReturnRows(sqlmock.NewRows([]string{"id", "name", "type", "is_active"}).AddRow(id, warehouse.Name, warehouse.Type, true))
+			mock.ExpectExec("UPDATE warehouses").WithArgs(id).WillReturnResult(sqlmock.NewResult(0, 1))
+		}
 	}
 	mock.ExpectCommit()
 	mock.ExpectClose()
@@ -208,7 +225,7 @@ func TestSeedCoreDemoReferencesRetiresExactLegacyReferencesWithoutRewritingHisto
 	if err != nil {
 		t.Fatalf("SeedCoreDemoReferences() error = %v", err)
 	}
-	if result.RetiredUnitIDs[legacy.Units[0].Code] != 1 || len(result.RetiredWarehouseIDs) != len(legacy.Warehouses) {
+	if !reflect.DeepEqual(result.RetiredUnitIDs, expectedUnits) || !reflect.DeepEqual(result.RetiredWarehouseIDs, expectedWarehouses) {
 		t.Fatalf("unexpected retired references: %#v", result)
 	}
 	if err := db.Close(); err != nil {
@@ -498,6 +515,9 @@ func TestSeedCoreDemoDataUpsertsMinimalDataset(t *testing.T) {
 	mock.ExpectQuery("INSERT INTO products").
 		WithArgs("SIM-TEST-PROD", "毛绒小熊", sqlmock.AnyArg(), sqlmock.AnyArg(), 11).
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(31))
+	mock.ExpectQuery("INSERT INTO product_skus").
+		WithArgs(31, "SIM-TEST-PROD", "毛绒小熊", 11).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(32))
 	mock.ExpectQuery("INSERT INTO warehouses").
 		WithArgs("SIM-TEST-FG", "成品仓", "FINISHED_GOODS").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(41))
@@ -609,5 +629,47 @@ func TestSeedScenarioDemoReferencesRejectsExistingIdentityDrift(t *testing.T) {
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSimulatedProductRepairsDefaultSKUWithoutReassigningIt(t *testing.T) {
+	ctx := context.Background()
+	data, client := openInventoryRepoTestData(t, "simulated_product_sku")
+	unit := createTestUnit(t, ctx, client, "EA")
+	product := CoreDemoProductSeed{Code: "SIM-PROD", Name: "毛绒小熊"}
+	seed := func() (int, error) {
+		tx, err := data.sqldb.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		id, err := UpsertSimulatedProductInTx(ctx, tx, product, unit.ID)
+		if err != nil {
+			return 0, err
+		}
+		return id, tx.Commit()
+	}
+	id, err := seed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sku := client.ProductSKU.Query().OnlyX(ctx)
+	client.ProductSKU.UpdateOne(sku).SetIsActive(false).ClearDefaultUnitID().SaveX(ctx)
+	product.Name = "毛绒小兔"
+	if again, err := seed(); err != nil || again != id {
+		t.Fatalf("reseed: %d, %v", again, err)
+	}
+	got := client.ProductSKU.Query().OnlyX(ctx)
+	if got.ID != sku.ID || got.ProductID != id || got.SkuCode != product.Code || !got.IsActive ||
+		got.DefaultUnitID == nil || *got.DefaultUnitID != unit.ID || got.SkuName == nil || *got.SkuName != product.Name {
+		t.Fatalf("unexpected default SKU %#v", got)
+	}
+	product.Code = "SIM-OTHER"
+	client.ProductSKU.UpdateOne(got).SetSkuCode(product.Code).SaveX(ctx)
+	if _, err := seed(); !errors.Is(err, ErrCoreDemoSeedInvalidRecord) {
+		t.Fatalf("expected SKU ownership conflict, got %v", err)
+	}
+	if client.Product.Query().OnlyX(ctx).ID != id || client.ProductSKU.Query().OnlyX(ctx).ProductID != id {
+		t.Fatal("SKU conflict must roll back the product")
 	}
 }

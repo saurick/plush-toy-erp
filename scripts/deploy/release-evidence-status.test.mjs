@@ -10,7 +10,7 @@ import {
   parseCliArgs,
 } from "./release-evidence-status.mjs";
 import { writeCredentialEvidenceTestFixture } from "./credential-evidence-test-fixture.mjs";
-import { writeBaseReleaseEvidenceTestFixture } from "./base-release-evidence-test-fixture.mjs";
+import { writeBaseReleaseEvidenceTestFixture, backupRestoreFixture, rollbackFixture, releaseSmokeFixtures } from "./base-release-evidence-test-fixture.mjs";
 import {
   loadYoyoosunCredentialContract,
   selectYoyoosunCredentialTarget,
@@ -88,6 +88,7 @@ function writeDraftEvidence(root, deploymentTarget = "demo-133") {
 }
 
 function writeGatePassingEvidence(root) {
+  const smoke = releaseSmokeFixtures(currentDemoCustomerRevision);
   const evidenceDir = "deployments/yoyoosun/evidence/releases/2026-06-16";
   const absoluteDir = path.join(root, evidenceDir);
   fs.mkdirSync(path.join(absoluteDir, "artifacts"), { recursive: true });
@@ -187,50 +188,10 @@ steps=pg_dump source alias -> restore isolated target -> pre-apply atlas status 
   fs.writeFileSync(
     path.join(absoluteDir, "backup-restore-report.json"),
     JSON.stringify(
-      {
-        customerCode: "yoyoosun",
+      backupRestoreFixture({
         environment: "customer-trial",
         releaseId: "20260616T1200-test",
-        backupId: "backup-20260616",
-        verifiedAt: "2026-06-16T04:00:00Z",
-        sourceAlias: "env:SOURCE_POSTGRES_DSN",
-        restoreTarget: "temp-postgres-container:postgres:18:removed-after-run",
-        artifacts: {
-          backupEvidence: "artifacts/backup-evidence.md",
-          preMigrationStatus: "artifacts/migration-status-before-apply.txt",
-          migrationStatus: "artifacts/migration-status.txt",
-          commandSummary: "artifacts/command-summary.txt",
-        },
-        backup: {
-          databaseBackupSize: 123456,
-          databaseBackupHash:
-            "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-          storageLocationAlias: "controlled-backup-store",
-          migrationVersion: "20260601000000",
-        },
-        restore: {
-          restoreTestStatus: "passed-temp-container",
-          migrationBeforeApply: "20260601000000",
-          restoreMigrationVersion: "20260616000000",
-          pendingFiles: "0",
-        },
-        smoke: {
-          smokeQueryStatus: "passed",
-          publicTableCount: 12,
-        },
-        redaction: {
-          containsSecrets: false,
-          containsRawCustomerRows: false,
-          containsDumpContent: false,
-          containsFullDsn: false,
-        },
-        summary: {
-          backupCreated: true,
-          restoreCompleted: true,
-          migrationStatus: "ok",
-          smokeQueryStatus: "passed",
-        },
-      },
+      }),
       null,
       2,
     ),
@@ -250,34 +211,8 @@ steps=pg_dump source alias -> restore isolated target -> pre-apply atlas status 
         backendEndpointAlias: "https://api.example.invalid",
         summary: { total: 7, passed: 7, failed: 0 },
         checks: [
-          {
-            name: "server-healthz",
-            status: "pass",
-            target: "https://erp.example.invalid/healthz",
-            httpCode: "200",
-          },
-          {
-            name: "server-readyz",
-            status: "pass",
-            target: "https://erp.example.invalid/readyz",
-            httpCode: "200",
-          },
-          {
-            name: "web-healthz",
-            status: "pass",
-            target: "https://erp.example.invalid/",
-            httpCode: "200",
-          },
-          {
-            name: "auth-sms-capabilities",
-            status: "pass",
-            target: "jsonrpc:auth.capabilities",
-            expectedMode: "provider",
-            enabled: true,
-            mode: "provider",
-            mockDelivery: false,
-            responseBodyStored: false,
-          },
+          ...smoke.healthChecks,
+          smoke.smsCheck,
           {
             name: "credential-login-matrix",
             status: "pass",
@@ -309,25 +244,8 @@ steps=pg_dump source alias -> restore isolated target -> pre-apply atlas status 
             ],
             responseBodyStored: false,
           },
-          {
-            name: "template-pdf-render",
-            status: "pass",
-            target: "/templates/render-pdf",
-            httpCode: "200",
-            contentType: "application/pdf",
-            sha256:
-              "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-            sizeBytes: 1024,
-            responseBodyStored: false,
-          },
-          {
-            name: "customer-config-effective-session",
-            status: "pass",
-            target: "jsonrpc:customer_config.get_effective_session",
-            expectedRevision: currentDemoCustomerRevision,
-            tokenSourceEnv: "CUSTOMER_CONFIG_ADMIN_TOKEN",
-            responseBodyStored: false,
-          },
+          smoke.pdfCheck,
+          smoke.sessionCheck,
         ],
         redaction: { containsSecrets: false, containsRawCustomerRows: false },
       },
@@ -356,43 +274,14 @@ steps=pg_dump source alias -> restore isolated target -> pre-apply atlas status 
   fs.writeFileSync(
     path.join(absoluteDir, "rollback-rehearsal-report.json"),
     JSON.stringify(
-      {
-        customerCode: "yoyoosun",
+      rollbackFixture({
         environment: "customer-trial",
         releaseId: "20260616T1200-test",
-        rehearsedAt: "2026-06-16T05:00:00Z",
-        rehearsalType: "rollback-forward-fix",
-        triggerScenario: "smoke failed after activation",
-        rollbackTargetRelease: "previous-stable-release",
-        rollbackRunbook: "deployments/yoyoosun/runbooks/03-rollback.md",
-        steps: [
-          { name: "identify rollback target", status: "pass" },
-          { name: "verify rollback command path", status: "pass" },
-          { name: "verify forward-fix owner path", status: "pass" },
-        ],
-        postCheck: {
-          smokeStatus: "passed",
-          smokeReport: evidenceDir + "/smoke-test-report.json",
-          smokeCheckCount: 7,
-          evidenceReviewStatus: "passed",
-          customerConfigEffectiveSession: {
-            status: "verified",
-            target: "jsonrpc:customer_config.get_effective_session",
-            expectedRevision: currentDemoCustomerRevision,
-            tokenSourceEnv: "CUSTOMER_CONFIG_ADMIN_TOKEN",
-            responseBodyStored: false,
-          },
-        },
-        summary: {
-          rehearsalCompleted: true,
-          rollbackPathStatus: "passed",
-        },
-        redaction: {
-          containsSecrets: false,
-          containsRawCustomerRows: false,
-          containsFullDsn: false,
-        },
-      },
+        smokeReport: evidenceDir + "/smoke-test-report.json",
+        smokeCheckCount: 7,
+        expectedRevision: currentDemoCustomerRevision,
+        sessionEvidence: { tokenSourceEnv: "CUSTOMER_CONFIG_ADMIN_TOKEN", responseBodyStored: false },
+      }),
       null,
       2,
     ),

@@ -5,6 +5,7 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { ERP_ACCENTS } from '../../src/common/theme/erpAppearance.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { assertTableTopCorners } from './businessTableAssertions.mjs'
 import { createDevVersionCenterScenarios } from './devVersionCenterScenarios.mjs'
 import { assertReadableOnBackground } from './colorAssertions.mjs'
 import { createBusinessProgressScenarios } from './businessProgressScenarios.mjs'
@@ -87,6 +88,14 @@ async function assertLineSwitchMotion(dialog, reduced = false) {
   await dialog.waitFor()
   await waitForFiniteAnimations(dialog.page(), { selector: '.ant-modal' })
   const control = dialog.getByRole('radiogroup', { name: '表格线条' })
+  // 弹层缩放接近结束时，尺寸差已经小于 1px，仍需确认控件位置和尺寸均已稳定。
+  await expect.poll(() => control.evaluate(async (node) => {
+    const box = node.getBoundingClientRect()
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const current = node.getBoundingClientRect()
+    return Math.abs(box.width - node.offsetWidth) < 1 && Math.abs(box.height - node.offsetHeight) < 1 &&
+      ['x', 'y', 'width', 'height'].every((key) => box[key] === current[key])
+  })).toBe(true)
   const result = await control.evaluate(async (root) => {
     const group = root.querySelector('.ant-segmented-group')
     const target = group.lastElementChild
@@ -166,6 +175,29 @@ export function createTableLinesScenarios(deps) {
       await nativeName.fill(draftName)
       const nativeInput = await nativeName.elementHandle()
       const nativeTables = page.locator('table:is([data-table-lines="appearance"], [data-business-line-table]):not([data-table-sticky-header] table)')
+      // 同一个页面实测三种表格，避免仅检查类名而遗漏主题和加载顺序造成的差异。
+      const headerStyle = (table) => table.locator('thead th').first().evaluate((cell) => {
+        const css = getComputedStyle(cell)
+        return [css.height, css.fontSize, css.fontWeight, css.color, css.backgroundColor, css.verticalAlign, css.padding, css.borderBottom, css.borderInlineEnd]
+      })
+      const reference = await headerStyle(business)
+      for (const kind of ['read', 'matrix']) {
+        const table = page.locator(`#merged-table > table[data-table-kind="${kind}"]`)
+        await expect(table).toHaveCount(1)
+        await assertTableTopCorners(table)
+        await expect(table).toHaveCSS('border-radius', '10px')
+        await expect(table).toHaveCSS('border-bottom-width', '1px')
+        await expect(table.locator(':scope > :last-child > tr:last-child > td').last()).toHaveCSS('border-bottom-width', '0px')
+        assert.deepEqual(await headerStyle(table), reference, `${kind} 表头与业务主表一致`)
+        const fontAndSpacing = (cell) => cell.evaluate((el) => {
+          const css = getComputedStyle(el)
+          return [css.fontSize, css.fontWeight, css.lineHeight, css.padding, css.verticalAlign, css.borderBottom]
+        })
+        const body = await fontAndSpacing(business.locator('tr[data-row-key="1"] > td:not(.ant-table-selection-column)').first())
+        for (const cell of ['th', 'td']) {
+          assert.deepEqual(await fontAndSpacing(table.locator(`tbody ${cell}`).first()), body, `${kind} 正文及行名与业务主表一致`)
+        }
+      }
       const nativeMetricsBefore = await Promise.all(
         (await nativeTables.all()).map(measure)
       )
@@ -316,7 +348,9 @@ export function createTableLinesScenarios(deps) {
       )
     },
   }))
-  const version = createDevVersionCenterScenarios(deps)[0]
+  const version = createDevVersionCenterScenarios(deps).find(
+    (scenario) => scenario.name === 'dev-version-center-tabs-pagination-desktop'
+  )
   const progressFixture = createBusinessProgressScenarios({ ...deps, assert })
     .find(({ name }) => name === 'erp-business-dashboard-desktop')
   assert(progressFixture, '需要进度看板的基础浏览器夹具')
@@ -487,8 +521,12 @@ export function createTableLinesScenarios(deps) {
       },
     },
     {
-      ...version,
       name: 'table-lines-dev-versions',
+      // 切换线条只读取正常版本列表。503 由发布记录场景主动注入并核对。
+      path: '/__dev/version-center?view=versions&target=demo-133',
+      viewport: version.viewport,
+      deviceScaleFactor: version.deviceScaleFactor,
+      beforeNavigate: version.beforeNavigate,
       themeMode: 'light',
       verify: async (page) => {
         const table = page

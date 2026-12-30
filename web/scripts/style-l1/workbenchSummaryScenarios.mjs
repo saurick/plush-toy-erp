@@ -1,11 +1,11 @@
 import path from 'node:path'
-import { readListWorkbook } from './businessTableTools.mjs'
+import { readListWorkbook, selectWorkCenterPageSize } from './businessTableTools.mjs'
 import { dateFilterButton, openDateFilter } from './dateFilterActions.mjs'
 import { exerciseTableScrollControls, exerciseTableScrollPagination } from './tableScrollControlAssertions.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertBusinessModalViewport } from './modalAssertions.mjs'
-import { assertTableSemanticAlignment } from './businessTableAssertions.mjs'
+import { assertCompactGridSurface, assertTableSemanticAlignment } from './businessTableAssertions.mjs'
 import { assertCompactBusinessFilter } from './businessListAssertions.mjs'
 import { createMaterialSummaryScenarios, summaryFixture } from './materialSummaryScenarios.mjs'
 import { workbenchPaymentSummaryScenario } from './workbenchPaymentSummaryScenario.mjs'
@@ -46,7 +46,7 @@ export function createWorkbenchSummaryScenarios({
       `汇总的筛选栏和结果面板与页头对齐，中间露出页面底色：${JSON.stringify(geometry)}`)
   }
 
-  const fixtureRows = Array.from({ length: 21 }, (_, index) => ({
+  const salesRows = (length) => Array.from({ length }, (_, index) => ({
     id: index + 1,
     sales_order_id: 100 + index,
     order_no: `SO-SUM-${index + 1}`,
@@ -73,7 +73,7 @@ export function createWorkbenchSummaryScenarios({
     process_requirement: '刺绣',
   }))
 
-  function makeScenario(name, actions, mode, dark = false) {
+  function makeScenario(name, actions, mode, dark = false, fixtureRows = salesRows(21)) {
     let calls = []
     let failNext = false
     let failOptionRead = false
@@ -195,8 +195,6 @@ export function createWorkbenchSummaryScenarios({
                 },
               ],
               total: 1,
-              page: 1,
-              limit: 20,
             }
             if (mode === 'materials' && !params.keyword) {
               data.items.unshift({ ...data.items[0], id: 52, order_no: 'SO-MATERIAL-NEW', submitted_at: '2026-09-16T08:00:00Z' })
@@ -239,19 +237,13 @@ export function createWorkbenchSummaryScenarios({
           await assertNoHorizontalOverflow(page)
           return
         }
-        const region = page.getByRole('region', { name: '工作概览汇总' })
-        await region.locator('.erp-workbench-summaries__heading > *').waitFor()
+        const region = page.getByRole('region', { name: '业务汇总明细' })
+        await region.waitFor()
         if (mode === 'both') {
-          await region.getByRole('button', { name: /^汇总类型：/u }).click()
-          await page.getByRole('dialog', { name: '选择汇总类型' }).getByRole('button', { name: '未选择' }).click()
-          await region.getByText('请选择汇总类型', { exact: true }).waitFor()
-          await verifySummaryPanels(region)
-          assert.equal(new URL(page.url()).searchParams.get('summary'), '')
-          assert.equal(await region.locator('table').count(), 0)
+          const tabs = page.getByRole('tablist', { name: '业务汇总一级页签' })
+          await tabs.getByRole('tab', { name: '销售订单汇总', selected: true }).waitFor()
+          assert.equal(await page.getByRole('dialog', { name: '选择汇总类型' }).count(), 0)
           await page.reload()
-          await region.getByText('请选择汇总类型', { exact: true }).waitFor()
-          await region.getByRole('button', { name: /^汇总类型：/u }).click()
-          await page.getByRole('dialog', { name: '选择汇总类型' }).getByRole('button', { name: '销售订单汇总', exact: true }).click()
           await region.locator('.ant-table-tbody').waitFor()
         }
         await verifySummaryPanels(region)
@@ -260,7 +252,6 @@ export function createWorkbenchSummaryScenarios({
             .locator('.erp-business-operation-panel__command')
             .evaluate((command) => {
               const controls = [
-                command.querySelector('.erp-workbench-summaries__heading'),
                 command.querySelector('.erp-business-operation-panel__search'),
                 command.querySelector('button[aria-label="筛选"]'),
                 command.querySelector(
@@ -282,18 +273,21 @@ export function createWorkbenchSummaryScenarios({
               Math.max(...toolbarGeometry.bottoms) -
                 Math.min(...toolbarGeometry.bottoms) <=
                 1,
-            `汇总类型、搜索、筛选与导出应在同一行 ${JSON.stringify(toolbarGeometry)}`
+            `搜索、筛选与导出应在同一行 ${JSON.stringify(toolbarGeometry)}`
           )
         }
         if (mode === 'materials') {
-          await region
-            .getByRole('heading', { name: '材料汇总', exact: true })
-            .waitFor()
+          await page.getByRole('tab', { name: '材料核对', selected: true }).waitFor()
           await region.getByText('SO-MATERIAL-SUM', { exact: true }).waitFor()
+          await selectWorkCenterPageSize(page, region.locator('.ant-pagination'), 100)
+          await page.waitForFunction(() => document.querySelector('[data-table-page-size="100"] tr[data-row-key]'))
+          assert.equal(calls.at(-1).params.limit, 100)
+          assert.equal(calls.at(-1).params.page, 1)
           const submitted = region.locator('th.ant-table-column-has-sorters:visible').filter({ hasText: '提交时间' }).first()
           await submitted.press('Enter')
           await page.waitForFunction(() => document.querySelector('.erp-workbench-summaries tr[data-row-key]')?.dataset.rowKey === '51')
           assert.equal(calls.at(-1).params.sort_by, 'submitted_at')
+          assert.equal(calls.at(-1).params.limit, 100)
           await submitted.press('Enter')
           await page.waitForFunction(() => document.querySelector('.erp-workbench-summaries tr[data-row-key]')?.dataset.rowKey === '52')
           assert.equal(
@@ -505,8 +499,10 @@ export function createWorkbenchSummaryScenarios({
         await filterDialog
           .getByRole('button', { name: '收起', exact: true })
           .click()
-        assert.equal(await region.locator('tr.ant-table-row').count(), 5, '默认预览五条')
-        await region.getByRole('button', { name: '查看全部 21 条明细' }).click()
+        assert.equal(await region.locator('tr.ant-table-row').count(), 20, '直接显示完整第一页')
+        assert.equal(await region.getByRole('button', { name: /查看全部.*条明细|返回优先摘要/u }).count(), 0)
+        const pager = region.locator('.ant-pagination')
+        await pager.getByRole('combobox', { name: '每页条数' }).waitFor()
         await region.getByText('模拟产品 20', { exact: true }).waitFor()
         await region.getByRole('button', { name: '按原表核对' }).click()
         await region.getByRole('columnheader', { name: /出货日期（计划）/u }).first().waitFor()
@@ -525,6 +521,26 @@ export function createWorkbenchSummaryScenarios({
           offset: 20,
           shorterPage: true,
         })
+        assert.equal(calls.at(-1).params.offset, 20)
+        await region.getByRole('button', { name: '按原表核对' }).click()
+        await region.getByRole('columnheader', { name: /出货日期（计划）/u }).first().waitFor()
+        await pager.getByText('第 21-21 条 / 共 21 条', { exact: true }).waitFor()
+        await waitForFiniteAnimations(page)
+        await selectWorkCenterPageSize(page, pager, 50)
+        await region.locator('tr[data-row-key="1"]').waitFor()
+        await pager.getByText('第 1-21 条 / 共 21 条', { exact: true }).waitFor()
+        assert.equal(calls.at(-1).params.limit, 50)
+        assert.equal(calls.at(-1).params.offset, 0)
+        assert.equal(await region.locator('tr.ant-table-row').count(), 21)
+        await region.getByRole('button', { name: '返回汇总' }).click()
+        await region.getByRole('button', { name: '按原表核对' }).waitFor()
+        await page.reload()
+        await pager.getByText('第 1-21 条 / 共 21 条', { exact: true }).waitFor()
+        assert.equal(calls.findLast(({ method }) => method === 'list_sales_order_summary').params.limit, 50)
+        await selectWorkCenterPageSize(page, pager, 20)
+        await region.getByText('模拟产品 21', { exact: true }).waitFor({ state: 'hidden' })
+        await pager.locator('.ant-pagination-item-2').click()
+        await region.getByText('模拟产品 21', { exact: true }).waitFor()
         assert.equal(calls.at(-1).params.offset, 20)
         const orderDate = region.locator('th.ant-table-column-has-sorters:visible').filter({ hasText: '下单日期' }).first()
         await orderDate.press('Enter')
@@ -640,11 +656,11 @@ export function createWorkbenchSummaryScenarios({
             path: path.join(outputDir, `${name}-sales.png`),
             fullPage: true,
           })
-          await region.getByRole('button', { name: /^汇总类型：/u }).click()
-          await page.getByRole('dialog', { name: '选择汇总类型' }).getByRole('button', { name: '材料汇总', exact: true }).click()
+          await page.getByRole('tab', { name: '材料核对', exact: true }).click()
           await region.getByText('SO-MATERIAL-SUM', { exact: true }).waitFor()
           await verifySummaryPanels(region)
-          await region
+          await region.getByRole('row').filter({ hasText: 'SO-MATERIAL-SUM' }).getByRole('radio').check()
+          await region.locator('.erp-business-selection-action-bar:visible')
             .getByRole('button', { name: '查看材料汇总', exact: true })
             .click()
           const materialDialog = page.getByRole('dialog')
@@ -693,7 +709,8 @@ export function createWorkbenchSummaryScenarios({
   }
   const materialComparison = (priced) => {
     const base = makeScenario(`work-center-material-purchase-${priced ? 'priced' : 'quantity'}`,
-      [...materialsActions, 'purchase.order.read', ...(priced ? ['field.procurement_commercial.read'] : [])], 'materials')
+      [...materialsActions, 'purchase.order.read', ...(priced ? ['field.procurement_commercial.read'] : [])],
+'materials')
     return {
       ...base,
       path: '/erp/dashboard?summary=materials&materials.order=101&materials.request=51',
@@ -742,7 +759,7 @@ export function createWorkbenchSummaryScenarios({
       },
     }
   }
-  const inbox = makeScenario('work-center-inbox', salesActions, 'sales')
+  const inbox = makeScenario('work-center-inbox', salesActions, 'sales', false, salesRows(105))
   const tasks = ['核对订单交期', '确认客户样品', '确认包装要求'].map((task_name, index) => ({
     id: 87201 + index,
     task_name,
@@ -777,28 +794,26 @@ export function createWorkbenchSummaryScenarios({
       },
       workflowTaskFixtures: tasks,
       verify: async (page) => {
-        const home = page.getByRole('group', { name: '工作概览任务', exact: true })
-        await home.getByText('待处理', { exact: true }).waitFor()
-        await page.waitForFunction(() => document.querySelector('[aria-label="工作概览任务"]')?.getAttribute('aria-busy') === 'false')
-        assert.deepEqual(await home.locator('dt').allTextContents(), ['待处理', '需关注'])
-        assert.deepEqual(await home.locator('dd').allTextContents(), ['3', '1'])
-        assert.equal(await home.locator('a, button, [role=link], [role=button], [tabindex]').count(), 0)
-        assert.equal(await home.getByText('待审批', { exact: true }).count(), 0)
-        const dashboard = page.getByRole('region', { name: '工作概览', exact: true })
+        assert.equal(await page.getByRole('group', { name: '工作概览任务' }).count(), 0)
+        const dashboard = page.getByRole('region', { name: '业务汇总', exact: true })
         for (const task of tasks) assert.equal(await dashboard.getByText(task.task_name, { exact: true }).count(), 0)
-        const summaries = page.getByRole('region', { name: '工作概览汇总' })
+        const summaries = page.getByRole('region', { name: '业务汇总明细' })
         await summaries.locator('tr[data-row-key]').first().waitFor()
         await verifySummaryPanels(summaries)
         assert(await summaries.evaluate((node) => node.previousElementSibling.matches('.erp-business-page-header-card')), '业务汇总紧接工作概览页头')
         await page.screenshot({ path: path.join(outputDir, 'workbench-with-tasks.png'), animations: 'disabled' })
-        const source = page.url()
-        for (const count of await home.locator('dd').all()) {
-          await count.click()
-          assert.equal(page.url(), source)
-          assert.equal(await page.getByRole('dialog').count(), 0)
-          assert(await summaries.isVisible())
-        }
+        assert.equal(await dashboard.locator('.erp-workbench-task-counts').count(), 0)
         assert.equal(new URL(page.url()).pathname, '/erp/dashboard')
+        const pager = summaries.locator('.ant-pagination')
+        await selectWorkCenterPageSize(page, pager, 50)
+        await pager.getByText('第 1-50 条 / 共 105 条', { exact: true }).waitFor()
+        await pager.locator('.ant-pagination-item-2').click()
+        await summaries.locator('tr[data-row-key="100"]').waitFor()
+        await selectWorkCenterPageSize(page, pager, 20)
+        await pager.getByText('第 1-20 条 / 共 105 条', { exact: true }).waitFor()
+        await summaries.locator('tr[data-row-key="1"]').waitFor()
+        assert.equal(await summaries.locator('tr[data-row-key]').count(), 20)
+        assert.equal(await summaries.locator('tr[data-row-key="51"]').count(), 0)
         await assertNoHorizontalOverflow(page)
       },
     },
@@ -810,6 +825,7 @@ export function createWorkbenchSummaryScenarios({
       verify: async (page) => {
         const table = page.locator('.erp-workbench-summaries .app-table')
         await table.locator('tr[data-row-key="1"]').waitFor()
+        await assertCompactGridSurface(table, outputDir, 'sales-summary')
         const beforeURL = page.url()
         const owners = []
         await page.route('**/rpc/attachment', async (route) => {
@@ -898,11 +914,11 @@ export function createWorkbenchSummaryScenarios({
     {
       ...makeScenario('erp-workbench-summary-filter-toolbar', salesAndMaterialsActions, 'both'),
       verify: async (page) => {
-        const region = page.getByRole('region', { name: '工作概览汇总' })
+        const region = page.getByRole('region', { name: '业务汇总明细' })
         const trigger = region.getByRole('button', { name: '筛选', exact: true })
         const search = region.getByRole('searchbox', { name: '搜索订单号、产品名称或款号' })
         const filteredOutRow = region.getByText('模拟产品 2', { exact: true })
-        await region.getByRole('button', { name: /^汇总类型：/u }).waitFor()
+        await page.getByRole('tab', { name: '销售订单汇总', selected: true }).waitFor()
         await filteredOutRow.waitFor()
         await assertCompactBusinessFilter(trigger)
         await search.fill('模拟产品')

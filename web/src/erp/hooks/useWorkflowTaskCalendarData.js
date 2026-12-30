@@ -46,7 +46,7 @@ export default function useWorkflowTaskCalendarData({ state, query, scopeKey, re
         },
         { signal: controller.signal }
       )
-      if (controller.signal.aborted || requestRef.current !== controller) return
+      if (controller.signal.aborted || requestRef.current !== controller) return null
       const added = result.items.filter(
         (task) => !items.some((item) => item.id === task.id)
       )
@@ -61,12 +61,7 @@ export default function useWorkflowTaskCalendarData({ state, query, scopeKey, re
         items: append && !restarted ? [...items, ...added] : result.items,
       })
       setRequestState({ key: queryKey, loading: false, error: '' })
-      if (showRefreshFeedback) {
-        message.success({
-          key: 'workflow-task-calendar-refresh',
-          content: '待办日历已刷新',
-        })
-      }
+      return true
     } catch (err) {
       if (
         !controller.signal.aborted &&
@@ -93,14 +88,16 @@ export default function useWorkflowTaskCalendarData({ state, query, scopeKey, re
             content: errorMessage,
           })
         }
+        return false
       }
+      return null
     } finally {
       if (requestRef.current === controller) requestRef.current = null
     }
   }
 
   const handleRefresh = () => {
-    if (loading || requestRef.current) return
+    if (!request || loading || requestRef.current) return null
     return load(false, { showRefreshFeedback: true })
   }
 

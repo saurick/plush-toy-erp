@@ -116,6 +116,19 @@ test('FL_print_templates_sample__uses_generic_sample_values_without_customer_ide
 
 test('FL_print_templates_contract__declares_field_requirements_and_pdf_module_guard printTemplates: 正式模板声明字段合同和 PDF 模块门禁', () => {
   const templatePDFServer = read('server/internal/server/template_pdf.go')
+  assert.match(templatePDFServer, /biz\.TemplatePDFModule\(strings\.TrimSpace\(templateKey\)\)/u)
+  assert.match(templatePDFServer, /return enforceTemplatePDFModulesEnabled\(session, templateKey\)/u)
+  const registry = read('server/internal/biz/export_audit.go')
+    .match(/func TemplatePDFModule\([^]*?\n\}/u)?.[0]
+  assert.ok(registry, '服务端 PDF 模板和审计须共用模块登记')
+  const modules = new Map()
+  for (const [, keys, moduleKey] of registry.matchAll(/case ([^:]+):\s*return "([a-z_]+)", true/gu)) {
+    for (const [, key] of keys.matchAll(/"([^"]+)"/gu)) {
+      assert.equal(modules.has(key), false, key)
+      modules.set(key, moduleKey)
+    }
+  }
+  assert.deepEqual([...modules.keys()].sort(), printTemplateCatalog.map(({ key }) => key).sort())
 
   printTemplateCatalog.forEach((template) => {
     assert.equal(template.runtimeStatus, 'official_template')
@@ -133,19 +146,11 @@ test('FL_print_templates_contract__declares_field_requirements_and_pdf_module_gu
       `${template.key} appendix_image_snapshots`
     )
 
-    assert.match(
-      templatePDFServer,
-      new RegExp(`case "${template.key}"`),
-      `${template.key} must be registered in template_pdf.go`
+    assert.deepEqual(
+      template.moduleKeys,
+      [modules.get(template.key)],
+      `${template.key} 必须由对应的服务端 PDF 模块授权`
     )
-
-    template.moduleKeys.forEach((moduleKey) => {
-      assert.match(
-        templatePDFServer,
-        new RegExp(`"${moduleKey}"`),
-        `${template.key} module ${moduleKey} must be guarded by server PDF rendering`
-      )
-    })
 
     template.fieldRequirements.forEach((requirement) => {
       assert(requirement.key, `${template.key} requirement key`)
@@ -281,4 +286,18 @@ test('FL_print_templates_output_zero__does_not_use_falsy_fallback_for_paper_valu
   assert.doesNotMatch(renderer, /\|\| '\\u00A0'/u)
   assert.doesNotMatch(processingPaper, /String\(value \|\| ''\)/u)
   assert.doesNotMatch(processingPaper, /value \|\| '\\u00A0'/u)
+})
+
+test('工程预览按模板分清物料用量与作业方法，保留零用量', async (t) => {
+  const view = await createReactTestHarness(t)
+  const { default: Renderer } = await import('../components/print/PrintTemplateRenderer.jsx')
+  for (const [key, label, heading, value] of [
+    ['engineering-material-detail', '物料', '用量', '0'],
+    ['engineering-work-instruction', '步骤', '方法', '热裁'],
+  ]) {
+    const sample = { lines: [{ materialName: '裁片', totalUsage: 0, unitUsage: 3, processMethod: '热裁' }] }
+    await view.render(createElement(Renderer, { template: { key, sample } }))
+    assert.deepEqual([...view.container.querySelectorAll('th')].map((node) => node.textContent), [label, '部位', heading, '备注'])
+    assert.equal(view.container.querySelector('tbody td:nth-child(3)').textContent, value)
+  }
 })

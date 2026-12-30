@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Tag } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton as Button } from '@/common/components/ToolbarButton.jsx'
-import Seg from '@/common/components/navigation/SlidingSegmented.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { PermissionLabel } from '@/common/consts/permissions.generated.mjs'
 import { DecisionTable } from '../../components/flow-state/DecisionRulesView.jsx'
 import { NodeReferences } from '../../components/flow-state/BusinessNodeFlow.jsx'
@@ -21,9 +22,8 @@ function Owners({ items }) {
 
 export function MemberTable({ members, delivery = false }) {
   return (
-    <div className="erp-dev-tool-table-wrap">
-      <table
-        data-table-lines="appearance"
+    <div role="document" className="erp-dev-tool-table-wrap">
+      <AppReadTable
         className="erp-dev-tool-table erp-archive-members"
         aria-label={delivery ? '成员输入与交接' : '岗位与任务分工'}
       >
@@ -31,12 +31,12 @@ export function MemberTable({ members, delivery = false }) {
           <tr>
             <th>{delivery ? '成员' : '负责方'}</th>
             <th>{delivery ? '业务输入' : '办理任务'}</th>
-            <th>{delivery ? '交接结果' : '所需权限与交接'}</th>
+            <th>交接结果</th>
           </tr>
         </thead>
         <tbody>
           {members.map((part) => {
-            const { node, ref, action, role, permissions, ports } = part
+            const { node, ref, action, role, ports } = part
             const title = (
               <>
                 {titleOf(part)}
@@ -46,42 +46,13 @@ export function MemberTable({ members, delivery = false }) {
             return (
               <tr key={ref.id} data-member={ref.id}>
                 <th scope="row">{delivery ? title : action ? role : '业务载体'}</th>
-                <td>
-                  {delivery ? (
-                    node.input || ports[0]
-                  ) : (
-                    <>
-                      {title}
-                      {part.states.changes.map((t) => (
-                        <small key={t.uid}>{t.guard}</small>
-                      ))}
-                    </>
-                  )}
-                </td>
-                <td>
-                  {!action ? (
-                    '本项不直接办理'
-                  ) : delivery ? (
-                    node.output || ports[1]
-                  ) : (
-                    <>
-                      {permissions.map((p) => (
-                        <div key={p}>
-                          {permissionName(p)} <code>{p}</code>
-                        </div>
-                      ))}
-                      {!permissions.length && (
-                        <div>{node.type === 'system' ? '系统自动处理' : '按实际入口核对授权'}</div>
-                      )}
-                      <div>{node.output || ports[1]}</div>
-                    </>
-                  )}
-                </td>
+                <td>{delivery ? node.input || ports[0] : title}</td>
+                <td>{action ? node.output || ports[1] : '本项不直接办理'}</td>
               </tr>
             )
           })}
         </tbody>
-      </table>
+      </AppReadTable>
     </div>
   )
 }
@@ -109,82 +80,72 @@ export function Inputs({ detail }) {
   )
 }
 
+function BoundDecisions({ tables }) {
+  const [selectedKey, choose] = useState()
+  const current = tables.find((item) => item.value.key === selectedKey) || tables[0]
+  const selected = current.value
+  return (
+    <Slice title="正式 DMN 决策表" more={<Tag color="blue">唯一命中 (U)</Tag>}>
+      {tables.length > 1 && (
+        <div className="erp-model-row">
+          {tables.map(({ value: t }) => (
+            <Button
+              key={t.key}
+              aria-pressed={selected === t}
+              type={selected === t ? 'primary' : 'default'}
+              onClick={() => choose(t.key)}
+            >
+              {t.label}
+            </Button>
+          ))}
+        </div>
+      )}
+      <Owners items={current.owners} />
+      <strong>{selected.label}</strong>
+      <p>{selected.scope}</p>
+      {selected.check.valid ? (
+        <div className="erp-dev-tool-table-wrap erp-node-contract__decision">
+          <DecisionTable entry={selected} />
+        </div>
+      ) : (
+        <p role="alert">{selected.check.error || selected.check.issues.join('。')}</p>
+      )}
+      <TextRow title="规则依据">
+        <code>{selected.source}</code>
+      </TextRow>
+    </Slice>
+  )
+}
+
 export function Rules({ detail }) {
-  const { model, tables, actions, members } = detail
-  const [key, choose] = useState()
-  const current = tables.find((item) => item.value.key === key) || tables[0]
-  const selected = current?.value
-  const linked = current?.owners.find((part) => part.related === selected)
+  const { tables, actions, members } = detail
   return (
     <>
-      {selected && (
-        <Slice title="正式 DMN 决策表" more={<Tag color="blue">唯一命中 (U)</Tag>}>
-          {tables.length > 1 && (
-            <div className="erp-model-row">
-              {tables.map(({ value: t }) => (
-                <Button
-                  key={t.key}
-                  aria-pressed={selected === t}
-                  type={selected === t ? 'primary' : 'default'}
-                  onClick={() => choose(t.key)}
-                >
-                  {t.label}
-                </Button>
-              ))}
-            </div>
-          )}
-          <Owners items={current.owners} />
-          {linked && (
-            <p className="erp-archive-note">
-              关联整单命令 · {linked.purchase.command} 此表用于整单交接核对，逐行入口沿用本行条件。
-            </p>
-          )}
-          <strong>{selected.label}</strong>
-          <p>{selected.scope}</p>
-          {selected.check.valid ? (
-            <div className="erp-dev-tool-table-wrap erp-node-contract__decision">
-              <DecisionTable entry={selected} />
-            </div>
-          ) : (
-            <p role="alert">{selected.check.error || selected.check.issues.join('。')}</p>
-          )}
-          <TextRow title="规则依据">
-            <code>{selected.source}</code>
+      {!!tables.length && <BoundDecisions tables={tables} />}
+      <Slice title="准入条件">
+        {actions.map((part) => (
+          <TextRow key={part.entry.node.id} title={members.length ? titleOf(part) : '条件与限制'}>
+            {part.entry.contract.fiveTuple.guard.map((text) => <p key={text}>{permissionName(text)}</p>)}
           </TextRow>
-        </Slice>
-      )}
-      {actions.length ? (
-        <Slice title="办理条件">
-          {actions.map((part) => (
-            <TextRow key={part.node.id} title={members.length ? titleOf(part) : '条件与限制'}>
-              {members.length
-                ? part.node.atomicEvidence?.condition || part.overview
-                : part.entry.contract.fiveTuple.guard.map((text, i) => (
-                  <p key={i}>{permissionName(text)}</p>
-                  ))}
-            </TextRow>
-          ))}
-          {!selected && <span className="erp-model-muted">未单独登记决策表。</span>}
-        </Slice>
-      ) : (
-        <CarrierBoundary node={model.node} />
-      )}
+        ))}
+        {!tables.length && <span className="erp-model-muted">未单独登记决策表。</span>}
+      </Slice>
     </>
   )
 }
 
 export function States({ detail }) {
+  const [edge, pick] = useState()
   const { model, members, changes, facts } = detail
   const { node, states } = model
-  const [edge, pick] = useState()
   const active = changes.find((x) => x.value.uid === edge) || changes[0]
   const flows = [...new Set(changes.map((x) => x.value.flow))]
   const flow = active?.value.flow
   return (
     <>
       {flows.length > 1 && (
-        <Seg
-          aria-label="状态对象"
+        <FixedFilterPicker
+          label="状态对象"
           options={flows.map((f) => ({ value: f.key, label: f.label }))}
           value={flow.key}
           onChange={(key) => pick(changes.find((x) => x.value.flow.key === key).value.uid)}
@@ -201,11 +162,12 @@ export function States({ detail }) {
       ) : (
         <p className="erp-model-note">
           {members.length ? '本组成员没有登记直接转换。' : '本节点没有直接登记的状态转换。'}
-          {facts.length > 0 && `另有 ${facts.length} 类关联事实，可在「事实与技术」查阅。`}
+          {facts.length > 0 && `另有 ${facts.length} 类关联事实，可在「账本事实」查阅。`}
         </p>
       )}
       {!!states.before.length && <TextRow title="办理前提">{labelStates(states.before)}</TextRow>}
       {!!states.after.length && <TextRow title="结果状态">{labelStates(states.after)}</TextRow>}
+      <p>完整生命周期请在「规则与事实 · 状态流转」查阅。</p>
       {!active && !states.before.length && !states.after.length && (
         <TextRow title="核对对象">
           {model.source?.label || node.label} · 按所属动作核对，不能从相邻节点推断转换。
@@ -218,6 +180,9 @@ export function States({ detail }) {
 export function Facts({ detail }) {
   const { model, members, facts, ports, actions } = detail
   const { node, entry, purchase, action } = model
+  const [key, choose] = useState()
+  const current = facts.find(({ value }) => value.factKey === key) ?? facts[0]
+  const fact = current?.value
   const limits = [
     ...new Set(
       actions
@@ -246,13 +211,23 @@ export function Facts({ detail }) {
         {members.length > 0 && <p>分组本身不写入业务记录。办理结果和过账凭据由各成员动作负责。</p>}
         {!members.length && !action && <CarrierBoundary node={node} />}
       </Slice>
-      {facts.map(({ value: f, owners }) => (
-        <Slice key={f.factKey} title={f.label}>
-          <Owners items={owners} />
-          <TextRow title="发生条件">{f.occurrenceCondition}</TextRow>
-          <TextRow title="核对凭据">{f.voucher}</TextRow>
+      {facts.length > 1 && (
+        <FixedFilterPicker
+          label="事实对象"
+          value={fact.factKey}
+          options={facts.map(({ value }) => ({ value: value.factKey, label: value.label }))}
+          onChange={choose}
+        />
+      )}
+      {fact && (
+        <Slice title={fact.label}>
+          <Owners items={current.owners} />
+          <TextRow title="发生条件">{fact.occurrenceCondition}</TextRow>
+          <TextRow title="核对凭据">{fact.voucher}</TextRow>
+          <TextRow title="防止重复">{fact.idempotencyRule}</TextRow>
+          <TextRow title="事后纠正">{fact.correction}</TextRow>
         </Slice>
-      ))}
+      )}
       {!facts.length && (
         <p className="erp-model-note">
           未登记直接关联的业务事实。单据审批或任务完成本身不能证明库存、财务已入账。
@@ -262,23 +237,9 @@ export function Facts({ detail }) {
   )
 }
 
-function Access({ part }) {
-  return part.access.map((a) => (
-    <TextRow key={a.action} title={a.label}>
-      {[
-        a.anyOf.length ? `任选 ${a.anyOf.map(permissionName).join('、')}` : '',
-        a.required.length ? `必需 ${a.required.map(permissionName).join('、')}` : '',
-        a.condition,
-      ]
-        .filter(Boolean)
-        .join('。') || '按该动作核验权限'}
-    </TextRow>
-  ))
-}
-
 export function Roles({ detail }) {
   const { model, members } = detail
-  const { role, action, permissions, node } = model
+  const { role, action, node } = model
   return (
     <Slice title="岗位与任务分工">
       {members.length ? (
@@ -287,32 +248,11 @@ export function Roles({ detail }) {
         <>
           <TextRow title={action ? '负责岗位' : '关联岗位'}>{role}</TextRow>
           {action && <TextRow title="办理任务">{node.label}</TextRow>}
-          {action && (
-            <TextRow title="所需权限">
-              {permissions.length
-                ? permissions.map((p) => (
-                  <p key={p}>
-                    {permissionName(p)} <code>{p}</code>
-                  </p>
-                  ))
-                : node.type === 'system'
-                  ? '系统自动处理'
-                  : '未单列，按实际入口核对'}
-            </TextRow>
-          )}
-          <Access part={model} />
         </>
       )}
-      {members
-        .filter((m) => m.access.length)
-        .map((m) => (
-          <Slice key={m.ref.id} title={titleOf(m)}>
-            <Access part={m} />
-          </Slice>
-        ))}
       <TextRow title="协同边界">
         {action || members.length
-          ? '任务进度和正式业务结果分别核对。完成协同任务不会自动产生过账事实。'
+          ? '完成协同任务不会自动产生过账事实。办理权限见「准入规则」。'
           : '业务载体本身没有独立办理动作。'}
       </TextRow>
       <NodeReferences uses={model.entry.uses} />
@@ -321,7 +261,7 @@ export function Roles({ detail }) {
 }
 
 export function Exceptions({ detail }) {
-  const { model, actions, members, rejections, stops, facts, changes } = detail
+  const { model, actions, members, rejections, stops, changes } = detail
   const { purchase } = model
   const post =
     purchase?.command &&
@@ -329,89 +269,74 @@ export function Exceptions({ detail }) {
       .find((x) => x.value.flow.key === 'fact.purchase_receipt')
       ?.value.flow.actionRules?.find((rule) => rule.key === 'post')
   return (
-    <>
-      <Slice title="异常处理">
-        {!!post && (
-          <>
-            <TextRow title="阻断原因">{post.blocked}</TextRow>
-            <TextRow title="恢复方式">{post.recovery}</TextRow>
-          </>
-        )}
-        {purchase?.blocked && <TextRow title="后续处置">{purchase.blocked}</TextRow>}
-        {(stops.length > 0 || rejections.length > 0) && (
-          <div className="erp-dev-tool-table-wrap">
-            <table
-              aria-label="阻断与恢复"
-              data-table-lines="appearance"
-              className="erp-dev-tool-table erp-archive-members"
-            >
-              <thead>
-                <tr>
-                  <th>处理方</th>
-                  <th>阻断或退回</th>
-                  <th>恢复方式</th>
+    <Slice title="阻断与退回">
+      {!!post && (
+        <>
+          <TextRow title="阻断原因">{post.blocked}</TextRow>
+          <TextRow title="恢复方式">{post.recovery}</TextRow>
+        </>
+      )}
+      {purchase?.blocked && <TextRow title="后续处置">{purchase.blocked}</TextRow>}
+      {(stops.length > 0 || rejections.length > 0) && (
+        <div role="document" className="erp-dev-tool-table-wrap">
+          <AppReadTable
+            aria-label="阻断与恢复"
+            className="erp-dev-tool-table erp-archive-members"
+          >
+            <thead>
+              <tr>
+                <th>处理方</th>
+                <th>阻断或退回</th>
+                <th>恢复方式</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stops.map((stop) => (
+                <tr key={stop.reason}>
+                  <th scope="row">{stop.owner}</th>
+                  <td>
+                    {stop.reason}
+                    <small>{stop.result}</small>
+                  </td>
+                  <td>{stop.recovery}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {stops.map((stop) => (
-                  <tr key={stop.reason}>
-                    <th scope="row">{stop.owner}</th>
-                    <td>
-                      {stop.reason}
-                      <small>{stop.result}</small>
-                    </td>
-                    <td>{stop.recovery}</td>
-                  </tr>
-                ))}
-                {rejections.map(({ value: t, owners }) => (
-                  <tr key={t.key + t.flow.key}>
-                    <th scope="row">{[...new Set(owners.map((p) => p.role))].join('、')}</th>
-                    <td>
-                      {t.label}
-                      <small>
-                        {t.source} → {t.target.label}
-                      </small>
-                    </td>
-                    <td>
-                      {t.guard}
-                      {t.target.summary}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {!post &&
-          actions
-            .filter((part) => ![...stops, ...rejections].some((x) => x.owners.includes(part)))
-            .map((part) => (
-              <TextRow key={part.node.id} title={members.length ? titleOf(part) : '办理限制'}>
-                {part.states.changes.length
-                  ? part.states.changes.map((t) => <p key={t.uid}>{t.guard}</p>)
-                  : part.node.atomicEvidence?.condition || part.overview}
-              </TextRow>
-            ))}
-        {!actions.length && !purchase && (
-          <TextRow title="处理边界">
-            {model.source
-              ? `本项引用「${model.source.label}」，处理条件由原动作登记。`
-              : '当前对象未单列阻断或恢复动作，按关联的办理步骤核对。'}
-          </TextRow>
-        )}
-      </Slice>
-      <div className="erp-model-stack">
-        {!facts.length && (
-          <TextRow title="业务纠正">未登记本步的事实纠正入口。退回与重试按上方异常处理核对。</TextRow>
-        )}
-        {facts.map(({ value: f, owners }) => (
-          <Slice title={f.label} key={f.factKey}>
-            <Owners items={owners} />
-            <TextRow title="防止重复">{f.idempotencyRule}</TextRow>
-            <TextRow title="事后纠正">{f.correction}</TextRow>
-          </Slice>
-        ))}
-      </div>
-    </>
+              ))}
+              {rejections.map(({ value: t, owners }) => (
+                <tr key={`${t.key}:${t.flow.key}`}>
+                  <th scope="row">{[...new Set(owners.map((p) => p.role))].join('、')}</th>
+                  <td>
+                    {t.label}
+                    <small>
+                      {t.source} → {t.target.label}
+                    </small>
+                  </td>
+                  <td>
+                    {t.guard}
+                    {t.target.summary}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </AppReadTable>
+        </div>
+      )}
+      {!post &&
+        actions
+          .filter((part) => ![...stops, ...rejections].some((x) => x.owners.includes(part)))
+          .map((part) => (
+            <TextRow key={part.node.id} title={members.length ? titleOf(part) : '办理限制'}>
+              {part.states.changes.length
+                ? part.states.changes.map((t) => <p key={t.uid}>{t.guard}</p>)
+                : part.node.atomicEvidence?.condition || part.overview}
+            </TextRow>
+          ))}
+      {!actions.length && !purchase && (
+        <TextRow title="处理边界">
+          {model.source
+            ? `本项引用「${model.source.label}」，处理条件由原动作登记。`
+            : '当前对象未单列阻断或恢复动作，按关联的办理步骤核对。'}
+        </TextRow>
+      )}
+    </Slice>
   )
 }

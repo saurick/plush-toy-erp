@@ -1,5 +1,15 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import {
+  marker,
+  registeredBatch,
+  runTemporary,
+} from "./lib/temporary-output.mjs";
+import {
+  RETENTION_DAYS,
+  buildOutputRetentionPreview,
+} from "./output-retention-preview.mjs";
+import { outputFileDigest } from "./lib/output-file-digest.mjs";
 import path from "node:path";
 import os from "node:os";
 import { writeTerminalMessage } from "../terminal-log.mjs";
@@ -16,7 +26,13 @@ import {
   releaseDatabaseMigrationExecutionLock,
 } from "./dev-database-migration-operation-store.mjs";
 
+import {
+  LOCAL_ACCEPTANCE_LIFECYCLE_SCHEMA,
+  LOCAL_ACCEPTANCE_LIFECYCLE_OUTPUT,
+} from "./lib/local-acceptance-receipt.mjs";
+
 const DAY = 86400000;
+const TEMP_BROWSER = /^(?:tmp|scratch|debug)-[a-zA-Z0-9_-]+$/u;
 const DEV = "output/dev-workbench";
 const BUNDLES = DEV + "/runtime-bundles";
 const UUID =
@@ -183,8 +199,12 @@ export function rotationCandidates(
   backend.sort((a, b) => b.time - a.time);
   // The one-shot worker validates one old candidate outside the restart lock.
   const expired = backend
-    .slice(2)
-    .filter(({ id, time }) => !keep.has(id) && time > incompleteUntil)
+    // 新建但尚未激活的候选可能正在等待启动。旧指针中仍登记的版本继续受保护。
+    .filter(
+      ({ id, time }) =>
+        !keep.has(id) && time > incompleteUntil && time < now - DAY,
+    )
+    .reverse()
     .slice(0, automatic ? 1 : Infinity);
   const candidates = [];
   if (expired.length) {
@@ -225,7 +245,7 @@ export function rotationCandidates(
       !entries.includes(id) &&
       stat(file).isFile() &&
       stat(file).mtimeMs > incompleteUntil &&
-      stat(file).mtimeMs < now - 7 * DAY
+      stat(file).mtimeMs < now - RETENTION_DAYS.log * DAY
     ) {
       candidates.push({ relative: logs + "/" + name });
     }
@@ -237,14 +257,30 @@ export function rotationCandidates(
 // results and directories with other evidence stay at their original paths.
 function browserFiles(root, now, current, deadline = Infinity) {
   const items = [];
-  for (const base of ["output/playwright", "output/style-l1"]) {
+  for (const base of ["output/playwright", "output/style-l1", "output/qa"]) {
     for (const run of children(path.join(root, base))) {
-      if (!/^(?:tmp|scratch|debug)-[a-zA-Z0-9_-]+$/u.test(run)) continue;
+      if (!TEMP_BROWSER.test(run)) continue;
       remaining(deadline);
       const dir = path.join(root, base, run);
-      if (!stat(dir).isDirectory() || (current && intersects(dir, current)))
+      if (!stat(dir)?.isDirectory() || (current && intersects(dir, current)))
         continue;
+      if (base === "output/qa" && !stat(path.join(dir, marker))) continue;
       const names = children(dir);
+      if (names.includes(marker)) {
+        const batch = registeredBatch(root, dir, now);
+        if (batch) {
+          const group = path.join(base, run);
+          const registration = hash(JSON.stringify(batch.data));
+          for (const name of batch.due)
+            items.push({
+              relative: path.join(group, name),
+              group,
+              registration,
+            });
+        }
+        continue;
+      }
+      if (base === "output/qa" || run.startsWith("tmp-ai-")) continue;
       const report = "scenario-results.json";
       if (
         !names.includes(report) ||
@@ -284,11 +320,20 @@ function browserFiles(root, now, current, deadline = Infinity) {
             Math.max(latest, stat(path.join(dir, name)).mtimeMs),
           0,
         );
-      for (const name of names)
-        if (age > (name === report ? 30 : 7) * DAY)
+      const browserProof = hash(JSON.stringify(records));
+      // 同批次先移动截图，最后才移动判定依据，中断后仍能复核余项。
+      for (const name of [...names.filter((entry) => entry !== report), report])
+        if (
+          age >
+          (name === report
+            ? RETENTION_DAYS.report
+            : RETENTION_DAYS.screenshot) *
+            DAY
+        )
           items.push({
             relative: path.join(base, run, name),
             group: path.join(base, run),
+            browserProof,
           });
     }
   }
@@ -316,7 +361,10 @@ function viteCaches(root, now, currentPort, deadline = Infinity) {
       const dir = path.join(root, relative);
       if (!stat(dir).isDirectory() || children(dir).join() !== "deps") continue;
       const deps = path.join(dir, "deps");
-      if (!stat(deps)?.isDirectory() || stat(deps).mtimeMs >= now - 7 * DAY)
+      if (
+        !stat(deps)?.isDirectory() ||
+        stat(deps).mtimeMs >= now - RETENTION_DAYS.vite * DAY
+      )
         continue;
       const file = path.join(deps, "_metadata.json");
       if (!stat(file)?.isFile()) continue;
@@ -342,7 +390,7 @@ function viteCaches(root, now, currentPort, deadline = Infinity) {
           if (
             !allowed.has(name) ||
             !info.isFile() ||
-            info.mtimeMs >= now - 7 * DAY
+            info.mtimeMs >= now - RETENTION_DAYS.vite * DAY
           )
             return false;
           snapshot.push([name, info.ino, info.size, info.ctimeMs]);
@@ -356,6 +404,29 @@ function viteCaches(root, now, currentPort, deadline = Infinity) {
 }
 
 // Historical validation checkouts are opt-in. A path alone never proves ownership.
+// 顶层时间戳无法反映已有子文件的原地改写。只在显式 --copy 时遍历，不跟随链接。
+function copyIdentity(directory) {
+  const digest = createHash("sha256");
+  function walk(dir) {
+    for (const name of children(dir)) {
+      const file = path.join(dir, name);
+      const info = fs.lstatSync(file);
+      digest.update(
+        JSON.stringify([
+          path.relative(directory, file),
+          info.dev,
+          info.ino,
+          info.size,
+          info.ctimeMs,
+        ]),
+      );
+      if (info.isDirectory()) walk(file);
+    }
+  }
+  walk(directory);
+  return digest.digest("hex");
+}
+
 function checkedCopy(root, relative) {
   const dir = path.join(root, relative);
   if (
@@ -379,7 +450,7 @@ function checkedCopy(root, relative) {
         .includes(oid + " web/pnpm-lock.yaml")
     )
       throw new Error("依赖版本不可追溯");
-    return { relative, proof: oid };
+    return { relative, proof: oid, copyIdentity: copyIdentity(dir) };
   }
   if (
     !/^output\/qa\/[\w.-]+\/(?:workbench-source(?:-[\w-]+)?|checkpoint-build-source)$/u.test(
@@ -446,7 +517,151 @@ function checkedCopy(root, relative) {
     )
   )
     throw new Error("副本包含额外文件或变更");
-  return { relative, proof: sha };
+  return { relative, proof: sha, copyIdentity: copyIdentity(dir) };
+}
+
+// 自定义验收目录只轮转可验证的临时程序，原始日志、截图和回执始终留在原处。
+function acceptanceProof(root, run, now) {
+  if (
+    !/^output\/qa\/[\w-]+\/local-lifecycle(?:-[\w-]+)?$/u.test(run) ||
+    run.startsWith(LOCAL_ACCEPTANCE_LIFECYCLE_OUTPUT + "/")
+  )
+    throw new Error("仅支持独立的本机验收批次");
+  const dir = path.join(root, run);
+  const binary = path.join(dir, "plush-acceptance-server");
+  const records = [
+    "receipt.json",
+    "execution-result.json",
+    "cleanup-independent-readback.json",
+  ].map((name) => path.join(dir, name));
+  const files = [binary, ...records];
+  const identity = () =>
+    files.map((file) => {
+      const info = stat(file);
+      if (
+        !plain(file) ||
+        !info.isFile() ||
+        info.nlink !== 1 ||
+        info.uid !== process.getuid() ||
+        info.mtimeMs >= now - RETENTION_DAYS.acceptance * DAY
+      )
+        throw new Error("验收文件身份或保留期不符");
+      return [info.dev, info.ino, info.size, info.ctimeMs];
+    });
+  const before = identity();
+  const [receipt, execution, cleanup] = records.map((file) => metadata(file));
+  const { commit, runID, boundary, stages } = receipt;
+  if (
+    receipt.schemaVersion !== LOCAL_ACCEPTANCE_LIFECYCLE_SCHEMA ||
+    typeof commit !== "string" ||
+    !/^[0-9a-f]{40}$/u.test(commit) ||
+    typeof runID !== "string" ||
+    !/^[a-z0-9_]+$/u.test(runID) ||
+    ![receipt, execution, cleanup].every((r) => r.status === "passed") ||
+    receipt.failure ||
+    receipt.cleanup?.complete !== true ||
+    !Array.isArray(receipt.cleanup.residualDatabases) ||
+    receipt.cleanup.residualDatabases.length ||
+    boundary?.simulatedDataOnly !== true ||
+    boundary.targetDeploymentEvidence !== false ||
+    boundary.customerUAT !== false ||
+    !Array.isArray(stages) ||
+    stages[0]?.stage !== "preflight" ||
+    stages[0].sourceClean !== true ||
+    stages[0].commitVerified !== true ||
+    !stages.every((s) => s.status === "passed") ||
+    execution.sourceCommit !== commit ||
+    execution.runID !== runID ||
+    execution.exitCode !== 0 ||
+    execution.signal !== null ||
+    execution.processSpawnError !== false ||
+    cleanup.sourceCommit !== commit ||
+    cleanup.residualDatabaseCount !== 0 ||
+    !Array.isArray(cleanup.isolatedPortsFree) ||
+    !cleanup.isolatedPortsFree.length ||
+    !cleanup.isolatedPortsFree.every(
+      (port) =>
+        /^[1-9][0-9]{0,4}$/u.test(String(port)) && Number(port) <= 65535,
+    ) ||
+    JSON.stringify([receipt, execution, cleanup]).includes(
+      "plush-acceptance-server",
+    )
+  )
+    throw new Error("验收未通过、清理未完成或回执不一致");
+  const times = [
+    execution.startedAt,
+    receipt.generatedAt,
+    receipt.completedAt,
+    execution.finishedAt,
+    cleanup.checkedAt,
+  ].map((t) => Date.parse(t));
+  if (
+    !times.every(
+      (t, i) =>
+        Number.isFinite(t) &&
+        t < now - RETENTION_DAYS.acceptance * DAY &&
+        (!i || t >= times[i - 1]),
+    ) ||
+    stat(binary).mtimeMs < times[0] ||
+    stat(binary).mtimeMs > times[2]
+  )
+    throw new Error("验收时间与程序不匹配");
+  git(root, "merge-base", "--is-ancestor", commit, "HEAD");
+  // 读取嵌入的构建信息，不启动历史服务。
+  const fields = execFileSync("go", ["version", "-m", binary], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 10000,
+    env: { ...process.env, GOTOOLCHAIN: "local", GOENV: "off" },
+  })
+    .split("\n")
+    .map((s) => s.trim());
+  if (
+    !fields.includes("path\tserver/cmd/server") ||
+    !fields.includes("build\tvcs.revision=" + commit) ||
+    !fields.includes("build\tvcs.modified=false") ||
+    !fields.includes('build\t-ldflags="-X main.Version=' + commit + '"')
+  )
+    throw new Error("验收程序来源未核实");
+  const info = stat(binary);
+  const sha = outputFileDigest(binary, info);
+  const parent = path.dirname(dir);
+  const peer = children(parent)
+    .filter(
+      (name) =>
+        name.startsWith("shared-fresh-") &&
+        UUID.test(name.slice("shared-fresh-".length)),
+    )
+    .map((name) => path.join(parent, name, "candidate-server"))
+    .find((file) => {
+      const copy = stat(file);
+      return (
+        copy?.isFile() &&
+        copy.nlink === 1 &&
+        copy.uid === process.getuid() &&
+        copy.size === info.size &&
+        copy.dev === info.dev &&
+        copy.ino !== info.ino &&
+        plain(file) &&
+        outputFileDigest(file, copy) === sha
+      );
+    });
+  if (!peer) throw new Error("缺少同批次独立且内容相同的验收程序");
+  const proof = hash(
+    JSON.stringify([
+      before,
+      receipt,
+      execution,
+      cleanup,
+      sha,
+      path.relative(root, peer),
+      stat(peer).ino,
+      stat(peer).ctimeMs,
+    ]),
+  );
+  if (JSON.stringify(before) !== JSON.stringify(identity()))
+    throw new Error("验收目录已变化");
+  return proof;
 }
 
 function remaining(deadline) {
@@ -482,7 +697,7 @@ function localMounts(deadline) {
     .map((name) => name.replace(/^\/host_mnt\//u, "/"));
 }
 
-function inspectOpenFiles(ports, deadline = Infinity) {
+export function inspectOpenFiles(ports, deadline = Infinity) {
   const query = (...args) =>
     execFileSync("/usr/sbin/lsof", ["-nP", "-Fn", ...args], {
       encoding: "utf8",
@@ -508,15 +723,27 @@ export function planRotation(
     automatic = false,
     webEvent,
     copies = [],
+    acceptance,
     now = Date.now(),
     inspect = inspectOpenFiles,
     deadline = Infinity,
   } = {},
 ) {
-  const candidates = webEvent
-    ? []
-    : rotationCandidates(root, { automatic, now });
-  if (!automatic) {
+  if (acceptance !== undefined && (automatic || webEvent || copies.length))
+    throw new Error("验收程序须单独复核");
+  const candidates =
+    acceptance !== undefined
+      ? [
+          {
+            relative: acceptance + "/plush-acceptance-server",
+            group: acceptance,
+            acceptanceProof: acceptanceProof(root, acceptance, now),
+          },
+        ]
+      : webEvent
+        ? []
+        : rotationCandidates(root, { automatic, now });
+  if (!automatic && acceptance === undefined) {
     if (!webEvent || webEvent.port)
       candidates.push(...viteCaches(root, now, webEvent?.port, deadline));
     if (!webEvent || webEvent.outputDir)
@@ -559,11 +786,13 @@ export function planRotation(
       checked.add(group);
     }
     const file = path.join(root, item.relative);
+    if (item.acceptanceProof && busy.has(group))
+      throw new Error("验收目录仍被占用");
     if (busy.has(group) || !plain(file)) continue;
     if (webEvent && !selected.has(group) && selected.size >= 8) break;
     selected.add(group);
-    const { dev, ino, mtimeMs, size } = stat(file);
-    plan.push({ ...item, dev, ino, mtimeMs, size });
+    const { dev, ino, mtimeMs, ctimeMs, size } = stat(file);
+    plan.push({ ...item, dev, ino, mtimeMs, ctimeMs, size });
   }
   return plan;
 }
@@ -574,6 +803,37 @@ export function executeRotation(
   trash = path.join(os.homedir(), ".Trash"),
   report = () => {},
 ) {
+  // 移动整批之前复核通过回执，不能在已变为失败时按旧计划移走截图。
+  const reviewed = new Map();
+  for (const item of plan) {
+    if (item.copyIdentity) {
+      const copy = checkedCopy(root, item.relative);
+      if (copy.copyIdentity !== item.copyIdentity || copy.proof !== item.proof)
+        throw new Error("历史副本已变化");
+    }
+    if (item.registration) {
+      if (!reviewed.has(item.group)) {
+        const batch = registeredBatch(
+          root,
+          path.join(root, item.group),
+          Date.now(),
+        );
+        if (!batch || !batch.due.includes(path.basename(item.relative)))
+          throw new Error("临时批次已变化");
+        reviewed.set(item.group, hash(JSON.stringify(batch.data)));
+      }
+      if (reviewed.get(item.group) !== item.registration)
+        throw new Error("临时批次登记已变化");
+    }
+    if (item.browserProof) {
+      if (!reviewed.has(item.group)) {
+        const report = path.join(root, item.group, "scenario-results.json");
+        reviewed.set(item.group, hash(JSON.stringify(metadata(report))));
+      }
+      if (reviewed.get(item.group) !== item.browserProof)
+        throw new Error("浏览器回执已变化");
+    }
+  }
   let batch;
   for (const item of plan) {
     const file = path.join(root, item.relative);
@@ -581,7 +841,7 @@ export function executeRotation(
     if (
       path.relative(root, file) !== item.relative ||
       !plain(file) ||
-      ["dev", "ino", "size", "mtimeMs"].some(
+      ["dev", "ino", "size", "mtimeMs", "ctimeMs"].some(
         (key) => item[key] !== current[key],
       )
     )
@@ -594,6 +854,12 @@ export function executeRotation(
       stat(trash).dev !== current.dev
     )
       throw new Error("当前用户同卷废纸篓不可用");
+    if (
+      item.acceptanceProof &&
+      (item.relative !== item.group + "/plush-acceptance-server" ||
+        item.acceptanceProof !== acceptanceProof(root, item.group, Date.now()))
+    )
+      throw new Error("验收程序或回执已变化");
     batch ??= fs.mkdtempSync(path.join(trash, "plush-output-"));
     const destination = path.join(batch, item.relative);
     fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
@@ -602,6 +868,8 @@ export function executeRotation(
     if (stat(destination).ino !== current.ino)
       throw new Error("废纸篓读回失败");
     if (stat(file)) throw new Error("轮转后原路径仍存在");
+    if (item.registration && path.basename(file) === marker)
+      fs.rmdirSync(path.dirname(file));
     report(item.relative, path.basename(batch));
   }
   return plan.length;
@@ -837,17 +1105,138 @@ function runEvent(root, event) {
   } catch {
     result.status = "incomplete";
   }
+  saveRotationReceipt(root, result);
+}
+
+// 失败批次只出现在复核摘要中，永不因到期进入移动计划。
+export function failedDiagnostics(root, now = Date.now()) {
+  const result = { batches: 0, bytes: 0, unreadable: 0 };
+  function review(dir, report, browser) {
+    const file = path.join(dir, report);
+    if (!stat(file)) return;
+    try {
+      const value = metadata(file);
+      const failed = browser
+        ? Array.isArray(value) && value.some((row) => row?.status === "failed")
+        : value?.schemaVersion === LOCAL_ACCEPTANCE_LIFECYCLE_SCHEMA &&
+          value.status === "failed";
+      if (!failed) return;
+      const files = children(dir).filter(
+        (name) =>
+          name === report ||
+          (browser ? name.endsWith(".png") : name.endsWith(".log")),
+      );
+      let bytes = 0;
+      for (const name of files) {
+        const info = fs.lstatSync(path.join(dir, name));
+        if (!info.isFile()) throw new Error("诊断文件类型异常");
+        if (info.mtimeMs >= now - RETENTION_DAYS.failure * DAY) return;
+        bytes += info.size;
+      }
+      result.batches++;
+      result.bytes += bytes;
+    } catch {
+      result.unreadable++;
+    }
+  }
+  for (const base of ["output/style-l1", "output/playwright"]) {
+    const parent = path.join(root, base);
+    for (const name of children(parent)) {
+      const dir = path.join(parent, name);
+      if (TEMP_BROWSER.test(name) && stat(dir)?.isDirectory())
+        review(dir, "scenario-results.json", true);
+    }
+  }
+  const qa = path.join(root, "output/qa");
+  for (const name of children(qa)) {
+    const parent = path.join(qa, name);
+    if (!stat(parent)?.isDirectory()) continue;
+    for (const run of children(parent)) {
+      if (
+        name !== "local-acceptance-lifecycle" &&
+        !/^local-lifecycle(?:-[\w-]+)?$/u.test(run)
+      )
+        continue;
+      const dir = path.join(parent, run);
+      if (stat(dir)?.isDirectory()) review(dir, "receipt.json", false);
+    }
+  }
+  return result;
+}
+
+// 最新检查可能一项也没移动。独立保存实际移动时间，不把零项检查当成清理。
+export function saveRotationReceipt(root, result, finishedAt = Date.now()) {
+  const dir = path.join(root, DEV, "retention");
+  if (!plain(path.join(root, DEV))) throw new Error("无法确认轮转回执目录");
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (
+    !plain(dir) ||
+    !["backend", "web", "manual", "review"].includes(result.kind)
+  )
+    throw new Error("轮转回执路径异常");
+  const target = path.join(dir, result.kind + "-latest.json");
+  const prior = stat(target) ? metadata(target) : null;
+  if (prior?.issuedAt > result.issuedAt) return;
+  const summary = { ...result, finishedAt };
+  const lastMove =
+    prior?.lastMovedAt ?? (prior?.count > 0 ? prior.finishedAt : null);
+  if (result.count > 0) summary.lastMovedAt = finishedAt;
+  else if (
+    Number.isSafeInteger(lastMove) &&
+    lastMove > 0 &&
+    lastMove <= finishedAt
+  )
+    summary.lastMovedAt = lastMove;
   const tmp = path.join(dir, randomUUID() + ".tmp");
   try {
-    fs.writeFileSync(
-      tmp,
-      JSON.stringify({ ...result, finishedAt: Date.now() }) + "\n",
-      { flag: "wx", mode: 0o600 },
-    );
+    fs.writeFileSync(tmp, JSON.stringify(summary) + "\n", {
+      flag: "wx",
+      mode: 0o600,
+    });
     fs.renameSync(tmp, target);
   } finally {
     if (stat(tmp)) fs.unlinkSync(tmp);
   }
+}
+
+function reviewRotation(root) {
+  const issuedAt = Date.now();
+  const plan = planRotation(root, { now: issuedAt });
+  const failures = failedDiagnostics(root, issuedAt);
+  const { summary, policy } = buildOutputRetentionPreview(root, {
+    protectedShas: [git(root, "rev-parse", "HEAD").trim()],
+  });
+  const sample = {
+    kind: "review",
+    issuedAt,
+    status: "complete",
+    count: 0,
+    pendingCount: plan.length,
+    pendingBytes: plan.reduce(
+      (sum, item) => sum + rotationBytes(root, item.relative),
+      0,
+    ),
+    failedBatches: failures.batches,
+    failedBytes: failures.bytes,
+    unreadable: failures.unreadable,
+    managedBytes: summary.managedBytes,
+    budgetBytes: policy.managedBudgetBytes,
+    reviewBytes: summary.reviewDeleteBytes,
+  };
+  saveRotationReceipt(root, sample);
+  console.log(JSON.stringify(sample));
+}
+
+function rotationBytes(root, relative) {
+  const file = path.join(root, relative);
+  const info = fs.lstatSync(file);
+  if (!plain(file)) throw new Error("候选路径已变化");
+  if (info.isFile()) return info.size;
+  if (!info.isDirectory()) throw new Error("候选文件类型异常");
+  return children(file).reduce(
+    (total, name) => total + rotationBytes(root, path.join(relative, name)),
+    0,
+  );
 }
 
 export function readRotationStatus(root) {
@@ -901,16 +1290,25 @@ function main(args) {
     runEvent(root, JSON.parse(bytes.toString("utf8")));
     return;
   }
+  if (args.length === 1 && args[0] === "--review") return reviewRotation(root);
+  if (args[0] === "--temporary") {
+    const result = runTemporary(root, args.slice(1));
+    process.exitCode = result.status;
+    if (!result.status) rotateWebOutputs(root, { outputDir: result.outputDir });
+    return;
+  }
   const copies = [];
-  let apply;
+  let apply, acceptance;
   while (args.length) {
     const option = args.shift();
     if (option === "--copy" && args[0]) copies.push(args.shift());
+    else if (option === "--acceptance" && args[0] && !acceptance)
+      acceptance = args.shift();
     else if (option === "--apply" && !apply && /^[a-f0-9]{64}$/u.test(args[0]))
       apply = args.shift();
     else
       throw new Error(
-        "用法：node scripts/qa/output-rotation.mjs [--copy <相对目录>]... [--apply <预览摘要>]",
+        "用法：node scripts/qa/output-rotation.mjs --review 或 node scripts/qa/output-rotation.mjs [--copy <相对目录> ... | --acceptance <验收目录>] [--apply <预览摘要>]",
       );
   }
   const id = randomUUID();
@@ -918,7 +1316,7 @@ function main(args) {
   if (!plain(storePath)) throw new Error("无法确认本机运行锁目录");
   if (apply) acquireDatabaseMigrationExecutionLock(storePath, id);
   try {
-    const plan = planRotation(root, { copies });
+    const plan = planRotation(root, { copies, acceptance });
     const digest = hash(JSON.stringify(plan));
     if (!apply) {
       console.log(
@@ -927,10 +1325,23 @@ function main(args) {
       return;
     }
     if (digest !== apply) throw new Error("预览已变化，未执行，请重新核对");
-    const total = executeRotation(root, plan, undefined, (name, result) =>
-      console.log(result, name),
-    );
-    console.log("轮转完成", total);
+    const receipt = {
+      kind: "manual",
+      issuedAt: Date.now(),
+      status: "incomplete",
+      count: 0,
+    };
+    try {
+      executeRotation(root, plan, undefined, (name, batch) => {
+        receipt.batch = batch;
+        receipt.count++;
+        console.log(batch, name);
+      });
+      receipt.status = "complete";
+    } finally {
+      saveRotationReceipt(root, receipt);
+    }
+    console.log("轮转完成", receipt.count);
   } finally {
     if (apply && !releaseDatabaseMigrationExecutionLock(storePath, id))
       throw new Error("轮转锁读回失败");

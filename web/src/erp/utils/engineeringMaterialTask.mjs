@@ -42,11 +42,6 @@ export function getEngineeringMaterialOrderContext(task) {
   return { orderID }
 }
 
-export function engineeringMaterialTaskEntryLabel(task) {
-  if (!getEngineeringMaterialTaskContext(task)) return ''
-  return '查看任务'
-}
-
 export function canProcessEngineeringMaterialTask(profile, task) {
   if (!getEngineeringMaterialTaskContext(task)) return false
   const permissions = getEngineeringMaterialPermissions(profile, task)

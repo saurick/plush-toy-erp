@@ -591,10 +591,6 @@ const allowedERPImportsByFile = new Map([
     new Set(["utils/roleKeys.mjs", "utils/workflowFulfillment.mjs"]),
   ],
   [
-    "web/src/dev-workbench/pages/DevBusinessChainCustomerReviewPrint.jsx",
-    new Set(["utils/workflowFulfillment.mjs"]),
-  ],
-  [
     "web/src/dev-workbench/components/DevUIFeedbackExamples.jsx",
     new Set([
       "components/business-list/BusinessTextArea.jsx",
@@ -1500,7 +1496,7 @@ test("dev workbench boundary: resolved imports preserve module and file scope", 
   }
   assert.equal(
     isAllowedERPImport(
-      "web/src/dev-workbench/components/flow-state/BusinessChainViews.jsx",
+      "web/src/dev-workbench/components/flow-state/TaskFulfillmentGuide.jsx",
       "@/erp/utils/workflowTaskBoard.mjs",
     ),
     false,

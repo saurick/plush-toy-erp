@@ -284,7 +284,7 @@ export function createAccountAppearanceScenarios({
       const saves = []
       return {
         auth: 'admin',
-        path: '/__dev/product-engineering',
+        path: '/__dev/flow-explorer',
         name: standalone ? 'workbench-appearance-standalone-isolation' : 'workbench-appearance-account-isolation',
         effectiveSession: customerRuntimeEffectiveSession,
         viewport: { width: 1920, height: 1080 },
@@ -324,7 +324,7 @@ export function createAccountAppearanceScenarios({
           }
           const initial = { theme_mode: 'system', accent: 'blue', density: 'compact', tableLines: 'grid' }
           const chosen = { theme_mode: 'light', accent: 'teal', density: 'standard', tableLines: 'simple', formDisplay: 'all' }
-          await page.getByRole('heading', { name: '业务梳理', exact: true }).waitFor()
+          await page.getByRole('heading', { name: '建模工作台', exact: true }).waitFor()
           await expectAppearance(initial)
           const accountBefore = await page.evaluate(() => localStorage.getItem('admin_erp_preferences'))
           await openERPAppearance(page)
@@ -348,7 +348,7 @@ export function createAccountAppearanceScenarios({
           await page.getByRole('heading', { name: '验证总览', exact: true }).waitFor()
           await expectAppearance(chosen)
           await page.goBack()
-          await page.getByRole('heading', { name: '业务梳理', exact: true }).waitFor()
+          await page.getByRole('heading', { name: '建模工作台', exact: true }).waitFor()
           await expectAppearance(chosen)
 
           await page.goto(new URL('/erp/system/permissions', page.url()).href)
@@ -362,7 +362,7 @@ export function createAccountAppearanceScenarios({
           await waitForSavedAppearance(page, { accent: 'orange' })
           assert.deepEqual(saves, [{ accent: 'orange' }], 'ERP 自身仍按账号保存外观')
           await dialog.getByRole('button', { name: '关闭', exact: true }).click()
-          await page.goto(new URL('/__dev/product-engineering', page.url()).href)
+          await page.goto(new URL('/__dev/flow-explorer', page.url()).href)
           await expectAppearance(chosen)
           await openERPAppearance(page)
           await dialog.getByText('跟系统', { exact: true }).click()

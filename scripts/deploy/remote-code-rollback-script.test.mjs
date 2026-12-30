@@ -2,30 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { runEpochMillis } from "./remote-linux-script.test-support.mjs";
 
 const script = new URL("./remote-code-rollback.sh", import.meta.url);
 const source = readFileSync(script, "utf8");
-
-function runEpochMillis(dateOutput) {
-  const functionSource = source.match(/epoch_millis\(\) \{[\s\S]*?\n\}/u)?.[0];
-  assert.ok(functionSource, "epoch_millis function is missing");
-  const result = spawnSync(
-    "bash",
-    [
-      "-c",
-      `fail() { return 1; }
-date() { printf '%s\\n' "$CLOCK_SAMPLE"; }
-${functionSource}
-epoch_millis`,
-    ],
-    {
-      encoding: "utf8",
-      env: { ...process.env, CLOCK_SAMPLE: dateOutput },
-    },
-  );
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trim();
-}
 
 test("remote code rollback is fixed to the registered targets and has no build or database mutation", () => {
   assert.match(source, /demo-133\)/u);
@@ -311,8 +291,8 @@ test("remote rollback restores only trusted runtime file modes after safe extrac
 
 test("remote code rollback normalizes full nanoseconds to portable milliseconds", () => {
   assert.doesNotMatch(source, /date \+%s%3N/u);
-  assert.equal(runEpochMillis("1786145037 845647064"), "1786145037845");
-  assert.equal(runEpochMillis("1786145037 %N"), "1786145037000");
+  assert.equal(runEpochMillis(source, "1786145037 845647064"), "1786145037845");
+  assert.equal(runEpochMillis(source, "1786145037 %N"), "1786145037000");
 });
 
 test("remote code rollback accepts only OCI config or archive manifest image identities", () => {

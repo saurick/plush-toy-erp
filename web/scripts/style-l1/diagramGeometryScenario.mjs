@@ -6,6 +6,7 @@ import { DEV_PERMISSION_RELATIONSHIPS_API } from '../../src/dev-workbench/config
 import { assertCompleteDiagramTools } from './diagramViewControlsAssertions.mjs'
 import { inspectDrawing } from './diagramGeometryChecks.mjs'
 import { readDrawing, readScene, readExample, readWorkbenchCanvas } from './diagramMeasurements.mjs'
+import { chooseGranularity, chooseLayout, layoutTrigger } from './devFlowExplorerControls.mjs'
 import { measureDiagramFit } from './diagramFitMeasurements.mjs'
 
 // Wait for font loading, ResizeObserver and React to finish fitting the current view.
@@ -35,6 +36,114 @@ export async function assertVisibleDiagrams(page, name) {
     const graph = await chart.evaluate(readDrawing, name)
     assert.deepEqual(inspectDrawing(graph), [], name)
   }
+}
+
+function readPool(svg) {
+  const bounds = (element) => {
+    const { x, y, width, height } = element.getBBox()
+    const { e, f } = element.getCTM().translate(x, y)
+    const origin = svg.getCTM().inverse()
+    const top = new DOMPoint(e, f).matrixTransform(origin)
+    return [top.x, top.y, top.x + width, top.y + height]
+  }
+  const edges = [...svg.querySelectorAll('[data-route]')].map((group) => {
+    const path = group.querySelector('path[marker-end]')
+    const plate = group.querySelector('rect')
+    const line = group.querySelector('line')
+    return {
+      id: path.dataset.graphEdge,
+      d: path.getAttribute('d'),
+      hitD: group.querySelector('path.erp-connections__hit')?.getAttribute('d'),
+      marker: [0, 10],
+      placement: line ? 'callout' : 'inline',
+      leader: line && ['x1', 'y1', 'x2', 'y2'].map((key) => Number(line.getAttribute(key))),
+      label: plate && bounds(plate),
+    }
+  })
+  return { nodes: [...svg.querySelectorAll('[data-graph-node]')].map(bounds), edges, labels: edges.filter((edge) => edge.label).length }
+}
+
+async function checkProductionPool(page, check) {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await page.goto(new URL('/__dev/flow-explorer?workspace=process&chain=production_to_inventory', page.url()).href)
+  const viewer = page.locator('.erp-process-review .erp-dev-visualization__figure')
+  const svg = viewer.locator('svg.erp-task-pool')
+  const viewport = viewer.locator('.erp-dev-visualization__figure-viewport')
+  const fullscreen = viewer.locator('[data-diagram-fullscreen-action]')
+  const layout = viewer.locator('[data-diagram-layout-action]')
+  const tasks = svg.locator('[data-step]')
+  const insideCanvas = async (task) => {
+    await expect.poll(() => task.evaluate((node) => {
+      const rect = node.getBoundingClientRect()
+      const view = node.closest('.erp-dev-visualization__figure-viewport').getBoundingClientRect()
+      return rect.width > 0 && rect.height > 0 && rect.top >= view.top && rect.bottom <= view.bottom &&
+        rect.left >= view.left && rect.right <= view.right
+    })).toBe(true)
+  }
+  const read = viewer.locator('[data-diagram-reading-action]')
+  const fitAll = viewer.locator('[data-diagram-zoom-action="fit-all"]')
+  const font = () => svg.locator('text').evaluateAll((items) => Math.min(...items.map((t) =>
+    parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().d)))
+  const record = async (key, minimum) => {
+    await expect(viewer.locator('[data-diagram-mode]')).toHaveAttribute('data-diagram-mode', 'fit-all')
+    const fit = await assertFitCenter(page, key, true)
+    const drawing = await svg.evaluate(readPool)
+    assert.equal(drawing.nodes.length, 17, key)
+    assert.equal(drawing.edges.length, 16, key)
+    const size = await font()
+    assert(size >= minimum, `${key} 最小字号 ${size}px`)
+    const clipped = await tasks.evaluateAll((nodes) => nodes.filter((n) => {
+      const box = n.querySelector('rect').getBoundingClientRect()
+      return [...n.querySelectorAll('text')].some((label) => {
+        const r = label.getBoundingClientRect()
+        return r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom
+      })
+    }).map((n) => n.ariaLabel))
+    assert.deepEqual(clipped, [], key)
+    check({ ...drawing, key, fit, reading: { font: size } })
+  }
+  await expect(tasks).toHaveCount(16)
+  await record('production-pool/inline', 12)
+  await fullscreen.click()
+  await expect(fullscreen).toHaveAttribute('data-diagram-fullscreen-action', 'close')
+  await expect(layout).toHaveAccessibleName(/为纵向布局$/u)
+  await record('production-pool/horizontal', 14)
+  await layout.click()
+  await record('production-pool/vertical', 14)
+  const legend = viewer.locator('[data-diagram-legend-action]')
+  await legend.click()
+  await record('production-pool/no-legend', 14)
+  await legend.click()
+  await fullscreen.click()
+  await expect(fullscreen).toBeFocused()
+  await page.setViewportSize({ width: 760, height: 700 })
+  await fullscreen.click()
+  await expect(fullscreen).toHaveAttribute('data-diagram-fullscreen-action', 'close')
+  await expect(fitAll).toHaveAttribute('aria-pressed', 'true')
+  await expect(read).toBeVisible()
+  await assertFitCenter(page, '生产流程窄屏总览', true)
+  await read.click()
+  await expect.poll(font).toBeGreaterThanOrEqual(12)
+  await expect(viewport).toBeFocused()
+  await viewer.locator('[data-diagram-zoom-action="reset"]').click()
+  await expect.poll(() => viewport.evaluate((v) => v.scrollHeight - v.clientHeight)).toBeGreaterThan(0)
+  await viewport.hover()
+  await page.mouse.wheel(0, 1500)
+  await expect.poll(() => viewport.evaluate((v) => v.scrollHeight - v.clientHeight - v.scrollTop)).toBeLessThanOrEqual(1)
+  await insideCanvas(tasks.last())
+  await tasks.last().click()
+  await page.mouse.wheel(0, -1500)
+  await insideCanvas(tasks.first())
+  await fullscreen.click()
+  await expect(fullscreen).toBeFocused()
+  await expect(tasks.last()).toHaveAttribute('aria-pressed', 'true')
+  await expect(fitAll).toHaveAttribute('aria-pressed', 'true')
+  await expect(read).toBeVisible()
+  await read.click()
+  await insideCanvas(tasks.last())
+  await expect.poll(font).toBeGreaterThanOrEqual(12)
+  await fitAll.click()
+  await assertFitCenter(page, '生产流程恢复全图', true)
 }
 
 function readDutyLayout(viewer) {
@@ -113,7 +222,7 @@ async function checkWorkbenchCanvases(page, check) {
       await assertCompleteDiagramTools(page, name)
       const measureDirection = async (direction) => {
         const key = `${name}/${width}/${direction}`
-        await expect(canvas.locator('[data-diagram-zoom-action="fit-all"]')).toHaveAttribute('aria-pressed', 'true')
+        await expect(canvas.locator('[data-diagram-mode]')).toHaveAttribute('data-diagram-mode', 'fit-all')
         const fit = await assertFitCenter(page, key, true)
         if (!count || (!topology && direction === 'TB')) {
           check({ key, fit, fitOnly: true })
@@ -166,8 +275,93 @@ async function checkWorkbenchCanvases(page, check) {
     if (!relations.length) continue
     const { upstream, downstream } = groupBusinessChainHandoffs(relations, key)
     const count = upstream.length + downstream.length
-    await measure(`/__dev/product-engineering?chain=${key}`, '.erp-chain-design__neighbor-lines', count, `handoff/${key}`)
+    await measure(`/__dev/flow-explorer?workspace=handoffs&chain=${key}`, '.erp-chain-design__neighbor-lines', count, `handoff/${key}`)
   }
+}
+
+async function verifyOutsourcingReading(page, check) {
+  await page.setViewportSize({ width: 1920, height: 873 })
+  await page.goto(new URL('/__dev/flow-explorer?chain=outsourcing_to_inventory', page.url()).href)
+  const editor = page.getByRole('region', { name: '流程探索', exact: true })
+  const canvas = editor.locator('.erp-chain-design__viewport')
+  const action = (name) => editor.getByRole('button', { name, exact: true })
+  await chooseGranularity(editor, '节点明细')
+  if (!(await layoutTrigger(editor).innerText()).includes('业务泳道')) await chooseLayout(editor, '业务泳道')
+  const cards = canvas.locator('[data-design-node]')
+  await expect(cards).toHaveCount(22)
+  const first = cards.filter({ hasText: '链路入口' })
+  const last = cards.filter({ hasText: '已过账委外应付' })
+  const inside = (card) => expect.poll(() => card.evaluate((node) => {
+    const rect = node.getBoundingClientRect()
+    const area = node.closest('.erp-chain-design__viewport').getBoundingClientRect()
+    return rect.left >= area.left && rect.top >= area.top && rect.right <= area.right && rect.bottom <= area.bottom
+  })).toBe(true)
+  const font = () => canvas.locator('.erp-chain-design__surface').evaluate((layer) => {
+    const scale = new DOMMatrix(getComputedStyle(layer).transform).a
+    const sizes = [...layer.querySelectorAll('[data-design-node] strong, [data-design-node] small, .erp-chain-design__lane strong')]
+      .map((el) => parseFloat(getComputedStyle(el).fontSize) * scale)
+    for (const label of layer.querySelectorAll('svg text')) {
+      if (label.getBoundingClientRect().width && label.checkVisibility({ visibilityProperty: true })) {
+        sizes.push(parseFloat(getComputedStyle(label).fontSize) * label.getScreenCTM().d)
+      }
+    }
+    return sizes.length ? Math.min(...sizes) : 0
+  })
+  const fitAll = action('适应画布全图')
+  const read = action('放大阅读画布')
+  await expect(canvas).toHaveAttribute('data-direction', 'TB')
+  for (const fullscreen of [false, true]) {
+    if (fullscreen) await action('全屏探索').click()
+    for (const direction of ['TB', 'LR']) {
+      if (await canvas.getAttribute('data-direction') !== direction) await editor.locator('[data-diagram-layout-action]').click()
+      await expect(canvas).toHaveAttribute('data-direction', direction)
+      const key = `委外泳道 ${direction} ${fullscreen ? '全屏' : '行内'}`
+      const opening = await assertFitCenter(page, key, true)
+      const labels = opening.find((entry) => entry.layer === '.erp-chain-design__viewport/labels')
+      await expect(fitAll).toHaveAttribute('aria-pressed', 'true')
+      assert(labels?.count >= 22 && labels.font > 0, key)
+      await inside(first)
+      await inside(last)
+      await read.click()
+      await expect.poll(font, { message: key }).toBeGreaterThanOrEqual(12)
+      await inside(first)
+      if (direction === 'TB') {
+        assert.equal(await canvas.evaluate((area) => area.scrollWidth > area.clientWidth), false, '委外明细五列泳道单屏宽度可见')
+      }
+      await canvas.hover()
+      await page.mouse.wheel(direction === 'TB' ? 0 : 8000, 8000)
+      await inside(last)
+      await fitAll.click()
+      await expect(fitAll).toHaveAttribute('aria-pressed', 'true')
+      const overview = await assertFitCenter(page, key, true)
+      await inside(first)
+      await inside(last)
+      await read.click()
+      await expect(canvas).toBeFocused()
+      await expect.poll(font).toBeGreaterThanOrEqual(12)
+      await inside(last)
+      check({ key, fit: [...opening, ...overview], fitOnly: true, reading: { font: labels.font, enlarged: await font() } })
+      await fitAll.click()
+    }
+  }
+  await action('退出全屏').click()
+  await assertFitCenter(page, '委外泳道恢复行内阅读', true)
+  await action('适配画布宽度').click()
+  const width = await assertFitCenter(page, '委外泳道适配宽度', true)
+  assert(width.some((entry) => entry.layer.endsWith('/labels') && entry.font > 0))
+  await read.click()
+  await expect.poll(font).toBeGreaterThanOrEqual(12)
+  await canvas.hover()
+  await page.mouse.wheel(8000, 8000)
+  await inside(last)
+  await last.locator('.erp-chain-design__node-body').click()
+  await fitAll.click()
+  await expect(last).toHaveAttribute('data-selected', 'true')
+  await read.click()
+  await expect.poll(font).toBeGreaterThanOrEqual(12)
+  await inside(last)
+  await fitAll.click()
+  await assertFitCenter(page, '委外泳道保留选中节点', true)
 }
 
 async function checkChainPages(page, check) {
@@ -186,6 +380,7 @@ async function checkChainPages(page, check) {
         const key = `chain-page/${chain}/${width}/${direction}`
         const fit = await assertFitCenter(page, key, true)
         assert(fit.some((item) => item.layer === '.erp-chain-design__viewport/content'), key)
+        assert(fit.some((item) => item.layer === '.erp-chain-design__viewport/labels' && item.font > 0), `${key} 未检查实际字号`)
         check({ key, fit, fitOnly: true })
         if (i === 0) {
           await toggle.click()
@@ -330,8 +525,11 @@ export async function verifyDiagramInventory(page, outputDir) {
 
   console.log('[diagram] 核对拓扑、交接、链路、职责和场景路线页面')
   await checkWorkbenchCanvases(page, check)
+  // 先查没有手选方向的首屏，再遍历会保存方向的各条链路。
+  await verifyOutsourcingReading(page, check)
   await checkChainPages(page, check)
   await checkDutyPages(page, check)
+  await checkProductionPool(page, check)
   await page.setViewportSize({ width: 1920, height: 1080 })
   await page.goto(new URL('/__dev/visualization?view=semantics', page.url()).href)
   const examples = page.locator('.erp-connection-rule-list[data-gallery] svg.erp-rule-example')
@@ -352,9 +550,15 @@ export async function verifyDiagramInventory(page, outputDir) {
 
   await page.goto(new URL('/__dev/flow-explorer?scene=production_to_inventory&stage=pack&display=route', page.url()).href)
   const route = page.locator('.erp-scene__route')
-  const toggle = page.locator('[data-diagram-layout-action]').first()
+  const toggle = page.locator('.erp-scene__drawing [data-diagram-layout-action]')
   for (const width of [1920, 1024, 760, 390]) {
     await page.setViewportSize({ width, height: 900 })
+    // 显式定位到查货包装会打开详情。窄窗只保留当前一栏，先按正常入口回到阶段图。
+    if (width === 1024) {
+      await expect(route).toBeHidden()
+      await page.getByRole('button', { name: '关闭环节详情' }).click()
+    }
+    await expect(route).toBeVisible()
     for (const vertical of [false, true]) {
       await expect(route).toHaveAttribute('data-vertical', String(vertical))
       await expect(route.locator('.erp-scene__label-leader')).toHaveCount(6)
@@ -364,12 +568,14 @@ export async function verifyDiagramInventory(page, outputDir) {
       })
       const key = `scene/${width}/${vertical ? 'TB' : 'LR'}`
       const fit = await assertFitCenter(page, key, true)
+      assert(fit.some((item) => item.layer === '.erp-scene__canvas/labels' && item.font > 0), key)
       check({ ...await route.evaluate(readScene, key), fit })
       await toggle.click()
     }
   }
   await page.setViewportSize({ width: 1920, height: 900 })
   await page.goto(new URL('/__dev/flow-explorer?scene=production_to_inventory&stage=replan&display=route', page.url()).href)
+  await page.getByRole('region', { name: '当前环节', exact: true }).getByText('岗位泳道', { exact: true }).click()
   const board = page.locator('[data-approval-stage="replan"]')
   const lanes = board.locator('svg.erp-task-pool')
   const widths = new Set()
@@ -384,30 +590,8 @@ export async function verifyDiagramInventory(page, outputDir) {
     await assertFitCenter(page, key, true)
     widths.add(await board.evaluate((el) => el.getBoundingClientRect().width))
     const fit = await board.evaluate(measureDiagramFit)
-    const drawing = await lanes.evaluate((svg) => {
-      const bounds = (element) => {
-        const { x, y, width, height } = element.getBBox()
-        const { e, f } = element.getCTM().translate(x, y)
-        const origin = svg.getCTM().inverse()
-        const top = new DOMPoint(e, f).matrixTransform(origin)
-        return [top.x, top.y, top.x + width, top.y + height]
-      }
-      const edges = [...svg.querySelectorAll('[data-route]')].map((group) => {
-        const path = group.querySelector('path[marker-end]')
-        const plate = group.querySelector('rect')
-        const line = group.querySelector('line')
-        return {
-          id: path.dataset.graphEdge,
-          d: path.getAttribute('d'),
-          hitD: group.querySelector('path.erp-connections__hit')?.getAttribute('d'),
-          marker: [0, 10],
-          placement: line ? 'callout' : 'inline',
-          leader: line && ['x1', 'y1', 'x2', 'y2'].map((key) => Number(line.getAttribute(key))),
-          label: plate && bounds(plate),
-        }
-      })
-      return { nodes: [...svg.querySelectorAll('[data-graph-node]')].map(bounds), edges, labels: 4 }
-    })
+    const drawing = await lanes.evaluate(readPool)
+    assert.equal(drawing.labels, 4, key)
     check({ ...drawing, key, fit })
   }
   const groups = await page.evaluate(async (sizes) => {

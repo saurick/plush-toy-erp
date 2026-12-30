@@ -6,6 +6,13 @@ import { mermaidSourceType, resolveDiagramNotation } from '../../src/common/comp
 
 const root = fileURLToPath(new URL('../../src/', import.meta.url))
 const components = new Set(['DiagramViewer', 'WorkbenchDiagramCanvas', 'DevCheckOverview', 'WorkbenchTopology'])
+const readingControls = new Set(['ViewControls', 'BusinessChainDesignViewportControls'])
+const legendSources = new Set(['DiagramViewer', 'WorkbenchDiagramCanvas', 'FormulaDiagram'])
+const legendRegions = new Set(['DiagramLegendLayout', 'ConnectionSurface'])
+const legendOwners = new Map([
+  ['data-diagram-legend-target', 'common/components/diagram/DiagramConnections.jsx'],
+  ['data-diagram-legend-action', 'common/components/diagram/DiagramViewControls.jsx'],
+])
 const headings = new Set(['DiagramHeading', 'DiagramNotationHelp'])
 
 // 动态表达式在查看器中查实际值。静态声明和专用图源沿用同一个解析器，提交前就能发现错标。
@@ -19,14 +26,14 @@ function staticValue(node) {
 
 // 按调用位置计数，不能因同文件已有一个图而放过第二个。保留别名导入与命名空间调用。
 export function diagramSites(file, source) {
-  if (!/DiagramViewer|DiagramHeading|DiagramNotationHelp|WorkbenchDiagramCanvas|DevCheckOverview|WorkbenchTopology|<svg\b/u.test(source)) return []
+  if (!/data-diagram-legend-|DiagramLegendLayout|ConnectionSurface|ViewControls|BusinessChainDesignViewportControls|FormulaDiagram|DiagramViewer|DiagramHeading|DiagramNotationHelp|WorkbenchDiagramCanvas|DevCheckOverview|WorkbenchTopology|<svg\b/u.test(source)) return []
   const { program } = parse(source, { sourceType: 'module', plugins: ['jsx', 'typescript'] })
   const aliases = new Map()
   for (const item of program.body) {
     if (item.type !== 'ImportDeclaration') continue
     for (const spec of item.specifiers) {
       const name = spec.imported?.name ?? item.source.value.split('/').at(-1).replace(/\.jsx?$/u, '')
-      if (components.has(name) || headings.has(name)) aliases.set(spec.local.name, name)
+      if (components.has(name) || legendSources.has(name) || legendRegions.has(name) || headings.has(name) || readingControls.has(name)) aliases.set(spec.local.name, name)
     }
   }
   const sites = []
@@ -39,10 +46,25 @@ export function diagramSites(file, source) {
       const tag = jsx ? node.name : node.arguments[0]
       const name = tag?.property?.name ?? tag?.name ?? tag?.value
       const kind = aliases.get(name) ?? name
-      if (kind === 'DiagramViewer' || headings.has(kind)) {
-        const attributes = jsx ? node.attributes : node.arguments[1]?.properties
-        const prop = (key) => attributes?.find((attr) => (attr.name?.name ?? attr.key?.name ?? attr.key?.value) === key)
-        const value = (key) => prop(key)?.value?.expression ?? prop(key)?.value
+      const attributes = jsx ? node.attributes : node.arguments[1]?.properties
+      const prop = (key) => attributes?.find((attr) => (attr.name?.name ?? attr.key?.name ?? attr.key?.value) === key)
+      const value = (key) => prop(key)?.value?.expression ?? prop(key)?.value
+      for (const [attribute, owner] of legendOwners) {
+        if (prop(attribute)) assert.equal(file, owner, `${file} 不得在共享组件外自行挂载图例区或开关`)
+      }
+      if (readingControls.has(kind) || legendRegions.has(kind) || legendSources.has(kind)) {
+        assert(!prop('legendId') && !prop('standaloneLegendId'), `${file} 图例区标识由查看器统一分配`)
+      }
+      if (readingControls.has(kind)) {
+        assert(!prop('legend') && !prop('legendItems'), `${file} 工具栏不得指定图例内容或目标`)
+      }
+      if (kind === 'DiagramViewer' || headings.has(kind) || readingControls.has(kind)) {
+        if (readingControls.has(kind)) {
+          for (const key of ['readingCanvas', 'readingViewport']) {
+            assert(value(key) && staticValue(value(key)) === undefined, `${file} 图形必须接入字号测量和放大阅读，缺少 ${key}`)
+          }
+          return
+        }
         const notation = staticValue(value('notation'))
         const chart = staticValue(value('chart'))
         const diagramKind = staticValue(value('diagramKind'))
@@ -55,6 +77,18 @@ export function diagramSites(file, source) {
           } catch (error) {
             throw new Error(`${file} ${error.message}`, { cause: error })
           }
+        }
+      }
+      if (legendSources.has(kind)) {
+        const items = value('legendItems')
+        if (items) {
+          assert(staticValue(items) === undefined && (items.type !== 'ArrayExpression' || items.elements.length),
+            `${file} 不能使用空图例`)
+        }
+        const renderer = value('renderer')?.name
+        if (kind !== 'DiagramViewer' || (aliases.get(renderer) ?? renderer) === 'WorkbenchDiagramCanvas') {
+          assert(items || staticValue(value('connectionLegend') ?? value('connections')) === undefined,
+            `${file} 画布必须声明图例或提供连线图源`)
         }
       }
       if (components.has(kind) || (kind === 'svg' && file.startsWith('dev-workbench/'))) {
@@ -76,13 +110,14 @@ export function diagramSourceInventory() {
 
 // 图源与验证入口双向核对。专用画布保留各自的语义与交互场景。
 const coverage = {
+  'dev-project-skills-guidance-desktop-light': ['DevProjectSkillsRoleFlow#WorkbenchDiagramCanvas', 'DevProjectSkillsRoleFlow#svg'],
   'dev-specialist-diagram-legends': ['DevIntegrationDiagram#svg'],
   'dev-diagram-geometry': [
     'delivery/recovery/SecurityPanel#WorkbenchTopology',
     'DevCheckOverview#WorkbenchTopology', 'DevInfrastructurePage#WorkbenchTopology',
     'delivery/DeliveryWorkspace#DevCheckOverview', 'DevTestingOverview#DevCheckOverview',
     'WorkbenchTopology#WorkbenchDiagramCanvas', 'WorkbenchTopology#svg',
-    'DevBusinessHandoffs#WorkbenchDiagramCanvas', 'flow-state/BusinessChainHandoffMap#svg',
+    'flow-state/BusinessChainHandoffMap#svg',
     'DevIntegrationSequence#DevIntegrationDiagram',
     'DevIntegrationArchitecture#DevIntegrationDiagram', 'DevIntegrationERD#DevIntegrationDiagram',
     'DevIntegrationSystemArchitecture#DevIntegrationDiagram', 'DevProjectGraphView#DiagramViewer',
@@ -97,22 +132,28 @@ const coverage = {
     'flow-state/BusinessFlowDiagram#DiagramViewer',
     'WorkbenchMarkdown#DiagramViewer', 'common/components/markdown/index#DiagramViewer',
   ],
-  'dev-business-rules-navigation-desktop': ['flow-state/DecisionRequirements#WorkbenchDiagramCanvas', 'flow-state/DecisionRequirements#svg'],
+  'dev-business-rules-navigation-desktop': [
+    'flow-state/DecisionRequirements#WorkbenchDiagramCanvas', 'flow-state/DecisionRequirements#svg',
+    'flow-state/FormulaDiagram#WorkbenchDiagramCanvas',
+    'flow-state/BusinessFormulaCharts#svg', 'flow-state/BusinessFormulaCharts#svg',
+    'flow-state/BusinessFormulaCharts#svg', 'flow-state/BusinessFormulaCharts#svg',
+    'flow-state/FinanceRulesView#svg',
+  ],
+  'permission-role-settings-refresh-desktop': ['DevPermissionReview#svg'],
   'dev-page-task-handling-desktop-light': ['flow-state/TaskSwimlanes#WorkbenchDiagramCanvas', 'flow-state/TaskSwimlanes#svg'],
   'dev-flow-explorer-overview-lanes-desktop': ['flow-state/BusinessChainHandoffMap#svg'],
   'dev-business-chain-design-desktop': ['flow-state/BusinessChainLegend#svg'],
-  'dev-business-chain-reading-and-export': ['flow-state/FulfillmentChainCanvas#WorkbenchDiagramCanvas', 'flow-state/FulfillmentChainCanvas#svg'],
-  // 节点资料的路径、状态、关联与审批共用同一个查看器入口。
-  'dev-flow-explorer-composition': ['flow-state/BusinessFlowDiagram#DiagramViewer'],
+  'dev-business-chain-reading': ['flow-state/FulfillmentChainCanvas#WorkbenchDiagramCanvas', 'flow-state/FulfillmentChainCanvas#svg'],
+  // 节点档案与公式体系四个建模主题共用 ModelChart。图源只登记一次，公式交互由 dev-business-rules-navigation-desktop 复验。
+  'dev-flow-explorer-composition': ['FormulaMiniDiagram#svg'],
   'dev-modeling-node-diagrams': [
     'modeling/ModelChart#WorkbenchDiagramCanvas', 'modeling/ModelChart#svg',
     'modeling/StepTransitions#WorkbenchDiagramCanvas', 'modeling/StepTransitions#svg',
   ],
   'dev-handoff-wire-legend': ['modeling/ModelExercises#WorkbenchDiagramCanvas'],
   'dev-page-business-chain-audit-desktop-light': ['DevBusinessChainAuditPage#DiagramViewer', 'DevBusinessChainAuditPage#DiagramViewer'],
-  'dev-business-chain-customer-review-print': ['DevBusinessChainCustomerReviewPrint#DiagramViewer'],
   'dev-visualization-standards-desktop': ['DevConnectionDirections#svg', 'flow-state/BusinessConnectionRules#svg',
-    'DevVisualizationPage#DevDocumentFigure', 'DevDocumentFigure#WorkbenchDiagramCanvas'],
+    'DevDocumentFigure#WorkbenchDiagramCanvas'],
   'dev-ui-component-directory-search': ['DevControlStandards#DiagramViewer'],
   'dev-visualization-interactions': [
     'flow-state/BusinessChainSymbol#svg', 'flow-state/BpmnLegend#svg', 'DevInteractionExamples#WorkbenchDiagramCanvas',
@@ -120,13 +161,14 @@ const coverage = {
   ],
   'dev-database-migration-workspace-desktop': ['DevDatabaseMigrationFlow#DiagramViewer'],
   'dev-delivery-workspace-views-desktop': ['DevDeploymentTopology#DiagramViewer'],
-  'dev-document-reading-roundtrip': ['DevDocsDiagram#WorkbenchDiagramCanvas', 'DevDocsDiagram#svg', 'WorkbenchMarkdown#DevDocsDiagram'],
+  'dev-document-reading-roundtrip': ['DevDocsDiagram#WorkbenchDiagramCanvas', 'DevDocsDiagram#svg'],
   'dev-document-directory-structure': ['DevDocsMindmap#DiagramViewer'],
   'permission-relationship-mermaid-tools-desktop': ['DevPermissionRelationshipGraph#DiagramViewer'],
   'dev-product-core-change-drafts': ['DevProductChangeImpact#DiagramViewer', 'DevProductCoreChanges#svg'],
   'dev-receipt-consistency': ['flow-state/BpmnLegend#svg'],
   'dev-testing-guide-minimal-desktop-light': ['DevTestingProcessMap#WorkbenchDiagramCanvas', 'DevTestingProcessMap#svg'],
   'dev-testing-source-cases': ['DevTestingSourceCases#DiagramViewer'],
+  'dev-ui-content-composition': ['DevLayoutCompositionExample#WorkbenchTopology'],
   'dev-ui-design-rule-read-through': ['DevUIDesignMechanisms#DiagramViewer', 'DevUIDesignMechanisms#svg', 'DevUIFeedbackGuide#DiagramViewer'],
   'dev-customer-config-workspace-desktop': ['customer-config/CustomerConfigImpact#DiagramViewer',
     'customer-config/CustomerConfigRelations#DiagramViewer', 'customer-config/CustomerStrategyReview#DiagramViewer'],

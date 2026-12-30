@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"server/internal/biz"
@@ -114,25 +115,45 @@ type CoreDemoSeedResult struct {
 	PrimaryWarehouseID  int
 }
 
-// LegacyCoreDemoReferenceSeedDatasets returns the exact previously managed
-// reference identities that must no longer remain active after the current
-// acceptance references are reconciled. Historical source and fact rows keep
-// their original foreign keys; only future selection is disabled.
+// LegacyCoreDemoReferenceSeedDatasets 只退役带旧批次前缀的引用，保留历史外键和共享单位。
 func LegacyCoreDemoReferenceSeedDatasets() []CoreDemoReferenceSeedDataset {
-	return []CoreDemoReferenceSeedDataset{
-		{
-			Prefix: "YS5",
-			Units: []CoreDemoUnitSeed{
-				{Code: "YS5-DW-01", Name: "件", Precision: 0},
-			},
-			Warehouses: []CoreDemoWarehouseSeed{
-				{Code: "YS5-CK-01", Name: "原料仓", Type: "MATERIAL"},
-				{Code: "YS5-CK-02", Name: "成品仓", Type: "FINISHED_GOODS"},
-				{Code: "YS5-CK-03", Name: "待检仓", Type: "MATERIAL"},
-				{Code: "YS5-CK-04", Name: "在制仓", Type: "MATERIAL"},
-			},
-		},
+	// 当前合同已校验前缀与数据版本一致。旧单位按历史编号核对，不从标准单位表反推。
+	current, err := strconv.Atoi(strings.TrimPrefix(manualacceptance.Current().VisiblePrefix, "YS"))
+	if err != nil {
+		panic(err)
 	}
+	legacyUnits := []CoreDemoUnitSeed{
+		{Name: "件"}, {Name: "Y", Precision: 6}, {Name: "套"}, {Name: "PCS"},
+		{Name: "对"}, {Name: "片"}, {Name: "码", Precision: 6}, {Name: "个"},
+		{Name: "条"}, {Name: "kg", Precision: 3}, {Name: "块"},
+	}
+	var datasets []CoreDemoReferenceSeedDataset
+	for version := 5; version < current; version++ {
+		prefix := fmt.Sprintf("YS%d", version)
+		dataset := CoreDemoReferenceSeedDataset{
+			Prefix: prefix,
+			Warehouses: []CoreDemoWarehouseSeed{
+				{Code: prefix + "-CK-01", Name: "原料仓", Type: "MATERIAL"},
+				{Code: prefix + "-CK-02", Name: "成品仓", Type: "FINISHED_GOODS"},
+				{Code: prefix + "-CK-03", Name: "待检仓", Type: "MATERIAL"},
+				{Code: prefix + "-CK-04", Name: "在制仓", Type: "MATERIAL"},
+			},
+		}
+		units := legacyUnits
+		// v9 使用共享标准单位，只有仓库沿用批次编号。旧单位范围固定，不随新批次扩张。
+		switch {
+		case version == 5:
+			units = units[:1]
+		case version > 8:
+			units = nil
+		}
+		for i, unit := range units {
+			unit.Code = fmt.Sprintf("%s-DW-%02d", prefix, i+1)
+			dataset.Units = append(dataset.Units, unit)
+		}
+		datasets = append(datasets, dataset)
+	}
+	return datasets
 }
 
 func DefaultCoreDemoReferenceSeedDataset() CoreDemoReferenceSeedDataset {
@@ -643,7 +664,7 @@ func SeedCoreDemoData(ctx context.Context, db *sql.DB, dataset CoreDemoSeedDatas
 	}
 	for _, product := range dataset.Products {
 		unitID := result.UnitIDs[product.DefaultUnitCode]
-		id, err := upsertCoreDemoProduct(ctx, tx, product, unitID)
+		id, err := UpsertSimulatedProductInTx(ctx, tx, product, unitID)
 		if err != nil {
 			return nil, err
 		}
@@ -947,18 +968,22 @@ RETURNING id`,
 	return id, err
 }
 
-func upsertCoreDemoProduct(ctx context.Context, tx *sql.Tx, product CoreDemoProductSeed, unitID int) (int, error) {
+// UpsertSimulatedProductInTx 在同一事务内准备模拟产品和启用的默认规格。
+func UpsertSimulatedProductInTx(ctx context.Context, tx *sql.Tx, product CoreDemoProductSeed, unitID int) (int, error) {
+	if !safeSeedCode(product.Code, "SIM-") {
+		return 0, ErrCoreDemoSeedUnsafePrefix
+	}
 	var id int
 	err := tx.QueryRowContext(ctx, `
 INSERT INTO products (code, name, style_no, customer_style_no, default_unit_id, is_active, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, TRUE, NOW(), NOW())
+VALUES ($1, $2, $3, $4, $5, TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 ON CONFLICT (code) DO UPDATE SET
   name = EXCLUDED.name,
   style_no = EXCLUDED.style_no,
   customer_style_no = EXCLUDED.customer_style_no,
   default_unit_id = EXCLUDED.default_unit_id,
   is_active = TRUE,
-  updated_at = NOW()
+  updated_at = CURRENT_TIMESTAMP
 RETURNING id`,
 		product.Code,
 		product.Name,
@@ -966,6 +991,24 @@ RETURNING id`,
 		nullString(product.CustomerStyleNo),
 		unitID,
 	).Scan(&id)
+	if err != nil {
+		return 0, err
+	}
+	// 默认规格沿用产品编码，避免拼接后超出编码上限。冲突时不得迁移其他产品的规格。
+	var skuID int
+	err = tx.QueryRowContext(ctx, `
+INSERT INTO product_skus (product_id, sku_code, sku_name, default_unit_id, is_active, created_at, updated_at)
+VALUES ($1, $2, $3, $4, TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+ON CONFLICT (sku_code) DO UPDATE SET
+  sku_name = EXCLUDED.sku_name,
+  default_unit_id = EXCLUDED.default_unit_id,
+  is_active = TRUE,
+  updated_at = CURRENT_TIMESTAMP
+WHERE product_skus.product_id = EXCLUDED.product_id
+RETURNING id`, id, product.Code, product.Name, unitID).Scan(&skuID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("%w: SKU %q belongs to another product", ErrCoreDemoSeedInvalidRecord, product.Code)
+	}
 	return id, err
 }
 

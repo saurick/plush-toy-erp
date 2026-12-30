@@ -11,7 +11,7 @@ import {
   reassignWorkflowTask,
 } from '../../api/workflowApi.mjs'
 import { verifyWorkflowTaskActionAccessBeforeSubmit } from '../../utils/workflowTaskActionSubmitGuard.mjs'
-import { buildDesktopWorkflowTaskActionParams } from '../../utils/desktopWorkflowTaskAction.mjs'
+import { buildDesktopWorkflowTaskActionParams, buildTaskReasonMutation } from '../../utils/desktopWorkflowTaskAction.mjs'
 import {
   createTaskMutationAttemptStore,
   createTaskMutationInFlightGuard,
@@ -85,159 +85,61 @@ export function useSourceOrderWorkflowActions({
     [loadWorkflowTasks, runMutationInFlight, surfaceKey]
   )
 
+  const runTaskReasonAction = useCallback(
+    async (task, operation, mutate, { reason = '' } = {}) => {
+      const { scope, params, success } = buildTaskReasonMutation(task, operation, reason, {
+        surface_key: surfaceKey,
+      })
+      return runMutationInFlight(task.id, async () => {
+        const accessVerified = await verifyNewWorkflowTaskMutationAttempt({
+          attemptStore: mutationAttemptsRef.current,
+          scope,
+          operation,
+          params,
+          verify: () =>
+            verifyWorkflowTaskActionAccessBeforeSubmit({
+              task,
+              actionKey: operation,
+              reason,
+              onWarning: message.warning,
+              onError: message.error,
+            }),
+        })
+        if (!accessVerified) return false
+        const updatedTask = await runWorkflowTaskMutationWithFailureRefresh(
+          () =>
+            mutationAttemptsRef.current.run({
+              scope,
+              operation,
+              mutate,
+              params,
+            }),
+          loadWorkflowTasks
+        )
+        message.success(success)
+        try {
+          await loadWorkflowTasks()
+        } catch {
+          message.warning('操作已成功但列表刷新失败，请手动刷新')
+        }
+        return updatedTask
+      })
+    },
+    [loadWorkflowTasks, runMutationInFlight, surfaceKey]
+  )
+
   const blockWorkflowTask = useCallback(
-    async (task, { reason = '' } = {}) => {
-      const scope = `${task.id}:block`
-      const operation = 'block'
-      const params = {
-        task_id: task.id,
-        expected_version: task.version,
-        action_key: operation,
-        reason,
-        payload: {
-          surface_key: surfaceKey,
-        },
-      }
-      return runMutationInFlight(task.id, async () => {
-        const accessVerified = await verifyNewWorkflowTaskMutationAttempt({
-          attemptStore: mutationAttemptsRef.current,
-          scope,
-          operation,
-          params,
-          verify: () =>
-            verifyWorkflowTaskActionAccessBeforeSubmit({
-              task,
-              actionKey: operation,
-              reason,
-              onWarning: message.warning,
-              onError: message.error,
-            }),
-        })
-        if (!accessVerified) return false
-        const updatedTask = await runWorkflowTaskMutationWithFailureRefresh(
-          () =>
-            mutationAttemptsRef.current.run({
-              scope,
-              operation,
-              mutate: blockWorkflowTaskAction,
-              params,
-            }),
-          loadWorkflowTasks
-        )
-        message.success('阻塞原因已记录')
-        try {
-          await loadWorkflowTasks()
-        } catch {
-          message.warning('操作已成功但列表刷新失败，请手动刷新')
-        }
-        return updatedTask
-      })
-    },
-    [loadWorkflowTasks, runMutationInFlight, surfaceKey]
+    (task, options) => runTaskReasonAction(task, 'block', blockWorkflowTaskAction, options),
+    [runTaskReasonAction]
   )
-
   const rejectWorkflowTask = useCallback(
-    async (task, { reason = '' } = {}) => {
-      const scope = `${task.id}:reject`
-      const operation = 'reject'
-      const params = {
-        task_id: task.id,
-        expected_version: task.version,
-        action_key: operation,
-        reason,
-        payload: {
-          surface_key: surfaceKey,
-        },
-      }
-      return runMutationInFlight(task.id, async () => {
-        const accessVerified = await verifyNewWorkflowTaskMutationAttempt({
-          attemptStore: mutationAttemptsRef.current,
-          scope,
-          operation,
-          params,
-          verify: () =>
-            verifyWorkflowTaskActionAccessBeforeSubmit({
-              task,
-              actionKey: operation,
-              reason,
-              onWarning: message.warning,
-              onError: message.error,
-            }),
-        })
-        if (!accessVerified) return false
-        const updatedTask = await runWorkflowTaskMutationWithFailureRefresh(
-          () =>
-            mutationAttemptsRef.current.run({
-              scope,
-              operation,
-              mutate: rejectWorkflowTaskAction,
-              params,
-            }),
-          loadWorkflowTasks
-        )
-        message.success('退回原因已记录')
-        try {
-          await loadWorkflowTasks()
-        } catch {
-          message.warning('操作已成功但列表刷新失败，请手动刷新')
-        }
-        return updatedTask
-      })
-    },
-    [loadWorkflowTasks, runMutationInFlight, surfaceKey]
+    (task, options) => runTaskReasonAction(task, 'reject', rejectWorkflowTaskAction, options),
+    [runTaskReasonAction]
   )
-
   const resumeWorkflowTask = useCallback(
-    async (task, { reason = '' } = {}) => {
-      const scope = `${task.id}:resume`
-      const operation = 'resume'
-      const params = {
-        task_id: task.id,
-        expected_version: task.version,
-        action_key: operation,
-        reason,
-        payload: {
-          surface_key: surfaceKey,
-        },
-      }
-      return runMutationInFlight(task.id, async () => {
-        const accessVerified = await verifyNewWorkflowTaskMutationAttempt({
-          attemptStore: mutationAttemptsRef.current,
-          scope,
-          operation,
-          params,
-          verify: () =>
-            verifyWorkflowTaskActionAccessBeforeSubmit({
-              task,
-              actionKey: operation,
-              reason,
-              onWarning: message.warning,
-              onError: message.error,
-            }),
-        })
-        if (!accessVerified) return false
-        const updatedTask = await runWorkflowTaskMutationWithFailureRefresh(
-          () =>
-            mutationAttemptsRef.current.run({
-              scope,
-              operation,
-              mutate: resumeWorkflowTaskAction,
-              params,
-            }),
-          loadWorkflowTasks
-        )
-        message.success('任务已解除阻塞')
-        try {
-          await loadWorkflowTasks()
-        } catch {
-          message.warning('操作已成功但列表刷新失败，请手动刷新')
-        }
-        return updatedTask
-      })
-    },
-    [loadWorkflowTasks, runMutationInFlight, surfaceKey]
+    (task, options) => runTaskReasonAction(task, 'resume', resumeWorkflowTaskAction, options),
+    [runTaskReasonAction]
   )
-
   const urgeSourceWorkflowTask = useCallback(
     async (task, { reason = '' } = {}) => {
       const scope = `${task.id}:urge`

@@ -45,6 +45,8 @@ test('RPC comparison reports additions, removals and changed names without inven
   renamed['orders.list'].label = '查找订单'
   assert.equal(compareRPCContracts(current, renamed)[0].fields[0].path, 'label')
   assert(requiresRPCContractCheck(['server/internal/service/jsonrpc_inventory.go']))
+  assert(requiresRPCContractCheck(['server/internal/server/rpc_trace_generated.go']))
+  assert(requiresRPCContractCheck(['web/src/common/consts/browserReportRoutes.generated.mjs']))
   assert(requiresRPCContractCheck(['server/cmd/public-contracts/testdata/rpc_examples.json']))
   assert(requiresRPCContractCheck(['web/src/dev-workbench/config/rpcInspection.generated.mjs']))
   assert(!requiresRPCContractCheck(['web/src/erp/styles/app/business-tables.css']))

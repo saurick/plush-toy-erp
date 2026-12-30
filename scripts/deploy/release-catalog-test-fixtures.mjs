@@ -157,3 +157,85 @@ export function releaseManifestFixture({
     },
   };
 }
+
+export function rehearsalReceiptFixture({
+  artifact, gitSha, generatedAt, finishedAt, backupSha256, backupSizeBytes,
+}) {
+  const runtime = {
+    serverHealth: "passed",
+    serverReady: "passed",
+    webHealth: "passed",
+    webRoot: "passed",
+    runtimeIdentity: "passed",
+    authenticatedAdmin: "passed",
+    embeddedGitSha: gitSha,
+  };
+  return {
+    schemaVersion: "plush-local-release-rehearsal/v1",
+    passed: true,
+    customer: "yoyoosun",
+    generatedAt,
+    finishedAt,
+    git: { commit: gitSha, head: gitSha, worktreeClean: true },
+    artifact: {
+      manifestSchema: artifact.schemaVersion,
+      server: artifact.images[0].contentId,
+      web: artifact.images[1].contentId,
+      migrationSequenceSha256: artifact.migration.sequenceSha256,
+      sbomSha256: artifact.sbom.sha256,
+    },
+    environment: {
+      kind: "local-isolated-release-compose",
+      composeSource: "server/deploy/compose/prod/compose.yml",
+      databaseIdentityBound: true,
+    },
+    migration: {
+      ...artifact.migration,
+      directoryValidation: "passed",
+      dryRun: "passed",
+      apply: "passed",
+      readback: "passed",
+    },
+    runtime: { initial: runtime, steadyStateRestart: runtime },
+    backupRestore: {
+      status: "passed",
+      backupSha256,
+      backupSizeBytes,
+      dumpRetained: false,
+    },
+    recoveryRestart: {
+      status: "passed",
+      bootstrapSecretRemoved: true,
+      sameServerContentId: true,
+      sameWebContentId: true,
+      healthReadyAndLoginRecovered: true,
+      customerConfigRecovered: true,
+    },
+    cleanup: {
+      attempted: true,
+      passed: true,
+      residualContainers: 0,
+      temporaryDatabaseRetained: false,
+    },
+    failure: null,
+    redaction: {
+      containsSecrets: false,
+      containsCredentials: false,
+      containsFullDsn: false,
+      containsAbsoluteWorkspacePaths: false,
+      containsRawCustomerRows: false,
+    },
+  };
+}
+
+export function classifyRelation({ currentGitSha, candidateGitSha }) {
+  const current = currentGitSha === candidateGitSha;
+  return {
+    schemaVersion: "plush.git-ancestry-relation/v1",
+    currentGitSha,
+    candidateGitSha,
+    relation: current ? "current" : "diverged",
+    actionClass: current ? "current" : "blocked",
+    actionReason: current ? "exact_sha_current" : "git_histories_diverged",
+  };
+}

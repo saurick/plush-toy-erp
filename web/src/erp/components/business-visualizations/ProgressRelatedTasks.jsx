@@ -138,7 +138,7 @@ export default function ProgressRelatedTasks({ detail, source = detail?.row, mob
               <strong><Tag color={color}>{label}</Tag>{getWorkflowTaskDisplayName({ task_name: record.label, task_group: record.task_group })}</strong>
               {record.note && <p className={color === 'red' ? 'erp-progress-danger' : undefined}>{record.note}</p>}
               <span className="erp-progress-task-details">
-                <span>{getWorkflowTaskOwnerRoleLabel({ owner_role_key: record.role })} · <span>{record.owner || '未分配处理人'}</span></span>
+                <span>{getWorkflowTaskOwnerRoleLabel({ owner_role_key: record.role })} · <span>{record.owner || '未分配办理人'}</span></span>
                 {record.date && <span>日期 {record.date}</span>}
                 {record.number && (
                   <TaskCopyField value={record.number} label="任务编号" failureMessage="复制失败，请选中编号手动复制">

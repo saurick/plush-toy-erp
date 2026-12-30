@@ -17,6 +17,8 @@ test('架构图的端点、默认节点、故障表与节点说明一致', () =>
       }
     }
   }
+  for (const search of ['', 'view=network']) assert.equal(model(search).view, 'network')
+  for (const search of ['view=backup', 'view=recovery']) assert.equal(model(search).view, 'backup')
   assert.equal(model('view=unknown&node=dump&case=other').selected, 'gateway')
   assert.equal(model('view=storage&node=remote').selected, 'attachments')
 })

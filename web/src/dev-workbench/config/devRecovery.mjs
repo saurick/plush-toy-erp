@@ -1,3 +1,5 @@
+import { DELIVERY_ISSUE, deliveryVersionsUnavailable } from './devDelivery.mjs'
+
 export const DEV_DRILL_RECOVERY_SOURCE_PATH =
   'docs/engineering/security/运维安全与勒索恢复.md'
 
@@ -51,7 +53,8 @@ export const DEV_DRILL_RECOVERY_CATALOG = Object.freeze([
     key: 'target-readiness',
     priority: DEV_DRILL_PRIORITIES.p0,
     title: '目标身份、容量与健康核验',
-    objective: '先证明登记目标、运行版本、公网入口和基础工具仍然一致。',
+    objective: '检查服务器、磁盘空间、运行版本和公网入口是否正常。',
+    nextStep: '核对目标服务器、可用空间和服务状态，再刷新只读核验。',
     cadence: '每次发布前自动执行；每月再人工抽查一次',
     trigger: '服务器迁移、网络、证书、Compose 或 Provider 变化后立即执行',
     risk: 'read_only',
@@ -68,7 +71,8 @@ export const DEV_DRILL_RECOVERY_CATALOG = Object.freeze([
     key: 'same-sha-idempotency',
     priority: DEV_DRILL_PRIORITIES.p0,
     title: '相同 SHA 幂等与缓存核验',
-    objective: '证明重复请求不会重建、重传或产生第二次目标写入。',
+    objective: '确认重复部署同一版本时，不会重复构建、传输或写入服务器。',
+    nextStep: '核对当前版本和缓存。获授权后重复请求部署同一版本，确认未重复写入且服务正常。',
     cadence: '发布链路或缓存合同变化后；稳定期每月一次',
     trigger:
       '制品缓存、传输、Docker load 或显式版本提升（Explicit Promotion）脚本变化',
@@ -87,7 +91,8 @@ export const DEV_DRILL_RECOVERY_CATALOG = Object.freeze([
     key: 'rollback-forward',
     priority: DEV_DRILL_PRIORITIES.p0,
     title: '兼容回滚与再前滚',
-    objective: '证明规定回滚版本可恢复，并能回到最终最新版本。',
+    objective: '确认新版出现问题时能退回兼容的旧版，再安全地切回当前版本。',
+    nextStep: '先核对旧版与数据库的兼容性和回切方案。获授权后分两次核验切换结果。',
     cadence: '正式生产启用前、migration 合同变化后；稳定期每季度一次',
     trigger: '回滚资格、缓存、Compose、公网切换或 migration 规则变化',
     risk: 'controlled_target',
@@ -107,7 +112,8 @@ export const DEV_DRILL_RECOVERY_CATALOG = Object.freeze([
     title: '备份恢复到隔离环境',
     objective:
       '证明数据库与附件可恢复，恢复后能登录和读取业务，且不会触碰当前、共享或生产数据。',
-    cadence: '数据库或备份工具升级后；稳定期每月一次',
+    nextStep: '在独立临时环境恢复同一批数据库和附件，核验登录及业务读取，完成后清理临时资源。',
+    cadence: '数据库或备份工具升级后复核，稳定期每月一次',
     trigger: 'PostgreSQL、备份格式、存储路径或恢复脚本变化',
     risk: 'isolated_write',
     surface: 'runbook_only',
@@ -170,7 +176,13 @@ const STATUS_PRESENTATION = Object.freeze({
   current: Object.freeze({ label: '最近证据可用', color: 'success' }),
   available: Object.freeze({ label: '前置条件已具备', color: 'processing' }),
   guarded: Object.freeze({ label: '需按门禁准备', color: 'warning' }),
-  blocked: Object.freeze({ label: '当前条件不足', color: 'error' }),
+  blocked: Object.freeze({ label: '前置条件待补齐', color: 'warning' }),
+  failed: Object.freeze({ label: '目标预检未通过', color: 'error' }),
+  expired: Object.freeze({ label: '回执已过期', color: 'warning' }),
+  missing: Object.freeze({ label: '尚无有效回执', color: 'default' }),
+  database: Object.freeze({ label: '仅数据库已核验', color: 'warning' }),
+  business: Object.freeze({ label: '业务读取待核验', color: 'warning' }),
+  unavailable: Object.freeze({ label: '证据读取失败', color: 'warning' }),
   planned: Object.freeze({ label: '尚未开放执行', color: 'default' }),
   unknown: Object.freeze({ label: '证据未取得', color: 'default' }),
 })
@@ -224,12 +236,11 @@ function newestOperation(operations = [], predicate = () => true) {
     )[0]
 }
 
-function operationIsFresh(operation, nowMs, windowMs) {
+function operationTimeValid(operation, nowMs) {
   const updatedAtMs = Date.parse(String(operation?.updatedAt || ''))
   return (
     Number.isFinite(updatedAtMs) &&
-    updatedAtMs <= nowMs + BACKUP_RESTORE_CLOCK_SKEW_MS &&
-    nowMs - updatedAtMs <= windowMs
+    updatedAtMs <= nowMs + BACKUP_RESTORE_CLOCK_SKEW_MS
   )
 }
 
@@ -242,11 +253,7 @@ function rollbackForwardEvidence(summary, nowMs) {
         passedOperation(operation) &&
         operation.action === 'promote' &&
         operation.gitSha === currentSha &&
-        operationIsFresh(
-          operation,
-          nowMs,
-          ROLLBACK_FORWARD_CURRENT_WINDOW_MS
-        ) &&
+        operationTimeValid(operation, nowMs) &&
         RECOVERY_DRILL_ID_PATTERN.test(
           String(operation.metadata?.recoveryDrillId || '')
         )
@@ -254,6 +261,7 @@ function rollbackForwardEvidence(summary, nowMs) {
     .sort(
       (left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt)
     )
+  let expired = null
   for (const forward of forwards) {
     const rollback = newestOperation(
       operations,
@@ -266,22 +274,27 @@ function rollbackForwardEvidence(summary, nowMs) {
         operation.metadata?.currentGitSha === forward.gitSha &&
         operation.gitSha === forward.metadata?.recoveryRollbackGitSha &&
         operation.gitSha !== forward.gitSha &&
-        operationIsFresh(
-          operation,
-          nowMs,
-          ROLLBACK_FORWARD_CURRENT_WINDOW_MS
-        ) &&
+        operationTimeValid(operation, nowMs) &&
         Date.parse(operation.updatedAt) < Date.parse(forward.updatedAt)
     )
-    if (rollback) return { rollback, forward }
+    if (!rollback) continue
+    // 回滚发生在前，两次操作都须在窗口内。较新的前滚也可能关联更早的回滚。
+    if (nowMs - Date.parse(rollback.updatedAt) <= ROLLBACK_FORWARD_CURRENT_WINDOW_MS) {
+      return { rollback, forward, expired: false }
+    }
+    expired ??= { rollback, forward, expired: true }
   }
-  return null
+  return expired
 }
 
 function backupRestoreEvidenceState(summary, nowMs) {
   const receipt = summary?.recovery?.backupRestore
   if (!receipt) {
+    if (summary.issues?.some(({ code }) => code === DELIVERY_ISSUE.recovery)) {
+      return { status: 'unknown', reason: 'unavailable', note: '恢复回执读取失败，暂时无法判断恢复结果。' }
+    }
     return {
+      reason: 'missing',
       status: 'guarded',
       at: '',
       operationId: '',
@@ -359,7 +372,8 @@ function backupRestoreEvidenceState(summary, nowMs) {
       status: 'guarded',
       at: verifiedAt,
       operationId: receipt.backupId,
-      note: '隔离恢复回执已超过每月复核窗口',
+      reason: 'expired',
+      note: '隔离恢复回执已超过每月复核窗口，需重新验证备份能否还原。',
     }
   }
   if (summary?.target?.status !== 'passed') {
@@ -374,6 +388,7 @@ function backupRestoreEvidenceState(summary, nowMs) {
     const businessPassed = receipt.businessSmoke === 'passed'
     return {
       status: businessPassed ? 'current' : 'guarded',
+      reason: businessPassed ? 'current' : 'business',
       at: verifiedAt,
       operationId: receipt.backupId,
       coverage: receipt.coverage,
@@ -385,7 +400,8 @@ function backupRestoreEvidenceState(summary, nowMs) {
     status: 'current',
     at: verifiedAt,
     operationId: receipt.backupId,
-    note: `隔离恢复回执已通过 · 版本 ${currentSha.slice(0, 12)}`,
+    reason: 'database',
+    note: `版本 ${currentSha.slice(0, 12)} 的数据库隔离恢复回执已通过，尚缺附件和业务读取验证。`,
   }
 }
 
@@ -416,6 +432,7 @@ export function recoveryVerification(overview, stale) {
     access,
     backup,
     receipt,
+    paired,
     steps: {
       access: {
         label: '目标身份与入口',
@@ -480,127 +497,99 @@ export function resolveDevRecoveryTarget(summary = {}) {
   })
 }
 
-function drillStatus(drill, summary, nowMs) {
+function drillEvidence(drill, summary, nowMs) {
+  if (drill.surface === 'not_available') {
+    return { status: 'planned', note: '此项尚未开放执行，可查看适用条件和准备要求。' }
+  }
+  if (!summary.target) {
+    return { status: 'unknown', note: '尚未取得目标预检结果，无法确认演练条件。' }
+  }
+  const targetPassed = summary.target.status === 'passed'
+  if (drill.key === 'target-readiness') {
+    return {
+      status: targetPassed ? 'current' : 'blocked',
+      reason: targetPassed ? 'current' : 'failed',
+      at: summary.target.generatedAt || summary.generatedAt || '',
+      note: targetPassed ? '目标服务器只读预检通过。' : '目标预检未通过，先排查服务器和公网入口，再安排演练。',
+    }
+  }
+  if (drill.key === 'backup-restore-isolated') return backupRestoreEvidenceState(summary, nowMs)
+
   const currentSha = targetRuntimeSha(summary)
-  const targetPassed = summary?.target?.status === 'passed'
-  const versions = Array.isArray(summary?.versions) ? summary.versions : []
   const operations = targetOperations(summary)
-  const currentVersion = versions.find(
-    (version) =>
-      version.gitSha === currentSha &&
-      version.status === 'published' &&
-      version.completeAssets === true
+  const versions = summary.versions || []
+  const sameVersion = drill.key === 'same-sha-idempotency'
+  const operation = sameVersion && newestOperation(operations, (item) =>
+    passedOperation(item) && item.action === 'promote' && item.gitSha === currentSha &&
+    operationTimeValid(item, nowMs) &&
+    operationHasMessage(item, 'requested exact SHA is already current and healthy')
   )
-
-  if (drill.key === 'target-readiness') {
-    if (!summary?.target) return 'unknown'
-    return targetPassed ? 'current' : 'blocked'
+  const chain = !sameVersion && rollbackForwardEvidence(summary, nowMs)
+  const completed = operation || chain?.forward
+  const expired = operation
+    ? nowMs - Date.parse(operation.updatedAt) > SAME_SHA_CURRENT_WINDOW_MS
+    : chain?.expired
+  const receipt = { at: completed?.updatedAt || '', operationId: completed?.id || '' }
+  if (completed && !expired) {
+    return {
+      ...receipt,
+      status: 'current',
+      note: sameVersion
+        ? '再次请求部署当前版本时没有重复写入服务器。'
+        : '同一次演练已先回滚到旧版，再切回当前版本。',
+    }
   }
-  if (drill.key === 'same-sha-idempotency') {
-    const operation = newestOperation(
-      operations,
-      (item) =>
-        passedOperation(item) &&
-        item.action === 'promote' &&
-        item.gitSha === currentSha &&
-        operationIsFresh(item, nowMs, SAME_SHA_CURRENT_WINDOW_MS) &&
-        operationHasMessage(
-          item,
-          'requested exact SHA is already current and healthy'
-        )
-    )
-    if (operation) return 'current'
-    return targetPassed && currentVersion ? 'available' : 'blocked'
+  if (!targetPassed || !currentSha) {
+    return { ...receipt, status: 'blocked', note: '先通过目标预检，并确认前后端运行同一版本。' }
   }
-  if (drill.key === 'rollback-forward') {
-    if (rollbackForwardEvidence(summary, nowMs)) return 'current'
-    return targetPassed &&
-      versions.filter((version) => version.completeAssets).length > 1
-      ? 'guarded'
-      : 'blocked'
+  if (deliveryVersionsUnavailable(summary)) {
+    return { ...receipt, status: 'unknown', reason: 'unavailable', note: '未能读取已发布版本，暂时无法确认演练条件。' }
   }
-  if (drill.key === 'backup-restore-isolated') {
-    return backupRestoreEvidenceState(summary, nowMs).status
+  const ready = sameVersion
+    ? versions.some((version) => version.gitSha === currentSha && version.status === 'published' && version.completeAssets)
+    : versions.filter((version) => version.completeAssets).length > 1
+  if (!ready) {
+    return {
+      ...receipt,
+      status: 'blocked',
+      note: sameVersion ? '当前运行版本缺少完整的已发布制品。' : '缺少可供回滚和切回的两套完整制品。',
+      nextStep: sameVersion ? '先核对当前版本的发布记录和制品完整性。' : '先备齐两个版本的制品，并确认数据库兼容性。',
+    }
   }
-  return 'planned'
+  const status = sameVersion ? 'available' : 'guarded'
+  if (expired) {
+    return {
+      ...receipt,
+      status,
+      reason: 'expired',
+      note: sameVersion ? '同版本重复部署的回执已超过 35 天。' : '回滚与切回的成套回执已超过 100 天的复核期限。',
+    }
+  }
+  const rollback = !sameVersion && newestOperation(operations, (item) => passedOperation(item) && item.action === 'rollback')
+  return {
+    status,
+    at: rollback?.updatedAt || '',
+    operationId: rollback?.id || '',
+    note: sameVersion
+      ? '当前版本的制品已齐备，尚无回执证明重复部署不会再次写入服务器。'
+      : rollback ? '已有回滚记录，尚缺同一次演练切回当前版本的有效回执。' : '尚无回滚到旧版再切回当前版本的完整回执。',
+  }
 }
 
-function drillEvidence(drill, summary, status, nowMs) {
-  const operations = targetOperations(summary)
-  const currentSha = targetRuntimeSha(summary)
-  if (drill.key === 'target-readiness') {
-    return {
-      at: summary?.target?.generatedAt || summary?.generatedAt || '',
-      operationId: '',
-      note:
-        status === 'current'
-          ? '固定目标只读预检通过'
-          : '先刷新并处理目标预检 blocker',
-    }
-  }
-  if (drill.key === 'same-sha-idempotency') {
-    const operation = newestOperation(
-      operations,
-      (item) =>
-        passedOperation(item) &&
-        item.action === 'promote' &&
-        item.gitSha === currentSha &&
-        operationIsFresh(item, nowMs, SAME_SHA_CURRENT_WINDOW_MS) &&
-        operationHasMessage(
-          item,
-          'requested exact SHA is already current and healthy'
-        )
-    )
-    return {
-      at: operation?.updatedAt || '',
-      operationId: operation?.id || '',
-      note: operation
-        ? '相同 SHA no-target-write 回执'
-        : '尚无相同 SHA 幂等回执',
-    }
-  }
-  if (drill.key === 'rollback-forward') {
-    const evidence = rollbackForwardEvidence(summary, nowMs)
-    const operation =
-      evidence?.rollback ||
-      newestOperation(
-        operations,
-        (item) => passedOperation(item) && item.action === 'rollback'
-      )
-    return {
-      at: evidence?.forward?.updatedAt || operation?.updatedAt || '',
-      operationId: evidence?.forward?.id || operation?.id || '',
-      note:
-        status === 'current'
-          ? '同一演练链已完成回滚，并再前滚到当前 exact SHA'
-          : operation
-            ? '已有回滚证据，但缺少同一演练链、当前版本或季度窗口内的再前滚证明'
-            : '尚无完整回滚与再前滚证据',
-    }
-  }
-  if (drill.key === 'backup-restore-isolated') {
-    const evidence = backupRestoreEvidenceState(summary, nowMs)
-    return {
-      ...evidence,
-    }
-  }
-  return { at: '', operationId: '', note: '当前没有可冒充演练结果的正式回执' }
-}
-
-export function buildDevRecoveryOverview(
-  summary = {},
-  { nowMs = Date.now() } = {}
-) {
+export function buildDevRecoveryOverview(input, { nowMs = Date.now() } = {}) {
+  const summary = input || {}
   const drills = DEV_DRILL_RECOVERY_CATALOG.map((drill) => {
-    const status = drillStatus(drill, summary, nowMs)
+    const evidenceState = Object.freeze(drillEvidence(drill, summary, nowMs))
+    const { status, reason } = evidenceState
     return Object.freeze({
       ...drill,
       status,
-      statusPresentation: devDrillStatusPresentation(status),
+      statusPresentation: devDrillStatusPresentation(reason || status),
       riskPresentation: devDrillRiskPresentation(drill.risk),
-      evidenceState: Object.freeze(
-        drillEvidence(drill, summary, status, nowMs)
-      ),
+      evidenceState,
+      nextStep: reason === 'unavailable' || status === 'unknown'
+        ? '刷新只读核验，取得最新证据后再决定是否演练。'
+        : evidenceState.nextStep || drill.nextStep,
       action:
         drill.surface === 'refresh'
           ? Object.freeze({ type: 'refresh', label: '刷新只读核验' })
@@ -612,14 +601,10 @@ export function buildDevRecoveryOverview(
             : Object.freeze({ type: 'disabled', label: '暂不在页面执行' }),
     })
   })
-  const next =
-    drills.find(
-      (drill) => drill.priority === 'P0' && drill.status !== 'current'
-    ) ||
-    drills.find(
-      (drill) => drill.priority === 'P1' && drill.status !== 'current'
-    ) ||
-    drills.at(-1)
+  // 目录已按优先级排序。单库回执不能结束成套恢复核验，未开放项目不参与推荐。
+  const next = input && drills.find((drill) =>
+    drill.status !== 'planned' && (drill.status !== 'current' || drill.evidenceState.reason === 'database')
+  ) || null
   const operations = targetOperations(summary)
     .sort(
       (left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt)

@@ -142,6 +142,7 @@ export function createBusinessStatisticsScenarios({
   outputDir,
 }) {
   const actions = [
+    'erp.workbench.read',
     'erp.business_dashboard.read',
     'sales_order.read',
     'sales_order_item.read',
@@ -165,7 +166,7 @@ export function createBusinessStatisticsScenarios({
       : actions
     return {
       name,
-      path: '/erp/business-dashboard?view=statistics',
+      path: '/erp/dashboard?summary=statistics',
       auth: 'admin',
       themeMode: dark ? 'dark' : 'light',
       hasTouch: touch,
@@ -379,9 +380,9 @@ export function createBusinessStatisticsScenarios({
         await assertNoHorizontalOverflow(page)
         if (!narrow && !dark && !restricted) {
           // The chart mode belongs to statistics and must survive leaving the view.
-          await page.getByRole('tab', { name: '订单交付', exact: true }).click()
-          await page.waitForURL((url) => url.searchParams.get('view') === 'orders')
-          assert.equal(new URL(page.url()).searchParams.get('display'), null)
+          await page.getByRole('tab', { name: '销售订单汇总', exact: true }).click()
+          await page.waitForURL((url) => url.searchParams.get('summary') === 'sales-orders')
+          assert.equal(await stats.isVisible(), false)
           await page.getByRole('tab', { name: '经营统计', exact: true }).click()
           await stats.locator('.erp-statistics-chart').waitFor()
           assert.equal(new URL(page.url()).searchParams.get('display'), 'chart')

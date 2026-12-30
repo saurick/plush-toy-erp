@@ -385,6 +385,9 @@ func TestSalesOrderRepoItemGuardsAndCancel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("update sales order item failed: %v", err)
 	}
+	if pos := client.SalesOrderItem.GetX(ctx, item.ID).DisplayOrder; pos == nil || *pos != 1 {
+		t.Fatalf("single-item update changed display_order: %v", pos)
+	}
 	if updated.LineNo != 2 || !updated.OrderedQuantity.Equal(updatedQty) || updated.ProductCodeSnapshot != nil || updated.Amount != nil {
 		t.Fatalf("expected item updated and optional fields cleared, got %#v", updated)
 	}

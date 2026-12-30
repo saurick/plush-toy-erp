@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { buildDesktopWorkflowTaskActionParams } from './desktopWorkflowTaskAction.mjs'
+import { buildDesktopWorkflowTaskActionParams, buildTaskReasonMutation } from './desktopWorkflowTaskAction.mjs'
 
 function task(requiredCapabilityKey = 'workflow.task.complete') {
   return {
@@ -118,4 +118,20 @@ test('desktop regular completion, urge and assignment keep distinct exact contra
       reason: '交回共同待办',
     }
   )
+})
+
+test('任务原因操作保持版本、入口和独立重试范围', () => {
+  for (const operation of ['block', 'reject', 'resume']) {
+    for (const payload of [
+      { surface_key: 'sales_order' },
+      { surface_key: 'workflow_business_module', entry_path: '/erp/tasks' },
+    ]) {
+      const { scope, params } = buildTaskReasonMutation(task(), operation, '待核对', payload)
+      assert.equal(scope, `465:${operation}`)
+      assert.deepEqual(params, {
+        task_id: 465, expected_version: 1, action_key: operation, reason: '待核对', payload,
+      })
+    }
+  }
+  assert.throws(() => buildTaskReasonMutation(task(), 'complete', '已确认', {}))
 })

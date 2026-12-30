@@ -32,13 +32,11 @@ export function measureTableSpacing(root, route) {
   const required = (condition, owner, part) => {
     if (!condition) errors.push(owner + ' 未测到' + part)
   }
-  const sample = (row, owner, part, x, matrix = false) => {
+  const sample = (row, owner, part, x) => {
     if (!row) return 0
     const cells = [...row.cells].filter(visible)
     for (const cell of cells) {
-      // 办理事项和范围是文字列，之后的岗位列按矩阵的紧凑尺寸核对。
-      const width = matrix && cell.cellIndex >= 2 ? 6 : x
-      padding(cell, block, width, owner + ' ' + part + (cell.cellIndex + 1))
+      padding(cell, block, x, `${owner} ${part}${cell.cellIndex + 1}`)
     }
     return cells.length
   }
@@ -103,10 +101,9 @@ export function measureTableSpacing(root, route) {
   const native = 'table.erp-dev-tool-table'
   for (const table of all(root, native)) {
     const owner = table.getAttribute('aria-label') || '工具表 ' + (tables.length + 1)
-    const matrix = table.matches('.erp-dev-permission-matrix__table')
-    const headerCells = sample(all(table, ':scope > thead > tr')[0], owner, '表头', 12, matrix)
+    const headerCells = sample(all(table, ':scope > thead > tr')[0], owner, '表头', 11)
     const row = all(table, ':scope > tbody > tr').find((item) => [...item.cells].some((cell) => cell.tagName === 'TD'))
-    const bodyCells = sample(row, owner, '数据行', 12, matrix)
+    const bodyCells = sample(row, owner, '数据行', 11)
     required(headerCells, owner, '表头单元格')
     if (row) required(bodyCells, owner, '数据行单元格')
     const wrap = table.closest('.erp-dev-tool-table-wrap')

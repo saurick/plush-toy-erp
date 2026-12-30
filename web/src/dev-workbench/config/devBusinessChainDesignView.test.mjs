@@ -196,7 +196,7 @@ test('主线归并不允许跳过动作连线；未知、未接完整节点仍�
   assert(graph.edges.some((edge) => edge.dependency))
 })
 
-test('状态图同时展示各对象，仅标记本步明确登记的状态', () => {
+test('状态预览列出各对象，仅标记本步明确登记的状态', () => {
   const preview = (node) => businessNodeStatePreview(catalog, node, businessChainNodeContext(library, node.id))
   for (const node of library.nodes) {
     const { flows, first, initial, associated } = preview(node)

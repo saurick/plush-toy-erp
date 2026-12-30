@@ -5,6 +5,7 @@ function normalizeString(value) {
 }
 
 export function buildAuditLogParams({
+  focus = '',
   source = '',
   eventKey = '',
   eventType = '',
@@ -24,6 +25,7 @@ export function buildAuditLogParams({
     offset: Number(offset) >= 0 ? Number(offset) : 0,
   }
 
+  if (normalizeString(focus)) params.focus = normalizeString(focus)
   const normalizedSource = normalizeString(source)
   if (normalizedSource) {
     params.source = normalizedSource

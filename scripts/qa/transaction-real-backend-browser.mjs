@@ -1031,7 +1031,7 @@ export async function qualityFlow(browser, options, client, fixture, report) {
       "异常",
     );
     await dialog
-      .getByLabel("要求 / 依据", { exact: true })
+      .getByLabel("要求与依据", { exact: true })
       .first()
       .fill("模拟确认样 10 cm");
     await dialog

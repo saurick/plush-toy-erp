@@ -261,7 +261,7 @@ func inspectCustomerProcessCandidate(in CustomerConfigPublishInput, selection cu
 	for _, block := range blocks {
 		out.StartBlockedReasons = append(out.StartBlockedReasons, block.Code)
 	}
-	out.StartBlockedReasons = sortedUniqueStrings(out.StartBlockedReasons)
+	out.StartBlockedReasons = NormalizeConfigKeys(out.StartBlockedReasons)
 	out.CanStart = len(out.StartBlockedReasons) == 0
 	return out, handoffs, blocks, nil
 }
@@ -296,7 +296,7 @@ func customerProcessCandidateOwnerRoles(in CustomerConfigPublishInput, node Cust
 	}
 	eligible := workflowEligibleRoleKeysWithCapabilities(roleKeys, in.RoleProfiles, in.AccessEntitlements,
 		[]string{node.RequiredCapabilityKey}, in.CustomerKey)
-	roles, _ := workflowOwnerRolesAtFirstPriority(sortedUniqueStrings(roleKeys), eligible, priorities)
+	roles, _ := workflowOwnerRolesAtFirstPriority(NormalizeConfigKeys(roleKeys), eligible, priorities)
 	if node.NodeType == ProcessNodeTypeDomainCommand {
 		capability := processDomainCommandRequiredPermission(node.CommandKey)
 		authorized := workflowEligibleRoleKeysWithCapabilities(roles, in.RoleProfiles, in.AccessEntitlements,

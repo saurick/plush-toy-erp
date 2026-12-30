@@ -604,7 +604,7 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
         const panelRect = rectOf(drawerElement?.closest('.app-side-content'))
         const rectInDrawer = (selector) =>
           drawerElement instanceof HTMLElement
-            ? rectOf(drawerElement.querySelector(selector))
+            ? rectOf([...drawerElement.querySelectorAll(selector)].find(isVisible))
             : null
         const activeStepPanel =
           drawerElement instanceof HTMLElement
@@ -633,10 +633,9 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
         const footer = rectInDrawer('.app-panel-footer')
         const body = rectInDrawer('.app-panel-body')
         const textArea = rectInActiveStepPanel('textarea')
-        const metaItems =
-          drawerElement?.querySelectorAll(
-            '.workflow-task-current--facts .workflow-task-info-facts > div:first-child dd, .erp-task-action-drawer__receipt-context > span'
-          ).length || 0
+        const metaItems = Array.from(drawerElement.querySelectorAll(
+          '.workflow-task-current--facts .workflow-task-info-facts > div:first-child dd, .erp-task-action-drawer__receipt-context > span'
+        )).filter(isVisible).length
         const stepItems =
           drawerElement?.querySelectorAll('.erp-task-action-drawer__step')
             .length || 0
@@ -695,7 +694,7 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
             drawerElement?.querySelectorAll(
               '[data-task-time]'
             ) || []
-          ).map((row) => row.dataset.taskTime),
+          ).filter(isVisible).map((row) => row.dataset.taskTime),
           stepItems,
           selectedTabs,
           tabList,

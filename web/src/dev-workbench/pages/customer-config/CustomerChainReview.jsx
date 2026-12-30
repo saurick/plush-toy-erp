@@ -128,7 +128,7 @@ function ChainReviewContent({ route, review, summary, onRelease, controlsHost })
       description={(
         <Space wrap size={6}>
           {source}
-          <SupplementalHelp label="链路" content={review.summary} />
+          <SupplementalHelp toolbar label="链路" content={review.summary} />
         </Space>
       )}
       tools={(

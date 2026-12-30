@@ -1,4 +1,5 @@
 import { PurchaseReceiptStatus } from '../../common/consts/statuses.generated.mjs'
+import { NUMERIC_PATTERN, numeric20Scale6Units } from '../../common/utils/numeric20Scale6.mjs'
 import {
   deepFreezeMutationValue,
   isMutationResultUnknown,
@@ -16,6 +17,70 @@ function invalidResponse(message) {
 
 function positiveSafeInteger(value) {
   return Number.isSafeInteger(value) && value > 0
+}
+
+export function invoiceAllocationKey(item) {
+  return JSON.stringify([item.receipt_item_id, item.invoice_no.trim()])
+}
+
+const invoiceValues = ['quantity', 'unit_price', 'amount']
+const decimalText = (value) => typeof value === 'string' && NUMERIC_PATTERN.test(value)
+const messages = (list) => Array.isArray(list) && list.every((value) => typeof value === 'string')
+
+// 入库单价可能尚未核定。核对结果与行级差异必须由服务端提供，否则不能展示“相符”。
+function isInvoiceLine(line) {
+  return positiveSafeInteger(line?.receipt_item_id) && positiveSafeInteger(line.line_no) &&
+    typeof line.order_no === 'string' && line.order_no.trim() &&
+    typeof line.material === 'string' && typeof line.unit === 'string' &&
+    decimalText(line.ordered) && decimalText(line.received) &&
+    (line.order_price === null || decimalText(line.order_price)) &&
+    (line.receipt_price === null || decimalText(line.receipt_price)) &&
+    decimalText(line.invoiced) && decimalText(line.invoice_amount) &&
+    messages(line.differences)
+}
+
+export function validatePurchaseInvoiceCheck(result, { receiptID, previous, submitted, revision } = {}) {
+  const invalid = () => invalidResponse(submitted
+    ? '发票核对结果暂时无法确认，请重试原核对。'
+    : '发票核对记录不完整，请重新读取。')
+  if (!Number.isSafeInteger(receiptID) || receiptID <= 0 || result?.receipt_id !== receiptID ||
+      typeof result.receipt_no !== 'string' || !result.receipt_no.trim() ||
+      typeof result.supplier_name !== 'string' || typeof result.currency !== 'string' ||
+      typeof result.invoice_supplier !== 'string' || typeof result.invoice_currency !== 'string' ||
+      !Number.isSafeInteger(result.revision) || result.revision < 0 ||
+      (revision && result.revision !== revision) || !messages(result.differences) ||
+      !Array.isArray(result.lines) || !result.lines.length || !result.lines.every(isInvoiceLine) ||
+      !Array.isArray(result.items)) throw invalid()
+  const ids = new Set(result.lines.map((line) => line.receipt_item_id))
+  if (ids.size !== result.lines.length) throw invalid()
+  const items = new Map()
+  for (const item of result.items) {
+    if (!ids.has(item?.receipt_item_id) || typeof item.invoice_no !== 'string' ||
+        !item.invoice_no.trim() || !invoiceValues.every((field) =>
+          decimalText(item[field]) && numeric20Scale6Units(item[field]) !== null
+        ) || numeric20Scale6Units(item.quantity) === '0') throw invalid()
+    const key = invoiceAllocationKey(item)
+    if (items.has(key)) throw invalid()
+    items.set(key, item)
+  }
+  if (!submitted) return result
+  // 返回顺序和小数尾零可以变化。按入库行、发票号和定点数值对账，再由调用方解除原请求锁定。
+  if (previous?.receipt_id !== receiptID || result.receipt_no !== previous.receipt_no || !Array.isArray(previous.lines) ||
+      previous.revision !== submitted.expected_revision ||
+      result.revision !== submitted.expected_revision + 1 ||
+      result.invoice_supplier !== submitted.invoice_supplier ||
+      result.invoice_currency !== submitted.invoice_currency ||
+      previous.lines.length !== ids.size || !previous.lines.every((line) => ids.has(line.receipt_item_id)) ||
+      items.size !== submitted.items.length) throw invalid()
+  for (const entry of submitted.items) {
+    const key = invoiceAllocationKey(entry)
+    const actual = items.get(key)
+    if (!actual || !invoiceValues.every((field) =>
+      numeric20Scale6Units(actual[field]) === numeric20Scale6Units(entry[field])
+    )) throw invalid()
+    items.delete(key)
+  }
+  return result
 }
 
 function payloadWithoutIdempotencyKey(payload) {

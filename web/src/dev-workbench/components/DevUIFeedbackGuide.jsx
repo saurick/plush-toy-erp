@@ -1,6 +1,7 @@
-import React, { Suspense, useRef, useState } from 'react'
+import React, { Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { CheckOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Form, Input, Slider, Splitter } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import Select from '@/common/components/select/AppSelect'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
@@ -190,9 +191,8 @@ const exampleRecords = [
 export function RecordPreviewExample({ active }) {
   // 示例只列单号、材料和状态，按这三项的可读宽度预留列表空间。
   const layout = useRecordDetailLayout(null, 300)
-  // 初次进入只在并排时预览，收起后尊重用户选择，窄屏不自动弹出面板。
-  const [selection, select] = useState()
-  const selected = selection === undefined ? (layout.wide ? exampleRecords[0] : null) : selection
+  // 栏宽只决定查阅容器。必须明确打开记录，目录的默认项不适用于这里。
+  const [selected, select] = useState(null)
   const close = () => {
     layout.root?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true })
     select(null)
@@ -285,17 +285,41 @@ function ExamplePane({ title, rows }) {
   )
 }
 
-export function WorkspaceExample() {
+export function WorkspaceExample({ initiallyOpen = true }) {
   const root = useRef(null)
   const size = useWorkspaceWidth()
+  const [open, setOpen] = useState(initiallyOpen)
+  const [side, setSide] = useState('采购订单')
+  const [wide, setWide] = useState(false)
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width) setWide(entry.contentRect.width > 760)
+    })
+    observer.observe(root.current)
+    return () => observer.disconnect()
+  }, [])
+  const split = open && wide
+  const left = split ? size.value : open && side === '收货记录' ? 0 : 100
+  const bounds = split ? { min: `${size.min}%`, max: `${size.max}%` } : { resizable: false }
   return (
-    <div ref={root} className="erp-feedback-workspace-example">
-      <WorkspaceSplitter root={root} enabled size={size}>
-        <Splitter.Panel size={`${size.value}%`} min={`${size.min}%`} max={`${size.max}%`}>
-          <ExamplePane title="采购订单" rows={exampleRecords} />
+    <div ref={root} className="erp-feedback-workspace-example" data-split={split}>
+      <div className="erp-feedback-workspace-actions">
+        <Button
+          onClick={() => {
+            setOpen(!open)
+            if (!open) setSide('收货记录')
+          }}
+        >
+          {open ? '收起第二页' : '打开收货记录'}
+        </Button>
+        {open && !wide && <Segmented aria-label="可见页面" options={['采购订单', '收货记录']} value={side} onChange={setSide} />}
+      </div>
+      <WorkspaceSplitter root={root} enabled={split} size={size}>
+        <Splitter.Panel size={`${left}%`} {...bounds}>
+          <div hidden={!left}><ExamplePane title="采购订单" rows={exampleRecords} /></div>
         </Splitter.Panel>
-        <Splitter.Panel size={`${100 - size.value}%`} min={`${size.min}%`} max={`${size.max}%`}>
-          <ExamplePane title="收货记录" rows={receiptExamples} />
+        <Splitter.Panel size={`${100 - left}%`} {...bounds}>
+          <div hidden={left === 100}><ExamplePane title="收货记录" rows={receiptExamples} /></div>
         </Splitter.Panel>
       </WorkspaceSplitter>
     </div>
@@ -314,7 +338,7 @@ function ContainerChoice({ rationale, active }) {
       task: '连续查阅',
       parts: ['记录列表', '当前详情', '换行联动'],
       entry: '省去重复按钮',
-      reason: '点行即可查阅，省去同义的“查看详情”。用 ↑ ↓ 连续换行。拖动分隔条，两侧内容实时调宽。双击恢复默认。聚焦分隔条用 ← → 微调，拖动中按 Esc 取消。窄栏沿用弹窗或单栏详情，保留“状态记录”等独立入口。',
+      reason: '先显示完整列表，点击记录或按 Enter、空格后打开详情。用 ↑ ↓ 连续换行。拖动分隔条，两侧内容实时调宽。双击恢复默认。聚焦分隔条用 ← → 微调，拖动中按 Esc 取消。窄栏沿用弹窗或单栏详情，保留“状态记录”等独立入口。',
       label: '试一次连续查阅',
       Example: RecordPreviewExample,
     },
@@ -387,7 +411,7 @@ function ContainerChoice({ rationale, active }) {
         <strong>{current.title}</strong>{current.reason}
       </p>
       {rationale ? (
-        <table className="erp-feedback-comparison" data-table-lines="fixed">
+        <AppReadTable className="erp-feedback-comparison">
           <thead>
             <tr>
               <th>同一任务</th>
@@ -417,7 +441,7 @@ function ContainerChoice({ rationale, active }) {
               <td>局部弹窗，关闭后回到原入口</td>
             </tr>
           </tbody>
-        </table>
+        </AppReadTable>
       ) : null}
       {options.map(({ key, label, Example }) => visited.includes(key) ? (
         <section
@@ -559,7 +583,7 @@ function FeedbackChoice({ rationale }) {
         </div>
       </dl>
       {rationale ? (
-        <table className="erp-feedback-comparison" data-table-lines="fixed">
+        <AppReadTable className="erp-feedback-comparison">
           <thead>
             <tr>
               <th>内容</th>
@@ -584,7 +608,7 @@ function FeedbackChoice({ rationale }) {
               <td>字段就地显示并定位</td>
             </tr>
           </tbody>
-        </table>
+        </AppReadTable>
       ) : null}
     </>
   )

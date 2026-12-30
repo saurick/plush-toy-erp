@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { createTaskDrawerAppearanceScenarios } from './taskDrawerAppearanceScenarios.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { selectWorkCenterPageSize } from './businessTableTools.mjs'
 
 export function workflowExceptionScenario(deps) {
   const { assert, path, outputDir } = deps
@@ -267,6 +268,11 @@ export function workflowExceptionScenario(deps) {
       await detail.getByText('EX-DESKTOP-021', { exact: true }).waitFor()
       assert.equal(await selected.getAttribute('aria-expanded'), 'true')
       assert.equal(reads.at(-1).offset, 20, '返回时保留异常页码和选中记录')
+      await selectWorkCenterPageSize(page, panel.locator('.ant-pagination'), 50)
+      await panel.getByRole('button', { name: 'EX-DESKTOP-001', exact: true }).waitFor()
+      assert.equal(reads.at(-1).limit, 50)
+      assert.equal(reads.at(-1).offset, 0)
+      await panel.locator('.ant-pagination').getByText('第 1-45 条 / 共 45 条').waitFor()
       assert.ok(reads.every((params) => !('view' in params)), '查看异常关联信息不另查跨单明细')
     },
   }

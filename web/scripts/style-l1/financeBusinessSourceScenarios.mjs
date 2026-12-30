@@ -1,4 +1,7 @@
 import path from 'node:path'
+import { setERPFormDisplay } from './themeAssertions.mjs'
+import { assertInViewport } from './pageLayoutViewport.mjs'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { BUSINESS_SEARCH_SCOPES } from '../../src/erp/utils/businessSearchScopes.mjs'
 import { getBusinessModule } from '../../src/erp/config/businessModules.mjs'
 
@@ -40,12 +43,13 @@ export function createFinanceBusinessSourceScenarios(deps) {
     await direct.or(more).first().waitFor({ state: 'visible' })
     if (await direct.isVisible().catch(() => false)) {
       await direct.click({ timeout: 10_000 })
-      return
+      return direct
     }
     await more.click()
     const menu = page.locator('.erp-business-selection-action-menu:visible')
     const action = menu.getByRole('button', { name: actionLabel }).first()
     await action.click({ timeout: 10_000 })
+    return more
   }
 
   const clearFilters = async (page) => {
@@ -203,7 +207,8 @@ export function createFinanceBusinessSourceScenarios(deps) {
   return [
     {
       name: 'finance-source-adjustment-compact-desktop',
-      path: '/erp/finance/payables', auth: 'admin',
+      path: '/erp/finance/payables',
+      auth: 'admin',
       effectiveSession: { ...customerRuntimeEffectiveSession, pages: [...customerRuntimeEffectiveSession.pages, 'finance-payments'], actions: [...customerRuntimeEffectiveSession.actions, 'finance.payable.read', 'finance.credit_note.create', 'purchase_receipt.read', 'purchase_return.read', 'purchase_receipt_adjustment.read'] },
       viewport: { width: 1280, height: 720 },
       beforeNavigate: async (page) => {
@@ -215,7 +220,8 @@ export function createFinanceBusinessSourceScenarios(deps) {
       },
       verify: async (page) => {
         await page.getByRole('tab', { name: '采购待调整', exact: true }).click()
-        await page.getByRole('button', { name: '确认差额', exact: true }).click()
+        await selectRow(page, 'RET-COMPACT-STYLE')
+        await clickSelectionAction(page, '确认差额')
         const modal = page.getByRole('dialog', { name: '确认采购应付差额', exact: true })
         await assertCompactSettingsModal(page, modal, assert, { label: 'finance-source-adjustment', maxWidth: 480 })
         await modal.getByLabel('调整原因', { exact: true }).fill('')
@@ -553,9 +559,13 @@ export function createFinanceBusinessSourceScenarios(deps) {
         actions: [...customerRuntimeEffectiveSession.actions, 'finance.invoice.read', 'finance.invoice.confirm', 'finance.payable.read', 'purchase.order.read', 'purchase.receipt.read', 'finance.reconciliation.read'],
       },
       viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 2,
       beforeNavigate: async (page) => {
         const line = { receipt_item_id: 3, order_no: 'PO-CHECK', line_no: 1, material: '短毛绒', unit: '米', ordered: '10', received: '4', order_price: '5', receipt_price: '5', invoiced: '0', invoice_amount: '0', differences: [] }
-        let check = { revision: 0, created_at: 0, supplier_name: '示例供应商', receipt_no: 'PR-STYLE-L1', currency: 'CNY', items: [], lines: [line], differences: ['尚未登记发票'] }
+        const lines = Array.from({ length: 24 }, (_, i) => ({ ...line, receipt_item_id: i + 3, line_no: i + 1 }))
+        let originalInvoice
+        let replies = 0
+        let check = { revision: 0, created_at: 0, supplier_name: '示例供应商', receipt_no: 'PR-STYLE-L1', currency: 'CNY', invoice_supplier: '', invoice_currency: '', items: [], lines, differences: ['尚未登记发票'] }
         let receiptID
         await page.route('**/rpc/purchase', async (route) => {
           const { id, method, params } = route.request().postDataJSON()
@@ -565,34 +575,135 @@ export function createFinanceBusinessSourceScenarios(deps) {
             assert.ok(params.idempotency_key)
             assert.deepEqual(params.items, [{ receipt_item_id: 3, invoice_no: 'FP-1', quantity: '4', unit_price: '5', amount: '18' }])
             assert.equal(params.invoice_currency, 'CNY')
-            check = { ...check, revision: 1, invoice_supplier: params.invoice_supplier, invoice_currency: params.invoice_currency,
-              items: params.items, differences: [], lines: [{ ...line, invoiced: '4', invoice_amount: '18', differences: ['分摊金额与净入库金额相差 2 CNY'] }] }
+            originalInvoice ??= params
+            assert.deepEqual(params, originalInvoice, '回执未确认时只能重试同一请求')
+            const postedLine = {
+              ...line, invoiced: '4', invoice_amount: '18',
+              differences: ['FP-1 票面数量、单价与金额不符', '分摊金额与净入库金额相差 2 CNY'],
+            }
+            const unallocated = lines.slice(1).map((row) => ({
+              ...row, differences: ['开票量与净入库量相差 4', '分摊金额与净入库金额相差 20 CNY'],
+            }))
+            const saved = {
+              ...check,
+              revision: 1,
+              invoice_supplier: params.invoice_supplier,
+              invoice_currency: params.invoice_currency,
+              items: params.items,
+              differences: [],
+              lines: [postedLine, ...unallocated],
+            }
+            const malformed = [
+              { receipt_no: 'PR-OTHER' },
+              { items: [{ receipt_item_id: 3, invoice_no: 'FP-1' }] },
+              { items: [{ ...params.items[0], amount: '17.999999' }] },
+              { lines: [{ ...postedLine, differences: undefined }, ...unallocated] },
+            ][replies++]
+            if (malformed) return route.fulfill({ json: { id, jsonrpc: '2.0', result: styleRpcResult({ ...saved, ...malformed }) } })
+            check = saved
           } else if (method === 'list_purchase_receipts' && check.revision === 1 && params.status === 'POSTED') {
-            const rows = [{ id: receiptID, status: 'POSTED', receipt_no: check.receipt_no, supplier_name: check.supplier_name, purchase_order_no: line.order_no, posted_lines: 1, received_at: 1790000000 }]
+            const rows = [{ id: receiptID, status: 'POSTED', receipt_no: check.receipt_no, supplier_name: check.supplier_name, purchase_order_no: line.order_no, posted_lines: lines.length, received_at: 1790000000 }]
             return route.fulfill({ json: { id, jsonrpc: '2.0', result: styleRpcResult(stylePaginatedRpcData(rows, 'purchase_receipts', params)) } })
           } else if (method === 'get_purchase_invoice_check' && check.revision === 1) {
             assert.equal(params.receipt_id, receiptID)
-          } else if (method !== 'get_purchase_invoice_check') return route.fallback()
+          } else if (method === 'get_purchase_invoice_check') check.receipt_id = params.receipt_id
+          else return route.fallback()
           await route.fulfill({ json: { id, jsonrpc: '2.0', result: styleRpcResult(check) } })
         })
       },
       verify: async (page) => {
         await selectRow(page, 'PR-STYLE-L1')
-        await clickSelectionAction(page, '三单核对')
-        const modal = page.getByRole('dialog', { name: /采购三单核对/u })
-        await modal.getByText('尚未登记发票', { exact: true }).waitFor()
-        await modal.getByLabel('发票销方').fill('示例供应商')
-        await modal.getByLabel('发票币种').locator("xpath=ancestor::div[contains(@class,'ant-select-selector')][1]").click()
+        const trigger = await clickSelectionAction(page, '三单核对')
+        const editor = page.getByRole('region', { name: '采购三单核对 · PR-STYLE-L1', exact: true })
+        const back = editor.getByRole('button', { name: '返回列表' })
+        const version = editor.getByRole('combobox', { name: '核对版本' })
+        const unrecorded = editor.getByText('尚未登记发票', { exact: true })
+        await unrecorded.nth(23).waitFor()
+        assert.equal(await unrecorded.count(), 24)
+        for (const name of ['采购单与行', '材料', '单位', '单价']) {
+          await editor.getByRole('columnheader', { name, exact: true }).waitFor()
+        }
+        assert.equal(await editor.getByRole('columnheader', { name: '净入库', exact: true }).count(), 2)
+        const invoiceRow = editor.getByRole('row').filter({ has: page.getByLabel('发票号码 1', { exact: true }) })
+        await invoiceRow.getByRole('cell', { name: '4 米', exact: true }).waitFor()
+        await invoiceRow.getByRole('cell', { name: '5 CNY', exact: true }).waitFor()
+        await waitForFiniteAnimations(page)
+        assert.equal(await page.getByRole('dialog', { name: /采购三单核对/u }).count(), 0)
+        assert.equal(await page.locator('.erp-business-selection-action-bar:visible').count(), 0)
+        await assertInViewport(back, '核对页返回入口', { initial: true })
+        await page.screenshot({ path: path.join(deps.outputDir, 'invoice-editor.png') })
+        const invoice = editor.getByRole('button', { name: '供应商发票', exact: true })
+        await assertInViewport(invoice, '长入库单的发票入口', { initial: true })
+        await invoice.press('Enter')
+        await editor.getByRole('heading', { name: '供应商发票' }).and(page.locator(':focus')).waitFor()
+        await editor.getByLabel('发票销方').fill('示例供应商')
+        await editor.getByLabel('发票币种').locator("xpath=ancestor::div[contains(@class,'ant-select-selector')][1]").click()
         await page.locator('.ant-select-dropdown:visible').getByText('人民币（CNY）', { exact: true }).click()
         for (const [label, value] of [['发票号码', 'FP-1'], ['本次开票量', '4'], ['发票单价', '5'], ['本次分摊金额', '18']]) {
-          await modal.getByLabel(label + ' 1', { exact: true }).fill(value)
+          await editor.getByLabel(`${label} 1`, { exact: true }).fill(value)
         }
-        await modal.getByRole('button', { name: '保存并核对' }).click()
-        await modal.getByText('分摊金额与净入库金额相差 2 CNY').waitFor()
+        const number = editor.getByLabel('发票号码 1', { exact: true })
+        assert(await version.isDisabled())
+        await editor.getByRole('button', { name: '加一张' }).first().click()
+        const second = editor.getByLabel('发票号码 2', { exact: true })
+        await second.fill('FP-2')
+        await editor.getByRole('button', { name: /移\s*除/u }).nth(1).click()
+        assert.equal(await second.inputValue(), '')
+        await editor.getByRole('button', { name: '全屏编辑' }).click()
+        await number.press('Escape')
+        await editor.getByRole('button', { name: '全屏编辑' }).waitFor()
+        assert.equal(await number.inputValue(), 'FP-1')
+        const leaveWithChanges = async (choice) => {
+          await back.click()
+          const action = page.getByRole('button', { name: choice, exact: true })
+          await action.waitFor()
+          await waitForFiniteAnimations(page)
+          await action.click()
+          await action.waitFor({ state: 'hidden' })
+        }
+        await leaveWithChanges('继续编辑')
+        assert.equal(await number.inputValue(), 'FP-1')
+        const lastAmount = editor.getByLabel('本次分摊金额 24', { exact: true })
+        await lastAmount.scrollIntoViewIfNeeded()
+        await assertInViewport(lastAmount, '末行分摊金额')
+        await assertInViewport(editor.getByRole('button', { name: '保存并核对' }), '末行保存入口', { initial: true })
+        await assertInViewport(editor.getByRole('columnheader', { name: '发票号码' }), '末行分摊表头')
+        const retryCheck = editor.getByRole('button', { name: '重试原核对' })
+        for (const index of [0, 1, 2, 3]) {
+          const response = page.waitForResponse((r) => r.url().endsWith('/rpc/purchase') &&
+            r.request().postDataJSON()?.method === 'save_purchase_invoice_check')
+          const submit = index ? retryCheck : editor.getByRole('button', { name: '保存并核对' })
+          await submit.click()
+          await response
+          await editor.locator('button[aria-label="重试原核对"][aria-busy="false"]').waitFor()
+          const pending = editor.getByRole('alert').filter({ hasText: '输入内容和原请求已保留' })
+          await assertInViewport(pending, '核对未确认时应同时看到保留说明和重试入口', { initial: true })
+          await assertInViewport(retryCheck, '原请求重试入口', { initial: true })
+          assert.equal(await editor.getByText(/PR-OTHER/u).count(), 0)
+          assert.equal(await editor.getByText('FP-1', { exact: true }).count(), 1)
+          assert.equal(await page.getByText('已保存本次核对，差异不影响付款').count(), 0)
+          assert(await back.isDisabled())
+          assert(await version.isDisabled())
+          await page.keyboard.press('Escape')
+          assert.equal(await retryCheck.isVisible(), true)
+        }
+        await page.screenshot({ path: path.join(deps.outputDir, 'invoice-receipt-pending.png') })
+        await page.getByRole('tab', { name: '库存查询', exact: true }).click()
+        await page.getByRole('tab', { name: '入库办理', selected: true }).waitFor({ timeout: 3000 })
+        assert(await retryCheck.isEnabled())
+        assert.equal(await page.getByRole('button', { name: '放弃修改' }).count(), 0)
+        await retryCheck.click()
+        await editor.getByText('分摊金额与净入库金额相差 2 CNY').waitFor()
+        assert.equal(await editor.getByText('开票量与净入库量相差 4').count(), 23)
+        assert.equal(await retryCheck.count(), 0)
+        assert.equal(await number.inputValue(), 'FP-1')
         await assertNoHorizontalOverflow(page, 'purchase-invoice-comparison')
         await page.screenshot({ path: path.join(deps.outputDir, 'invoice-difference.png') })
-        await modal.getByRole('button', { name: /^关\s*闭$/u }).last().click()
-        await modal.waitFor({ state: 'hidden' })
+        await editor.getByText('分摊金额与净入库金额相差 2 CNY').scrollIntoViewIfNeeded()
+        await page.screenshot({ path: path.join(deps.outputDir, 'invoice-comparison-result.png') })
+        await back.click()
+        await editor.waitFor({ state: 'hidden' })
+        await trigger.and(page.locator(':focus')).waitFor({ timeout: 3000 })
         await clickSelectionAction(page, '生成应付')
         const payable = await assertFinanceSourceModal(page, { title: '从采购入库生成应付', sourceNo: 'PR-STYLE-L1' })
         await payable.getByRole('button', { name: '生成应付草稿' }).click()
@@ -600,21 +711,66 @@ export function createFinanceBusinessSourceScenarios(deps) {
         await payable.waitFor({ state: 'hidden' })
         await page.goto(new URL('/erp/finance/reconciliation', page.url()).href)
         await page.getByRole('tab', { name: '三单核对', exact: true }).click()
-        await page.getByRole('row').filter({ hasText: 'PR-STYLE-L1' }).getByRole('button', { name: '核对发票' }).click()
-        await modal.getByText('分摊金额与净入库金额相差 2 CNY').waitFor()
-        assert.equal(await modal.getByLabel('发票号码 1').inputValue(), 'FP-1')
-        await modal.getByRole('button', { name: /^关\s*闭$/u }).last().click()
-        await modal.waitFor({ state: 'hidden' })
+        await selectRow(page, 'PR-STYLE-L1')
+        await clickSelectionAction(page, '核对发票')
+        await editor.getByText('分摊金额与净入库金额相差 2 CNY').waitFor()
+        assert.equal(await number.inputValue(), 'FP-1')
+        assert.equal(await page.locator('.erp-business-selection-action-bar:visible').count(), 0)
+        await version.locator("xpath=ancestor::div[contains(@class,'ant-select-selector')][1]").click()
+        await page.locator('.ant-select-dropdown:visible').getByText('第 1 次核对', { exact: true }).click()
+        await editor.getByText('只读查看', { exact: true }).waitFor()
+        await editor.getByText('FP-1', { exact: true }).waitFor()
+        assert.equal(await editor.getByRole('button', { name: '保存并核对' }).count(), 0)
+        assert.equal(await number.count(), 0)
+        await page.setViewportSize({ width: 1024, height: 768 })
+        await waitForFiniteAnimations(page)
+        await assertInViewport(back, '窄窗历史核对返回入口', { initial: true })
+        await assertNoHorizontalOverflow(page, 'invoice-history')
+        await page.screenshot({ path: path.join(deps.outputDir, 'invoice-history.png') })
+        await page.setViewportSize({ width: 1440, height: 900 })
+        await back.click()
+        await editor.waitFor({ state: 'hidden' })
+        const returnAction = page.locator('.erp-business-selection-action-bar:visible').getByRole('button', { name: '核对发票', exact: true })
+        await returnAction.waitFor()
+        assert(await returnAction.isEnabled())
+        await returnAction.click()
+        await number.waitFor()
+        await number.fill('FP-discard')
+        await leaveWithChanges('放弃修改')
+        await editor.waitFor({ state: 'hidden' })
+        await returnAction.click()
+        await number.waitFor()
+        assert.equal(await number.inputValue(), 'FP-1')
+        await back.click()
+        await editor.waitFor({ state: 'hidden' })
         await page.reload()
         await page.getByRole('tab', { name: '三单核对', selected: true }).waitFor()
-        await page.getByRole('button', { name: '核对发票', exact: true }).waitFor()
+        const invoiceAction = page.locator('.erp-business-selection-action-bar:visible').getByRole('button', { name: '核对发票', exact: true })
+        await invoiceAction.waitFor()
+        assert(await invoiceAction.isDisabled())
+        await selectRow(page, 'PR-STYLE-L1')
         await page.locator('.ant-spin-blur').waitFor({ state: 'detached' })
         await page.waitForFunction(() => [...document.querySelectorAll('button')].some((node) => node.innerText.trim() === '核对发票' && !node.disabled))
         await page.evaluate(() => Promise.all(document.getAnimations().filter((animation) => Number.isFinite(animation.effect?.getTiming().iterations)).map((animation) => animation.finished.catch(() => {}))))
 
         await assertNoHorizontalOverflow(page, 'finance-invoice-checks')
         await page.screenshot({ path: path.join(deps.outputDir, 'finance-invoice-checks.png') })
-
+        await page.setViewportSize({ width: 1920, height: 1080 })
+        await invoiceAction.click()
+        await number.waitFor()
+        await waitForFiniteAnimations(page)
+        await assertInViewport(number, '宽屏首行发票录入', { initial: true })
+        await page.screenshot({ path: path.join(deps.outputDir, 'invoice-editor-wide.png') })
+        await setERPFormDisplay(page, 'section')
+        const invoicesTab = editor.getByRole('tab', { name: '供应商发票' })
+        await invoicesTab.click()
+        await number.fill('FP-tabs')
+        await editor.getByRole('tab', { name: '采购与入库' }).click()
+        await number.waitFor({ state: 'hidden' })
+        await invoicesTab.click()
+        assert.equal(await number.inputValue(), 'FP-tabs')
+        await leaveWithChanges('放弃修改')
+        await editor.waitFor({ state: 'hidden' })
       },
     },
     {

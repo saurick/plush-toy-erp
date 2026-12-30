@@ -86,6 +86,7 @@ import {
   runtimeServerVersion,
   verifyLocalRuntimeIdentity,
 } from "../local-runtime-bundle.mjs";
+import { writeReport, waitForLegalNoticeStatus } from "./lib/browser-run.mjs";
 
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -842,22 +843,6 @@ async function fillLoginForm(
   await page.locator('input[type="password"]').fill(password);
 }
 
-function waitForLegalNoticeStatus(page) {
-  return page.waitForResponse(
-    (response) => {
-      if (!response.url().includes("/rpc/admin")) return false;
-      try {
-        return (
-          response.request().postDataJSON()?.method === "legal_notice_status"
-        );
-      } catch {
-        return false;
-      }
-    },
-    { timeout: LOGIN_TIMEOUT_MS },
-  );
-}
-
 async function acknowledgeLegalNoticeIfRequired(page, statusResponse) {
   await statusResponse;
   const gate = page.getByTestId("legal-notice-gate");
@@ -923,7 +908,7 @@ async function loginFormalAccountAttempt(
       password,
       entryTarget,
     });
-    const legalNoticeStatus = waitForLegalNoticeStatus(page);
+    const legalNoticeStatus = waitForLegalNoticeStatus(page, LOGIN_TIMEOUT_MS);
     const legalNoticeStatusResponse = await awaitLoginSubmission({
       navigation: page.waitForURL((url) => url.pathname !== "/admin-login", {
         timeout: LOGIN_TIMEOUT_MS,
@@ -5846,15 +5831,6 @@ async function loadChromium() {
     path.resolve(REPO_ROOT, "web/package.json"),
   );
   return requireFromWeb("playwright").chromium;
-}
-
-async function writeReport(reportPath, report) {
-  await fs.mkdir(path.dirname(reportPath), { recursive: true });
-  await fs.writeFile(
-    reportPath,
-    `${JSON.stringify(report, null, 2)}\n`,
-    "utf8",
-  );
 }
 
 async function runTaskInformationAcceptance(browser, { plan, password, preflight, reportPath, datasetBinding }) {

@@ -1,6 +1,7 @@
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import { expect } from 'playwright/test'
+import { chooseWorkbenchFilter } from './workbenchFilter.mjs'
 import { PermissionCode, PermissionLabel } from '../../src/common/consts/permissions.generated.mjs'
 import { DEV_PERMISSION_RELATIONSHIPS_API } from '../../src/dev-workbench/config/devPermissionRelationshipApi.mjs'
 import { TASK_HANDLING_ROWS } from '../../src/dev-workbench/config/devTaskHandling.mjs'
@@ -142,7 +143,9 @@ function financeResponsibilityFixture() {
     ...snapshot.access_by_role_key.finance,
     config_revision: 'fixture-role-navigation',
     permissions: permissions.map(([permission_key, , , , effective]) => ({
-      permission_key, effective, rbac_granted: true,
+      permission_key,
+effective,
+rbac_granted: true,
       reasons: effective ? [] : [{ label: '模拟配置未开放确认应收' }],
     })),
     pages: [{
@@ -198,7 +201,7 @@ function permissionContextFixture({ restrictFinance = false, remove = '' } = {})
 }
 
 async function choosePermissionTarget(page, type, label) {
-  const input = page.getByRole('combobox', { name: '选择要查看的' + type, exact: true })
+  const input = page.getByRole('combobox', { name: `选择要查看的${type}`, exact: true })
   await page.locator('.ant-select').filter({ has: input }).locator('.ant-select-selector').click()
   await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content')
     .filter({ hasText: label }).click()
@@ -219,7 +222,7 @@ function createPermissionContextScenarios() {
   const beforeNavigate = async (page) => {
     const state = { reply: { json: permissionContextFixture() } }
     states.set(page, state)
-    await page.route('**' + DEV_PERMISSION_RELATIONSHIPS_API, async (route) =>
+    await page.route(`**${DEV_PERMISSION_RELATIONSHIPS_API}`, async (route) =>
       route.fulfill(await (state.pending || state.reply)))
   }
   return [
@@ -285,6 +288,32 @@ function createPermissionContextScenarios() {
       verify: async (page) => {
         const state = states.get(page)
         await page.getByRole('tab', { name: '权限核对' }).click()
+        const modes = page.locator('[data-workbench-area="operations"] [aria-label="权限核对视图"]')
+        const review = page.getByRole('region', { name: '职责与权限差异' })
+        await expect(review.locator('table').first()).toBeVisible()
+        await expect(review.locator('.erp-diagram-view-controls')).toHaveCount(0)
+        await modes.getByText('规则图解', { exact: true }).click()
+        await expect(review.locator('table')).toHaveCount(0)
+        await expect(page.getByRole('region', { name: '职责与权限差异' }).getByRole('img', { name: /1\. 角色权限集/u })).toBeVisible()
+        const scope = page.getByRole('region', { name: '职责与权限差异' })
+        await expect(scope.locator('.erp-diagram-view-controls')).toHaveCount(1)
+        await expect(scope.locator('.erp-diagram-canvas path[data-graph-edge][role="button"]')).toHaveCount(3)
+        await expect(scope.locator('[aria-haspopup="dialog"][data-formula-topic]')).toHaveCount(0)
+        const capability = scope.getByRole('button', { name: '权限公式', exact: true })
+        await expect(scope).not.toContainText('EffectiveCap')
+        await capability.click()
+        const formula = page.locator('.erp-formula-ref__card:visible')
+        await expect(formula).toContainText('EffectiveCap')
+        await expect(formula).toContainText('适用条件必须同时满足')
+        await expect(formula).toContainText('仓库数据范围')
+        await expect(formula).not.toContainText(/库存可用量|动作契约/u)
+        await expect(formula).toContainText('任务责任池/指派人')
+        await page.keyboard.press('Escape')
+        await expect(capability).toHaveAttribute('aria-expanded', 'false')
+        await modes.getByText('明细表', { exact: true }).click()
+        await expect(review.locator('table').first()).toBeVisible()
+        await expect(review.locator('.erp-diagram-view-controls')).toHaveCount(0)
+        await expect(capability).toBeVisible()
         const open = page.getByRole('button', { name: '核对岗位配置', exact: true })
         const refresh = page.getByRole('button', { name: '刷新结果', exact: true })
         const drawer = page.getByRole('dialog', { name: '财务 · 岗位配置核对', exact: true })
@@ -339,7 +368,7 @@ function createPermissionContextScenarios() {
       beforeNavigate,
       verify: async (page) => {
         const state = states.get(page)
-        const origin = new URL(page.url()).origin
+        const { origin } = new URL(page.url())
         const desktop = page.getByRole('region', { name: '实际侧栏 / 可用菜单', exact: true })
         const refresh = page.getByRole('button', { name: '刷新结果', exact: true })
         for (const { mode, id, kind, type, display, alternate, alternateID } of [
@@ -349,7 +378,7 @@ function createPermissionContextScenarios() {
           state.reply = { json: permissionContextFixture() }
           const query = new URLSearchParams({ tab: 'menu', target: id })
           if (mode) query.set('mode', mode)
-          await page.goto(new URL('/__dev/permission-relationships?' + query, origin).href)
+          await page.goto(new URL(`/__dev/permission-relationships?${query}`, origin).href)
           await expect(desktop).toContainText(display)
           const activeTarget = (url, target) => url.searchParams.get('target') === target && url.searchParams.get('mode') === mode
           const release = holdPermissionReply(state, { json: permissionContextFixture({ remove: kind }) })
@@ -361,7 +390,7 @@ function createPermissionContextScenarios() {
           } finally {
             release()
           }
-          await expect(page.getByText('登记开发库未读到所选' + type, { exact: true })).toBeVisible()
+          await expect(page.getByText(`登记开发库未读到所选${type}`, { exact: true })).toBeVisible()
           await expect(page).toHaveURL((url) => activeTarget(url, id))
           await expect(desktop).toHaveCount(0)
           const access = page.getByRole('tab', { name: '授权明细', exact: true })
@@ -378,7 +407,7 @@ function createPermissionContextScenarios() {
           await expect(desktop).toContainText(alternate)
           await expect(page).toHaveURL((url) => activeTarget(url, alternateID))
           const select = page.locator('.ant-select').filter({
-            has: page.getByRole('combobox', { name: '选择要查看的' + type, exact: true }),
+            has: page.getByRole('combobox', { name: `选择要查看的${type}`, exact: true }),
           })
           await select.hover()
           await select.locator('.ant-select-clear').click()
@@ -403,7 +432,7 @@ function createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflo
     beforeNavigate: async (page) => {
       const state = { failed: false, methods: [] }
       fixtures.set(page, state)
-      await page.route('**' + DEV_PERMISSION_RELATIONSHIPS_API, async (route) => {
+      await page.route(`**${DEV_PERMISSION_RELATIONSHIPS_API}`, async (route) => {
         state.methods.push(route.request().method())
         if (state.pending) await state.pending
         return route.fulfill(state.failed
@@ -413,7 +442,7 @@ function createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflo
     },
     verify: async (page) => {
       const state = fixtures.get(page)
-      const origin = new URL(page.url()).origin
+      const { origin } = new URL(page.url())
       const goto = (route) => page.goto(new URL(route, origin).href)
       const tab = (name) => page.getByRole('tab', { name, exact: true })
       const capture = async (name) => {
@@ -497,10 +526,9 @@ function createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflo
 
       await tab('有效权限').click()
       const menu = page.getByRole('region', { name: '实际侧栏 / 可用菜单', exact: true })
-      const device = (name) => page.getByRole('radio', { name, exact: true })
-      const phone = page.locator('.ant-segmented').filter({ has: device('手机') }).getByText('手机', { exact: true })
+      const phone = page.getByRole('button', { name: /^可见菜单设备：/u })
       await expect(menu).toBeVisible()
-      await expect(device('电脑')).toBeChecked()
+      await expect(phone).toHaveAccessibleName('可见菜单设备：电脑')
       await expect(phone).toBeVisible()
       await expect(tab('授权明细')).toBeVisible()
       await expect(tab('权限关系图')).toBeVisible()
@@ -528,8 +556,8 @@ function createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflo
       await page.keyboard.press('Escape')
       await expect(inspect).toBeFocused()
       await tab('可见菜单').click()
-      await phone.click()
-      await expect(device('手机')).toBeChecked()
+      await chooseWorkbenchFilter(page, '可见菜单设备', '手机')
+      await expect(phone).toHaveAccessibleName('可见菜单设备：手机')
       const mobile = page.getByRole('table', { name: '手机入口授权', exact: true })
       await expect(mobile).toContainText('mobile.finance.access')
       await expect(mobile).toContainText('已生效')
@@ -540,7 +568,7 @@ function createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflo
       await expect(access.getByRole('columnheader')).toHaveText(['功能', '结果', '授权类别', '关联'])
       await page.getByRole('button', { name: '受限', exact: true }).click()
       await expect(access).toContainText('模拟配置未开放确认应收')
-      await page.getByText('按员工', { exact: true }).click()
+      await chooseWorkbenchFilter(page, '视角', '按员工')
       const accountSelector = page.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: '选择要查看的员工' }) })
       await accountSelector.locator('.ant-select-selector').click()
       await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content')
@@ -662,7 +690,8 @@ async function selectGraphModule(page, label) {
 }
 
 async function verifyPermissionModuleShortcuts(page) {
-  const module = page.getByRole('combobox', { name: '选择关系图功能范围' })
+  const module = page.locator('[data-workbench-area="operations"]').getByRole('combobox', { name: '选择关系图功能范围' })
+  await expect(page.locator('[data-workbench-area="content"] #permission-effective-panel-graph [role="combobox"]')).toHaveCount(0)
   const popup = page.locator('.ant-select-dropdown:visible')
   const navigation = popup.getByRole('navigation', { name: '跳转到功能分组' })
   const overview = popup.getByRole('option', { name: '权限总览', exact: true })
@@ -798,11 +827,10 @@ export function createPermissionRelationshipScenarios({
         await search.fill('调试能力')
         await search.press('Enter')
         await results.getByText('未授予', { exact: true }).waitFor()
-        const restricted = page.getByRole('button', { name: '受限', exact: true })
-        await restricted.click()
+        await chooseWorkbenchFilter(page, '授权状态', '受限')
         await expect(results).toContainText('没有匹配的功能')
         await expect(results.getByText('未授予', { exact: true })).toHaveCount(0)
-        await restricted.click()
+        await chooseWorkbenchFilter(page, '授权状态', '全部状态')
         await expect(results.getByText('未授予', { exact: true })).toBeVisible()
         await page.getByRole('tab', { name: '可见菜单', exact: true }).click()
         await page
@@ -1001,7 +1029,7 @@ export function createPermissionRelationshipScenarios({
         await page
           .getByRole('region', { name: '实际侧栏 / 可用菜单' })
           .waitFor()
-        await page.getByText('按员工', { exact: true }).click()
+        await chooseWorkbenchFilter(page, '视角', '按员工')
         await page
           .getByRole('alert')
           .getByText(/账号当前临时停用/u)

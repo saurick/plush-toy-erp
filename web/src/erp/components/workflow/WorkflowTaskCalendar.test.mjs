@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { act, createElement } from 'react'
+import { act, createElement, useState } from 'react'
 import { businessFormHarness, deferredFormRequest } from '../../../../scripts/test/businessFormHarness.mjs'
 import { WORKFLOW_TASKS_CHANGED } from '../../utils/workflowTaskChanges.mjs'
 
@@ -41,22 +41,64 @@ async function calendarHarness(t, mobile) {
     type, (notice) => notices.push({ type, text: notice.content.props.children }),
   ])) })
   t.after(() => registerAntdAppApis())
-  const render = (selection = 'undated', refreshKey = 0) => harness.render(createElement(Calendar, {
-    state: { month: '2026-10', selection, change() {} },
-    query: mobile ? { role_key: 'engineering' } : {},
-    scopeKey: 'calendar-test',
-    onOpenTask() {},
-    mobile,
-    refreshKey,
-  }))
+  const { BusinessPageContext } = await import('../../hooks/useBusinessPageContext.js')
+  const { default: PageActions, ERPPageActionsContext } = await import('../ERPPageActions.jsx')
+  const results = []
+  let refresh
+  const context = {
+    registerPageRefresh(read) {
+      assert.equal(mobile, false)
+      refresh = read
+      return () => { refresh = null }
+    },
+  }
+  function Header() {
+    const [refreshing, setRefreshing] = useState(false)
+    const onRefresh = async () => {
+      const request = refresh()
+      if (!request) return
+      setRefreshing(true)
+      const result = await request
+      if (result !== null) results.push(result)
+      setRefreshing(false)
+    }
+    return createElement(ERPPageActionsContext.Provider, { value: { onRefresh, refreshing } }, createElement(PageActions))
+  }
+  const render = (selection = 'undated', refreshKey = 0) => harness.render(createElement(
+    BusinessPageContext.Provider,
+    { value: context },
+    !mobile && createElement(Header),
+    createElement(Calendar, {
+      state: { month: '2026-10', selection, change() {} },
+      query: mobile ? { role_key: 'engineering' } : {},
+      scopeKey: 'calendar-test',
+      onOpenTask() {},
+      mobile,
+      refreshKey,
+    })
+  ))
   await render()
+  assert.equal(document.querySelectorAll('button[aria-label^="刷新"]').length, 1)
+  const refreshLabel = mobile ? '刷新待办日历' : '刷新当前页'
+  const expectSuccess = () => {
+    if (mobile) assert.deepEqual(notices.at(-1), { type: 'success', text: '待办日历已刷新' })
+    else {
+      assert.equal(results.at(-1), true)
+      assert.equal(notices.some(({ type }) => type === 'success'), false, '页头统一提示成功')
+    }
+  }
   return {
     ...harness,
     calls,
     notices,
     render,
-    unmount: () => harness.render(null),
-    refresh: () => document.querySelector('button[aria-label="刷新待办日历"]'),
+    results,
+    expectSuccess,
+    unmount: async () => {
+      await harness.render(null)
+      if (!mobile) assert.equal(refresh, null)
+    },
+    refresh: () => document.querySelector(`button[aria-label="${refreshLabel}"]`),
     defer() {
       const request = deferredFormRequest()
       pending.push(request)
@@ -80,7 +122,8 @@ for (const mobile of [false, true]) {
     assert.equal(h.refresh().getAttribute('aria-busy'), 'true')
     assert.deepEqual(h.notices, [], 'success waits for the response')
     await act(async () => held.resolve(calendarReply(h.calls.at(-1).query)))
-    assert.deepEqual(h.notices, [{ type: 'success', text: '待办日历已刷新' }])
+    h.expectSuccess()
+    assert.equal(mobile ? h.notices.length : h.results.length, 1)
     assert.equal(h.refresh().disabled, false)
   })
 
@@ -94,7 +137,8 @@ for (const mobile of [false, true]) {
     assert.ok(h.button('重新加载'), 'the error has a persistent retry action')
     assert.equal(h.refresh().disabled, false)
     await h.click(h.refresh())
-    assert.equal(h.notices.at(-1).type, 'success')
+    h.expectSuccess()
+    if (!mobile) assert.deepEqual(h.results, [false, true])
     assert.equal(h.button('重新加载'), undefined)
   })
 
@@ -115,5 +159,6 @@ for (const mobile of [false, true]) {
     await act(async () => unmounted.reject(new Error('Unexpected response payload')))
     assert.equal(last.options.signal.aborted, true)
     assert.deepEqual(h.notices, [], 'cancelled failures are also quiet')
+    assert.deepEqual(h.results, [])
   })
 }

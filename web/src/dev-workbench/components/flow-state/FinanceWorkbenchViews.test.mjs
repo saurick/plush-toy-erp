@@ -10,7 +10,7 @@ import { DEV_FLOW_STATE_CATALOG as catalog } from '../../config/devFlowStateCata
 registerMermaidTestRenderer()
 
 const initialURL =
-  '/__dev/status-flows?flow_tab=finance'
+  '/__dev/business-rules?view=finance_rules'
 const button = (root, label) =>
   [...root.querySelectorAll('button')].find(
     (item) => item.textContent === label
@@ -27,7 +27,7 @@ async function mountRelationships(t, initialEntry = initialURL) {
     state.location = useLocation()
     state.navigate = useNavigate()
     state.navigation = useNavigationType()
-    if (state.location.pathname === '/__dev/business-rules') {
+    if (new URLSearchParams(state.location.search).get('view') === 'finance_records') {
       return h('section', null, h(DevReadingReturn), h(Trace, { factID, onSelectFact }))
     }
     return h(View, { catalog })
@@ -140,9 +140,10 @@ test('采购页签保存情景，说明与采购图同时可见', async (t) => {
     new URLSearchParams(state.location.search).get('finance_step'),
     '2'
   )
-  const tabs = detail.querySelector('[role="tablist"]')
+  const toggle = button(detail, '财务口径')
   await harness.act(() => button(detail, '财务口径').click())
-  assert(detail.querySelector('[role="tablist"]') === tabs)
+  assert(button(detail, '办理说明') === toggle)
+  assert.equal(detail.querySelector('[role="tablist"]'), null)
   assert(purchase.querySelector('[data-business-flow]') === graph)
   assert(detail.querySelector('[data-finance-rules]'))
   assert.equal(detail.querySelector('[aria-label^="财务口径类型"]'), null)
@@ -153,9 +154,14 @@ test('采购页签保存情景，说明与采购图同时可见', async (t) => {
   await harness.act(() => sourceChoices[1].click())
   assert.match(detail.textContent, /104 件 × ¥2.50 = ¥260.00/u)
   await harness.act(() => sourceChoices[2].click())
-  assert.equal(detail.querySelectorAll('a[href]').length, 0)
-  assert.equal(state.location.pathname, '/__dev/status-flows')
-  assert.equal(new URLSearchParams(state.location.search).has('view'), false)
+  assert.equal(detail.querySelector('a[href]'), null)
+  const badge = detail.querySelector('.erp-dev-finance-rules__heading button[data-formula-codes="F04"]')
+  assert.equal(badge.textContent, '口径公式')
+  await harness.act(() => badge.click())
+  assert.match(document.getElementById(badge.getAttribute('aria-controls')).textContent, /F04 采购应付金额/u)
+  await harness.act(() => badge.click())
+  assert.equal(state.location.pathname, '/__dev/business-rules')
+  assert.equal(new URLSearchParams(state.location.search).get('view'), 'finance_rules')
   await harness.act(() => button(root, '总览').click())
   await harness.act(() => button(root, '采购差额').click())
   assert.equal(root.querySelector('[aria-label="应付阶段"] label:has(input:checked)').textContent, '草稿')
@@ -213,14 +219,16 @@ test('专题深链接定位页内步骤，月结到期日与期间对账分别�
       .querySelector('[data-finance-rules]')
       .textContent.includes('2026-11-30')
   )
+  assert.equal(terms.querySelector('[data-finance-node]'), null)
+  await harness.act(() => button(terms, '办理说明').click())
   await harness.act(() =>
     terms.querySelector('[data-finance-node="terms-3"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
   )
   await harness.act(() => button(terms, '财务口径').click())
   assert(terms.querySelector('[data-finance-rules]').textContent.includes('往来净余额'))
   assert(!root.querySelector('[data-finance-overview]'))
-  assert.equal(state.location.pathname, '/__dev/status-flows')
-  assert.equal(new URLSearchParams(state.location.search).has('view'), false)
+  assert.equal(state.location.pathname, '/__dev/business-rules')
+  assert.equal(new URLSearchParams(state.location.search).get('view'), 'finance_rules')
 })
 
 test('财务关联不设跳转，账款详情保留焦点且返回时中止后续读取', async (t) => {
@@ -288,7 +296,7 @@ test('财务关联不设跳转，账款详情保留焦点且返回时中止后�
   assert.equal(state.location.search, '?view=finance_records')
   await harness.act(() => state.navigate(-1))
   await harness.flush()
-  assert.equal(state.location.pathname, '/__dev/status-flows')
+  assert.equal(state.location.pathname, '/__dev/business-rules')
   assert.equal(new URLSearchParams(state.location.search).get('finance_topic'), 'permissions')
   assert.equal(pendingSignal.aborted, true)
   assert(!document.querySelector('[data-finance-trace]'))
@@ -298,13 +306,44 @@ test('事实目录给出协同和入账边界，点选节点可查约束', async
   const harness = await createReactTestHarness(t)
   document.fonts ??= new window.EventTarget()
   const { FactsView } = await import('./FactsView.jsx')
+  const { default: SidePanelLayout } = await import('../../../common/components/layout/SidePanelLayout.jsx')
+  function Directory() {
+    const [key, onSelectFact] = useState(null)
+    const fact = catalog.factDefinitions.find((item) => item.factKey === key)
+    return h(SidePanelLayout, null, h(FactsView, { catalog, fact, onSelectFact }))
+  }
   await harness.render(h(
     MemoryRouter,
     { future: { v7_startTransition: true, v7_relativeSplatPath: true } },
-    h(FactsView, { catalog })
+    h(Directory)
   ))
+  const switchView = async (name) => {
+    const buttons = harness.container.querySelectorAll('[aria-label="业务事实查阅方式"] button')
+    await harness.act(() => [...buttons].find((button) => button.textContent.trim() === name).click())
+  }
+  const table = harness.container.querySelector('.erp-business-data-table-card')
+  const rows = table.querySelectorAll('tr[data-row-action]')
+  const panel = harness.container.querySelector('.app-side-target')
+  assert(panel.hidden)
+  await harness.act(() => rows[0].click())
+  assert(!panel.hidden)
+  await harness.act(() => rows[1].click())
+  assert(table.isConnected)
+  assert.equal(table.querySelector('tr[aria-selected="true"]') === rows[1], true)
+  assert.equal(panel.querySelectorAll('[data-selected-fact]').length, 1)
+  assert.equal(panel.querySelector('[data-selected-fact]').dataset.selectedFact, catalog.factDefinitions[1].factKey)
+  assert(panel.textContent.includes(catalog.factDefinitions[1].voucher))
+  await harness.act(() => panel.querySelector('[aria-label="关闭事实规则"]').click())
+  assert(panel.hidden)
+  assert(table.isConnected)
+  assert(!table.querySelector('tr[aria-selected="true"]'))
+  await harness.act(() => rows[0].click())
+  assert(!harness.container.querySelector('[data-chart="fact-boundary"]'))
+  await switchView('入账边界')
+  assert(panel.hidden)
   const chart = harness.container.querySelector('[data-chart="fact-boundary"]')
-  assert(chart.closest('.erp-business-data-table-card__header'))
+  assert(chart.closest('[data-workbench-area="content"]'))
+  assert.equal(chart.querySelectorAll('.erp-diagram-view-controls').length, 1)
   assert.equal(harness.container.querySelectorAll('[data-workbench-area="content"], .erp-business-data-table-card').length, 1)
   assert.equal(chart.querySelectorAll('svg [data-graph-node]').length, 4)
   assert.match(chart.textContent, /数据供给/u)
@@ -312,6 +351,9 @@ test('事实目录给出协同和入账边界，点选节点可查约束', async
   assert.match(harness.container.textContent, /出货放行也不能替代实际发货/u)
   await harness.act(() => Simulate.keyDown(chart.querySelector('[data-graph-node="ledger"]'), { key: 'Enter' }))
   assert.match(harness.container.textContent, /已过账事实保留原记录/u)
+  await switchView('事实目录')
+  assert(!harness.container.querySelector('[data-chart="fact-boundary"]'))
+  assert(harness.container.querySelector('.erp-business-data-table-card'))
 })
 
 test('财务血缘图关联六个专题，专题保留正式规则与可查依据', async (t) => {
@@ -363,6 +405,7 @@ test('财务血缘图关联六个专题，专题保留正式规则与可查依�
   const { FINANCE_RULES } = await import('../../config/devFinanceWorkbench.mjs')
   for (const rule of FINANCE_RULES) {
     await render(rule.key)
+    assert.equal(harness.container.querySelectorAll('[data-finance-rule-detail] .erp-diagram-view-controls').length, 1, rule.key)
     const detail = harness.container.querySelector(`[data-finance-rule-detail="${rule.key}"] .erp-dev-finance-rules__evidence`)
     assert.equal(Boolean(detail.closest('details, [hidden]')), false)
     for (const [label, value] of rule.facts) {

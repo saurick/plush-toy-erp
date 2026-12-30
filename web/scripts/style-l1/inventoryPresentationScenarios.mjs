@@ -71,7 +71,8 @@ export function createInventoryPresentationScenarios(deps) {
         const modes = page.getByRole('tablist', { name: '待办显示方式', exact: true })
         await modes.getByRole('tab', { name: '列表', selected: true }).waitFor()
         assert.match(await modes.evaluate((root) => getComputedStyle(root, '::before').boxShadow), /-2px/u, '内容导航保留下划线')
-        const all = page.getByRole('button', { name: '全部待办', exact: true })
+        const all = page.getByRole('group', { name: '任务分类', exact: true })
+          .getByRole('button', { name: '全部待办，共 0 项', exact: true })
         await all.waitFor()
         const appearance = await all.evaluate((button) => {
           const style = getComputedStyle(button)
@@ -762,7 +763,7 @@ export function createInventoryPresentationScenarios(deps) {
         for (const [name, field] of [
           ['库存项', 'registration_order'],
           ['存货类型', 'stock_kind'],
-          ['材料 / 产品', 'subject_code'],
+          ['存货', 'subject_code'],
           ['产品规格（SKU）', 'sku_code'],
           ['仓库', 'warehouse_name'],
           ['批次', 'lot_no'],

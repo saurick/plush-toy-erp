@@ -173,11 +173,11 @@ function ArrivalRecord({
             placeholder="仓库"
           />
         </Form.Item>,
-        <Form.Item name={[field.name, 'lot_no']} label="批次 / 卷包编号">
+        <Form.Item name={[field.name, 'lot_no']} label="批次号">
           <Input
             maxLength={64}
             aria-label={`第${number}条批次号`}
-            placeholder="选填"
+            placeholder="批次号或卷包编号（选填）"
           />
         </Form.Item>,
         <span className="erp-purchase-arrival__comparison" aria-live="polite">
@@ -585,7 +585,7 @@ export default function PurchaseOrderInboundDraftModal({
                                       width: 144,
                                     },
                                     { label: '入库仓库', width: 192 },
-                                    { label: '批次 / 卷包编号', width: 216 },
+                                    { label: '批次号', width: 216 },
                                     { label: '差异', width: 112 },
                                     { actions: true, label: '操作', width: 52 },
                                   ]}

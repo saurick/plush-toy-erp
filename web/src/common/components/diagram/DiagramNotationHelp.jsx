@@ -6,11 +6,12 @@ import { diagramNotations, resolveDiagramNotation } from './diagramNotation.mjs'
 
 import './diagramViewControls.css'
 
-export function DiagramHeading({ title, notation, section, counts, metadata }) {
+export function DiagramHeading({ title, notation, section, counts, metadata, children }) {
   return (
     <div className="erp-diagram-view-controls__heading">
       {section ? <h3 tabIndex={-1}>{title}</h3> : <h2>{title}</h2>}
       <DiagramNotationHelp notation={notation} metadata={metadata} />
+      {children}
       {counts && <span className="erp-diagram-view-controls__counts">{counts}</span>}
     </div>
   )

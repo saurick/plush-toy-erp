@@ -86,8 +86,10 @@ export async function verifyBusinessCoreQuality(page, deps) {
     qualityInspectionHeaderMetrics.headers.map((header) => header.text),
     [
       '质检单号',
-      '状态 / 判定',
-      '产品 / 材料 / 在制品（WIP）',
+      '状态',
+      '判定',
+      '记录效力',
+      '检验对象',
       '批次',
       '检验来源',
       '估算不良比例',
@@ -95,7 +97,7 @@ export async function verifyBusinessCoreQuality(page, deps) {
       '检验人',
       '判定备注',
     ],
-    `质量检验默认表头应合并为可扫读列: ${JSON.stringify(
+    `质量检验应分别显示状态、判定和记录效力: ${JSON.stringify(
       qualityInspectionHeaderMetrics
     )}`
   )

@@ -192,6 +192,10 @@ func getWorkflowWorkbenchQuery(pm map[string]any) (biz.WorkflowWorkbenchQuery, *
 	if res != nil {
 		return biz.WorkflowWorkbenchQuery{}, res
 	}
+	routeRole, res := getOptionalWorkflowTaskBoardString(pm, "route_role", 64)
+	if res != nil {
+		return biz.WorkflowWorkbenchQuery{}, res
+	}
 	attention, res := getOptionalWorkflowTaskBoardString(pm, "attention", 32)
 	if res != nil {
 		return biz.WorkflowWorkbenchQuery{}, res
@@ -215,6 +219,7 @@ func getWorkflowWorkbenchQuery(pm map[string]any) (biz.WorkflowWorkbenchQuery, *
 		QueueKey:  queueKey,
 		Keyword:   keyword,
 		Attention: attention,
+		RouteRole: routeRole,
 		Sort:      sortKey,
 		Limit:     limit,
 		Offset:    offset,

@@ -13,6 +13,7 @@ import (
 
 	"server/internal/biz"
 	"server/internal/data/model/ent/workflowtask"
+	pkglogger "server/pkg/logger"
 
 	"github.com/go-kratos/kratos/v2/log"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -358,7 +359,7 @@ func TestCustomerConfigPostgresApplyApprovalSettingsIsAtomicAndIdempotent(t *tes
 	candidate := customerConfigPostgresPublishInput(customerKey, "rev-applied", "approval-settings")
 	appliedAt := now.Add(2 * time.Second)
 	applied, err := repo.ApplyApprovalSettingsRevision(
-		ctx,
+		pkglogger.WithRequestID(ctx, "original-apply"),
 		candidate,
 		"hash-applied",
 		base.Revision,
@@ -376,7 +377,7 @@ func TestCustomerConfigPostgresApplyApprovalSettingsIsAtomicAndIdempotent(t *tes
 	}
 
 	replayed, err := repo.ApplyApprovalSettingsRevision(
-		ctx,
+		pkglogger.WithRequestID(ctx, "retry-apply"),
 		candidate,
 		"hash-applied",
 		base.Revision,
@@ -393,6 +394,13 @@ func TestCustomerConfigPostgresApplyApprovalSettingsIsAtomicAndIdempotent(t *tes
 		applied.ActivatedAt == nil ||
 		!replayed.ActivatedAt.Equal(*applied.ActivatedAt) {
 		t.Fatalf("replay must return the original active revision: applied=%#v replayed=%#v", applied, replayed)
+	}
+
+	var requestID string
+	if err := data.sqldb.QueryRowContext(ctx, ` SELECT payload::jsonb->>'request_id' FROM runtime_audit_events
+        WHERE source='customer_config' AND event_key=$1 AND payload::jsonb->'target'->>'key'=$2 `,
+		biz.ApprovalSettingsApplyAuditAction, customerKey+"/"+candidate.Revision).Scan(&requestID); err != nil || requestID != "original-apply" {
+		t.Fatalf("approval audit lost original request: id=%q err=%v", requestID, err)
 	}
 
 	var totalCount, activeCount, intermediateCount int

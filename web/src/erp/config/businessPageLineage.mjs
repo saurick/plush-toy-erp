@@ -20,6 +20,7 @@ import { businessModuleDefinitions } from './businessModules.mjs'
  * @typedef {object} BusinessPageLineage
  * @property {string} pageKey
  * @property {BusinessPageRole} pageRole
+ * @property {Readonly<Record<string, {upstreamPageKeys: readonly string[], downstreamPageKeys: readonly string[]}>>} views
  * @property {readonly string[]} upstreamPageKeys Pages that own the source records used to produce this page's records.
  * @property {readonly string[]} producerActions Real RPC or aggregate-save actions that create records shown on this page.
  * @property {readonly string[]} sourceTypes Canonical source_type values stored by this page's records; direct foreign-key relationships stay in upstreamPageKeys.
@@ -642,6 +643,8 @@ export const businessPageFlowDefinitions = Object.freeze(
           'production-progress',
           'reverse_production_exception',
         ],
+        ['production-monthly-cost', 'production-monthly-cost', 'save_production_cost_review'],
+        ['finance-month-end-check', 'finance-month-end-check', 'save_finance_month_review'],
       ].map(([fromPageKey, toPageKey, action]) =>
         businessFlow({
           flowType: BUSINESS_FLOW_TYPES.LIFECYCLE_TRANSITION,
@@ -818,6 +821,9 @@ export const businessPageFlowDefinitions = Object.freeze(
     )
     .concat(
       [
+        ...['receivables', 'payables', 'finance-payments', 'reconciliation'].map((fromPageKey) =>
+          [fromPageKey, 'finance-month-end-check', fromPageKey === 'finance-payments' ? 'FINANCE_PAYMENT' : 'FINANCE_FACT']
+        ),
         // Read-only inventory projections retain the authoritative Fact type.
         ['inbound', 'inventory', 'PURCHASE_RECEIPT'],
         ['inbound', 'inventory', 'PURCHASE_RETURN'],
@@ -883,6 +889,12 @@ export const businessPageFlowDefinitions = Object.freeze(
 function lineage(definition) {
   return Object.freeze({
     ...definition,
+    views: Object.freeze(Object.fromEntries(Object.entries(definition.views || {}).map(([key, view]) => [
+      key, Object.freeze({
+        upstreamPageKeys: Object.freeze([...view.upstreamPageKeys]),
+        downstreamPageKeys: Object.freeze([...(view.downstreamPageKeys ?? definition.downstreamPageKeys)]),
+      }),
+    ]))),
     upstreamPageKeys: Object.freeze([...definition.upstreamPageKeys]),
     producerActions: Object.freeze([...definition.producerActions]),
     sourceTypes: Object.freeze([...definition.sourceTypes]),
@@ -999,6 +1011,12 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     availabilityNote: '',
   },
   'accessories-purchase': {
+    views: {
+      followup: {
+        upstreamPageKeys: ['accessories-purchase', 'inbound', 'quality-inspections'],
+        downstreamPageKeys: ['quality-inspections', 'inbound', 'payables'],
+      },
+    },
     pageRole: BUSINESS_PAGE_ROLES.SOURCE_DOCUMENT_OWNER,
     upstreamPageKeys: ['suppliers', 'materials'],
     producerActions: ['save_purchase_order_with_items'],
@@ -1011,6 +1029,11 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     availabilityNote: '',
   },
   inbound: {
+    views: {
+      completion: { upstreamPageKeys: ['production-progress'], downstreamPageKeys: ['inventory'] },
+      'process-return': { upstreamPageKeys: ['production-progress'], downstreamPageKeys: ['quality-inspections', 'inventory'] },
+      'outsourcing-return': { upstreamPageKeys: ['processing-contracts'] },
+    },
     pageRole: BUSINESS_PAGE_ROLES.SOURCE_GENERATED,
     upstreamPageKeys: ['accessories-purchase', 'quality-inspections'],
     producerActions: [
@@ -1096,6 +1119,9 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     availabilityNote: '',
   },
   'processing-contracts': {
+    views: {
+      items: { upstreamPageKeys: ['processing-contracts'] },
+    },
     pageRole: BUSINESS_PAGE_ROLES.SOURCE_DOCUMENT_OWNER,
     upstreamPageKeys: ['suppliers', 'products', 'materials', 'processes'],
     producerActions: [
@@ -1181,18 +1207,22 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
       '报废、超领和在制让步由正式处置申请生成老板审批任务；审批不代替库存或在制办理，批准后仍须由对应生产入口确认执行。返工来源提醒由任务管理和岗位任务端独立承接。',
   },
   'production-monthly-cost': {
-    pageRole: BUSINESS_PAGE_ROLES.READ_MODEL,
+    pageRole: BUSINESS_PAGE_ROLES.FACT_OWNER,
     upstreamPageKeys: ['production-orders'],
-    producerActions: [],
+    producerActions: ['save_production_cost_review'],
     sourceTypes: [],
     downstreamPageKeys: ['finance-month-end-check'],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
     taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.NOT_APPLICABLE,
-    availabilityNote: '读取生产订单来源，按已核对的成本金额试算。试算结果仅保留在当前登录的页面会话。',
+    availabilityNote: '工单试算按会话保留。按权限读取整单用料和本月成本依据，已保存的成本核对按工单和月份保留各次修订。',
   },
   outbound: {
+    views: {
+      'material-issue': { upstreamPageKeys: ['production-orders'], downstreamPageKeys: ['inventory'] },
+      'outsourcing-issue': { upstreamPageKeys: ['processing-contracts'], downstreamPageKeys: ['inventory'] },
+    },
     pageRole: BUSINESS_PAGE_ROLES.FACT_PROCESSING,
     upstreamPageKeys: ['sales-orders'],
     producerActions: ['create_stock_reservation_from_sales_order'],
@@ -1226,11 +1256,15 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     availabilityNote: '',
   },
   reconciliation: {
+    views: {
+      statement: { upstreamPageKeys: ['receivables', 'payables', 'finance-payments'] },
+      'invoice-checks': { upstreamPageKeys: ['accessories-purchase', 'inbound', 'payables'] },
+    },
     pageRole: BUSINESS_PAGE_ROLES.FACT_PROCESSING,
     upstreamPageKeys: ['payables', 'receivables', 'invoices'],
     producerActions: ['create_reconciliation_from_finance_fact'],
     sourceTypes: ['FINANCE_FACT'],
-    downstreamPageKeys: [],
+    downstreamPageKeys: ['finance-month-end-check'],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
@@ -1242,7 +1276,7 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     upstreamPageKeys: ['payables', 'receivables', 'inbound'],
     producerActions: ['create_finance_payment', 'create_finance_credit_note', 'create_finance_source_adjustment'],
     sourceTypes: ['FINANCE_FACT'],
-    downstreamPageKeys: [],
+    downstreamPageKeys: ['finance-month-end-check'],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
@@ -1251,18 +1285,21 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
       '收付款以真实往来方和币种核销；冲销和红冲保留原事实及反向审计，不替代总账或税控。',
   },
   'finance-month-end-check': {
-    pageRole: BUSINESS_PAGE_ROLES.READ_MODEL,
-    upstreamPageKeys: ['production-monthly-cost'],
-    producerActions: [],
+    pageRole: BUSINESS_PAGE_ROLES.FACT_OWNER,
+    upstreamPageKeys: ['receivables', 'payables', 'finance-payments', 'reconciliation', 'production-monthly-cost'],
+    producerActions: ['save_finance_month_review'],
     sourceTypes: [],
     downstreamPageKeys: [],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
     taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.NOT_APPLICABLE,
-    availabilityNote: '列出岗位核对与交接事项，沿现有权限打开来源页面。正式关账、折旧及申报由现有系统办理。',
+    availabilityNote: '按月查阅账款、收付款、对账和成本。往来核对、出纳交接与退回按版本留存。正式关账、折旧及申报由现有系统办理。',
   },
   payables: {
+    views: {
+      'source-adjustments': { upstreamPageKeys: ['inbound'] },
+    },
     pageRole: BUSINESS_PAGE_ROLES.FACT_PROCESSING,
     upstreamPageKeys: ['inbound', 'processing-contracts'],
     producerActions: [
@@ -1271,7 +1308,7 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
       'create_payable_from_outsourcing_order',
     ],
     sourceTypes: ['PURCHASE_RECEIPT', 'OUTSOURCING_FACT', 'OUTSOURCING_ORDER'],
-    downstreamPageKeys: ['reconciliation'],
+    downstreamPageKeys: ['reconciliation', 'finance-payments', 'finance-month-end-check'],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
@@ -1283,7 +1320,7 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     upstreamPageKeys: ['shipments'],
     producerActions: ['create_receivable_from_shipment'],
     sourceTypes: ['SHIPMENT'],
-    downstreamPageKeys: ['reconciliation'],
+    downstreamPageKeys: ['reconciliation', 'finance-payments', 'finance-month-end-check'],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,

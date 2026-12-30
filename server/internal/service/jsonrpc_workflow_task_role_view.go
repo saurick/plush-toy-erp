@@ -77,7 +77,7 @@ func parseWorkflowRoleTaskViewRequest(
 	pm map[string]any,
 	method string,
 ) (workflowRoleTaskViewRequest, *v1.JsonrpcResult) {
-	fields := []string{"view_key", "role_key", "limit", "cursor", "keyword", "sort_key", "status_key", "due", "source_type", "period", "date_from", "date_to", "module_key", "stage_key", "chain_key", "assignee", "calendar_month", "calendar_selection", "calendar_offset", "calendar_revision"}
+	fields := []string{"view_key", "role_key", "limit", "cursor", "keyword", "sort_key", "status_key", "due", "source_type", "period", "date_from", "date_to", "module_key", "stage_key", "chain_key", "assignee", "route_role", "calendar_month", "calendar_selection", "calendar_offset", "calendar_revision"}
 	if method == "list_role_tasks" {
 		fields = append(fields, "document_view", "document_anchor", "document_offset")
 	}
@@ -385,7 +385,7 @@ func (d *jsonrpcDispatcher) queryWorkflowRoleTaskView(
 
 func getWorkflowTaskDiscoveryFilter(pm map[string]any) (biz.WorkflowTaskDiscoveryFilter, *v1.JsonrpcResult) {
 	f := biz.WorkflowTaskDiscoveryFilter{}
-	for key, target := range map[string]*string{"module_key": &f.ModuleKey, "stage_key": &f.StageKey, "chain_key": &f.ChainKey, "assignee": &f.Assignee} {
+	for key, target := range map[string]*string{"module_key": &f.ModuleKey, "stage_key": &f.StageKey, "chain_key": &f.ChainKey, "assignee": &f.Assignee, "route_role": &f.RouteRole} {
 		value, res := getOptionalWorkflowTaskBoardString(pm, key, 64)
 		if res != nil {
 			return f, res

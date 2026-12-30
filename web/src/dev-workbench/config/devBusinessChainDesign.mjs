@@ -1,3 +1,4 @@
+import { PURCHASE_RECEIPT_STEPS } from '../../common/consts/purchaseReceiptSteps.mjs'
 import { DIAGRAM_NODE_TYPES, DIAGRAM_DOMAINS } from '../../common/components/diagram/diagramSemantics.mjs'
 import { groupBusinessChainOptions } from './devBusinessChainCatalog.mjs'
 import {
@@ -25,7 +26,7 @@ import {
   buildBusinessChainNodeEntries,
 } from './devBusinessChainNodeCatalog.mjs'
 import { parseBusinessChainMap } from './devBusinessChainMap.mjs'
-import { businessChainSourceEdgeKind } from './devBusinessChainReading.mjs'
+import { businessChainSourceEdgeKind, CHAIN_RELATION_LAYERS } from './devBusinessChainReading.mjs'
 
 export { CHAIN_DESIGN_NODE_SIZE } from './devBusinessChainDesignView.mjs'
 
@@ -50,6 +51,7 @@ const CHAIN_DOMAINS = {
 }
 // These are presentation distinctions within the existing layers, not new business objects.
 const NODE_DOMAINS = {
+  [PURCHASE_RECEIPT_STEPS.receive.result.key]: PURCHASE_RECEIPT_STEPS.receive.domain,
   effective_bom: 'engineering',
   material_request: 'engineering',
   generated_purchase_order: 'purchase',
@@ -561,6 +563,7 @@ export function parseBusinessChainDraft(raw, library) {
     draft.presentation &&
     (!['overview', 'mainline', 'all'].includes(draft.presentation.mode) ||
       (draft.presentation.layout !== undefined && !['flow', 'lanes'].includes(draft.presentation.layout)) ||
+      (draft.presentation.relationLayer !== undefined && !CHAIN_RELATION_LAYERS.some(({ value }) => value === draft.presentation.relationLayer)) ||
       (draft.presentation.direction !== undefined && !['LR', 'TB'].includes(draft.presentation.direction)))
   ) {
     throw new Error('Invalid exploration presentation')
@@ -581,6 +584,7 @@ export function parseBusinessChainDraft(raw, library) {
       ? {
           presentation: {
             mode: draft.presentation.mode,
+            ...(draft.presentation.relationLayer ? { relationLayer: draft.presentation.relationLayer } : {}),
             ...(draft.presentation.layout ? { layout: draft.presentation.layout } : {}),
             ...(draft.presentation.direction ? { direction: draft.presentation.direction } : {}),
           },

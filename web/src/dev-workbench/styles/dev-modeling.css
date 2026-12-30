@@ -43,25 +43,12 @@
 .erp-decision-section h3 { margin: 0; font-size: inherit; }
 .erp-decision-section p { margin: 5px 0; color: var(--erp-text-muted); }
 .erp-decision-section table {
-  width: 100%;
   margin-block-start: 6px;
-  border-collapse: collapse;
-  text-align: start;
-  overflow-wrap: anywhere;
 }
-.erp-decision-section :is(th, td) {
-  text-align: start;
-  vertical-align: top;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--erp-border);
-  line-height: 1.6;
-}
-.erp-decision-section thead { background: var(--erp-surface-bg-soft); }
-.erp-decision-section thead th { vertical-align: middle; }
-.erp-decision-section tbody th { font-weight: 500; }
 .erp-decision-section [data-output] { font-weight: 600; color: var(--erp-primary-strong); background: var(--erp-primary-soft); }
 @container rule-body (width < 680px) {
   .erp-decision-section thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .erp-decision-section tr { height: auto; --erp-table-column-shadow: none; }
   .erp-decision-section :is(table, tbody, tr, th) { display: block; }
   .erp-decision-section tbody th { background: var(--erp-surface-bg-soft); }
   .erp-decision-section td { display: grid; grid-template-columns: 7em minmax(0, 1fr); }
@@ -69,18 +56,8 @@
 }
 
 .erp-receipt-decision {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: start;
   margin-block: 12px;
 }
-.erp-receipt-decision :is(th, td) {
-  padding: 10px clamp(4px, 1vw, 16px);
-  text-align: start;
-  border-bottom: 1px solid var(--erp-border);
-}
-.erp-receipt-decision thead { background: var(--erp-surface-bg-soft); }
-.erp-receipt-decision tbody th { font-weight: 400; }
 .erp-receipt-decision tr[aria-current] {
   color: var(--erp-primary-strong);
   background: var(--erp-primary-soft);

@@ -177,3 +177,72 @@ func TestOperationalFactRepoFinancePaymentPostgresConcurrentOutstanding(t *testi
 		})
 	}
 }
+
+func TestOperationalFactRepoFinancePaymentPostgresConcurrentCreditReversal(t *testing.T) {
+	for _, sameKey := range []bool{true, false} {
+		t.Run(fmt.Sprintf("sameKey=%t", sameKey), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			data, client := openInventoryPostgresTestData(t)
+			fact := createPostedFinanceFactForCreditType(t, ctx, data, client, biz.FinanceFactReceivable)
+			key := "credit-" + postgresTestSuffix()
+			actor := client.AdminUser.Create().SetUsername(key).SetPasswordHash("test-password-hash").SaveX(ctx)
+			repo := NewOperationalFactRepo(data, log.NewStdLogger(io.Discard))
+			uc := biz.NewOperationalFactUsecase(repo)
+			credit, err := uc.CreateFinanceCreditNote(ctx, &biz.FinanceCreditNoteCreate{
+				CreditNoteNo: key, FinanceFactID: fact.ID, Amount: fact.Amount, Reason: "折让", IdempotencyKey: key,
+			}, actor.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			holder, err := repo.inv.beginInventoryDBTx(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rollbackInventoryDBTx(ctx, holder, repo.log)
+			if err := lockOperationalFactRow(ctx, holder, "finance_facts", fact.ID, biz.ErrBadParam); err != nil {
+				t.Fatal(err)
+			}
+			type outcome struct {
+				row *biz.FinanceCreditNote
+				err error
+			}
+			done := make(chan outcome, 2)
+			for i := range 2 {
+				go func() {
+					intent := key + "-reverse"
+					if !sameKey {
+						intent += fmt.Sprint(i)
+					}
+					row, err := uc.ReverseFinanceCreditNote(ctx, &biz.FinanceCreditNoteReverse{
+						CreditNoteID: credit.ID, CreditNoteNo: intent, Reason: "冲正", IdempotencyKey: intent,
+					}, actor.ID)
+					done <- outcome{row, err}
+				}()
+			}
+			waitInventoryPostgresBlocked(t, ctx, data.sqldb, inventoryPostgresTxPID(t, ctx, holder), 2)
+			if err := holder.sqlTx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			holder.sqlTx = nil
+			first, second := <-done, <-done
+			if first.err != nil {
+				first, second = second, first
+			}
+			if first.err != nil || first.row == nil {
+				t.Fatalf("no winning reversal: %v / %v", first.err, second.err)
+			}
+			if sameKey {
+				if second.err != nil || second.row == nil || second.row.ID != first.row.ID {
+					t.Fatalf("replay did not return the same reversal: %v", second.err)
+				}
+			} else if !errors.Is(second.err, biz.ErrIdempotencyConflict) {
+				t.Fatalf("competing intent: %v", second.err)
+			}
+			_, total, err := uc.ListFinanceCreditNotes(ctx, biz.FinanceCreditNoteFilter{FinanceFactID: fact.ID, Limit: 10})
+			if err != nil || total != 2 || client.FinanceFact.GetX(ctx, fact.ID).Status != biz.OperationalFactStatusPosted {
+				t.Fatalf("expected one reversal and reopened balance, total=%d err=%v", total, err)
+			}
+		})
+	}
+}

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { isFileServingAllowed } from 'vite'
+import { documentContract } from '../scripts/docs/document-contracts.mjs'
 import {
   DOCUMENT_INVENTORY_PATH,
   isWorkbenchDocumentPath,
@@ -176,6 +177,7 @@ export function createDevDocsMetadataPlugin() {
         title: ${JSON.stringify(title)},
         titleAliases: ${JSON.stringify(titleAliases)},
         bookmarks: ${JSON.stringify(bookmarks)},
+        contract: ${JSON.stringify(documentContract(document.path))},
         sync: ${JSON.stringify(sync)},
         loadSource: async () => {
           const response = await fetch(${sourceURL}${requestOptions});

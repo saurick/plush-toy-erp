@@ -10,12 +10,10 @@ func boolValueFromAny(value any) bool {
 	return ok && typed
 }
 
-func sortedUniqueStrings(values []string) []string {
-	if len(values) == 0 {
-		return []string{}
-	}
+// NormalizeConfigKeys 去空、去重并排序，空集合固定返回非 nil 切片。
+func NormalizeConfigKeys(values []string) []string {
 	seen := map[string]struct{}{}
-	out := []string{}
+	out := make([]string, 0, len(values))
 	for _, raw := range values {
 		value := strings.TrimSpace(raw)
 		if value == "" {
@@ -100,7 +98,7 @@ func anyListValue(value any) []any {
 func stringSliceFromAnyValue(value any) []string {
 	switch typed := value.(type) {
 	case []string:
-		return normalizeStringList(typed)
+		return NormalizeConfigKeys(typed)
 	case []any:
 		out := []string{}
 		for _, item := range typed {
@@ -108,7 +106,7 @@ func stringSliceFromAnyValue(value any) []string {
 				out = append(out, text)
 			}
 		}
-		return normalizeStringList(out)
+		return NormalizeConfigKeys(out)
 	default:
 		return []string{}
 	}
@@ -134,7 +132,7 @@ func stringSliceFromSnapshot(snapshot map[string]any, key string) []string {
 	}
 	switch typed := raw.(type) {
 	case []string:
-		return normalizeStringList(typed)
+		return NormalizeConfigKeys(typed)
 	case []any:
 		out := make([]string, 0, len(typed))
 		for _, value := range typed {
@@ -142,7 +140,7 @@ func stringSliceFromSnapshot(snapshot map[string]any, key string) []string {
 				out = append(out, text)
 			}
 		}
-		return normalizeStringList(out)
+		return NormalizeConfigKeys(out)
 	default:
 		return nil
 	}

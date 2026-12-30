@@ -4,6 +4,7 @@ import test from 'node:test'
 import { createElement as h } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
+import { resolveDevWorkspaceTool, devWorkspaceViewSearch } from './devWorkspaceTools.mjs'
 import * as routes from './devRoutes.mjs'
 import { DEV_PAGE_TITLE_BY_ROUTE } from './devRoutes.mjs'
 import { createDevLazyRoute, loadDevRouteModule } from './devRouteModules.mjs'
@@ -25,18 +26,32 @@ const devNavigationStyles = readFileSync(
   'utf8'
 )
 
+test('项目 Skill 旧书签仍选择默认主视图，各页签初次进入不串用查询', () => {
+  const path = routes.DEV_PROJECT_SKILLS_ROUTE
+  const { tool, view } = resolveDevWorkspaceTool(path)
+  for (const search of ['', '?q=git', '?topic=verify', '?skill=plush-test-governance', '?skill=a&topic=b&step=c&conditions=d&q=e']) {
+    assert.equal(resolveDevWorkspaceTool(path, search).primaryView, view)
+    for (const target of tool.views.slice(1)) {
+      assert.equal(devWorkspaceViewSearch(target, path, search), target.search)
+      assert.equal(resolveDevWorkspaceTool(path, `${target.search}&q=test`).primaryView, target)
+      assert.equal(devWorkspaceViewSearch(view, path, `${target.search}&q=test`), '')
+    }
+  }
+})
+
 test('dev route module registry covers every titled workbench route', () => {
   const lazyRouteRegistrations = [
     ...devRoutesSource.matchAll(
-      /createDevLazyRoute\(\s*(DEV_[A-Z_]+_ROUTE)\s*,/gu
+      /createDevLazyRoute\(\s*(DEV_[A-Z_]+_ROUTE),\s*\(\) => import\('[^']+'\)(?:,\s*(DEV_[A-Z_]+_ROUTE))?\s*\)/gu
     ),
-  ].map((match) => match[1])
-  const [, alias] = devRoutesSource.match(/createDevLazyRoute\(\s*DEV_TESTING_ROUTE,\s*\(\) => import\('\.\/pages\/DevTestingPage\.jsx'\),\s*(DEV_QUALITY_ROUTE)\s*\)/u)
-  lazyRouteRegistrations.push(alias)
+  ].flatMap(([, route, alias]) => alias ? [route, alias] : [route])
+  for (const path of ['product-engineering', 'development-resources']) {
+    assert.ok(devRoutesSource.includes(`path="${path}" element={<WorkspaceRedirect />}`))
+  }
 
-  assert.match(devRoutesSource, /<Route index element=\{<Navigate to=\{DEV_PRODUCT_ENGINEERING_ROUTE\} replace \/>\} \/>/u)
+  assert.match(devRoutesSource, /<Route index element=\{<Navigate to=\{DEV_FLOW_EXPLORER_ROUTE\} replace \/>\} \/>/u)
   assert.deepEqual(
-    [routes.DEV_HUB_ROUTE, ...lazyRouteRegistrations.map((key) => routes[key])].sort(),
+    [routes.DEV_HUB_ROUTE, routes.DEV_PRODUCT_ENGINEERING_ROUTE, routes.DEV_DEVELOPMENT_RESOURCES_ROUTE, ...lazyRouteRegistrations.map((key) => routes[key])].sort(),
     Object.keys(DEV_PAGE_TITLE_BY_ROUTE).sort()
   )
   assert.equal(
@@ -75,12 +90,8 @@ test('dev navigation shows the latest route intent while a lazy route is pending
     /const currentPathname = routePending[\s\S]*navigationIntent\.targetPathname[\s\S]*routedPathname/u
   )
   assert.match(devPageNavSource, /aria-busy=\{routePending \|\| undefined\}/u)
-  assert.equal(
-    devPageNavSource.match(
-      /onClick=\{\(event\) => selectTool\(event,/gu
-    )?.length,
-    2
-  )
+  assert.match(devPageNavSource, /onClick=\{\(event\) => selectTool\(event, \{ route: item\.route, search \}/u)
+  assert.match(devPageNavSource, /<div className="erp-dev-workspace-nav__area">\{areaTitle\}<\/div>/u)
   assert.match(
     devPageNavSource,
     /if \(isPlainRouteClick\(event\) && sameRoute && onViewChange\?\.\(view, active\)\) \{[\s\S]*?return[\s\S]*?workspace\.selectTool\(event,/u
@@ -148,18 +159,11 @@ test('browser Back clears a pending target while Forward projects its new target
 })
 
 test('dev navigation preloads routes on pointer and keyboard intent', () => {
-  assert.equal(
-    devPageNavSource.match(
-      /onPointerEnter=\{\(\) => preloadDevRoute\((?:item|area|view)\.route\)\}/gu
-    )?.length,
-    3
-  )
-  assert.equal(
-    devPageNavSource.match(
-      /onFocus=\{\(\) => preloadDevRoute\((?:item|area|view)\.route\)\}/gu
-    )?.length,
-    3
-  )
+  for (const entry of ['item', 'view']) {
+    for (const event of ['onPointerEnter', 'onFocus']) {
+      assert.ok(devPageNavSource.includes(`${event}={() => preloadDevRoute(${entry}.route)}`))
+    }
+  }
 })
 
 test('pending route hides stale content behind a target-specific loading surface', () => {

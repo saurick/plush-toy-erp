@@ -134,7 +134,9 @@ test('BusinessDataTable 把正式记录打开动作合并进页面 onRow', () =>
     /onOpenRecord(?:\?\.)?\(\s*record\s*,\s*event\s*\)/u
   )
   const tableSource = sliceBetween(businessListLayoutSource, 'export function BusinessDataTable(', 'export { ToolbarButton }')
-  assert.match(tableSource, /useBusinessTableRecordOpen\(\{ dataSource, rowKey, onRow, onOpenRecord \}\)/u)
+  assert.match(tableSource, /useBusinessTableRecordOpen\(\{ dataSource, rowKey, onRow, onOpenRecord, rowSelection \}\)/u)
+  assert.match(componentSource, /canSelectRadioRow\(rowSelection, record\)/u)
+  assert.match(componentSource, /rowSelection\.onChange\(\[key\], \[record\], \{ type: 'single' \}\)/u)
   assert.match(tableSource, /onRow=\{resolvedOnRow\}/u)
   assert.match(tableSource, /onClickCapture=\{captureRowClick\}/u)
 })
@@ -181,7 +183,7 @@ test('BusinessDataTable 双击打开前过滤表格内交互元素', () => {
   )
 })
 
-test('正式主表双击打开记录，操作日志与历史中心通过行查阅只读详情', () => {
+test('正式主表双击打开记录，操作审计日志与业务历史查询通过行查阅只读详情', () => {
   const pages = readBusinessDataTablePages()
   assert.deepEqual(
     pages.map(({ fileName }) => fileName),

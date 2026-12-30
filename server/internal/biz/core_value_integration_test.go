@@ -91,11 +91,11 @@ func TestNormalizeFactCreateTracksExplicitIntentTimes(t *testing.T) {
 		t.Fatalf("explicit operational fact time marker=%v time=%v, want %v", operationalExplicit.OccurredAtSpecified, operationalExplicit.OccurredAt, wantExplicit)
 	}
 
-	reservationBase := &StockReservationCreate{
-		ReservationNo: "RSV-TIME", ProductID: 1, WarehouseID: 2, UnitID: 3,
+	reservationBase := &StockReservationFromSalesOrderCreate{
+		ReservationNo: "RSV-TIME", SalesOrderID: 1, WarehouseID: 2, SalesOrderItemID: 3,
 		Quantity: decimal.NewFromInt(1), IdempotencyKey: "reservation-time",
 	}
-	reservationOmitted, err := normalizeStockReservationCreate(reservationBase)
+	reservationOmitted, err := normalizeStockReservationFromSalesOrderCreate(reservationBase)
 	if err != nil {
 		t.Fatalf("normalize omitted reservation time: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestNormalizeFactCreateTracksExplicitIntentTimes(t *testing.T) {
 		t.Fatalf("omitted reservation time marker=%v time=%v", reservationOmitted.ReservedAtSpecified, reservationOmitted.ReservedAt)
 	}
 	reservationBase.ReservedAt = explicit
-	reservationExplicit, err := normalizeStockReservationCreate(reservationBase)
+	reservationExplicit, err := normalizeStockReservationFromSalesOrderCreate(reservationBase)
 	if err != nil {
 		t.Fatalf("normalize explicit reservation time: %v", err)
 	}
@@ -299,24 +299,24 @@ func TestNormalizeOperationalFactInputsUseCoreValueGuards(t *testing.T) {
 		t.Fatalf("expected trailing-zero shipment quantity retained, got %#v err=%v", normalized, err)
 	}
 
-	reservation := &StockReservationCreate{
-		ReservationNo:  "RES-1",
-		ProductID:      1,
-		WarehouseID:    2,
-		UnitID:         3,
-		Quantity:       decimal.NewFromInt(4),
-		IdempotencyKey: "  RES:1:create  ",
-		ReservedAt:     time.Now(),
+	reservation := &StockReservationFromSalesOrderCreate{
+		ReservationNo:    "RES-1",
+		SalesOrderID:     1,
+		WarehouseID:      2,
+		SalesOrderItemID: 3,
+		Quantity:         decimal.NewFromInt(4),
+		IdempotencyKey:   "  RES:1:create  ",
+		ReservedAt:       time.Now(),
 	}
-	normalizedReservation, err := normalizeStockReservationCreate(reservation)
+	normalizedReservation, err := normalizeStockReservationFromSalesOrderCreate(reservation)
 	if err != nil {
-		t.Fatalf("normalizeStockReservationCreate() error = %v", err)
+		t.Fatalf("normalizeStockReservationFromSalesOrderCreate() error = %v", err)
 	}
 	if normalizedReservation.IdempotencyKey != "RES:1:create" {
 		t.Fatalf("expected reservation idempotency key trimmed, got %q", normalizedReservation.IdempotencyKey)
 	}
 	reservation.Quantity = decimal.Zero
-	if _, err := normalizeStockReservationCreate(reservation); !errors.Is(err, ErrBadParam) {
+	if _, err := normalizeStockReservationFromSalesOrderCreate(reservation); !errors.Is(err, ErrBadParam) {
 		t.Fatalf("expected zero reservation quantity rejected, got %v", err)
 	}
 

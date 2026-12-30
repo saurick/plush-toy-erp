@@ -2,7 +2,7 @@ import { PermissionCode } from '../../src/common/consts/permissions.generated.mj
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 
 export function createTaskFusedFlowScenarios({ assert, path, outputDir, customerRuntimeEffectiveSession }) {
-  return ['desktop', 'mobile'].flatMap((surface) => ['light', 'dark'].map((themeMode) => {
+  const scenarios = ['desktop', 'mobile'].flatMap((surface) => ['light', 'dark'].map((themeMode) => {
     const mobile = surface === 'mobile'
     const actions = Object.values(PermissionCode)
     const task = { id: 99001, version: 1, task_code: 'TASK-FUSED-001', task_name: '核对订单资料', task_group: 'material_check', owner_role_key: 'engineering', task_status_key: 'blocked', blocked_reason: '规格待核对', source_type: 'sales_order', source_id: 1, source_no: 'SO-FUSED-001', created_at: 1790085600, required_capability_key: 'workflow.task.complete', display_context: { available: true, source_no: 'SO-FUSED-001', items: [{ kind: 'product', name: '海盐企鹅', code: '27007#' }] } }
@@ -88,4 +88,68 @@ deviceScaleFactor: mobile ? 1 : 2,
       },
     }
   }))
+  const paging = scenarios.filter(({ themeMode }) => themeMode === 'light').map((base) => {
+    const mobile = base.path.startsWith('/m/')
+    const [first] = base.workflowTaskFixtures
+    const other = { ...first, id: first.id + 1, task_code: 'TASK-FUSED-002', task_name: '补齐订单信息', source_id: 2 }
+    const calls = []
+    return {
+      ...base,
+      name: mobile ? 'task-event-paging-mobile' : 'task-event-paging-desktop',
+      workflowTaskFixtures: [first, other],
+      beforeNavigate: async (page) => {
+        calls.length = 0
+        await page.route('**/rpc/workflow', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method !== 'list_task_events') return route.fallback()
+          const task = params.task_id === first.id ? first : other
+          const cursor = params.before_event_id || 0
+          calls.push([task.id, params.scope || 'task', cursor])
+          const ids = task === other ? [12] : cursor ? [7] : [9, 8]
+          const items = ids.map((number) => ({
+            id: number, task_id: task.id, task, event_type: 'status_changed',
+            task_version: number, created_at: task.created_at + number, from_status_key: 'ready',
+            to_status_key: 'blocked', reason: '核对记录第' + number + '条',
+          }))
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: { items, truncated: ids.length === 2 } } } })
+        })
+      },
+      verify: async (page) => {
+        if (mobile) await page.getByTestId('mobile-role-bottom-nav').getByRole('tab', { name: /^任务管理/u }).click()
+        const root = mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
+        const trail = root.getByTestId('workflow-task-event-trail')
+        const open = async (task, number) => {
+          await page.getByRole('button', { name: '查看' + task.task_name + '详情', exact: true }).click()
+          await trail.getByText('核对记录第' + number + '条', { exact: false }).waitFor({ timeout: 6000 })
+        }
+        const close = async () => {
+          if (mobile) await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
+          else await root.getByRole('button', { name: '返回列表', exact: true }).click()
+          await root.waitFor({ state: 'hidden', timeout: 5000 })
+        }
+        await open(first, 9)
+        for (const scope of ['只看本任务', '含关联任务']) {
+          await trail.getByText(scope, { exact: true }).click()
+          await trail.getByRole('button', { name: mobile ? /再显示/u : /加载更早记录/u }).click()
+          await trail.getByText('核对记录第7条', { exact: false }).waitFor({ timeout: 6000 })
+          assert.match(await trail.innerText(), /核对记录第9条/u)
+        }
+        await close()
+        await open(other, 12)
+        await close()
+        const before = calls.length
+        await open(first, 9)
+        await trail.getByText('含关联任务', { exact: true }).click()
+        const visible = await trail.innerText()
+        assert.match(visible, /核对记录第8条/u)
+        assert.doesNotMatch(visible, /核对记录第(?:7|12)条/u)
+        for (const scope of ['task', 'flow']) {
+          const cursors = (entries) => entries.filter(([id, s]) => id === first.id && s === scope).map(([, , n]) => n)
+          assert.ok(cursors(calls.slice(0, before)).includes(8))
+          assert.deepEqual(cursors(calls.slice(before)), [0])
+        }
+      },
+    }
+  })
+  return [...scenarios, ...paging]
 }

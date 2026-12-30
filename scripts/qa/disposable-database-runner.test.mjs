@@ -183,6 +183,7 @@ test("critical CLI keeps canonical evidence in the checkout when invoked from se
     "database-target.mjs",
     "database-inventory.mjs",
     "lib/repository-identity.mjs",
+    "lib/database-report.mjs",
   ]) {
     await copyFile(new URL(file, import.meta.url), path.join(root, "scripts/qa", file));
   }

@@ -24,9 +24,7 @@ func NewHTTPServer(
 	data *data.Data,
 	customerConfigUC *biz.CustomerConfigUsecase,
 	adminAuthUC *biz.AdminAuthUsecase,
-
-	// Data 配置提供 JWT secret 等运行时依赖。
-	dc *conf.Data,
+	adminManageUC *biz.AdminManageUsecase,
 ) *httpx.Server {
 	requestTimeout := time.Second
 	if c.Http != nil && c.Http.Timeout != nil {
@@ -66,7 +64,7 @@ func NewHTTPServer(
 
 	registerHealthRoutes(srv, logger, tp, data.SQLDB(), sharedTemplatePDFWarmupState)
 	registerRuntimeMetrics(srv, data.SQLDB(), sharedTemplatePDFRenderGate, sharedTemplatePDFWarmupState)
-	registerTemplatePDFHandler(srv, logger, tp, dc, customerConfigUC)
+	registerTemplatePDFHandler(srv, logger, adminManageUC, customerConfigUC)
 	registerStaticHandler(srv, logger, tp)
 
 	return srv

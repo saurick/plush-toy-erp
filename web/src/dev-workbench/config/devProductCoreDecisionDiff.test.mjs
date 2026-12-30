@@ -38,7 +38,7 @@ test('compares known snapshot fields against an absent historical field', () => 
 })
 
 test('matches attachment references by their full URL regardless of order', () => {
-  const flow = '/__dev/status-flows'
+  const flow = '/__dev/flow-explorer'
   const docs = '/__dev/docs'
   const original = 'https://example.org/old/record.pdf'
   const added = 'https://example.org/new/record.pdf'

@@ -1,9 +1,10 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Checkbox, Grid, Space, Tag, Typography } from 'antd'
 import { FileSearchOutlined } from '@ant-design/icons'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
-import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
+import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import SearchInput from '@/common/components/SearchInput'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
@@ -13,11 +14,12 @@ import { chainScenarioStepAuditLink } from '../config/devBusinessChainVerificati
 import { BUSINESS_CHAIN_GROUPS, BUSINESS_CHAIN_CHOICES, DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 import { buildTestingScenarioCoverage, scenarioCaseGraph } from '../config/devTestingOverview.mjs'
 import { describeDevBusinessChainStep } from '../config/devBusinessChainProjection.mjs'
-import { useWorkbenchPagination } from '@/dev-workbench/config/devPagination.mjs'
+import AppPagination from '@/common/components/pagination/AppPagination.jsx'
+import { EMBEDDED_ROWS, useWorkbenchPagination } from '@/dev-workbench/config/devPagination.mjs'
 import { DEV_TESTING_ROUTE } from '../config/devRoutes.mjs'
 import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import { DevReadingLink } from './DevReadingNavigation.jsx'
-import { WorkbenchReading, WorkbenchSection, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
+import { WorkbenchReading, WorkbenchSection, WorkbenchToolbar, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
 import { useMostRecentChainAudit } from './DevTestingOverview.jsx'
 import BusinessChainDesignPicker from './flow-state/BusinessChainDesignPicker.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
@@ -39,6 +41,13 @@ function NamedCases({ query, onSearch }) {
     rule,
     tests: rule.tests.filter(({ name }) => [name, rule.label].some((value) => value.toLocaleLowerCase().includes(term))),
   })).filter(({ tests }) => tests.length)
+  const [page, setPage] = useState(1)
+  const results = useRef(null)
+  useLayoutEffect(() => {
+    const body = results.current?.closest('.app-panel-body')
+    if (body) body.scrollTop = 0
+  }, [page])
+  const start = (page - 1) * EMBEDDED_ROWS.pageSize
   const count = groups.reduce((total, { tests }) => total + tests.length, 0)
   return (
     <WorkbenchSection flat title="具名用例" description={`${groups.length} 项规则 · ${count} 条用例关联`}>
@@ -50,20 +59,23 @@ function NamedCases({ query, onSearch }) {
         allowClear
       />
       {!count ? <Typography.Text type="secondary">未找到符合条件的具名用例</Typography.Text> : null}
-      {groups.map(({ rule, tests }) => (
-        <section className="erp-dev-case-group" key={rule.id + term}>
-          <h3>{rule.label} · {tests.length} 条</h3>
-          <ul>
-            {tests.map(({ name, gate, file }) => (
-              <li key={`${file}:${name}`}>
-                <code>{name}</code>
-                {BUSINESS_RULE_GATE_LABELS[gate]}
-              </li>
-            ))}
-          </ul>
-          <p>{rule.standard}</p>
-        </section>
-      ))}
+      <div ref={results}>
+        {groups.slice(start, start + EMBEDDED_ROWS.pageSize).map(({ rule, tests }) => (
+          <section className="erp-dev-case-group" key={rule.id + term}>
+            <h3>{rule.label} · {tests.length} 条</h3>
+            <ul>
+              {tests.map(({ name, gate, file }) => (
+                <li key={`${file}:${name}`}>
+                  <code>{name}</code>
+                  {BUSINESS_RULE_GATE_LABELS[gate]}
+                </li>
+              ))}
+            </ul>
+            <p>{rule.standard}</p>
+          </section>
+        ))}
+      </div>
+      <AppPagination {...EMBEDDED_ROWS} total={groups.length} current={page} onChange={setPage} />
     </WorkbenchSection>
   )
 }
@@ -79,7 +91,7 @@ function StepResult({ scenario, step, historical }) {
   if (!scenario.stepKeys.includes(step.key)) return <Typography.Text type="secondary">场景外</Typography.Text>
   const outcome = scenario.stepResults[step.key]
   if (outcome !== 'passed' && outcome !== 'failed') {
-    return <Typography.Text type="secondary">{scenario.status === 'loading' ? '核对中' : '未证明'}</Typography.Text>
+    return <Typography.Text type="secondary">{scenario.status === 'partial' || scenario.status === 'failed' ? '缺少步骤凭据' : scenario.statusLabel}</Typography.Text>
   }
   return (
     <Tag color={outcome === 'failed' ? 'error' : undefined}>
@@ -91,7 +103,7 @@ function StepResult({ scenario, step, historical }) {
 function StepTable({ steps, current, scenario, historical, onStep }) {
   return (
     <div className="erp-dev-tool-table-wrap">
-      <table className="erp-dev-testing-simple-table" data-table-lines="appearance" aria-label="验收环节明细">
+      <AppReadTable className="erp-dev-testing-simple-table" aria-label="验收环节明细">
         <colgroup><col /><col width="98" /><col /></colgroup>
         <thead>
           <tr><th scope="col">验收环节</th><th scope="col">当前场景</th><th scope="col">关联规则</th></tr>
@@ -109,7 +121,7 @@ function StepTable({ steps, current, scenario, historical, onStep }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </AppReadTable>
     </div>
   )
 }
@@ -122,10 +134,6 @@ function ScenarioPath({ chain, scenario, audit, step, view, update }) {
   const current = steps.find((item) => item.key === step) || graph.steps[0] || steps[0]
   const historical = audit?.freshness === 'historical'
   const onStep = (value) => update({ sourceStep: value }, true)
-  const changeView = (value) => update({
-    sourceView: value,
-    sourceStep: scenario.stepKeys.includes(step) ? step : '',
-  })
   const chosen = graph.edges.find((edge) => edge.key === current?.key)
   const inspect = (id) => {
     const node = graph.nodes.find((item) => item.id === id)
@@ -136,20 +144,6 @@ function ScenarioPath({ chain, scenario, audit, step, view, update }) {
   return (
     <div className="erp-dev-case-path">
       <div className="erp-dev-case-bar">
-        <Space wrap>
-          <Segmented
-            aria-label="链路用例视图"
-            hierarchy="secondary"
-            value={table ? 'steps' : 'graph'}
-            options={[{ value: 'graph', label: '流程图' }, { value: 'steps', label: '环节明细' }]}
-            onChange={(value) => changeView(value === 'graph' ? '' : value)}
-          />
-          {table && (
-            <Checkbox checked={all} onChange={(event) => changeView(event.target.checked ? 'all' : 'steps')}>
-              显示全链路（{chain.steps.length}）
-            </Checkbox>
-          )}
-        </Space>
         <Space wrap aria-live="polite">
           <Tag color={caseTones[scenario.status]}>
             {scenario.status === 'covered' && historical ? '历史覆盖' : scenario.statusLabel}
@@ -250,39 +244,59 @@ export default function DevTestingSourceCases({ navigation }) {
   const selectChain = (value) => {
     if (value !== chain.key) changeScope({ sourceChain: value, sourceScenario: '' })
   }
+  const step = params.get('sourceStep')
+  const all = view === 'all'
+  const table = all || view === 'steps'
+  const changeView = (value) => update({
+    sourceView: value,
+    sourceStep: scenario.stepKeys.includes(step) ? step : '',
+  })
   return (
     <WorkbenchSection
-      title={chain.label}
-      actions={audit ? (
-        <Space wrap>
-          <Tag>{historical ? '历史批次' : '批次与当前改动未绑定'}</Tag>
-          <DevTimestamp value={audit.report.generatedAt} />
-        </Space>
-      ) : <Typography.Text type="secondary">{batch?.message || '正在匹配实测记录'}</Typography.Text>}
-      tools={(
-        <ToolbarButton
-          icon={<FileSearchOutlined aria-hidden="true" />}
-          onClick={(event) => { focus.remember(event.currentTarget); update({ section: index }) }}
-        >
-          规则与用例
-        </ToolbarButton>
-      )}
+      aria-label={chain.label}
       controls={(
-        <>
+        <WorkbenchToolbar>
           {navigation}
-          <FilterChipGroup
-            aria-label="验收场景"
+          <FixedFilterPicker
+            label="验收场景"
             value={scenario.kind}
             options={scenarios.map(({ kind, label, total, failed, passed }) => ({
               value: kind,
+              selectedLabel: label,
               label,
               count: failed ? <Typography.Text type="danger">{failed} 失败</Typography.Text> : passed ? `${passed}/${total}` : total,
             }))}
             onChange={(kind) => changeScope({ sourceScenario: kind })}
           />
-        </>
+          <Space wrap>
+            <Segmented
+              aria-label="链路用例视图"
+              hierarchy="secondary"
+              value={table ? 'steps' : 'graph'}
+              options={[{ value: 'graph', label: '流程图' }, { value: 'steps', label: '环节明细' }]}
+              onChange={(value) => changeView(value === 'graph' ? '' : value)}
+            />
+            {table && (
+              <Checkbox checked={all} onChange={(event) => changeView(event.target.checked ? 'all' : 'steps')}>
+                显示全链路（{chain.steps.length}）
+              </Checkbox>
+            )}
+          </Space>
+          <ToolbarButton
+            icon={<FileSearchOutlined aria-hidden="true" />}
+            onClick={(event) => { focus.remember(event.currentTarget); update({ section: index }) }}
+          >
+            规则与用例
+          </ToolbarButton>
+        </WorkbenchToolbar>
       )}
     >
+      {audit ? (
+        <Space wrap>
+          <Tag>{historical ? '历史批次' : '批次与当前改动未绑定'}</Tag>
+          <DevTimestamp value={audit.report.generatedAt} />
+        </Space>
+      ) : <Typography.Text type="secondary">{batch?.message || '正在匹配实测记录'}</Typography.Text>}
       <WorkbenchReading
         label="业务链路"
         catalog={narrow ? (
@@ -303,7 +317,7 @@ export default function DevTestingSourceCases({ navigation }) {
           chain={chain}
           scenario={scenario}
           audit={audit}
-          step={params.get('sourceStep')}
+          step={step}
           view={view}
           update={update}
         />
@@ -326,7 +340,7 @@ export default function DevTestingSourceCases({ navigation }) {
           <WorkbenchSection flat title="业务规则与预期要求">
             <Table rowKey="id" size="small" dataSource={BUSINESS_RULES} columns={ruleColumns} scroll={{ x: 720 }} pagination={rulePagination} />
           </WorkbenchSection>
-        ) : <NamedCases query={query} onSearch={(value) => update({ caseQuery: value.slice(0, 120) }, true)} />}
+        ) : <NamedCases key={query} query={query} onSearch={(value) => update({ caseQuery: value.slice(0, 120) }, true)} />}
       </AppPanel>
     </WorkbenchSection>
   )

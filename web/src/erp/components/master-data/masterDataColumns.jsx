@@ -2,6 +2,7 @@ import React from 'react'
 import { Tag } from 'antd'
 import ProductIdentity from './ProductIdentity.jsx'
 import DeliveryInfoCell from '../business-list/DeliveryInfoCell.jsx'
+import { SUPPLIER_TYPE_LABELS } from '../../utils/masterDataLabels.mjs'
 import { materialStockCategoryLabel } from '../../utils/warehouseClassification.mjs'
 
 import { applyBusinessColumnSorters } from '../../utils/moduleTableColumns.mjs'
@@ -14,18 +15,7 @@ import { compareNumeric20Scale6Values } from '../../utils/numeric20Scale6.mjs'
 import { referenceLabel } from '../../utils/referenceSelectOptions.mjs'
 import { formatDeliverySnapshotCopy, formatDeliverySnapshotText } from '../../utils/sourcePartySnapshots.mjs'
 
-export const SUPPLIER_TYPE_OPTIONS = Object.freeze([
-  { label: '原辅料供应商', value: 'material' },
-  { label: '委外加工厂', value: 'outsourcing' },
-  { label: '服务供应商', value: 'service' },
-  { label: '供料及加工（兼营）', value: 'mixed' },
-])
-
-const SUPPLIER_TYPE_LABELS = Object.freeze(
-  Object.fromEntries(
-    SUPPLIER_TYPE_OPTIONS.map((item) => [item.value, item.label])
-  )
-)
+export { SUPPLIER_TYPE_OPTIONS } from '../../utils/masterDataLabels.mjs'
 
 const PRODUCTION_ROUTE_OPERATION_LABELS = Object.freeze({
   FABRIC_PROCESSING: '布料加工（首道）',

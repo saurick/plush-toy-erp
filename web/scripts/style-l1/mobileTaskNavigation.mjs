@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
 
+export async function returnFromMobileTaskAction(page) {
+  await page.getByTestId('mobile-task-action-screen').waitFor()
+  await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务详情', exact: true }).click()
+  await page.getByTestId('mobile-task-detail-screen').waitFor()
+}
+
 export async function openMobileTaskView(page, name, gesture = 'click') {
   const tasks = page.getByTestId('mobile-role-nav-tasks')
   if (await tasks.getAttribute('aria-selected') !== 'true') await tasks[gesture]()

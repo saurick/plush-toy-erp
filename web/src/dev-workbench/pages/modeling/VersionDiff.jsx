@@ -1,14 +1,24 @@
-import { useState, useMemo } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { Tag } from 'antd'
+import AppPanel from '@/common/components/layout/AppPanel.jsx'
+import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import { ToolbarButton as Button } from '@/common/components/ToolbarButton.jsx'
 import Picker from '@/common/components/select/FixedFilterPicker.jsx'
+import BusinessMapVersions from '../../components/flow-state/BusinessMapVersions.jsx'
+import { ProcessDefinitionCard } from '../../components/flow-state/RuntimeView.jsx'
 import { approvalGraph } from '../../config/devBpmn.mjs'
 import {
   WorkbenchToolbar as Toolbar,
   WorkbenchSurface as Surface,
+  useWorkbenchPanelFocus,
 } from '../../components/WorkbenchPattern.jsx'
+import FormulaRefBadge from '../../components/FormulaRefBadge.jsx'
 import { ModelChart } from './ModelChart.jsx'
-import { opts, options, TextRow } from './ModelParts.jsx'
+import { opts, TextRow } from './ModelParts.jsx'
+
+const processOptions = (items) => items.map(({ key, label, readingLabel }) => ({
+  value: key, label, selectedLabel: readingLabel,
+}))
 
 const comparisonKey = (d, key) => d.nodes.find((n) => n.key === key)
 // 仅从已登记边中识别由直接交接改为经另一节点交接的区段。其它分支保留在完整审批图。
@@ -136,105 +146,171 @@ export function compareDefinitions(base, current) {
   }
 }
 
-export default function VersionDiff({ definition, scopePicker, peers, scoped, choose }) {
+const views = [
+  { value: 'diff', label: '交接差异' },
+  { value: 'process', label: '完整流程' },
+  { value: 'versions', label: '登记版本' },
+  { value: 'settings', label: '候选配置' },
+]
+
+export default function VersionDiff({ definition, scopePicker, peers, scoped, choose, chain, view, setView }) {
+  const panel = useId()
+  const [step, setStep] = useState(null)
+  const viewport = useRef(null)
+  const compare = view === 'diff'
+  const byProcess = compare || view === 'process'
   const [current, setCurrent] = useState(null)
+  const [inspecting, inspect] = useState(false)
+  const focus = useWorkbenchPanelFocus()
+  const chart = useRef(null)
   const [mode, setMode] = useState('variants')
   const [target, setTarget] = useState(null)
   const choices = peers.filter((p) => p.key !== definition?.key)
   const base = choices.find((p) => p.key === target) || choices[0]
   const graph = useMemo(() => compareDefinitions(base, definition), [definition, base])
   const item = graph?.nodes.find((x) => x.key === current)
+  const closeDetail = () => {
+    inspect(false)
+    focus.close()
+  }
+  const selectNode = (id) => {
+    if (inspecting && id === current) {
+      closeDetail()
+      return
+    }
+    const trigger = chart.current?.querySelector(`[data-graph-node="${CSS.escape(id)}"]`)
+    if (trigger) focus.remember(trigger)
+    setCurrent(id)
+    inspect(true)
+  }
+  const tabs = (
+    <SlidingTabList
+      boxed
+      horizontalScroll
+      aria-label="版本查阅方式"
+      options={views.map((option) => ({ ...option, tabId: panel + option.value, panelId: panel }))}
+      value={view}
+      onChange={(next) => {
+        inspect(false)
+        setView(next)
+      }}
+    />
+  )
   return (
     <>
-      <Toolbar surface actions={<Tag color="gold">登记定义 · 未核对线上启用版本</Tag>}>
-        {definition && (
-          <Picker label="流程方案" options={options(scoped)} value={definition.key} onChange={choose} />
+      <Toolbar
+        surface
+        view={tabs}
+        className="erp-model-versions__toolbar"
+        tools={<FormulaRefBadge modelTopic="versions" label="版本规则" />}
+      >
+        {byProcess && definition && (
+          <Picker label="流程方案" options={processOptions(scoped)} value={definition.key} onChange={choose} />
         )}
         {scopePicker}
-        <Picker
-          label="对照范围"
-          value={mode}
-          options={opts([
-            ['variants', '同版变体'],
-            ['previous', '对比上一版'],
-            ['active', '对比启用版'],
-            ['choose', '自选对比'],
-          ])}
-          onChange={(mode) => {
-            setMode(mode)
-            setCurrent(null)
-          }}
-        />
+        {compare && definition && (
+          <Picker
+            label="对照范围"
+            value={mode}
+            options={opts([
+              ['variants', '同版变体'],
+              ['previous', '对比上一版'],
+              ['active', '对比启用版'],
+              ['choose', '自选对比'],
+            ])}
+            onChange={(next) => {
+              inspect(false)
+              setMode(next)
+              setCurrent(null)
+            }}
+          />
+        )}
+        {compare && mode === 'choose' && base && (
+          <>
+            <Picker
+              label="对比基准"
+              options={processOptions(choices)}
+              value={base.key}
+              onChange={(key) => {
+                inspect(false)
+                setTarget(key)
+                setCurrent(null)
+              }}
+            />
+            <Button onClick={() => choose(base.key)}>交换方案</Button>
+          </>
+        )}
       </Toolbar>
-      {definition && (
-        <Surface className="erp-model-stack" data-version-comparison="">
-          {mode === 'active' || mode === 'previous' ? (
-            <div className="erp-archive-note">
-              <strong>{mode === 'active' ? '尚未读取启用版本' : '当前目录没有可比的上一版本'}</strong>
-              <p>
-                {mode === 'active'
-                  ? '请按客户配置、激活修订及部署回执核对。在途实例沿用启动时冻结的版本。'
-                  : '同版本的不同变体没有新旧先后关系。切换同版变体可核对办理路径。'}
-              </p>
-              <div className="erp-model-row">
-                <Button onClick={() => setMode('variants')}>查看登记变体</Button>
-              </div>
-            </div>
-          ) : (
+      <Surface
+        id={panel}
+        role="tabpanel"
+        aria-labelledby={panel + view}
+        className="erp-model-stack"
+        data-version-comparison={compare ? '' : undefined}
+      >
+        <div className="erp-model-row">
+          <Tag color="gold">登记定义 · 未核对线上启用版本</Tag>
+          {compare && base && (mode === 'variants' || mode === 'choose') && (
             <>
-              {mode === 'choose' && base && (
-                <div className="erp-model-row">
-                  <Picker
-                    label="对比基准"
-                    options={options(choices)}
-                    value={base.key}
-                    onChange={(key) => {
-                      setTarget(key)
-                      setCurrent(null)
-                    }}
-                  />
-                  <Button onClick={() => choose(base.key)}>交换方案</Button>
-                </div>
-              )}
-              {base && (
-                <div className="erp-model-row">
-                  <Tag>{definition.processVersion}</Tag>
-                  <span>基准 · {base.label}</span>
-                  <span>对比 · {definition.label}</span>
-                </div>
-              )}
-              {graph ? (
-                <>
-                  <ModelChart
-                    graph={graph}
-                    active={current}
-                    select={(id) => setCurrent(id === current ? null : id)}
-                    kind="comparison"
-                  />
-                  <div className="erp-archive-note" aria-live="polite">
-                    {item ? (
-                      <>
-                        <strong>
-                          {item.label} · {item.sub}
-                        </strong>
-                        <TextRow title="基准方案">{item.before}</TextRow>
-                        <TextRow title="对比方案">{item.after}</TextRow>
-                      </>
-                    ) : (
-                      <p>点击分叉图中的节点核对两种办理路径。图中只展示变化区段，完整流程保留在下方。</p>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <p>
-                  {base ? '当前没有可单独绘制的交接分叉。' : '此流程没有其他同版变体。'}
-                  可在下方核对登记流程与节点权限。
-                </p>
-              )}
+              <Tag>{definition.processVersion}</Tag>
+              <span>基准 · {base.label}</span>
+              <span>对比 · {definition.label}</span>
             </>
           )}
-        </Surface>
-      )}
+        </div>
+        {!byProcess ? (
+          <BusinessMapVersions chainKey={chain} view={view} />
+        ) : !definition ? (
+          <p role="status">这条链路没有单独登记的子流程版本。</p>
+        ) : view === 'process' ? (
+          <ProcessDefinitionCard
+            definition={definition}
+            selectedNodeKey={step}
+            onSelectNode={setStep}
+            initialGraphViewport={viewport.current}
+            graphViewportRef={viewport}
+          />
+        ) : mode === 'active' || mode === 'previous' ? (
+          <div className="erp-archive-note">
+            <strong>{mode === 'active' ? '尚未读取启用版本' : '当前目录没有可比的上一版本'}</strong>
+            <p>
+              {mode === 'active'
+                ? '请按客户配置、激活修订及部署回执核对。在途实例沿用启动时冻结的版本。'
+                : '同版本的不同变体没有新旧先后关系。切换同版变体可核对办理路径。'}
+            </p>
+            <div className="erp-model-row">
+              <Button onClick={() => setMode('variants')}>查看登记变体</Button>
+            </div>
+          </div>
+        ) : graph ? (
+          <>
+            <div ref={chart}>
+              <ModelChart graph={graph} active={current} select={selectNode} kind="comparison" />
+            </div>
+            <AppPanel
+              open={inspecting && Boolean(item)}
+              title="交接差异详情"
+              width={420}
+              destroyOnHidden
+              afterOpenChange={focus.afterOpenChange}
+              onClose={closeDetail}
+            >
+              {item && (
+                <div className="erp-model-stack" aria-live="polite">
+                  <strong>{item.label} · {item.sub}</strong>
+                  <TextRow title="基准方案">{item.before}</TextRow>
+                  <TextRow title="对比方案">{item.after}</TextRow>
+                </div>
+              )}
+            </AppPanel>
+          </>
+        ) : (
+          <p>
+            {base ? '当前没有可单独绘制的交接分叉。' : '此流程没有其他同版变体。'}
+            切换到「完整流程」核对登记流程与节点权限。
+          </p>
+        )}
+      </Surface>
     </>
   )
 }

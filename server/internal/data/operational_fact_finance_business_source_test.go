@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -394,6 +395,20 @@ func runOutsourcingReturnPayable(t *testing.T, ctx context.Context, data *Data, 
 	}); !errors.Is(err, biz.ErrOutsourcingReturnQualityRejected) {
 		t.Fatalf("create payable from rejected outsourcing return error=%v", err)
 	}
+	review, err := biz.NewFinanceFactUsecase(&operationalFactRepo{data: data}).MonthReview(ctx, biz.MonthReviewQuery{Period: time.Now().In(time.FixedZone("CST", 28800)).Format("2006-01"), Item: biz.MonthSupply})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range review.Lines {
+		if strings.Contains(line.Title, rejectedReturn.FactNo) {
+			if !strings.Contains(line.Title, "拒收待处置") {
+				t.Fatalf("unexpected payable for rejected return: %+v", line)
+			}
+			return
+		}
+	}
+	t.Fatal("missing rejected outsourcing return")
+
 }
 
 func TestPurchaseReceiptPayableRejectsMissingOrMixedOrderSnapshot(t *testing.T) {

@@ -99,7 +99,7 @@ export default function OutsourcingReturnQualityInspectionModal({
           },
           {
             key: 'product_sku',
-            label: '产品 / 规格',
+            label: '产品与规格',
             children: (
               <ProductIdentity productId={fact?.subject_id} name="委外回货产品">
                 {outsourcingFactProductSKUText(fact)}

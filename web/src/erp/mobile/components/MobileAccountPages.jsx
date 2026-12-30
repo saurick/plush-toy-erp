@@ -93,7 +93,7 @@ function LoginRecord({ session }) {
 }
 
 export function MobileLoginDevices({ navigation, logins }) {
-  const { sessions, error, loading, refresh, saving, outcome } = logins
+  const { sessions, verified, error, loading, refresh, saving, outcome } = logins
   const confirm = async () => {
     if (navigation.busy.current) return
     navigation.busy.current = true
@@ -108,20 +108,18 @@ export function MobileLoginDevices({ navigation, logins }) {
   return (
     <>
       {outcome && <Alert type={outcome.warning ? 'warning' : 'success'} message={outcome.message} showIcon />}
-      {loading && <p role="status" className="mobile-account-note">正在读取登录设备…</p>}
+      {loading && <p role="status" className="mobile-account-note">{sessions ? '正在核对登录设备…' : '正在读取登录设备…'}</p>}
       {error && <Alert type="error" showIcon message={error} />}
-      {sessions && (
-        <>
-          <section className="mobile-mine-card mobile-account-details">
-            {sessions.map((session, i) => <LoginRecord session={session} key={i} />)}
-          </section>
-          <p className="mobile-account-note">按有效登录列出，同一设备可有多个登录。发现陌生登录时，建议退出其他登录并修改密码。</p>
-        </>
-      )}
+      {sessions && <p className="mobile-account-note">{!verified && '上次核对结果，'}{sessions.length} 个有效登录，同一设备可有多个登录。发现陌生登录时，建议退出其他登录并修改密码。</p>}
+      <Button block icon={<ReloadOutlined aria-hidden="true" />} aria-disabled={saving || loading} onClick={() => { if (!saving && !loading) refresh() }}>重新核对登录</Button>
       {sessions?.length > 1 && (
-        <Button block danger loading={saving} onClick={navigation.open('revoke')}>退出其他设备</Button>
+        <Button block danger disabled={!verified} loading={saving} onClick={navigation.open('revoke')}>退出其他设备</Button>
       )}
-      {!loading && <Button block icon={<ReloadOutlined aria-hidden="true" />} disabled={saving} onClick={refresh}>重新核对登录</Button>}
+      {sessions && (
+        <section className="mobile-mine-card mobile-account-details">
+          {sessions.map((session, i) => <LoginRecord session={session} key={i} />)}
+        </section>
+      )}
       {navigation.view === 'revoke' && (
         <BusinessModal
           open
@@ -131,7 +129,7 @@ export function MobileLoginDevices({ navigation, logins }) {
           confirmLoading={saving}
           okText="确认退出"
           onOk={confirm}
-          okButtonProps={{ danger: true, disabled: !(sessions?.length > 1) }}
+          okButtonProps={{ danger: true, disabled: !verified || !(sessions?.length > 1) }}
         >
           除本次登录外，此账号的其他有效登录都将退出，包括同一设备的其他浏览器。
         </BusinessModal>

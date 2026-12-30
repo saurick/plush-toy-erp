@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 type fakeDebugRepo struct {
@@ -313,5 +314,29 @@ func TestDebugUsecase_ClearBusinessDataRequiresExactConfirmationForDeletion(t *t
 	}
 	if result.DeletedTotal != 1 || result.DeletedCounts["workflow_tasks"] != 1 {
 		t.Fatalf("unexpected clear result %#v", result)
+	}
+}
+
+func TestDebugScenarioCheckpointsUseRegisteredListsAndRunQuery(t *testing.T) {
+	const runID = "RUN-CHECK01"
+	for key, scenario := range debugBusinessChainScenarios {
+		plan := scenario.buildPlan(runID, time.Now())
+		hasBoard := false
+		for _, checkpoint := range plan.NextCheckpoints {
+			switch checkpoint.Path {
+			case "/erp/task-board":
+				hasBoard = true
+			case "/erp/sales/project-orders/sales-orders", "/erp/purchase/accessories",
+				"/erp/business-dashboard", "/erp/business-dashboard?view=production", "/erp/finance/payables":
+			default:
+				t.Fatalf("%s: unexpected debug destination %q", key, checkpoint.Path)
+			}
+			if checkpoint.Query != runID {
+				t.Fatalf("%s: expected run query, got %q", key, checkpoint.Query)
+			}
+		}
+		if !hasBoard {
+			t.Fatalf("%s: missing task board checkpoint", key)
+		}
 	}
 }

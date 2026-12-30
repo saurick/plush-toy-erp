@@ -35,11 +35,7 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentQuantityLifecycleAndProtection(t
 	if err != nil {
 		t.Fatalf("create draft receipt failed: %v", err)
 	}
-	if _, err := uc.CreatePurchaseReceiptAdjustmentDraft(ctx, &biz.PurchaseReceiptAdjustmentCreate{
-		AdjustmentNo:      "PRA-DRAFT-BLOCK",
-		PurchaseReceiptID: draftReceipt.ID,
-		AdjustedAt:        time.Date(2026, 4, 26, 10, 0, 0, 0, time.UTC),
-	}); !errors.Is(err, biz.ErrBadParam) {
+	if _, err := uc.CreatePurchaseReceiptAdjustmentFromReceipt(ctx, &biz.PurchaseReceiptAdjustmentFromReceiptCreate{AdjustmentNo: "PRA-DRAFT-BLOCK", PurchaseReceiptID: draftReceipt.ID, AdjustedAt: time.Now(), IdempotencyKey: "draft-block", Items: []biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{{PurchaseReceiptItemID: 1, AdjustType: biz.PurchaseReceiptAdjustmentQuantityIncrease, Quantity: decimal.NewFromInt(1)}}}); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("expected non-posted receipt adjustment to be rejected, got %v", err)
 	}
 
@@ -48,44 +44,17 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentQuantityLifecycleAndProtection(t
 	if receiptItem.LotID == nil {
 		t.Fatalf("expected posted receipt lot_id")
 	}
-	adjustment, err := uc.CreatePurchaseReceiptAdjustmentDraft(ctx, &biz.PurchaseReceiptAdjustmentCreate{
-		AdjustmentNo:      "PRA-QTY-IN-001",
-		PurchaseReceiptID: postedReceipt.ID,
-		Reason:            stringPtr("多收补入"),
-		AdjustedAt:        time.Date(2026, 4, 26, 11, 0, 0, 0, time.UTC),
-	})
-	if err != nil {
-		t.Fatalf("create receipt adjustment draft failed: %v", err)
+	intent := biz.PurchaseReceiptAdjustmentFromReceiptCreate{AdjustmentNo: "PRA-QTY-IN-001", PurchaseReceiptID: postedReceipt.ID, AdjustedAt: time.Date(2026, 4, 26, 11, 0, 0, 0, time.UTC), IdempotencyKey: "PRA-QTY-IN-001",
+		Items: []biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{{PurchaseReceiptItemID: receiptItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityIncrease, Quantity: decimal.Zero}}}
+	if _, err := uc.CreatePurchaseReceiptAdjustmentFromReceipt(ctx, &intent); !errors.Is(err, biz.ErrBadParam) {
+		t.Fatalf("zero quantity: %v", err)
 	}
-	if adjustment.Status != biz.PurchaseReceiptAdjustmentStatusDraft {
-		t.Fatalf("expected draft adjustment, got %s", adjustment.Status)
+	intent.Items[0].Quantity = decimal.NewFromInt(10)
+	adjustment, err := uc.CreatePurchaseReceiptAdjustmentFromReceipt(ctx, &intent)
+	if err != nil || adjustment.Status != biz.PurchaseReceiptAdjustmentStatusDraft || len(adjustment.Items) != 1 {
+		t.Fatalf("aggregate draft: %v", err)
 	}
-	if _, err := uc.AddPurchaseReceiptAdjustmentItem(ctx, &biz.PurchaseReceiptAdjustmentItemCreate{
-		AdjustmentID:          adjustment.ID,
-		PurchaseReceiptItemID: receiptItem.ID,
-		AdjustType:            biz.PurchaseReceiptAdjustmentQuantityIncrease,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 receiptItem.LotID,
-		Quantity:              decimal.Zero,
-	}); !errors.Is(err, biz.ErrBadParam) {
-		t.Fatalf("expected quantity <= 0 adjustment item to be rejected, got %v", err)
-	}
-	item, err := uc.AddPurchaseReceiptAdjustmentItem(ctx, &biz.PurchaseReceiptAdjustmentItemCreate{
-		AdjustmentID:          adjustment.ID,
-		PurchaseReceiptItemID: receiptItem.ID,
-		AdjustType:            biz.PurchaseReceiptAdjustmentQuantityIncrease,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 receiptItem.LotID,
-		Quantity:              mustDecimal(t, "10"),
-		SourceLineNo:          stringPtr("1"),
-	})
-	if err != nil {
-		t.Fatalf("add receipt adjustment item failed: %v", err)
-	}
+	item := adjustment.Items[0]
 	if _, err := client.PurchaseReceiptAdjustment.Delete().Where(purchasereceiptadjustment.ID(adjustment.ID)).Exec(ctx); err == nil {
 		t.Fatalf("expected adjustment bulk delete to be rejected")
 	}
@@ -152,17 +121,16 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentQuantityLifecycleAndProtection(t
 		t.Fatalf("repeat post should keep one adjust-in txn, got %d", adjustCount)
 	}
 
-	if _, err := uc.AddPurchaseReceiptAdjustmentItem(ctx, &biz.PurchaseReceiptAdjustmentItemCreate{
-		AdjustmentID:          adjustment.ID,
-		PurchaseReceiptItemID: receiptItem.ID,
-		AdjustType:            biz.PurchaseReceiptAdjustmentQuantityIncrease,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 receiptItem.LotID,
-		Quantity:              mustDecimal(t, "1"),
-	}); !errors.Is(err, biz.ErrBadParam) {
-		t.Fatalf("posted adjustment must reject new item, got %v", err)
+	{
+		conflict := intent
+		conflict.Items = append([]biz.PurchaseReceiptAdjustmentFromReceiptItemCreate(nil), intent.Items...)
+		conflict.Items[0].Quantity = decimal.NewFromInt(1)
+		if _, err := uc.CreatePurchaseReceiptAdjustmentFromReceipt(ctx, &conflict); !errors.Is(err, biz.ErrIdempotencyConflict) {
+			t.Fatalf("changed frozen lines: %v", err)
+		}
+		if frozen, err := uc.GetPurchaseReceiptAdjustment(ctx, adjustment.ID); err != nil || len(frozen.Items) != 1 || frozen.Items[0].ID != item.ID {
+			t.Fatalf("frozen lines changed: %v", err)
+		}
 	}
 	if _, err := client.PurchaseReceiptAdjustment.UpdateOneID(adjustment.ID).SetStatus(biz.PurchaseReceiptAdjustmentStatusDraft).Save(ctx); err == nil {
 		t.Fatalf("expected posted adjustment status update to be rejected")
@@ -171,14 +139,7 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentQuantityLifecycleAndProtection(t
 		t.Fatalf("expected posted adjustment item quantity update to be rejected")
 	}
 
-	draftToCancel, err := uc.CreatePurchaseReceiptAdjustmentDraft(ctx, &biz.PurchaseReceiptAdjustmentCreate{
-		AdjustmentNo:      "PRA-DRAFT-CANCEL",
-		PurchaseReceiptID: postedReceipt.ID,
-		AdjustedAt:        time.Date(2026, 4, 26, 12, 0, 0, 0, time.UTC),
-	})
-	if err != nil {
-		t.Fatalf("create draft adjustment for cancel guard failed: %v", err)
-	}
+	draftToCancel := createPurchaseReceiptQuantityAdjustmentForTest(t, ctx, uc, fixtures, receiptItem, "PRA-DRAFT-CANCEL", biz.PurchaseReceiptAdjustmentQuantityIncrease, decimal.NewFromInt(1))
 	draftCancelled, err := uc.CancelPostedPurchaseReceiptAdjustment(ctx, draftToCancel.ID)
 	if err != nil || draftCancelled.Status != biz.PurchaseReceiptAdjustmentStatusCancelled || draftCancelled.PostedAt != nil {
 		t.Fatalf("cancel draft receipt adjustment = %#v, err=%v", draftCancelled, err)
@@ -243,17 +204,16 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentQuantityLifecycleAndProtection(t
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, adjustment.ID); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("cancelled adjustment must not be posted again, got %v", err)
 	}
-	if _, err := uc.AddPurchaseReceiptAdjustmentItem(ctx, &biz.PurchaseReceiptAdjustmentItemCreate{
-		AdjustmentID:          adjustment.ID,
-		PurchaseReceiptItemID: receiptItem.ID,
-		AdjustType:            biz.PurchaseReceiptAdjustmentQuantityIncrease,
-		MaterialID:            fixtures.materialID,
-		WarehouseID:           fixtures.warehouseID,
-		UnitID:                fixtures.unitID,
-		LotID:                 receiptItem.LotID,
-		Quantity:              mustDecimal(t, "1"),
-	}); !errors.Is(err, biz.ErrBadParam) {
-		t.Fatalf("cancelled adjustment must reject new item, got %v", err)
+	{
+		conflict := intent
+		conflict.Items = append([]biz.PurchaseReceiptAdjustmentFromReceiptItemCreate(nil), intent.Items...)
+		conflict.Items[0].Quantity = decimal.NewFromInt(1)
+		if _, err := uc.CreatePurchaseReceiptAdjustmentFromReceipt(ctx, &conflict); !errors.Is(err, biz.ErrIdempotencyConflict) {
+			t.Fatalf("changed frozen lines: %v", err)
+		}
+		if frozen, err := uc.GetPurchaseReceiptAdjustment(ctx, adjustment.ID); err != nil || len(frozen.Items) != 1 || frozen.Items[0].ID != item.ID {
+			t.Fatalf("frozen lines changed: %v", err)
+		}
 	}
 	if _, err := client.PurchaseReceiptAdjustment.UpdateOneID(adjustment.ID).SetAdjustedAt(time.Now()).Save(ctx); err == nil {
 		t.Fatalf("expected cancelled adjustment adjusted_at update to be rejected")
@@ -275,8 +235,9 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentEffectiveQuantityAndReturnLimit(
 
 	decreaseReceipt := createAndPostPurchaseReceipt(t, ctx, uc, "PRA-EFF-DEC-RECEIPT", fixtures, stringPtr("PRA-EFF-DEC-LOT"), mustDecimal(t, "100"))
 	decreaseItem := decreaseReceipt.Items[0]
-	decreaseAdj := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-EFF-DEC-30", decreaseReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, decreaseAdj.ID, decreaseItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, decreaseItem.LotID, mustDecimal(t, "30"), nil)
+	decreaseAdj := receiptAdjustment(t, uc, "PRA-EFF-DEC-30", decreaseReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: decreaseItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "30")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, decreaseAdj.ID); err != nil {
 		t.Fatalf("post quantity decrease 30 failed: %v", err)
 	}
@@ -298,29 +259,33 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentEffectiveQuantityAndReturnLimit(
 	if _, err := uc.PostPurchaseReturn(ctx, return80.ID); err != nil {
 		t.Fatalf("post return 80 before adjustment failed: %v", err)
 	}
-	decrease21 := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-EFF-DEC-21-BLOCK", returnLimitReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, decrease21.ID, returnLimitItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, returnLimitItem.LotID, mustDecimal(t, "21"), nil)
+	decrease21 := receiptAdjustment(t, uc, "PRA-EFF-DEC-21-BLOCK", returnLimitReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: returnLimitItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "21")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, decrease21.ID); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("expected decrease below returned quantity to be rejected, got %v", err)
 	}
-	decrease20 := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-EFF-DEC-20-OK", returnLimitReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, decrease20.ID, returnLimitItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, returnLimitItem.LotID, mustDecimal(t, "20"), nil)
+	decrease20 := receiptAdjustment(t, uc, "PRA-EFF-DEC-20-OK", returnLimitReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: returnLimitItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "20")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, decrease20.ID); err != nil {
 		t.Fatalf("post decrease to returned quantity failed: %v", err)
 	}
 
 	overDecreaseReceipt := createAndPostPurchaseReceipt(t, ctx, uc, "PRA-EFF-DEC-101-RECEIPT", fixtures, stringPtr("PRA-EFF-DEC-101-LOT"), mustDecimal(t, "100"))
 	overDecreaseItem := overDecreaseReceipt.Items[0]
-	overDecreaseAdj := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-EFF-DEC-101", overDecreaseReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, overDecreaseAdj.ID, overDecreaseItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, overDecreaseItem.LotID, mustDecimal(t, "101"), nil)
+	overDecreaseAdj := receiptAdjustment(t, uc, "PRA-EFF-DEC-101", overDecreaseReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: overDecreaseItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "101")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, overDecreaseAdj.ID); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("expected decrease below zero effective quantity to be rejected, got %v", err)
 	}
 
 	cancelDecreaseReceipt := createAndPostPurchaseReceipt(t, ctx, uc, "PRA-EFF-CANCEL-DEC-RECEIPT", fixtures, stringPtr("PRA-EFF-CANCEL-DEC-LOT"), mustDecimal(t, "100"))
 	cancelDecreaseItem := cancelDecreaseReceipt.Items[0]
-	cancelDecreaseAdj := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-EFF-CANCEL-DEC-20", cancelDecreaseReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, cancelDecreaseAdj.ID, cancelDecreaseItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, cancelDecreaseItem.LotID, mustDecimal(t, "20"), nil)
+	cancelDecreaseAdj := receiptAdjustment(t, uc, "PRA-EFF-CANCEL-DEC-20", cancelDecreaseReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: cancelDecreaseItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "20")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, cancelDecreaseAdj.ID); err != nil {
 		t.Fatalf("post decrease before cancellation restore failed: %v", err)
 	}
@@ -334,8 +299,9 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentEffectiveQuantityAndReturnLimit(
 
 	increaseReceipt := createAndPostPurchaseReceipt(t, ctx, uc, "PRA-EFF-INCREASE-RECEIPT", fixtures, stringPtr("PRA-EFF-INCREASE-LOT"), mustDecimal(t, "100"))
 	increaseItem := increaseReceipt.Items[0]
-	increaseAdj := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-EFF-INCREASE-10", increaseReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, increaseAdj.ID, increaseItem, biz.PurchaseReceiptAdjustmentQuantityIncrease, fixtures.warehouseID, increaseItem.LotID, mustDecimal(t, "10"), nil)
+	increaseAdj := receiptAdjustment(t, uc, "PRA-EFF-INCREASE-10", increaseReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: increaseItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityIncrease, Quantity: mustDecimal(t, "10")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, increaseAdj.ID); err != nil {
 		t.Fatalf("post quantity increase 10 failed: %v", err)
 	}
@@ -361,21 +327,24 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentEffectiveQuantityAndReturnLimit(
 	if _, err := uc.PostPurchaseReturn(ctx, return80BeforeNetDecrease.ID); err != nil {
 		t.Fatalf("post return 80 before net decrease failed: %v", err)
 	}
-	netIncreaseAdj := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-EFF-IN-DEC-INCREASE", increaseThenDecreaseReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, netIncreaseAdj.ID, increaseThenDecreaseItem, biz.PurchaseReceiptAdjustmentQuantityIncrease, fixtures.warehouseID, increaseThenDecreaseItem.LotID, mustDecimal(t, "10"), nil)
+	netIncreaseAdj := receiptAdjustment(t, uc, "PRA-EFF-IN-DEC-INCREASE", increaseThenDecreaseReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: increaseThenDecreaseItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityIncrease, Quantity: mustDecimal(t, "10")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, netIncreaseAdj.ID); err != nil {
 		t.Fatalf("post net increase before decrease failed: %v", err)
 	}
-	netDecreaseAdj := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-EFF-IN-DEC-DECREASE", increaseThenDecreaseReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, netDecreaseAdj.ID, increaseThenDecreaseItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, increaseThenDecreaseItem.LotID, mustDecimal(t, "30"), nil)
+	netDecreaseAdj := receiptAdjustment(t, uc, "PRA-EFF-IN-DEC-DECREASE", increaseThenDecreaseReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: increaseThenDecreaseItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "30")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, netDecreaseAdj.ID); err != nil {
 		t.Fatalf("post net decrease to returned quantity failed: %v", err)
 	}
 
 	cancelledAdjReceipt := createAndPostPurchaseReceipt(t, ctx, uc, "PRA-EFF-CANCELLED-RECEIPT", fixtures, stringPtr("PRA-EFF-CANCELLED-LOT"), mustDecimal(t, "100"))
 	cancelledAdjItem := cancelledAdjReceipt.Items[0]
-	cancelledAdj := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-EFF-CANCELLED-INCREASE", cancelledAdjReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, cancelledAdj.ID, cancelledAdjItem, biz.PurchaseReceiptAdjustmentQuantityIncrease, fixtures.warehouseID, cancelledAdjItem.LotID, mustDecimal(t, "20"), nil)
+	cancelledAdj := receiptAdjustment(t, uc, "PRA-EFF-CANCELLED-INCREASE", cancelledAdjReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: cancelledAdjItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityIncrease, Quantity: mustDecimal(t, "20")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, cancelledAdj.ID); err != nil {
 		t.Fatalf("post adjustment before cancellation failed: %v", err)
 	}
@@ -393,9 +362,9 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentEffectiveQuantityAndReturnLimit(
 
 	multiLineReceipt := createAndPostPurchaseReceipt(t, ctx, uc, "PRA-EFF-MULTI-RECEIPT", fixtures, stringPtr("PRA-EFF-MULTI-LOT"), mustDecimal(t, "100"))
 	multiLineItem := multiLineReceipt.Items[0]
-	multiLineAdj := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-EFF-MULTI-OVER", multiLineReceipt.ID)
+	multiLineAdj := historicalAdjustment(t, client, "PRA-EFF-MULTI-OVER", multiLineReceipt.ID)
 	for idx, quantity := range []string{"70", "31"} {
-		addPurchaseReceiptAdjustmentItem(t, ctx, uc, multiLineAdj.ID, multiLineItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, multiLineItem.LotID, mustDecimal(t, quantity), stringPtr(fmt.Sprintf("L%d", idx+1)))
+		historicalAdjustmentLine(t, client, multiLineAdj.ID, multiLineItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, multiLineItem.LotID, mustDecimal(t, quantity), stringPtr(fmt.Sprintf("L%d", idx+1)))
 	}
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, multiLineAdj.ID); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("expected same-adjustment multi-line effective over-decrease to be rejected, got %v", err)
@@ -403,8 +372,9 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentEffectiveQuantityAndReturnLimit(
 
 	returnEffectiveReceipt := createAndPostPurchaseReceipt(t, ctx, uc, "PRA-EFF-RETURN-LINK-RECEIPT", fixtures, stringPtr("PRA-EFF-RETURN-LINK-LOT"), mustDecimal(t, "100"))
 	returnEffectiveItem := returnEffectiveReceipt.Items[0]
-	returnEffectiveAdj := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-EFF-RETURN-LINK-DEC", returnEffectiveReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, returnEffectiveAdj.ID, returnEffectiveItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, returnEffectiveItem.LotID, mustDecimal(t, "30"), nil)
+	returnEffectiveAdj := receiptAdjustment(t, uc, "PRA-EFF-RETURN-LINK-DEC", returnEffectiveReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: returnEffectiveItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "30")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, returnEffectiveAdj.ID); err != nil {
 		t.Fatalf("post return-link decrease failed: %v", err)
 	}
@@ -427,22 +397,20 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentEffectiveQuantityAndReturnLimit(
 	if unlinkedExtraStock.Items[0].LotID == nil || *unlinkedExtraStock.Items[0].LotID == *unlinkedReturnItem.LotID {
 		t.Fatalf("same supplier lot snapshot must keep unlinked return stock isolated")
 	}
-	unlinkedReturn, err := uc.CreatePurchaseReturnDraft(ctx, &biz.PurchaseReturnCreate{
-		ReturnNo:     "PRA-EFF-UNLINKED-RETURN-120",
-		SupplierName: "采购供应商",
-		ReturnedAt:   time.Date(2026, 4, 26, 18, 0, 0, 0, time.UTC),
-	})
+	unlinkedReturn, err := client.PurchaseReturn.Create().SetStatus(biz.PurchaseReturnStatusDraft).
+		SetReturnNo("PRA-EFF-UNLINKED-RETURN-120").
+		SetSupplierName("采购供应商").
+		SetReturnedAt(time.Date(2026, 4, 26, 18, 0, 0, 0, time.UTC)).Save(ctx)
 	if err != nil {
 		t.Fatalf("create unlinked return failed: %v", err)
 	}
-	if _, err := uc.AddPurchaseReturnItem(ctx, &biz.PurchaseReturnItemCreate{
-		ReturnID:    unlinkedReturn.ID,
-		MaterialID:  fixtures.materialID,
-		WarehouseID: fixtures.warehouseID,
-		UnitID:      fixtures.unitID,
-		LotID:       unlinkedReturnItem.LotID,
-		Quantity:    mustDecimal(t, "100"),
-	}); err != nil {
+	if _, err := client.PurchaseReturnItem.Create().
+		SetReturnID(unlinkedReturn.ID).
+		SetMaterialID(fixtures.materialID).
+		SetWarehouseID(fixtures.warehouseID).
+		SetUnitID(fixtures.unitID).
+		SetNillableLotID(unlinkedReturnItem.LotID).
+		SetQuantity(mustDecimal(t, "100")).Save(ctx); err != nil {
 		t.Fatalf("add unlinked return item failed: %v", err)
 	}
 	if _, err := uc.PostPurchaseReturn(ctx, unlinkedReturn.ID); err != nil {
@@ -473,9 +441,10 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentLotAndWarehouseCorrections(t *te
 	}
 	newLot := createTestInventoryLot(t, ctx, uc, biz.InventorySubjectMaterial, fixtures.materialID, "PRA-CORR-NEW-LOT")
 
-	lotAdj := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-CORR-LOT", postedReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, lotAdj.ID, receiptItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, receiptItem.LotID, mustDecimal(t, "4"), stringPtr("LOT-G1"))
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, lotAdj.ID, receiptItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &newLot.ID, mustDecimal(t, "4"), stringPtr("LOT-G1"))
+	lotAdj := receiptAdjustment(t, uc, "PRA-CORR-LOT", postedReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: receiptItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentLotCorrectionOut, Quantity: mustDecimal(t, "4"), CorrectionGroup: stringPtr("LOT-G1")},
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: receiptItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentLotCorrectionIn, Quantity: mustDecimal(t, "4"), CorrectionGroup: stringPtr("LOT-G1"), LotID: &newLot.ID},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, lotAdj.ID); err != nil {
 		t.Fatalf("post lot correction failed: %v", err)
 	}
@@ -543,11 +512,11 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentLotAndWarehouseCorrections(t *te
 	}
 	multiGroupLotA := createTestInventoryLot(t, ctx, uc, biz.InventorySubjectMaterial, fixtures.materialID, "PRA-CORR-MULTI-NEW-A")
 	multiGroupLotB := createTestInventoryLot(t, ctx, uc, biz.InventorySubjectMaterial, fixtures.materialID, "PRA-CORR-MULTI-NEW-B")
-	multiGroupAdj := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-CORR-MULTI-GROUP", multiGroupReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, multiGroupAdj.ID, multiGroupItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, multiGroupItem.LotID, mustDecimal(t, "2"), stringPtr("MG-A"))
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, multiGroupAdj.ID, multiGroupItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &multiGroupLotA.ID, mustDecimal(t, "2"), stringPtr("MG-A"))
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, multiGroupAdj.ID, multiGroupItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, multiGroupItem.LotID, mustDecimal(t, "3"), stringPtr("MG-B"))
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, multiGroupAdj.ID, multiGroupItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &multiGroupLotB.ID, mustDecimal(t, "3"), stringPtr("MG-B"))
+	multiGroupAdj := historicalAdjustment(t, client, "PRA-CORR-MULTI-GROUP", multiGroupReceipt.ID)
+	historicalAdjustmentLine(t, client, multiGroupAdj.ID, multiGroupItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, multiGroupItem.LotID, mustDecimal(t, "2"), stringPtr("MG-A"))
+	historicalAdjustmentLine(t, client, multiGroupAdj.ID, multiGroupItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &multiGroupLotA.ID, mustDecimal(t, "2"), stringPtr("MG-A"))
+	historicalAdjustmentLine(t, client, multiGroupAdj.ID, multiGroupItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, multiGroupItem.LotID, mustDecimal(t, "3"), stringPtr("MG-B"))
+	historicalAdjustmentLine(t, client, multiGroupAdj.ID, multiGroupItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &multiGroupLotB.ID, mustDecimal(t, "3"), stringPtr("MG-B"))
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, multiGroupAdj.ID); err != nil {
 		t.Fatalf("post multiple correction groups failed: %v", err)
 	}
@@ -591,9 +560,10 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentLotAndWarehouseCorrections(t *te
 		t.Fatalf("expected warehouse correction receipt lot_id")
 	}
 	otherWarehouse := createTestWarehouse(t, ctx, client, "PRA-CORR-WH-TO")
-	warehouseAdj := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-CORR-WAREHOUSE", warehouseReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, warehouseAdj.ID, warehouseItem, biz.PurchaseReceiptAdjustmentWarehouseCorrectionOut, fixtures.warehouseID, warehouseItem.LotID, mustDecimal(t, "3"), stringPtr("WH-G1"))
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, warehouseAdj.ID, warehouseItem, biz.PurchaseReceiptAdjustmentWarehouseCorrectionIn, otherWarehouse.ID, warehouseItem.LotID, mustDecimal(t, "3"), stringPtr("WH-G1"))
+	warehouseAdj := receiptAdjustment(t, uc, "PRA-CORR-WAREHOUSE", warehouseReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: warehouseItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentWarehouseCorrectionOut, Quantity: mustDecimal(t, "3"), CorrectionGroup: stringPtr("WH-G1")},
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: warehouseItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentWarehouseCorrectionIn, Quantity: mustDecimal(t, "3"), CorrectionGroup: stringPtr("WH-G1"), WarehouseID: otherWarehouse.ID},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, warehouseAdj.ID); err != nil {
 		t.Fatalf("post warehouse correction failed: %v", err)
 	}
@@ -671,26 +641,26 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentCorrectionGuardsAndLotIsolation(
 	}
 	newLot := createTestInventoryLot(t, ctx, uc, biz.InventorySubjectMaterial, fixtures.materialID, "PRA-GUARD-NEW-LOT")
 
-	missingPair := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-GUARD-MISSING-LOT", postedReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, missingPair.ID, receiptItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, receiptItem.LotID, mustDecimal(t, "1"), stringPtr("MISSING"))
+	missingPair := historicalAdjustment(t, client, "PRA-GUARD-MISSING-LOT", postedReceipt.ID)
+	historicalAdjustmentLine(t, client, missingPair.ID, receiptItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, receiptItem.LotID, mustDecimal(t, "1"), stringPtr("MISSING"))
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, missingPair.ID); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("expected missing lot correction pair to be rejected, got %v", err)
 	}
-	missingLotOut := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-GUARD-MISSING-LOT-OUT", postedReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, missingLotOut.ID, receiptItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &newLot.ID, mustDecimal(t, "1"), stringPtr("MISSING-OUT"))
+	missingLotOut := historicalAdjustment(t, client, "PRA-GUARD-MISSING-LOT-OUT", postedReceipt.ID)
+	historicalAdjustmentLine(t, client, missingLotOut.ID, receiptItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &newLot.ID, mustDecimal(t, "1"), stringPtr("MISSING-OUT"))
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, missingLotOut.ID); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("expected lot correction missing OUT to be rejected, got %v", err)
 	}
 
-	quantityMismatch := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-GUARD-LOT-QTY-MISMATCH", postedReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, quantityMismatch.ID, receiptItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, receiptItem.LotID, mustDecimal(t, "2"), stringPtr("QTY-MISMATCH"))
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, quantityMismatch.ID, receiptItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &newLot.ID, mustDecimal(t, "3"), stringPtr("QTY-MISMATCH"))
+	quantityMismatch := historicalAdjustment(t, client, "PRA-GUARD-LOT-QTY-MISMATCH", postedReceipt.ID)
+	historicalAdjustmentLine(t, client, quantityMismatch.ID, receiptItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, receiptItem.LotID, mustDecimal(t, "2"), stringPtr("QTY-MISMATCH"))
+	historicalAdjustmentLine(t, client, quantityMismatch.ID, receiptItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &newLot.ID, mustDecimal(t, "3"), stringPtr("QTY-MISMATCH"))
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, quantityMismatch.ID); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("expected lot correction quantity mismatch to be rejected, got %v", err)
 	}
 
 	otherWarehouse := createTestWarehouse(t, ctx, client, "PRA-GUARD-WH-TO")
-	lotWarehouseMismatch := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-GUARD-LOT-WH-MISMATCH", postedReceipt.ID)
+	lotWarehouseMismatch := historicalAdjustment(t, client, "PRA-GUARD-LOT-WH-MISMATCH", postedReceipt.ID)
 	if _, err := client.PurchaseReceiptAdjustmentItem.Create().
 		SetAdjustmentID(lotWarehouseMismatch.ID).
 		SetPurchaseReceiptItemID(receiptItem.ID).
@@ -721,24 +691,24 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentCorrectionGuardsAndLotIsolation(
 		t.Fatalf("expected lot correction warehouse mismatch to be rejected, got %v", err)
 	}
 
-	warehouseMissingPair := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-GUARD-MISSING-WH", postedReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, warehouseMissingPair.ID, receiptItem, biz.PurchaseReceiptAdjustmentWarehouseCorrectionOut, fixtures.warehouseID, receiptItem.LotID, mustDecimal(t, "1"), stringPtr("WH-MISSING"))
+	warehouseMissingPair := historicalAdjustment(t, client, "PRA-GUARD-MISSING-WH", postedReceipt.ID)
+	historicalAdjustmentLine(t, client, warehouseMissingPair.ID, receiptItem, biz.PurchaseReceiptAdjustmentWarehouseCorrectionOut, fixtures.warehouseID, receiptItem.LotID, mustDecimal(t, "1"), stringPtr("WH-MISSING"))
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, warehouseMissingPair.ID); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("expected missing warehouse correction pair to be rejected, got %v", err)
 	}
-	warehouseMissingOut := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-GUARD-MISSING-WH-OUT", postedReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, warehouseMissingOut.ID, receiptItem, biz.PurchaseReceiptAdjustmentWarehouseCorrectionIn, otherWarehouse.ID, receiptItem.LotID, mustDecimal(t, "1"), stringPtr("WH-MISSING-OUT"))
+	warehouseMissingOut := historicalAdjustment(t, client, "PRA-GUARD-MISSING-WH-OUT", postedReceipt.ID)
+	historicalAdjustmentLine(t, client, warehouseMissingOut.ID, receiptItem, biz.PurchaseReceiptAdjustmentWarehouseCorrectionIn, otherWarehouse.ID, receiptItem.LotID, mustDecimal(t, "1"), stringPtr("WH-MISSING-OUT"))
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, warehouseMissingOut.ID); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("expected warehouse correction missing OUT to be rejected, got %v", err)
 	}
 
-	warehouseQuantityMismatch := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-GUARD-WH-QTY-MISMATCH", postedReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, warehouseQuantityMismatch.ID, receiptItem, biz.PurchaseReceiptAdjustmentWarehouseCorrectionOut, fixtures.warehouseID, receiptItem.LotID, mustDecimal(t, "2"), stringPtr("WH-QTY-MISMATCH"))
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, warehouseQuantityMismatch.ID, receiptItem, biz.PurchaseReceiptAdjustmentWarehouseCorrectionIn, otherWarehouse.ID, receiptItem.LotID, mustDecimal(t, "3"), stringPtr("WH-QTY-MISMATCH"))
+	warehouseQuantityMismatch := historicalAdjustment(t, client, "PRA-GUARD-WH-QTY-MISMATCH", postedReceipt.ID)
+	historicalAdjustmentLine(t, client, warehouseQuantityMismatch.ID, receiptItem, biz.PurchaseReceiptAdjustmentWarehouseCorrectionOut, fixtures.warehouseID, receiptItem.LotID, mustDecimal(t, "2"), stringPtr("WH-QTY-MISMATCH"))
+	historicalAdjustmentLine(t, client, warehouseQuantityMismatch.ID, receiptItem, biz.PurchaseReceiptAdjustmentWarehouseCorrectionIn, otherWarehouse.ID, receiptItem.LotID, mustDecimal(t, "3"), stringPtr("WH-QTY-MISMATCH"))
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, warehouseQuantityMismatch.ID); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("expected warehouse correction quantity mismatch to be rejected, got %v", err)
 	}
-	warehouseLotMismatch := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-GUARD-WH-LOT-MISMATCH", postedReceipt.ID)
+	warehouseLotMismatch := historicalAdjustment(t, client, "PRA-GUARD-WH-LOT-MISMATCH", postedReceipt.ID)
 	if _, err := client.PurchaseReceiptAdjustmentItem.Create().
 		SetAdjustmentID(warehouseLotMismatch.ID).
 		SetPurchaseReceiptItemID(receiptItem.ID).
@@ -769,9 +739,10 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentCorrectionGuardsAndLotIsolation(
 		t.Fatalf("expected warehouse correction lot mismatch to be rejected, got %v", err)
 	}
 
-	overdraw := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-GUARD-LOT-OVERDRAW", postedReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, overdraw.ID, receiptItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, receiptItem.LotID, mustDecimal(t, "11"), stringPtr("OVERDRAW"))
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, overdraw.ID, receiptItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &newLot.ID, mustDecimal(t, "11"), stringPtr("OVERDRAW"))
+	overdraw := receiptAdjustment(t, uc, "PRA-GUARD-LOT-OVERDRAW", postedReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: receiptItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentLotCorrectionOut, Quantity: mustDecimal(t, "11"), CorrectionGroup: stringPtr("OVERDRAW")},
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: receiptItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentLotCorrectionIn, Quantity: mustDecimal(t, "11"), CorrectionGroup: stringPtr("OVERDRAW"), LotID: &newLot.ID},
+	)
 	beforeTxnCount, err := client.InventoryTxn.Query().
 		Where(inventorytxn.SourceType(biz.PurchaseReceiptAdjustmentSourceType)).
 		Count(ctx)
@@ -814,8 +785,9 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentCorrectionGuardsAndLotIsolation(
 	}); err != nil {
 		t.Fatalf("consume non-lot stock before adjustment failed: %v", err)
 	}
-	nonLotDecrease := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-GUARD-NONLOT-DECREASE", nonLotReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, nonLotDecrease.ID, nonLotItem, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, nonLotItem.LotID, mustDecimal(t, "3"), nil)
+	nonLotDecrease := receiptAdjustment(t, uc, "PRA-GUARD-NONLOT-DECREASE", nonLotReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: nonLotItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "3")},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, nonLotDecrease.ID); !errors.Is(err, biz.ErrInventoryInsufficientStock) {
 		t.Fatalf("expected non-lot decrease to ignore lot stock, got %v", err)
 	}
@@ -851,8 +823,9 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentLotStatusGuard(t *testing.T) {
 				t.Fatalf("expected quantity status lot_id")
 			}
 			changeLotToStatus(t, ctx, uc, *item.LotID, status)
-			adjustment := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-STATUS-QTY-ADJ-"+status, receipt.ID)
-			addPurchaseReceiptAdjustmentItem(t, ctx, uc, adjustment.ID, item, biz.PurchaseReceiptAdjustmentQuantityDecrease, fixtures.warehouseID, item.LotID, mustDecimal(t, "1"), nil)
+			adjustment := receiptAdjustment(t, uc, "PRA-STATUS-QTY-ADJ-"+status, receipt.ID,
+				biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: item.ID, AdjustType: biz.PurchaseReceiptAdjustmentQuantityDecrease, Quantity: mustDecimal(t, "1")},
+			)
 			if _, err := uc.PostPurchaseReceiptAdjustment(ctx, adjustment.ID); !errors.Is(err, biz.ErrInventoryLotStatusBlocked) {
 				t.Fatalf("expected %s quantity decrease to be blocked by lot status, got %v", status, err)
 			}
@@ -878,9 +851,10 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentLotStatusGuard(t *testing.T) {
 	}
 	lotCorrectionNewLot := createTestInventoryLot(t, ctx, uc, biz.InventorySubjectMaterial, fixtures.materialID, "PRA-STATUS-LOT-CORR-NEW")
 	changeLotToStatus(t, ctx, uc, *lotCorrectionItem.LotID, biz.InventoryLotHold)
-	lotCorrection := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-STATUS-LOT-CORR", lotCorrectionReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, lotCorrection.ID, lotCorrectionItem, biz.PurchaseReceiptAdjustmentLotCorrectionOut, fixtures.warehouseID, lotCorrectionItem.LotID, mustDecimal(t, "2"), stringPtr("LOT-STATUS"))
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, lotCorrection.ID, lotCorrectionItem, biz.PurchaseReceiptAdjustmentLotCorrectionIn, fixtures.warehouseID, &lotCorrectionNewLot.ID, mustDecimal(t, "2"), stringPtr("LOT-STATUS"))
+	lotCorrection := receiptAdjustment(t, uc, "PRA-STATUS-LOT-CORR", lotCorrectionReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: lotCorrectionItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentLotCorrectionOut, Quantity: mustDecimal(t, "2"), CorrectionGroup: stringPtr("LOT-STATUS")},
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: lotCorrectionItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentLotCorrectionIn, Quantity: mustDecimal(t, "2"), CorrectionGroup: stringPtr("LOT-STATUS"), LotID: &lotCorrectionNewLot.ID},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, lotCorrection.ID); !errors.Is(err, biz.ErrInventoryLotStatusBlocked) {
 		t.Fatalf("expected HOLD lot correction OUT to be blocked, got %v", err)
 	}
@@ -913,9 +887,10 @@ func TestInventoryRepo_PurchaseReceiptAdjustmentLotStatusGuard(t *testing.T) {
 	}
 	otherWarehouse := createTestWarehouse(t, ctx, client, "PRA-STATUS-WH-CORR-TO")
 	changeLotToStatus(t, ctx, uc, *warehouseCorrectionItem.LotID, biz.InventoryLotRejected)
-	warehouseCorrection := createPurchaseReceiptAdjustmentDraft(t, ctx, uc, "PRA-STATUS-WH-CORR", warehouseCorrectionReceipt.ID)
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, warehouseCorrection.ID, warehouseCorrectionItem, biz.PurchaseReceiptAdjustmentWarehouseCorrectionOut, fixtures.warehouseID, warehouseCorrectionItem.LotID, mustDecimal(t, "2"), stringPtr("WH-STATUS"))
-	addPurchaseReceiptAdjustmentItem(t, ctx, uc, warehouseCorrection.ID, warehouseCorrectionItem, biz.PurchaseReceiptAdjustmentWarehouseCorrectionIn, otherWarehouse.ID, warehouseCorrectionItem.LotID, mustDecimal(t, "2"), stringPtr("WH-STATUS"))
+	warehouseCorrection := receiptAdjustment(t, uc, "PRA-STATUS-WH-CORR", warehouseCorrectionReceipt.ID,
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: warehouseCorrectionItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentWarehouseCorrectionOut, Quantity: mustDecimal(t, "2"), CorrectionGroup: stringPtr("WH-STATUS")},
+		biz.PurchaseReceiptAdjustmentFromReceiptItemCreate{PurchaseReceiptItemID: warehouseCorrectionItem.ID, AdjustType: biz.PurchaseReceiptAdjustmentWarehouseCorrectionIn, Quantity: mustDecimal(t, "2"), CorrectionGroup: stringPtr("WH-STATUS"), WarehouseID: otherWarehouse.ID},
+	)
 	if _, err := uc.PostPurchaseReceiptAdjustment(ctx, warehouseCorrection.ID); !errors.Is(err, biz.ErrInventoryLotStatusBlocked) {
 		t.Fatalf("expected REJECTED warehouse correction OUT to be blocked, got %v", err)
 	}

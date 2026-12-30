@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { WorkflowTaskDiscoveryCatalog as discovery } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
-import { connectionIndex } from '../../common/components/diagram/diagramConnections.mjs'
+import { bpmnPathTypes, connectionIndex, CONNECTIONS, CONNECTION_TONES } from '../../common/components/diagram/diagramConnections.mjs'
 import { straightRuns } from '../../common/components/diagram/diagramRouting.mjs'
 import { inspectDrawing } from '../../../scripts/style-l1/diagramGeometryChecks.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
@@ -10,10 +10,24 @@ import { taskExceptionGuide, taskFlowGroups, taskFlowLabel } from './devTaskFlow
 import { buildFulfillmentExceptionGraph } from './devFulfillmentExceptionGraph.mjs'
 import { selectFulfillmentException } from './devFulfillmentPresentation.mjs'
 import { buildFulfillmentSubflow } from './devFulfillmentSubflow.mjs'
-import { approvalGraph, bpmnGraph, handoffGraph, bpmnPathTypes } from './devBpmn.mjs'
+import { approvalGraph, bpmnGraph, handoffGraph } from './devBpmn.mjs'
 import { layoutBpmn } from './devBpmnLayout.mjs'
 
 const subflows = discovery.fulfillment_flow.filter((s) => s.subflow).map((s) => handoffGraph(buildFulfillmentSubflow(s), s.stage))
+
+test('BPMN 路径与拓扑共用分类和色义，箭头始终由顺序流决定', () => {
+  for (const [key, tone] of Object.entries({ condition: 'warning', exception: 'danger', return: 'success', handoff: 'success' })) {
+    assert.equal(bpmnPathTypes[key].name, CONNECTIONS[key].name)
+    assert.equal(bpmnPathTypes[key].color, CONNECTION_TONES[tone])
+    assert.equal(CONNECTIONS[key].tone, tone)
+    assert.equal(bpmnPathTypes[key].open, undefined)
+    assert.equal(bpmnPathTypes[key].dash, undefined)
+  }
+  assert.equal(bpmnPathTypes.otherwise.flowOrigin, 'default')
+  assert.equal(bpmnPathTypes.handoff.name, '业务移交')
+  assert.equal(bpmnPathTypes.return.name, '恢复与回接')
+  assert.equal(bpmnPathTypes.exception.name, '异常分支')
+})
 
 test('办理事项同名可区分，异常入口只引用可核对的责任节点和方案', () => {
   const labels = taskFlowGroups.flatMap((group) => group.options.map((item) => item.businessLabel))
@@ -69,6 +83,28 @@ function checkDrawing(layout, title) {
   })
   assert.deepEqual(inspectDrawing({ nodes, edges, labels: edges.filter((e) => e.label).length }), [], title)
 }
+
+test('跨岗单路沿端点顺序紧凑排列，换向仍保留完整文字，带条件时留出走线空间', () => {
+  const nodes = ['甲', '甲', '乙', '丙', '乙', '甲', '甲'].map((role, i) => ({
+    key: String(i), label: i === 2 ? '确认返工并建立补制批' : '复查齐套', role, kind: 'user',
+  }))
+  const edges = nodes.slice(1).map(({ key }, i) => ({ from: nodes[i].key, to: key }))
+  const graph = bpmnGraph({ nodes: nodes.toReversed(), initial: '0', edges: edges.toReversed() })
+  for (const vertical of [false, true]) {
+    const layout = layoutBpmn(graph, vertical)
+    const tasks = nodes.map((item) => layout.nodes.find((n) => n.key === item.key))
+    const axis = vertical ? 'y' : 'x'
+    assert.equal(tasks[1][axis], tasks[3][axis])
+    assert(tasks[4][axis] > tasks[3][axis])
+    assert.deepEqual(tasks.map((n) => n.lines.join('')), nodes.map((n) => n.label))
+    assert.deepEqual(layout.edges.map((e) => e.key), graph.edges.map((e) => e.key))
+    checkDrawing(layout, '单路交接')
+  }
+  const labelled = bpmnGraph({ nodes, initial: '0', edges: edges.map((e, i) => i === 1 ? { ...e, label: '确认后' } : e) })
+  const layout = layoutBpmn(labelled, true)
+  assert(layout.edges.find((e) => e.label).caption)
+  checkDrawing(layout, '条件交接')
+})
 
 test('异常总览从触发点经排他网关指向所有登记方案，横纵布局保留方案入口', () => {
   for (const guide of discovery.exception_guides.filter((item) => item.plans.length > 1)) {

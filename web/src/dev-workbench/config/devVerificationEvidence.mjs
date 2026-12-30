@@ -1,6 +1,8 @@
 import {
   createDevDeliveryClient,
   DEV_DELIVERY_TARGETS,
+  DELIVERY_ISSUE,
+  deliveryVersionsUnavailable,
 } from './devDelivery.mjs'
 
 const SHA = /^[0-9a-f]{40}$/u
@@ -94,6 +96,7 @@ export function buildDevVerificationEvidence({
     return {
       ...definition,
       current,
+      workspaceComparable: Boolean(repository && !repository.dirty),
       runtimeSha: runtime?.serverSha || '',
       runtime,
       publicEntry: target?.preflight?.remote?.publicEntry,
@@ -109,6 +112,8 @@ export function buildDevVerificationEvidence({
   return {
     repository,
     deliveryRead: Boolean(delivery),
+    issues: delivery?.issues || [],
+    versionsUnavailable: deliveryVersionsUnavailable(delivery),
     versions: delivery?.versions || [],
     readAt: delivery?.generatedAt,
     errors,
@@ -140,12 +145,14 @@ export async function readDevVerificationEvidence({
   const failedTargets = new Set()
   const operations = {}
   const errors = []
+  const targetErrors = {}
   const snapshot = () => ({
     ...buildDevVerificationEvidence({
       delivery,
       operations,
       errors: [...errors],
     }),
+    targetErrors: { ...targetErrors },
     pending: { targets: [...pendingTargets] },
     failed: { targets: [...failedTargets] },
   })
@@ -161,6 +168,10 @@ export async function readDevVerificationEvidence({
       await Promise.all(
         (summary.targets || []).map(async (target) => {
           try {
+            if (summary.issues?.some(({ code }) => code === DELIVERY_ISSUE.preflight(target.key))) {
+              failedTargets.add(target.key)
+              return
+            }
             const sha = target.preflight?.remote?.runtime?.serverSha
             if (!SHA.test(sha || '')) return
             // Each target resolves independently; a slow target cannot hide other receipts.
@@ -188,16 +199,14 @@ export async function readDevVerificationEvidence({
                 )
               } catch {
                 failedTargets.add(target.key)
-                errors.push(
-                  `${target.key} 的执行回执读取失败，实时运行状态不能替代执行证据。`
-                )
+                targetErrors[target.key] = `${target.key} 的执行回执读取失败，实时运行状态不能替代执行证据。`
+                errors.push(targetErrors[target.key])
               }
             }
           } catch {
             failedTargets.add(target.key)
-            errors.push(
-              `${target.key} 的交付历史读取失败，不能选择当前版本回执。`
-            )
+            targetErrors[target.key] = `${target.key} 的交付历史读取失败，不能选择当前版本回执。`
+            errors.push(targetErrors[target.key])
           } finally {
             pendingTargets.delete(target.key)
             publish()

@@ -465,11 +465,13 @@ func (d *jsonrpcDispatcher) handleAdmin(
 			"total": result.Total, "limit": result.Limit, "offset": result.Offset,
 		}), nil
 
+	case "record_list_export":
+		return id, d.recordListExport(ctx, pm), nil
 	case "audit_logs":
 		if res := d.RequireAdminRBACPermission(ctx, biz.PermissionSystemAuditRead); res != nil {
 			return id, res, nil
 		}
-		if res := rejectUnknownAdminParams(pm, "source", "event_type", "event_key", "actor_key", "target_type", "target_key", "keyword", "created_from", "created_to", "risk_level", "document_id", "limit", "offset"); res != nil {
+		if res := rejectUnknownAdminParams(pm, "focus", "source", "event_type", "event_key", "actor_key", "target_type", "target_key", "keyword", "created_from", "created_to", "risk_level", "document_id", "limit", "offset"); res != nil {
 			return id, res, nil
 		}
 		createdFrom, ok := getOptionalJSONRPCTime(pm, "created_from")
@@ -494,6 +496,7 @@ func (d *jsonrpcDispatcher) handleAdmin(
 		}
 		filter := biz.RuntimeAuditEventListFilter{
 			Access:      access,
+			Focus:       getString(pm, "focus"),
 			RiskLevel:   getString(pm, "risk_level"),
 			Source:      getString(pm, "source"),
 			EventType:   getString(pm, "event_type"),

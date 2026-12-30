@@ -1,12 +1,11 @@
 export const WORKFLOW_TASK_ACTION_STEPS = Object.freeze({
-  context: '任务信息',
   action: '任务办理',
-  confirm: '结果回执',
+  context: '任务资料',
+  related: '同单关联',
+  history: '处理记录',
 })
 
-export const MOBILE_STEP_KEYS = Object.freeze({ context: 'detail', action: 'process', confirm: 'result' })
-
-const WORKFLOW_TASK_ACTION_STEP_KEYS = Object.keys(WORKFLOW_TASK_ACTION_STEPS)
+export const MOBILE_STEP_KEYS = Object.freeze({ context: 'detail', action: 'process', related: 'related', history: 'history' })
 
 export const WORKFLOW_TASK_COLLABORATION_ACTIONS = Object.freeze({
   block: { label: '标记任务受阻', compact: '标记受阻', condition: '任务尚未结束，当前责任人有受阻操作权限时显示；点选原因即可标记，补充说明选填。' },
@@ -52,10 +51,6 @@ export function workflowTaskCollaborationModes(actions = []) {
   )
 }
 
-export function resolveWorkflowTaskActionInitialStep(actionMode = '') {
-  return String(actionMode || '').trim() ? 'action' : 'context'
-}
-
 export function isWorkflowTaskActionReady({
   actionMode = '',
   actionReason = '',
@@ -70,30 +65,6 @@ export function isWorkflowTaskActionReady({
   return Boolean(String(actionReason || '').trim())
 }
 
-// A receipt needs an actual handling outcome; viewing never grants mutation permission.
-export function getWorkflowTaskActionStepAvailability({ receiptOutcome = null } = {}) {
-  return { context: true, action: true, confirm: receiptOutcome !== null }
-}
-
-export function resolveWorkflowTaskActionStep({
-  requestedStep = 'context',
-  availability = {},
-  fallbackStep = 'context',
-} = {}) {
-  const normalizedRequestedStep = String(requestedStep || '').trim()
-  if (
-    WORKFLOW_TASK_ACTION_STEP_KEYS.includes(normalizedRequestedStep) &&
-    availability[normalizedRequestedStep]
-  ) {
-    return normalizedRequestedStep
-  }
-  if (
-    WORKFLOW_TASK_ACTION_STEP_KEYS.includes(fallbackStep) &&
-    availability[fallbackStep]
-  ) {
-    return fallbackStep
-  }
-  return (
-    WORKFLOW_TASK_ACTION_STEP_KEYS.find((key) => availability[key]) || 'context'
-  )
+export function getWorkflowTaskActionStepAvailability({ canHandle = false, canRelate = false } = {}) {
+  return { action: canHandle, context: true, related: canRelate, history: true }
 }

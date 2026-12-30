@@ -1,5 +1,6 @@
 import { Tag, Typography } from 'antd'
 import { CheckCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 
 const { Text } = Typography
 
@@ -26,7 +27,7 @@ export function MigrationRuntimePanel({
         aria-label="数据库迁移状态摘要"
       >
         <div className="erp-dev-tool-table-wrap">
-          <table aria-label="数据库迁移运行检查" className="erp-dev-tool-table" data-table-lines="appearance">
+          <AppReadTable aria-label="数据库迁移运行检查" className="erp-dev-tool-table">
             <thead>
               <tr>
                 <th scope="col">核对项</th>
@@ -91,7 +92,7 @@ export function MigrationRuntimePanel({
                 </td>
               </tr>
             </tbody>
-          </table>
+          </AppReadTable>
         </div>
       </section>
     </section>

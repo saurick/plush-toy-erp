@@ -16,16 +16,9 @@ func (uc *ProcessRuntimeUsecase) WakeProcessWaitEventNode(ctx context.Context, i
 	if err != nil {
 		return nil, err
 	}
-	instance, err := uc.repo.GetProcessInstance(ctx, normalized.ProcessInstanceID)
+	_, node, err := uc.loadProcessNode(ctx, normalized.ProcessInstanceID, normalized.ProcessNodeInstanceID)
 	if err != nil {
 		return nil, err
-	}
-	node, err := uc.repo.GetProcessNodeInstance(ctx, normalized.ProcessNodeInstanceID)
-	if err != nil {
-		return nil, err
-	}
-	if node.ProcessInstanceID != instance.ID {
-		return nil, ErrBadParam
 	}
 	if node.NodeType != ProcessNodeTypeWaitEvent {
 		return nil, ErrBadParam
@@ -160,6 +153,21 @@ func (uc *ProcessRuntimeUsecase) blockActiveProcessNodeInstance(ctx context.Cont
 		return nil, err
 	}
 	return blockedNode, nil
+}
+
+func (uc *ProcessRuntimeUsecase) loadProcessNode(ctx context.Context, instanceID, nodeID int) (*ProcessInstance, *ProcessNodeInstance, error) {
+	instance, err := uc.repo.GetProcessInstance(ctx, instanceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	node, err := uc.repo.GetProcessNodeInstance(ctx, nodeID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if node.ProcessInstanceID != instance.ID {
+		return nil, nil, ErrBadParam
+	}
+	return instance, node, nil
 }
 
 func (uc *ProcessRuntimeUsecase) getActiveProcessNodeForMutation(ctx context.Context, processInstanceID int, processNodeInstanceID int, expectedVersion int) (*ProcessInstance, *ProcessNodeInstance, error) {

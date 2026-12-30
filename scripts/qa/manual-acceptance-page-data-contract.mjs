@@ -95,6 +95,7 @@ const PROBE_GENERATOR_STAGE = Object.freeze({
   "purchase-orders": "source",
   "outsourcing-orders": "source",
   "production-orders": "facts",
+  "production-cost-reviews": "facts",
   "quality-inspections": "facts",
   "purchase-receipts": "facts",
   "purchase-returns": "facts",
@@ -266,6 +267,14 @@ function targetEvidence(item) {
       browserRequired: true,
       reason:
         "进度看板按源单与当前批次核对；页面全范围数量、可见订单标识与原单跳转须与进度查询一致。",
+    };
+  }
+  if (item.key === "production-orders") {
+    return {
+      probeIds: ["production-orders", "production-cost-reviews"],
+      actualProbeId: "production-orders",
+      browserRequired: true,
+      reason: "生产岗位核对工单数量，财务另按下达月份核对同批工单的历史版本、委外费用、在制与差额。",
     };
   }
   if (item.key === "production-exceptions") {

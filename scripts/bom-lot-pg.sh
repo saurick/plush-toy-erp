@@ -37,8 +37,10 @@ echo "bom-lot target dsn=${BOM_LOT_PG_DB_SAFE_URL}"
 
 case "$cmd" in
 createdb)
-  psql "$BOM_LOT_PG_ADMIN_DB_URL" -v ON_ERROR_STOP=1 -tc "SELECT 1 FROM pg_database WHERE datname = '${BOM_LOT_PG_DB_NAME}'" | grep -q 1 ||
+  database_exists="$(psql "$BOM_LOT_PG_ADMIN_DB_URL" -v ON_ERROR_STOP=1 -Atc "SELECT 1 FROM pg_database WHERE datname = '${BOM_LOT_PG_DB_NAME}'")"
+  if [[ -z "$database_exists" ]]; then
     psql "$BOM_LOT_PG_ADMIN_DB_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"${BOM_LOT_PG_DB_NAME}\""
+  fi
   ;;
 status)
   atlas migrate status --dir "file://internal/data/model/migrate" --url "$BOM_LOT_PG_DB_URL"

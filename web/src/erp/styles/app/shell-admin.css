@@ -404,13 +404,6 @@
   display: grid;
 }
 
-.erp-print-center-heading-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .erp-admin-page-head {
   display: flex;
   align-items: flex-start;

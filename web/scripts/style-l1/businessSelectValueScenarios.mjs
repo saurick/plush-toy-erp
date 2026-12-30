@@ -443,6 +443,7 @@ export function createBusinessSelectValueScenarios(deps) {
           const material = selectField(table, 'material_id')
           const cell = material.locator('xpath=ancestor::td[1]')
           const assertNameOnly = async (name) => {
+            await waitForFiniteAnimations(page)
             assert.equal(await material.locator('.app-select__reference-name').innerText(), name, 'BOM 选择后保留完整物料名称')
             assert.equal(await material.locator('.ant-select-selection-item').innerText(), name, 'BOM 选中标签只显示名称')
             assert.equal(await cell.locator('.app-select__reference-code').count(), 0, 'BOM 名称列不另显编码')

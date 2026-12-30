@@ -52,17 +52,6 @@
 .erp-dev-finance__table {
   overflow-x: auto;
 }
-.erp-dev-finance__table table {
-  width: 100%;
-  border-collapse: collapse;
-}
-.erp-dev-finance__table th,
-.erp-dev-finance__table td {
-  padding: 12px 16px;
-  text-align: left;
-  border-bottom: 1px solid var(--erp-border);
-  vertical-align: top;
-}
 .erp-dev-finance__table th {
   white-space: nowrap;
 }
@@ -123,15 +112,6 @@
   min-width: 0;
   margin-top: 12px;
 }
-[data-flow-print-current] .erp-dev-finance__print-lane {
-  break-inside: avoid;
-}
-[data-flow-print-current] .erp-dev-finance__scenario-controls,
-[data-flow-print-current] .erp-dev-finance__tabs,
-[data-flow-print-current] .erp-dev-finance__detail {
-  display: none;
-}
-
 .erp-dev-finance__node-note {
   display: flex;
   flex-wrap: wrap;
@@ -155,11 +135,6 @@
   display: flex;
   align-items: center;
   gap: 4px;
-}
-@media print {
-  .erp-dev-finance__node-note {
-    display: none;
-  }
 }
 .erp-dev-finance__detail .erp-dev-finance__table td {
   overflow-wrap: anywhere;

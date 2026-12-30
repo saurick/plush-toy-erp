@@ -4,7 +4,6 @@ import {
   cashPaymentReferences,
   wipExceptionReferences,
 } from "./test-fixtures/manual-acceptance-state-samples.mjs";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { exceptionChainFixture } from "./test-fixtures/manual-acceptance-exception-chains.mjs";
 
@@ -17,6 +16,7 @@ import { evaluateManualAcceptanceOutsourcingInventoryCoverage } from "./manual-a
 import { inspectFinanceFieldContract } from "./manual-acceptance-finance-field-contract.mjs";
 import {
   buildManualAcceptanceReadinessPlan,
+  dailyTaskExpectation,
   evaluateBusinessDashboardProjection,
   evaluateManualAcceptanceDataset,
   MANUAL_ACCEPTANCE_ACCOUNT_STATE_EXPECTATIONS,
@@ -55,21 +55,10 @@ import {
   SCENARIO_DEMO_TARGET,
   manualAcceptanceTargetConfirmation,
 } from "./manual-acceptance-target-policy.mjs";
+import { runtimeIdentityResponse } from "./test-fixtures/runtime-identity.mjs";
 
 const LOCAL_BACKEND_URL = "http://127.0.0.1:8310";
 const LOCAL_DATABASE_NAME = "plush_erp_acceptance_local_fixture_dev";
-
-test("readiness imports the shared page-data contract exactly once", async () => {
-  const source = await readFile(
-    new URL("./manual-acceptance-readiness.mjs", import.meta.url),
-    "utf8",
-  );
-  assert.equal(
-    source.match(/from "\.\/manual-acceptance-page-data-contract\.mjs";/gu)
-      ?.length,
-    1,
-  );
-});
 
 function localTargetConfirmation() {
   return manualAcceptanceTargetConfirmation({
@@ -565,6 +554,22 @@ function factReferenceRecords(countOverrides = {}) {
   return records;
 }
 
+function reviewSamples(records) {
+  return records.productionOrders.filter((item) => ["RELEASED", "CLOSED"].includes(item.status)).slice(0, 6)
+    .map((order, index) => ({
+      cursor: 500 + index, period: "2026-12", production_order_id: order.id, order_no: order.orderNo,
+      revision: 1, closing: index === 5 ? "16" : "0", outsourced: "12", variance: "3", problems: index === 3 ? 1 : 0,
+    }));
+}
+
+test("daily readiness uses the verified counts by role, including the variable boss board", () => {
+  const daily = { dailyTaskBoard: {}, summary: { byRole: { boss: 23, sales: 30 } } };
+  const sales = { catalogGroup: "mobileRolePages", key: "sales" };
+  assert.deepEqual(dailyTaskExpectation(sales, daily), { expectedMinimum: 30, expectedUnit: "岗位任务" });
+  assert.equal(dailyTaskExpectation({ key: "task-board" }, daily).expectedMinimum, 23);
+  assert.deepEqual(dailyTaskExpectation(sales, {}), {});
+});
+
 function factReport({ referenceCounts = {}, ...overrides } = {}) {
   const target = overrides.target || "local-dev";
   const backendURL = overrides.backendURL || LOCAL_BACKEND_URL;
@@ -607,6 +612,7 @@ function factReport({ referenceCounts = {}, ...overrides } = {}) {
     financeFieldContract,
     referenceRecords,
     exceptionChains: exceptionChainFixture(),
+    businessSamples: { costReviews: reviewSamples(referenceRecords) },
     ...overrides,
   };
 }
@@ -1096,18 +1102,7 @@ function createReadinessFetch(runtimeOptions = {}) {
         redirect: requestOptions.redirect,
         authorization: requestOptions.headers.Authorization,
       });
-      return {
-        ok: true,
-        status: 200,
-        redirected: false,
-        headers: {
-          get: (name) =>
-            name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-        },
-        async text() {
-          return "runtime identity matched";
-        },
-      };
+      return runtimeIdentityResponse();
     }
     const body = JSON.parse(requestOptions.body);
     calls.push({
@@ -1215,6 +1210,13 @@ function createReadinessFetch(runtimeOptions = {}) {
         events: records(30, "source", ["AUTH", "BUSINESS"]),
         total: 30,
       });
+    }
+    if (body.method === "list_production_cost_reviews") {
+      const reviews = reviewSamples(factRefs).filter((row) => row.production_order_id === body.params.production_order_id &&
+        row.period === body.params.period).map((row) => ({
+          ...row, input: { closing: row.closing }, problems: Array(row.problems).fill("待核"),
+        }));
+      return okResponse({ reviews: runtimeOptions.missingCosts ? [] : reviews });
     }
     if (body.method === "list_progress") {
       return okResponse(currentBatchProgressData());
@@ -1625,7 +1627,7 @@ test("default plan covers all 50 targets and never connects to a backend", async
     "production",
   ]);
   assert.equal(productionOrders.expectedMinimum, 45);
-  assert.deepEqual(productionOrders.probeIds, ["production-orders"]);
+  assert.deepEqual(productionOrders.probeIds, ["production-orders", "production-cost-reviews"]);
   assert.equal(productionOrders.quantityNotProven, undefined);
   const businessDashboard = result.plan.targets.find(
     (item) => item.id === "desktopPages:business-dashboard",
@@ -2312,6 +2314,19 @@ test("finance detail verification rejects missing, foreign, and changed records"
   }
 });
 
+test("missing finance review history blocks readiness despite matching production orders", async () => {
+  const facts = factReport();
+  const plan = buildManualAcceptanceReadinessPlan({ sourceReport: sourceReport(), factReport: facts, taskReport: taskReport() });
+  const { fetchImpl } = createReadinessFetch({ missingCosts: true });
+  const result = await verifyManualAcceptanceReadiness(plan, localVerificationOptions({
+    password: "local-demo-password", adminPassword: "local-admin-password", fetchImpl,
+  }));
+  assert.equal(result.summary.queryChecksPassed, false);
+  assert.equal(result.targets.find((target) => target.id === "desktopPages:production-orders").dataStatus, "fail");
+  facts.businessSamples.costReviews[0].production_order_id = 999999;
+  assert.throws(() => buildManualAcceptanceReadinessPlan({ factReport: facts }), /不属于本批/u);
+});
+
 test("explicit verification reports page data, nine role totals, and honest manual gaps", async () => {
   const plan = buildManualAcceptanceReadinessPlan({
     sourceReport: sourceReport(),
@@ -2500,6 +2515,9 @@ test("explicit verification reports page data, nine role totals, and honest manu
   assert(calls.some((item) => item.method === "list_inventory_balances"));
   assert(calls.some((item) => item.method === "list_inventory_txns"));
   assert(calls.some((item) => item.method === "list_production_orders"));
+  const histories = calls.filter((item) => item.method === "list_production_cost_reviews");
+  assert.equal(histories.length, 6);
+  assert.ok(histories.every(({ params }) => params.period === "2026-12" && params.production_order_id && !("customer_key" in params)));
   assert(calls.some((item) => item.method === "get_finance_fact"));
   assert(
     calls
@@ -3076,18 +3094,7 @@ test("verification rejects a redirected response even with a custom fetch", asyn
         fetchImpl: async (_url, options) => {
           fetchCalls += 1;
           if (!options.body) {
-            return {
-              ok: true,
-              status: 200,
-              redirected: false,
-              headers: {
-                get: (name) =>
-                  name === "X-ERP-Runtime-Identity-Proof" ? "matched-v1" : null,
-              },
-              async text() {
-                return "runtime identity matched";
-              },
-            };
+            return runtimeIdentityResponse();
           }
           return {
             ...okResponse({ access_token: "token-admin" }),

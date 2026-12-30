@@ -136,6 +136,35 @@ func (d *jsonrpcDispatcher) handleBusinessProgress(ctx context.Context, method, 
 	case "list_progress_owner_options":
 		result, err = d.businessProgressUC.Owners(ctx, q)
 	case "get_progress":
+		if q.Access.Sales && (q.View == "" || q.View == "orders") {
+			has := func(key string) bool { return biz.PermissionSetHasAny(keys, key) }
+			readable := func(modules ...string) bool { return d.requireCustomerConfigModulesReadable(ctx, modules...) == nil }
+			finance := (has(biz.PermissionFinancePaymentRead) || has(biz.PermissionFinanceReceivableRead) || has(biz.PermissionFinanceInvoiceRead)) && readable("finance")
+			q.Lineage = biz.BusinessLineageAccess{
+				SalesAmount:     has(biz.PermissionFieldSalesCommercialRead),
+				Engineering:     has(biz.PermissionEngineeringMaterialRead) && d.requireCustomerConfigModulesEnabled(ctx, "", "sales_orders", "material_bom", "purchase_orders") == nil,
+				Purchase:        has(biz.PermissionPurchaseOrderRead) && readable("purchase_orders"),
+				Receipt:         has(biz.PermissionPurchaseReceiptRead) && readable("purchase_receipts"),
+				Commercial:      has(biz.PermissionFieldProcurementCommercialRead),
+				Quality:         has(biz.PermissionQualityInspectionRead) && readable("quality_inspections"),
+				ProductionFact:  q.Access.Production && has(biz.PermissionProductionFactRead) && readable("production_orders"),
+				Outsourcing:     q.Access.WIP && has(biz.PermissionOutsourcingOrderRead) && readable("outsourcing_orders"),
+				OutsourcingFact: has(biz.PermissionOutsourcingFactRead),
+				Shipment:        has(biz.PermissionShipmentRead) && readable("shipments"),
+				Receivable:      finance && has(biz.PermissionFinanceReceivableRead),
+				Invoice:         finance && has(biz.PermissionFinanceInvoiceRead),
+				Payment:         finance && has(biz.PermissionFinancePaymentRead) && readable("finance_payments"),
+				Settlement:      finance && has(biz.PermissionFieldFinanceSettlementRead),
+			}
+			a := q.Lineage
+			if (a.Purchase && a.Receipt) || a.ProductionFact || (a.Outsourcing && a.OutsourcingFact) || (q.Access.WIP && a.Quality) {
+				scope, denied := d.currentWarehouseDataScope(ctx)
+				if denied != nil {
+					return id, denied, nil
+				}
+				ctx = biz.WithWarehouseDataScope(ctx, scope)
+			}
+		}
 		result, err = d.businessProgressUC.Detail(ctx, q)
 	case "list_progress_tasks":
 		result, err = d.businessProgressUC.Tasks(ctx, q)

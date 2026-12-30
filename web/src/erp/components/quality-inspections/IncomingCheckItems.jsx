@@ -45,10 +45,10 @@ export function IncomingCheckItemsForm() {
               columns={[
                 { label: '检查项目', required: true },
                 { label: '检查结果', width: 120 },
-                { label: '要求 / 依据' },
+                { label: '要求与依据' },
                 { label: '实际情况' },
                 { label: '检查范围', width: 104 },
-                { label: '说明 / 抽检范围' },
+                { label: '抽检说明' },
                 { actions: true, label: '操作', width: 52 },
               ]}
             >
@@ -85,7 +85,7 @@ export function IncomingCheckItemsForm() {
                     <Form.Item
                       {...rest}
                       name={[name, 'requirement']}
-                      label="要求 / 依据"
+                      label="要求与依据"
                     >
                       <Input
                         maxLength={255}
@@ -116,7 +116,7 @@ export function IncomingCheckItemsForm() {
                     <Form.Item
                       {...rest}
                       name={[name, 'note']}
-                      label="说明 / 抽检范围"
+                      label="抽检说明"
                     >
                       <BusinessTextArea
                         maxLength={BusinessTextPolicy.noteMaxCharacters}
@@ -164,7 +164,7 @@ export function IncomingCheckItemsDetails({ items }) {
               {item.name} · {CHECK_RESULT_LABELS[item.result] || '未检'}
             </Typography.Text>
             <div>
-              要求：{item.requirement || '未填写'}；实际：
+              要求与依据：{item.requirement || '未填写'}；实际：
               {item.observation || '未填写'}
             </div>
             <Typography.Text type="secondary">

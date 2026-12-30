@@ -1,7 +1,8 @@
+import { expect } from 'playwright/test'
 import { openERPAppearance } from './themeAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
-import { expectDiagramControlTooltip, verifyDiagramControlTooltips } from './diagramViewControlsAssertions.mjs'
+import { assertReadingView, chooseDiagramOverview, expectDiagramControlTooltip, verifyDiagramControlTooltips } from './diagramViewControlsAssertions.mjs'
 
 export async function assertMermaidEdgeLabelContrast(diagram, assert) {
   const labels = await diagram.evaluate((root) =>
@@ -53,9 +54,9 @@ export async function assertMermaidEdgeLabelContrast(diagram, assert) {
 
 export async function assertMermaidDefaultView(page, diagram, assert) {
   await diagram.locator('.erp-markdown-mermaid__canvas > svg').waitFor()
-  await waitForMermaidFit(page, diagram)
+  await assertReadingView(diagram.locator('[data-diagram-zoom-action="fit-all"]'))
   const controls = await diagram
-    .locator('.erp-markdown-mermaid__toolbar button')
+    .locator('.erp-markdown-mermaid__toolbar button:not([data-diagram-reading-action])')
     .evaluateAll((buttons) => buttons.map((button) =>
       (button.closest('[data-diagram-notation]') && button.ariaLabel === '查看图形规范' && 'notation') ||
       button.dataset.diagramLayoutAction ||
@@ -73,6 +74,7 @@ export async function assertMermaidDefaultView(page, diagram, assert) {
   ], '所有页面直接显示相同的图表工具及顺序')
   assert.equal(await diagram.locator('[data-diagram-layout-action]').isEnabled(), hasLayout)
   assert.equal(await diagram.getAttribute('data-mermaid-zoom-mode'), 'fit-all')
+  await fitMermaidDiagram(diagram, assert)
   await assertMermaidZoomMode(diagram, assert, 'fit-all')
   await assertMermaidFits(diagram, assert)
   await assertMermaidCentered(diagram, assert)
@@ -200,6 +202,7 @@ export async function switchMermaidLayout(
       '渲染完成后不得抢回用户已移走的焦点'
     )
   }
+  await chooseDiagramOverview(diagram.locator('[data-diagram-zoom-action="fit-all"]'))
   await assertMermaidFits(diagram, assert)
   await assertMermaidCentered(diagram, assert)
   await assertMermaidZoomMode(diagram, assert, 'fit-all')
@@ -236,38 +239,38 @@ export async function assertMermaidCentered(diagram, assert) {
   )
 }
 
+// 图例挂载和二次排版可能替换加载中的根节点，每次从定位器读取当前画布。
+function mermaidFitIssue(diagram) {
+  return diagram.evaluateAll((roots) => {
+    if (roots.length !== 1) return { matches: roots.length }
+    const [root] = roots
+    const viewport = root.querySelector('.erp-markdown-mermaid__viewport')
+    const status = root.dataset.mermaidStatus
+    if (root.isConnected && status === 'rendered' && viewport &&
+      viewport.clientWidth > 0 && viewport.clientHeight > 0 &&
+      viewport.scrollWidth <= viewport.clientWidth + 2 &&
+      viewport.scrollHeight <= viewport.clientHeight + 2) return null
+    return {
+      section: root.closest('[data-section]')?.dataset.section,
+      status,
+      connected: root.isConnected,
+      viewport: viewport && [viewport.clientWidth, viewport.clientHeight],
+      content: viewport && [viewport.scrollWidth, viewport.scrollHeight],
+    }
+  })
+}
+
 export async function assertMermaidFits(diagram, assert) {
-  const viewport = diagram.locator('.erp-markdown-mermaid__viewport')
-  const bounds = await viewport.evaluate((node) => ({
-    width: node.clientWidth,
-    height: node.clientHeight,
-    scrollWidth: node.scrollWidth,
-    scrollHeight: node.scrollHeight,
-  }))
-  assert(
-    bounds.width > 0 &&
-      bounds.height > 0 &&
-      bounds.scrollWidth <= bounds.width + 2 &&
-      bounds.scrollHeight <= bounds.height + 2,
-    `适应全图后不能裁切：${JSON.stringify(bounds)}`
-  )
+  const issue = await mermaidFitIssue(diagram)
+  assert.equal(issue, null, `适应全图后不能裁切：${JSON.stringify(issue)}`)
 }
 
 export async function waitForMermaidFit(page, diagram) {
-  await page.waitForFunction(
-    (root) => {
-      const viewport = root.querySelector('.erp-markdown-mermaid__viewport')
-      return (
-        root.dataset.mermaidStatus === 'rendered' &&
-        viewport &&
-        viewport.clientWidth > 0 &&
-        viewport.clientHeight > 0 &&
-        viewport.scrollWidth <= viewport.clientWidth + 2 &&
-        viewport.scrollHeight <= viewport.clientHeight + 2
-      )
-    },
-    await diagram.elementHandle()
-  )
+  await chooseDiagramOverview(diagram.locator('[data-diagram-zoom-action="fit-all"]'))
+  await expect.poll(() => mermaidFitIssue(diagram), {
+    timeout: 30_000,
+    message: `${new URL(page.url()).pathname} 流程图应完成渲染并完整显示`,
+  }).toBeNull()
 }
 
 export async function fitMermaidDiagram(diagram, assert) {
@@ -390,7 +393,7 @@ export async function verifyMermaidZoomModes(page, diagram, assert) {
     inlineAppearance.background,
     '全屏画布与当前主题背景保持一致'
   )
-  await assertMermaidZoomMode(diagram, assert, 'fit-all')
+  await assertReadingView(diagram.locator('[data-diagram-zoom-action="fit-all"]'))
   await page.setViewportSize({ width: 900, height: 500 })
   await waitForFiniteAnimations(page)
   const close = diagram.locator('[data-diagram-fullscreen-action="close"]')
@@ -413,7 +416,7 @@ export async function verifyMermaidZoomModes(page, diagram, assert) {
   await diagram
     .locator('[data-diagram-fullscreen-action="close"]')
     .press('Escape')
-  await assertMermaidZoomMode(diagram, assert, 'fit-all')
+  await chooseDiagramOverview(diagram.locator('[data-diagram-zoom-action="fit-all"]'))
   assert.deepEqual(
     await appearance(),
     inlineAppearance,
@@ -479,7 +482,7 @@ export async function verifyMermaidViewer(page, diagram, assert) {
   const initialZoom = Number(await canvas.getAttribute('data-mermaid-zoom'))
   assert(
     initialZoom >= 1 && initialZoom <= 100,
-    '首次显示应完整适配全图，不放大小图'
+    '主动总览应完整适配全图，不放大小图'
   )
   assert(
     original.width > 0 && original.width <= original.intrinsicWidth + 1,

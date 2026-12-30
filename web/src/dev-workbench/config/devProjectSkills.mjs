@@ -223,7 +223,8 @@ export function buildProjectSkillDiagram({ chart, entry, edges, stopIds, nodes }
     const from = fork.get(edge.from) || edge.from
     const caption = edge.condition ? `|"${formatBusinessGraphLabel(edge.condition, 12)}"|` : ''
     lines.push(`  ${from} ${edge.id}@-->${caption} ${edge.to}`)
-    const wire = MERMAID_WIRE_CLASSES[isReturn ? 'return' : branch ? 'condition' : 'main']
+    const tone = isReturn ? 'return' : branch ? 'condition' : 'main'
+    const wire = MERMAID_WIRE_CLASSES[tone]
     if (wire) lines.push(`  class ${edge.id} ${wire}`)
     return {
       ...edge,
@@ -231,7 +232,7 @@ export function buildProjectSkillDiagram({ chart, entry, edges, stopIds, nodes }
       from,
       kind: 'main',
       label: edge.condition,
-      tone: isReturn ? 'recovery' : branch ? 'branch' : 'main',
+      tone,
     }
   })
   if (stopIds.length) lines.push(`  class ${stopIds.join(',')} diagramBranchTerminal`)

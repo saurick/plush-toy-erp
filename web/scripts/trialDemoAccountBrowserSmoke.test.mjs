@@ -158,7 +158,7 @@ test('trial demo account real browser report separates auth and legal acknowledg
     pagePerformance: [
       {
         username: 'demo_sales',
-        label: '工作概览',
+        label: '业务汇总',
         path: '/erp/dashboard',
         elapsedMs: 120,
         rpcRequestCount: 1,
@@ -186,7 +186,7 @@ test('page performance summary keeps latency, semantic duplicate, abort, and fai
   const summary = summarizePagePerformance([
     {
       username: 'demo_sales',
-      label: '工作概览',
+      label: '业务汇总',
       path: '/erp/dashboard',
       elapsedMs: 100,
       rpcRequestCount: 1,
@@ -419,12 +419,17 @@ test('trial demo account browser smoke CLI input template is no-write', () => {
   const adminPlan = template.menuProjectionPlan.desktopAccounts.find(
     (account) => account.username === 'demo_admin'
   )
-  assert.deepEqual(adminPlan.visibleExpectedMenus, ['权限管理', '系统操作记录'])
-  assert.match(adminPlan.forbiddenMenus.join('\n'), /工作概览/u)
+  assert.deepEqual(adminPlan.visibleExpectedMenus, ['权限管理', '操作审计日志'])
+  for (const label of ['业务汇总', '任务管理', '交付进度']) {
+    assert(adminPlan.forbiddenMenus.includes(label))
+  }
+  for (const label of ['工作概览', '任务看板', '进度看板']) {
+    assert(template.menuProjectionPlan.forbiddenLegacyMenuLabels.includes(label))
+  }
   assert(
     template.desktopAccounts
       .find((account) => account.username === 'demo_boss')
-      ?.expectedMenus.includes('进度看板')
+      ?.expectedMenus.includes('交付进度')
   )
   assert(
     template.desktopAccounts
@@ -444,20 +449,20 @@ test('trial demo account browser smoke CLI input template is no-write', () => {
   )
   assert.match(
     adminPlan.forbiddenMenus.join('\n'),
-    /进度看板.*出货放行.*异常处理.*排产确认/su
+    /交付进度.*出货放行.*异常处理.*排产确认/su
   )
   const engineeringPlan = template.menuProjectionPlan.desktopAccounts.find(
     (account) => account.username === 'demo_engineering'
   )
   assert.deepEqual(engineeringPlan.visibleExpectedMenus, [
-    '工作概览',
+    '业务汇总',
     '销售订单',
     '产品档案',
     '材料档案',
     '物料清单（BOM）',
     '任务管理',
     '模板打印中心',
-    '历史记录中心',
+    '业务历史查询',
   ])
   assert.match(
     template.commands.join('\n'),
@@ -558,7 +563,7 @@ test('trial demo account browser smoke CLI preflight writes sanitized report', (
   assert(
     report.menuProjectionPlan.desktopAccounts
       .find((account) => account.username === 'demo_boss')
-      ?.configuredExpectedMenus.includes('进度看板')
+      ?.configuredExpectedMenus.includes('交付进度')
   )
   assert(
     report.menuProjectionPlan.desktopAccounts

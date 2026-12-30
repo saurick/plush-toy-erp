@@ -6,19 +6,15 @@ export const PROJECT_RULES_LOCATION = `${DEV_PROJECT_SKILLS_ROUTE}?view=${PROJEC
 export const AGENT_ROLES_VIEW = 'agent-roles'
 export const AGENT_ROLES_LOCATION = `${DEV_PROJECT_SKILLS_ROUTE}?view=${AGENT_ROLES_VIEW}`
 
-export const ENGINEERING_DOCUMENT_VIEWS = [
-  { value: PROJECT_RULES_LOCATION, label: '项目规则' },
-  { value: DEV_PROJECT_SKILLS_ROUTE, label: '项目 Skill' },
-  { value: AGENT_ROLES_LOCATION, label: 'Agent 分工' },
-]
+export const HARNESS_VIEW = 'harness'
+export const HARNESS_LOCATION = `${DEV_PROJECT_SKILLS_ROUTE}?view=${HARNESS_VIEW}`
 
-export function resolveEngineeringDocumentView(params) {
-  if (params.get('view') === PROJECT_RULES_VIEW) return PROJECT_RULES_LOCATION
-  if (params.get('view') === AGENT_ROLES_VIEW) {
-    return AGENT_ROLES_LOCATION
-  }
-  return DEV_PROJECT_SKILLS_ROUTE
-}
+export const PROJECT_SKILL_VIEWS = [
+  { label: '项目 Skill', shortLabel: 'Skill', search: '', keywords: ['Agent Harness', 'AI 工程约束', '工程规范与 Skill', '项目 Skill', 'Project Skills'] },
+  { label: '项目规则', shortLabel: '规则', search: `?view=${PROJECT_RULES_VIEW}`, keywords: ['项目规则', 'AGENTS.md', '授权边界'] },
+  { label: 'Agent 分工', shortLabel: '分工', search: `?view=${AGENT_ROLES_VIEW}`, keywords: ['子代理', 'Agent 运行与分工'] },
+  { label: 'CLI 与门禁映射', shortLabel: 'CLI 与门禁', search: `?view=${HARNESS_VIEW}`, keywords: ['CLI Harness', '软硬约束', '门禁闭环'] },
+]
 
 export const VISUALIZATION_DOCUMENT_VIEWS = [
   { value: 'directory', label: '图形目录' },

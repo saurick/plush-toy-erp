@@ -7,6 +7,7 @@ import { getFulfillmentStageCopy } from '../../config/devFulfillmentPresentation
 
 export default function FulfillmentExceptionDetails({
   selection,
+  embedded = false,
   onSelectPlan,
   onSelectStep,
   onSelectOrigin,
@@ -34,26 +35,30 @@ export default function FulfillmentExceptionDetails({
       className="erp-dev-fulfillment-guide__exception"
       data-exception-guide={guide.key}
     >
-      <div className="erp-dev-fulfillment-guide__exception-toolbar">
-        <h4 ref={titleRef} tabIndex={-1}>{plan?.label || '处理方案'}</h4>
-        {plan && guide.plans.length > 1 ? (
-          <ToolbarButton onClick={() => showPlan(null)}>查看全部方案</ToolbarButton>
-        ) : null}
-        {plan && origins.length > 1 ? (
-          <FixedFilterPicker
-            className="erp-dev-fulfillment-guide__exception-select"
-            label="发生环节"
-            emptyLabel="未指定环节"
-            value={origin?.stage}
-            onChange={onSelectOrigin}
-            options={origins.map((step) => ({
-              value: step.stage,
-              label: getFulfillmentStageCopy(step).label,
-            }))}
-          />
-        ) : null}
-      </div>
-      <p className="erp-dev-business-flow-print-scope">{plan ? `处理方案：${plan.label}` : '方案分支总览'}{origins.length && !origin ? ' · 未指定发生环节' : ''}</p>
+      {!embedded && (
+        <>
+          <p>来源 · {origin ? getFulfillmentStageCopy(origin).label : guide.source}</p>
+          <div className="erp-dev-fulfillment-guide__exception-toolbar">
+            <h4 ref={titleRef} tabIndex={-1}>{plan?.label || '处理方案'}</h4>
+            {plan && guide.plans.length > 1 ? (
+              <ToolbarButton onClick={() => showPlan(null)}>查看全部方案</ToolbarButton>
+            ) : null}
+            {plan && origins.length > 1 ? (
+              <FixedFilterPicker
+                className="erp-dev-fulfillment-guide__exception-select"
+                label="发生环节"
+                emptyLabel="未指定环节"
+                value={origin?.stage}
+                onChange={onSelectOrigin}
+                options={origins.map((step) => ({
+                  value: step.stage,
+                  label: getFulfillmentStageCopy(step).label,
+                }))}
+              />
+            ) : null}
+          </div>
+        </>
+      )}
       <div
         data-exception-handling={plan ? '' : undefined}
         data-exception-plan={plan?.key}
@@ -62,7 +67,7 @@ export default function FulfillmentExceptionDetails({
           key={plan?.key ?? 'overview'}
           stage={guide.key}
           flow={selection.graph}
-          label={`${guide.label}流程图`}
+          label={`${embedded && plan ? plan.label : guide.label}流程图`}
           selectedKey={selected?.key ?? 'source'}
           onSelect={selectNode}
         />
@@ -84,7 +89,7 @@ export default function FulfillmentExceptionDetails({
           )}
         </div>
       ) : (
-        <p>{guide.source} 点选方案查看办理路径。</p>
+        <p>点选方案查看办理路径。</p>
       )}
       {plan ? (
         <section

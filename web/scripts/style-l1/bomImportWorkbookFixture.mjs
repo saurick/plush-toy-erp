@@ -1,85 +1,4 @@
-/* eslint-disable no-bitwise -- the browser fixture needs valid ZIP CRC32 fields. */
-import { Buffer } from 'node:buffer'
-
-const CRC32_TABLE = Uint32Array.from({ length: 256 }, (_, value) => {
-  let entry = value
-  for (let bit = 0; bit < 8; bit += 1) {
-    entry = (entry >>> 1) ^ (0xedb88320 & -(entry & 1))
-  }
-  return entry >>> 0
-})
-
-function crc32(buffer) {
-  let crc = 0xffffffff
-  for (const byte of buffer) {
-    crc = CRC32_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8)
-  }
-  return (crc ^ 0xffffffff) >>> 0
-}
-
-function createStoredZip(entries) {
-  const localParts = []
-  const centralParts = []
-  let localOffset = 0
-
-  for (const [name, content] of Object.entries(entries)) {
-    const nameBuffer = Buffer.from(name)
-    const contentBuffer = Buffer.from(content)
-    const checksum = crc32(contentBuffer)
-    const localHeader = Buffer.alloc(30)
-    localHeader.writeUInt32LE(0x04034b50, 0)
-    localHeader.writeUInt16LE(20, 4)
-    localHeader.writeUInt16LE(0x0800, 6)
-    localHeader.writeUInt16LE(0, 8)
-    localHeader.writeUInt32LE(checksum, 14)
-    localHeader.writeUInt32LE(contentBuffer.length, 18)
-    localHeader.writeUInt32LE(contentBuffer.length, 22)
-    localHeader.writeUInt16LE(nameBuffer.length, 26)
-    localParts.push(localHeader, nameBuffer, contentBuffer)
-
-    const centralHeader = Buffer.alloc(46)
-    centralHeader.writeUInt32LE(0x02014b50, 0)
-    centralHeader.writeUInt16LE(20, 4)
-    centralHeader.writeUInt16LE(20, 6)
-    centralHeader.writeUInt16LE(0x0800, 8)
-    centralHeader.writeUInt16LE(0, 10)
-    centralHeader.writeUInt32LE(checksum, 16)
-    centralHeader.writeUInt32LE(contentBuffer.length, 20)
-    centralHeader.writeUInt32LE(contentBuffer.length, 24)
-    centralHeader.writeUInt16LE(nameBuffer.length, 28)
-    centralHeader.writeUInt32LE(localOffset, 42)
-    centralParts.push(centralHeader, nameBuffer)
-    localOffset += localHeader.length + nameBuffer.length + contentBuffer.length
-  }
-
-  const centralDirectory = Buffer.concat(centralParts)
-  const end = Buffer.alloc(22)
-  end.writeUInt32LE(0x06054b50, 0)
-  end.writeUInt16LE(Object.keys(entries).length, 8)
-  end.writeUInt16LE(Object.keys(entries).length, 10)
-  end.writeUInt32LE(centralDirectory.length, 12)
-  end.writeUInt32LE(localOffset, 16)
-  return Buffer.concat([...localParts, centralDirectory, end])
-}
-
-function columnLetters(index) {
-  let value = index
-  let letters = ''
-  while (value > 0) {
-    value -= 1
-    letters = `${String.fromCharCode(65 + (value % 26))}${letters}`
-    value = Math.floor(value / 26)
-  }
-  return letters
-}
-
-function escapeXml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-}
+import { columnLetters, createZip, escapeXml } from '../test/workbookFixture.mjs'
 
 function createSheetXml(rows, merges) {
   const rowXml = rows
@@ -236,12 +155,12 @@ export function createBOMImportWorkbookFixture({
       row[10 + index] = `补充内容${index + 1}`
     }
   }
-  return createStoredZip({
+  return createZip({
     'xl/workbook.xml':
       '<?xml version="1.0"?><workbook xmlns:r="relationships"><sheets><sheet name="材料分析明细表" sheetId="1" r:id="rId1"/></sheets></workbook>',
     'xl/_rels/workbook.xml.rels':
       '<?xml version="1.0"?><Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
     'xl/worksheets/sheet1.xml': createSheetXml(rows, merges),
     ...(highPrecision ? { 'xl/styles.xml': '<styleSheet><numFmts count="2"><numFmt numFmtId="164" formatCode="0.000"/><numFmt numFmtId="165" formatCode="0.00"/></numFmts><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>' } : {}),
-  })
+  }, { store: true })
 }

@@ -482,6 +482,7 @@ export default function PurchaseRejectionDispositionModal({
           rowKey="id"
           pagination={false}
           dataSource={history}
+          scroll={{ y: 'min(28dvh, 240px)' }}
           rowSelection={{
             type: 'radio',
             selectedRowKeys: record?.id ? [record.id] : [],

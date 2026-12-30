@@ -104,3 +104,14 @@ func TestJSONRPCRequestCancellationRequiresOnlyCanceledCauses(t *testing.T) {
 		t.Fatal("canceled context cannot replace a successful operation")
 	}
 }
+
+func TestCanceledAuthenticationStopsBeforeDispatch(t *testing.T) {
+	d := &jsonrpcDispatcher{}
+	ctx := biz.WithAuthState(t.Context(), biz.AuthCanceled)
+	for _, op := range [][2]string{{"auth", "logout"}, {"inventory", "post_inventory_operation"}} {
+		_, res, err := d.Handle(ctx, op[0], "2.0", op[1], "request", nil)
+		if err != nil || res.GetCode() != errcode.RequestCanceled.Code {
+			t.Fatal("canceled authentication was dispatched or classified as failure")
+		}
+	}
+}

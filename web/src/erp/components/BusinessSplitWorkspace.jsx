@@ -293,8 +293,9 @@ rightAllowed: rightAccess?.allowed,
     setRefreshing((value) => ({ ...value, [side]: true }))
     try {
       const result = await handler()
-      if (reads.current[side] !== read) return
-      if (result === false) throw new Error('资料暂时未能更新，请重试')
+      if (reads.current[side] !== read || result === null) return
+      // false 表示页面已有失败反馈。只有未处理的异常才在栏内提供重试。
+      if (manual && result === true) message.success('当前页面数据已刷新')
       setPending((value) => ({ ...value, [side]: false }))
       setErrors((value) => ({ ...value, [side]: null }))
     } catch (error) {
@@ -320,6 +321,7 @@ rightAllowed: rightAccess?.allowed,
     const changed = ({ detail }) => {
       if (detail?.source?.workspaceID !== workspaceID || !current.current.rightLocation) return
       for (const side of ['left', 'right']) {
+        if (side === detail.source.pane) continue
         clearTimeout(timers.current[side])
         timers.current[side] = setTimeout(() => refreshPane(side), 80)
       }
@@ -464,7 +466,7 @@ rightAllowed: rightAccess?.allowed,
         <RouterNavigationContext.Provider value={rightNavigation}>
           <RouterRouteContext.Provider value={emptyRouteContext}>
             <div className="erp-admin-outlet erp-admin-outlet--module">
-              <BusinessModuleTabs workspace={rightWorkspace} cache={rightUIState.values} onNavigate={(to) => navigatePane('right', to)} helpKey={rightAccess.entry?.key} />
+              <BusinessModuleTabs pageContext={rightContext} workspace={rightWorkspace} cache={rightUIState.values} onNavigate={(to) => navigatePane('right', to)} helpKey={rightAccess.entry?.key} />
               {rightAccess.guarded || (
                 <SplitPageBoundary key={`${rightUIState.generation}:${rightLocation.pathname}`} headerTitle={rightWorkspace ? undefined : rightTitle}>
                   <Suspense key={rightLocation.pathname} fallback={<Loading title="正在加载页面" description={null} />}>

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { MANUAL_ACCEPTANCE_CORE_CONTRACT } from "./manual-acceptance-core-contract.mjs";
+import { costReviews, deliveryChanges, invoiceChecks, planAdjustment, sourceAdjustments, verifyPostedReceiptPrices } from "./manual-acceptance-business-samples.mjs";
 import { MANUAL_ACCEPTANCE_PAYMENT_SCENARIOS } from "./manual-acceptance-finance-scenarios.mjs";
 import {
   createManualAcceptanceFinanceReadbackRPC,
@@ -26,6 +28,7 @@ import {
   buildSourceDrivenFactPlan,
   applySourceDrivenFactPlan,
   ensureSourceDrivenProductionRoute,
+  productionReceiptStatusAtCheckpoint,
   exactProcessApprovalTask,
   manualAcceptanceBusinessNo,
   sourceDrivenFactConfirmation,
@@ -55,6 +58,7 @@ import {
   MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_LINE_COUNT,
 } from "./manual-acceptance-catalog.mjs";
 import {
+  COST_REVIEW_RUN_OFFSETS,
   evaluateManualAcceptanceOutsourcingInventoryCoverage,
   MANUAL_ACCEPTANCE_QUALITY_CORRECTION_STATUSES as QUALITY_CORRECTION_STATUSES,
 } from "./manual-acceptance-fact-report-contract.mjs";
@@ -78,6 +82,7 @@ import {
   assertManualAcceptanceExceptionChainCoverage,
   buildManualAcceptanceWIPExceptionScenarios,
   ensureManualAcceptanceWIPExceptionScenario,
+  ensureStockOperations,
   MANUAL_ACCEPTANCE_WIP_EXCEPTION_TYPES,
   runManualAcceptanceExceptionChains,
 } from "./manual-acceptance-exception-chain-data.mjs";
@@ -191,6 +196,7 @@ function shortBusinessNo(plan, code, sequence) {
 }
 
 const LIFECYCLE_SEQUENCE = Object.freeze({
+  REPLAN: 861,
   DRAFT: 901,
   CANCEL: 902,
   ACTIVE: 901,
@@ -725,10 +731,7 @@ export function buildManualAcceptanceFactPlan(sourceReport) {
     adjustmentNo: shortBusinessNo(report, "TZ", offset + 1),
     returnStatus: correctionStatus(offset),
     adjustmentStatus: correctionStatus(offset + 1),
-    // The current source-driven receipt API always receives the full remaining
-    // purchase-order quantity. A successful increase would therefore be an
-    // over-receipt, so the executable acceptance chain uses the valid decrease
-    // correction; increase rejection remains covered by repository tests.
+    // 全量收货不能直接调增。应付后的调减再调回由独立收货行承接。
     adjustType: "QUANTITY_DECREASE",
   }));
   // Dedicated unposted receipts keep reinspection independent of stock posting
@@ -758,7 +761,7 @@ export function buildManualAcceptanceFactPlan(sourceReport) {
     databaseName: policy.databaseName,
     semanticDigest: report.semanticDigest,
     prefix: report.prefix,
-    anchorDate: report.anchorDate || "2026-07-15",
+    anchorDate: report.anchorDate || MANUAL_ACCEPTANCE_CORE_CONTRACT.anchorDateUtc.slice(0, 10),
     materialWarehouse,
     productWarehouse,
     receipts,
@@ -1326,7 +1329,9 @@ export async function verifyReceiptQualities(rpc, receipt, receiptPlan) {
   return generated;
 }
 
-function receiptSourcePurchaseOrderParams(receipt, plan) {
+export function receiptSourcePurchaseOrderParams(receipt, plan) {
+  const arrival = plan.anchorDate;
+  const purchaseDate = new Date(Date.parse(arrival) - 7 * 86400000).toISOString().slice(0, 10);
   return {
     purchase_order_no: requiredText(
       receipt.sourcePurchaseOrderNo,
@@ -1341,16 +1346,25 @@ function receiptSourcePurchaseOrderParams(receipt, plan) {
         255,
       ),
     },
-    purchase_date: plan.anchorDate,
+    purchase_date: purchaseDate,
+    purchase_purpose: "stock",
+    currency: "CNY",
+    expected_arrival_date: arrival,
     note: "人工验收采购入库的已审核来源订单",
-    items: receipt.items.map((item, offset) => ({
-      line_no: offset + 1,
-      material_id: item.materialId,
-      unit_id: item.unitId,
-      material_name_snapshot: item.materialName,
-      purchased_quantity: item.quantity,
-      note: "到货先检验",
-    })),
+    items: receipt.items.map((item, offset) => {
+      const price = ["8.50", "12.60", "5.20", "3.80"][offset % 4];
+      return {
+        unit_price: price,
+        amount: multiplyNumeric20Scale6Values(item.quantity, price),
+        expected_arrival_date: arrival,
+        line_no: offset + 1,
+        material_id: item.materialId,
+        unit_id: item.unitId,
+        material_name_snapshot: item.materialName,
+        purchased_quantity: item.quantity,
+        note: "到货先检验",
+      };
+    }),
   };
 }
 
@@ -1764,6 +1778,7 @@ async function inventoryReferences(rpc, receipts) {
   const txns = [];
   const materialStock = new Map();
   for (const receipt of receipts) {
+    if (receipt.status === "POSTED") await verifyPostedReceiptPrices(rpc, receipt);
     for (const item of receipt.items || []) {
       const lotId = Number(item.inventory_lot_id || item.lot_id || 0);
       if (!Number.isSafeInteger(lotId) || lotId <= 0) continue;
@@ -1785,6 +1800,7 @@ async function inventoryReferences(rpc, receipts) {
         balances.push(balance);
         if (
           String(receipt.status).toUpperCase() === "POSTED" &&
+          balance.warehouse_id === item.warehouse_id &&
           Number(balance.available_quantity) > 0
         ) {
           materialStock.set(`${balance.subject_id}:${balance.unit_id}`, {
@@ -2173,6 +2189,15 @@ async function exactRequired(options) {
   return item;
 }
 
+export async function readCompleteProductionPlan(rpc, plan, lotNo, apply) {
+  const records = await readProductionPlan(rpc, plan, lotNo);
+  const advanced = await ensureSourceDrivenProductionRoute({
+    rpc, plan, order: records.order, completion: records.completion, apply,
+  });
+  // 已过账的收仓单不变，包装完成会改变同批库存的待包装量和可出货量。
+  return advanced ? readProductionPlan(rpc, plan, lotNo) : records;
+}
+
 async function readProductionPlan(rpc, sourcePlan, completionLotNo) {
   const order = await exactRequired({
     rpc,
@@ -2183,10 +2208,10 @@ async function readProductionPlan(rpc, sourcePlan, completionLotNo) {
     businessNo: sourcePlan.identities.production.order.businessNo,
   });
   const facts = [];
-  const checkpoint = sourcePlan.phases.production.source.completion.checkpoint;
+  const receiptStatus = productionReceiptStatusAtCheckpoint(sourcePlan.phases.production.source.completion.checkpoint);
   const identities = [
     ...sourcePlan.identities.production.materialIssues,
-    ...(checkpoint === "pending-return" ? [] : [sourcePlan.identities.production.completion]),
+    ...(receiptStatus ? [sourcePlan.identities.production.completion] : []),
     ...(sourcePlan.identities.production.rework
       ? [sourcePlan.identities.production.rework]
       : []),
@@ -2223,7 +2248,7 @@ async function readProductionPlan(rpc, sourcePlan, completionLotNo) {
     businessField: "lot_no",
     businessNo: completionLotNo,
   };
-  const beforeReceipt = ["pending-return", "draft-receipt"].includes(checkpoint);
+  const beforeReceipt = receiptStatus !== "POSTED";
   const lot = beforeReceipt ? await exactByBusinessNo(lotQuery) : await exactRequired(lotQuery);
   if (beforeReceipt && lot) throw new CliError(`${completionLotNo} already has a posted receipt`);
   const balances = lot ? await rpc({
@@ -2236,7 +2261,7 @@ async function readProductionPlan(rpc, sourcePlan, completionLotNo) {
     method: "list_inventory_txns",
     params: { lot_id: lot.id, limit: 200, offset: 0 },
   }) : {};
-  const completion = checkpoint === "pending-return" ? await exactByBusinessNo({
+  const completion = !receiptStatus ? await exactByBusinessNo({
     rpc, domain: "operational_fact", method: "list_production_facts", listKey: "production_facts",
     businessField: "fact_no", businessNo: sourcePlan.identities.production.completion.businessNo,
   }) : facts.find(
@@ -2446,7 +2471,7 @@ export function sourceDrivenPhaseIdentitySpecs(sourcePlan, phase) {
   const financeStatuses = ["POSTED", "SETTLED", "CANCELLED"];
   if (phase === "production") {
     const identity = sourcePlan.identities.production;
-    const checkpoint = sourcePlan.phases.production.source.completion.checkpoint;
+    const receiptStatus = productionReceiptStatusAtCheckpoint(sourcePlan.phases.production.source.completion.checkpoint);
     return [
       {
         ...phaseIdentitySpec({
@@ -2481,13 +2506,13 @@ export function sourceDrivenPhaseIdentitySpecs(sourcePlan, phase) {
             }),
           ]
         : []),
-      ...(checkpoint === "pending-return" ? [] : [phaseIdentitySpec({
+      ...(!receiptStatus ? [] : [phaseIdentitySpec({
         domain: "operational_fact",
         method: "list_production_facts",
         listKey: "production_facts",
         businessField: "fact_no",
         identity: identity.completion,
-        statuses: [checkpoint === "draft-receipt" ? "DRAFT" : "POSTED"],
+        statuses: [receiptStatus],
       })]),
       ...(identity.rework
         ? [
@@ -2608,11 +2633,7 @@ export async function validateProductionPhasePartialRecords(
   const identity = sourcePlan.identities.production;
   const directMaterialIssues = source.directMaterialIssues;
   const fabricIssueCount = identity.fabricIssue ? 1 : 0;
-  const expectedCount =
-    (source.completion.checkpoint === "pending-return" ? 1 : 2) +
-    directMaterialIssues.length +
-    fabricIssueCount +
-    (identity.rework ? 1 : 0);
+  const expectedCount = sourceDrivenPhaseIdentitySpecs(sourcePlan, "production").length;
   if (
     !Array.isArray(records) ||
     records.length < 1 ||
@@ -2765,13 +2786,7 @@ export async function validateProductionPhasePartialRecords(
 }
 
 export async function validateProductionPhaseRecords(rpc, sourcePlan, records) {
-  const source = sourcePlan.phases.production.source;
-  const identity = sourcePlan.identities.production;
-  const expectedCount =
-    (source.completion.checkpoint === "pending-return" ? 1 : 2) +
-    source.directMaterialIssues.length +
-    (identity.fabricIssue ? 1 : 0) +
-    (identity.rework ? 1 : 0);
+  const expectedCount = sourceDrivenPhaseIdentitySpecs(sourcePlan, "production").length;
   if (!Array.isArray(records) || records.length !== expectedCount) {
     throw new CliError(
       `production phase must contain ${expectedCount} exact records`,
@@ -3076,6 +3091,7 @@ async function ensureProductionOrderSpecimen(
         method: "create_production_order",
         params: {
           order_no: orderNo,
+          planned_start_at: Date.parse(plan.anchorDate + "T08:00:00+08:00") / 1000,
           note: "按订单生产",
           items: [
             {
@@ -3102,6 +3118,11 @@ async function ensureProductionOrderSpecimen(
     );
   }
   if (!order) throw new CliError(`${orderNo} is missing`);
+  if (target === "RELEASED" && order.status === "DRAFT" && apply) {
+    order = (await rpc({ actor: "pmc", domain: "production_order", method: "release_production_order",
+      params: { production_order_id: order.id, expected_version: order.version,
+        idempotency_key: plan.runId + ":release:" + order.id } })).production_order;
+  }
   if (
     target === "CANCELLED" &&
     String(order.status).toUpperCase() === "DRAFT" &&
@@ -3932,6 +3953,7 @@ async function ensureShipmentSpecimen(
         method: "create_shipment_with_items",
         params: {
           shipment_no: shipmentNo,
+          planned_ship_at: plan.anchorDate,
           sales_order_id: source.order.id,
           customer_id: source.order.customerId,
           customer_snapshot: source.order.customerSnapshot,
@@ -5615,10 +5637,21 @@ async function coverageProductionInputs(rpc, sourceReport) {
   return { unitPrecision, template, processId: process.id };
 }
 
+export function coverageProductionStockRPC(rpc, plan, warehouseID) {
+  if (warehouseID === plan.productWarehouse.id) return rpc;
+  // 仅跨仓备货使用管理员代办仓库动作，保留包材确认、质检和生产排程的原岗位。
+  return (call) => {
+    const actor = call.actor || manualAcceptanceFactRole(call.domain, call.method, call.params);
+    const warehouseWork = actor === "warehouse" &&
+      ["inventory", "production_wip", "operational_fact"].includes(call.domain);
+    return rpc(warehouseWork ? { ...call, actor: "admin" } : call);
+  };
+}
+
 async function prepareCoverageProductionStock({
   plan, sourceReport, purchase, context, apply, inputs, salesOrder, line, item, sequence, warehouseID, checkpoint = "ready",
 }) {
-  const { rpc, tokens, fetchImpl, targetConfirmation, targetAttestation } = context;
+  const { tokens, fetchImpl, targetConfirmation, targetAttestation } = context;
   const { unitPrecision, template, processId } = inputs;
   if (!line.bom?.id || !line.bom.items?.length) throw new CliError(`${salesOrder.orderNo} line ${line.lineNo} has no active BOM`);
   const lotNo = shortBusinessNo(plan, "CP", sequence);
@@ -5634,7 +5667,7 @@ async function prepareCoverageProductionStock({
     };
   });
   const fabricOutsourcing = await ensureShipmentFabricContract({
-    plan, rpc, tokens, fetchImpl, template, processId, source: salesOrder,
+    plan, rpc: context.rpc, tokens, fetchImpl, template, processId, source: salesOrder,
     sequence, fabric: materialIssues.at(-1), apply,
   });
   const production = buildSourceDrivenFactPlan(overrideReadyReport(sourceReport, ["production"]), {
@@ -5652,8 +5685,7 @@ async function prepareCoverageProductionStock({
       fabricOutsourcing,
     },
   });
-  const readStock = warehouseID === plan.productWarehouse.id ? rpc : (call) =>
-    rpc(call.domain === "inventory" ? { ...call, actor: "admin" } : call);
+  const rpc = coverageProductionStockRPC(context.rpc, plan, warehouseID);
   const stocked = await reuseOrApplyManualAcceptanceFactPhase({
     phase: `${salesOrder.orderNo} line ${line.lineNo} stock`,
     apply, rpc,
@@ -5664,11 +5696,7 @@ async function prepareCoverageProductionStock({
     validateRecords: (records) => validateProductionPhaseRecords(rpc, production, records),
     allowVerifiedPartialResume: true,
     validatePartialRecords: (records) => validateProductionPhasePartialRecords(rpc, production, records),
-    readComplete: async () => {
-      const records = await readProductionPlan(readStock, production, lotNo);
-      await ensureSourceDrivenProductionRoute({ rpc, plan: production, order: records.order, completion: records.completion, apply });
-      return records;
-    },
+    readComplete: () => readCompleteProductionPlan(rpc, production, lotNo, apply),
   });
   return { lotNo, stocked, fabricOrderId: fabricOutsourcing.order.id };
 }
@@ -5819,7 +5847,8 @@ async function prepareShipmentCoverage(plan, sourceReport, purchase, context, ap
         }) || (apply ? resultItem(await rpc({
           domain: "operational_fact", method: "create_shipment_with_items",
           params: {
-            shipment_no: shipmentNo, sales_order_id: salesOrder.id, customer_id: salesOrder.customerId,
+            shipment_no: shipmentNo,
+            planned_ship_at: plan.anchorDate, sales_order_id: salesOrder.id, customer_id: salesOrder.customerId,
             idempotency_key: `manual-acceptance:${plan.runId}:shipment-stock-frozen:${sequence}`,
             items: [{ sales_order_item_id: item.id, product_id: row.productId, product_sku_id: row.productSkuId,
               warehouse_id: warehouseID, unit_id: row.unitId, lot_id: row.lotId, quantity: row.quantity }],
@@ -5913,8 +5942,8 @@ async function prepareFormCoverage(plan, sourceReport, purchase, context, apply,
         sequence: 840 + index * 3 + line.lineNo, warehouseID,
       });
       fabricLinks.push({ fabricOrderId, productId: item.productId });
-      if (["pending-return", "draft-receipt"].includes(checkpoint)) {
-        rows.push({ checkpoint, productionOrderNo: stocked.order.order_no, receiptId: stocked.completion?.id ?? null,
+      if (productionReceiptStatusAtCheckpoint(checkpoint) !== "POSTED") {
+        rows.push({ checkpoint, productionOrderId: stocked.order.id, productionOrderNo: stocked.order.order_no, receiptId: stocked.completion?.id ?? null,
           salesOrderItemId: item.id, productId: item.productId, productSkuId: item.productSkuId, unitId: item.unitId,
           warehouseId: warehouseID, quantity: line.quantity });
         continue;
@@ -5924,7 +5953,7 @@ async function prepareFormCoverage(plan, sourceReport, purchase, context, apply,
       if (!balance && !(checkpoint === "ready" && shipped)) throw new CliError(`${lotNo} is missing its finished goods balance`);
       if (!shipped || checkpoint !== "ready") assertRecordGrain(lotNo, balance, {
         quantity: line.quantity,
-        pending_inspection_quantity: checkpoint === "pending-inspection" ? line.quantity : "0",
+        pending_inspection_quantity: "0",
         pending_packaging_quantity: checkpoint === "pending-packaging" ? line.quantity : "0",
         ready_to_ship_quantity: checkpoint === "ready" ? line.quantity : "0",
       }, new Set(["quantity", "pending_inspection_quantity", "pending_packaging_quantity", "ready_to_ship_quantity"]));
@@ -5999,7 +6028,9 @@ export async function runSourceDrivenFactStage(
       completion: {
         warehouseId: plan.productWarehouse.id,
         newLotNo: completionLotNo,
-        quantity: plannedQuantity,
+        ...(offset === COST_REVIEW_RUN_OFFSETS.at(-1)
+          ? { quantity: "2", handworkRemainder: "1" }
+          : { quantity: plannedQuantity }),
       },
       materialIssues: candidate.bom.items.map((item) => {
         const stock = materialStock.get(`${item.materialId}:${item.unitId}`);
@@ -6087,21 +6118,7 @@ export async function runSourceDrivenFactStage(
         allowVerifiedPartialResume: true,
         validatePartialRecords: (records) =>
           validateProductionPhasePartialRecords(rpc, sourcePlan, records),
-        readComplete: async () => {
-          const records = await readProductionPlan(
-            rpc,
-            sourcePlan,
-            completionLotNo,
-          );
-          await ensureSourceDrivenProductionRoute({
-            rpc,
-            plan: sourcePlan,
-            order: records.order,
-            completion: records.completion,
-            apply,
-          });
-          return records;
-        },
+        readComplete: () => readCompleteProductionPlan(rpc, sourcePlan, completionLotNo, apply),
       }),
     );
   }
@@ -6314,12 +6331,27 @@ export async function runSourceDrivenFactStage(
     transitionPayment: (payment, desiredStatus) =>
       transitionManualAcceptanceFinancePayment({ rpc, payment, desiredStatus }),
   });
+  const samples = { rpc, plan, sourceReport, purchase: purchaseStage, apply };
+  const adjustmentSource = productionPlans.find(({ phases }) => phases.production.source.directMaterialIssues.length > 0);
+  if (!adjustmentSource) throw new CliError("改量替料需要含多项用料的生产来源");
+  const order = await ensureProductionOrderSpecimen(rpc, plan, adjustmentSource, "REPLAN", "RELEASED", apply);
+  const businessSamples = {
+    planAdjustment: await planAdjustment({ ...samples, order }),
+    deliveryChanges: await deliveryChanges(samples),
+    invoiceChecks: await invoiceChecks(samples),
+    sourceAdjustments: await sourceAdjustments(samples),
+    stockOperations: await ensureStockOperations({ ...samples, warehouseID: requireCoreWarehouse(
+      sourceReport.referenceRecords.warehouses, MANUAL_ACCEPTANCE_CORE_WAREHOUSE_CODES.workInProcess, "work in process",
+    ).id }),
+    costReviews: await costReviews({ ...samples, orders: COST_REVIEW_RUN_OFFSETS.map((i) => productionReadback[i].order) }),
+  };
   const finalFinanceFacts = await readFinalManualAcceptanceFinanceFacts(
     rpc,
     plan,
     lifecycle.financeFacts,
   );
   return {
+    businessSamples,
     exceptionChains,
     plans: {
       production: productionPlans,
@@ -6832,6 +6864,7 @@ function buildFactReport({
     },
     financeFieldContract,
     exceptionChains: facts.exceptionChains,
+    businessSamples: facts.businessSamples,
     fulfillmentHandoffs,
     statusCounts: {
       purchaseReceipts: countBy(referenceRecords.purchaseReceipts, "status"),
@@ -6979,6 +7012,7 @@ export async function applyManualAcceptanceFactPlan(
   const engineeringPreparation = options.factStage
     ? undefined
     : await prepareManualAcceptanceEngineering({
+        reviewSamples: true,
         plan,
         sourceReport,
         rpc: context.rpc,
@@ -7056,6 +7090,7 @@ export async function verifyManualAcceptanceFactPlan(
   const engineeringPreparation = options.factStage
     ? undefined
     : await prepareManualAcceptanceEngineering({
+        reviewSamples: true,
         plan,
         sourceReport,
         rpc: context.rpc,

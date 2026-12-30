@@ -24,32 +24,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-func (r *inventoryRepo) CreatePurchaseReceiptAdjustmentDraft(ctx context.Context, in *biz.PurchaseReceiptAdjustmentCreate) (_ *biz.PurchaseReceiptAdjustment, resultErr error) {
-	defer func() { resultErr = mapInventoryPersistenceError(resultErr, biz.ErrPurchaseRecordConflict) }()
-	receipt, err := r.data.postgres.PurchaseReceipt.Get(ctx, in.PurchaseReceiptID)
-	if err != nil {
-		if ent.IsNotFound(err) {
-			return nil, biz.ErrPurchaseReceiptNotFound
-		}
-		return nil, err
-	}
-	if !corestatus.IsPurchaseReceiptPosted(receipt.Status) {
-		return nil, biz.ErrBadParam
-	}
-	row, err := r.data.postgres.PurchaseReceiptAdjustment.Create().
-		SetAdjustmentNo(in.AdjustmentNo).
-		SetPurchaseReceiptID(in.PurchaseReceiptID).
-		SetNillableReason(in.Reason).
-		SetStatus(biz.PurchaseReceiptAdjustmentStatusDraft).
-		SetAdjustedAt(in.AdjustedAt).
-		SetNillableNote(in.Note).
-		Save(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return entPurchaseReceiptAdjustmentToBiz(row, nil), nil
-}
-
 func (r *inventoryRepo) ResolvePurchaseReceiptAdjustmentReplay(ctx context.Context, in *biz.PurchaseReceiptAdjustmentCreate) (_ *biz.PurchaseReceiptAdjustment, _ bool, resultErr error) {
 	defer func() { resultErr = mapInventoryPersistenceError(resultErr, biz.ErrPurchaseRecordConflict) }()
 	if r == nil || r.data == nil || r.data.postgres == nil || in == nil || in.IdempotencyKey == "" || in.IdempotencyPayloadHash == "" {
@@ -160,54 +134,6 @@ func (r *inventoryRepo) CreatePurchaseReceiptAdjustmentWithItems(ctx context.Con
 			return replayed, nil
 		}
 		return nil, commitErr
-	}
-	tx = nil
-	return out, nil
-}
-
-func (r *inventoryRepo) AddPurchaseReceiptAdjustmentItem(ctx context.Context, in *biz.PurchaseReceiptAdjustmentItemCreate) (_ *biz.PurchaseReceiptAdjustmentItem, resultErr error) {
-	defer func() { resultErr = mapInventoryPersistenceError(resultErr, biz.ErrPurchaseRecordConflict) }()
-	tx, err := r.beginInventoryDBTx(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer rollbackInventoryDBTx(ctx, tx, r.log)
-
-	if err := lockPurchaseReceiptAdjustment(ctx, tx, in.AdjustmentID); err != nil {
-		return nil, err
-	}
-	adjustment, err := tx.client.PurchaseReceiptAdjustment.Get(ctx, in.AdjustmentID)
-	if err != nil {
-		if ent.IsNotFound(err) {
-			return nil, biz.ErrPurchaseReceiptAdjustmentNotFound
-		}
-		return nil, err
-	}
-	if !corestatus.CanAddPurchaseReceiptAdjustmentItem(adjustment.Status) {
-		return nil, biz.ErrBadParam
-	}
-	if err := validatePurchaseReceiptAdjustmentItemReferences(ctx, tx.client, adjustment.PurchaseReceiptID, in); err != nil {
-		return nil, err
-	}
-	row, err := tx.client.PurchaseReceiptAdjustmentItem.Create().
-		SetAdjustmentID(in.AdjustmentID).
-		SetPurchaseReceiptItemID(in.PurchaseReceiptItemID).
-		SetAdjustType(in.AdjustType).
-		SetMaterialID(in.MaterialID).
-		SetWarehouseID(in.WarehouseID).
-		SetUnitID(in.UnitID).
-		SetNillableLotID(in.LotID).
-		SetQuantity(in.Quantity).
-		SetNillableSourceLineNo(in.SourceLineNo).
-		SetNillableCorrectionGroup(in.CorrectionGroup).
-		SetNillableNote(in.Note).
-		Save(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := entPurchaseReceiptAdjustmentItemToBiz(row)
-	if err := tx.sqlTx.Commit(); err != nil {
-		return nil, err
 	}
 	tx = nil
 	return out, nil
@@ -607,35 +533,8 @@ func resolvePurchaseReceiptAdjustmentReplay(ctx context.Context, client *ent.Cli
 }
 
 func validatePurchaseReceiptAdjustmentItemReferences(ctx context.Context, client *ent.Client, receiptID int, in *biz.PurchaseReceiptAdjustmentItemCreate) error {
-	if _, err := client.Material.Get(ctx, in.MaterialID); err != nil {
-		if ent.IsNotFound(err) {
-			return biz.ErrBadParam
-		}
+	if err := validateLinkedPurchaseItem(ctx, client, in.MaterialID, in.WarehouseID, in.UnitID, in.LotID); err != nil {
 		return err
-	}
-	if _, err := client.Warehouse.Get(ctx, in.WarehouseID); err != nil {
-		if ent.IsNotFound(err) {
-			return biz.ErrBadParam
-		}
-		return err
-	}
-	if _, err := client.Unit.Get(ctx, in.UnitID); err != nil {
-		if ent.IsNotFound(err) {
-			return biz.ErrBadParam
-		}
-		return err
-	}
-	if in.LotID != nil {
-		lot, err := client.InventoryLot.Get(ctx, *in.LotID)
-		if err != nil {
-			if ent.IsNotFound(err) {
-				return biz.ErrInventoryLotNotFound
-			}
-			return err
-		}
-		if lot.SubjectType != biz.InventorySubjectMaterial || lot.SubjectID != in.MaterialID {
-			return biz.ErrBadParam
-		}
 	}
 	receiptItem, err := client.PurchaseReceiptItem.Get(ctx, in.PurchaseReceiptItemID)
 	if err != nil {

@@ -1,3 +1,4 @@
+import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { DEFAULT_BUSINESS_PAGE_SIZE } from '../../src/erp/utils/businessPagination.mjs'
 import {
   createWorkflowModuleSelectionFixtures,
@@ -353,6 +354,49 @@ export function createWorkflowModuleSelectionScenarios(deps) {
   )
 
   for (const definition of workflowModuleSelectionDefinitions) {
+    let reads = 0
+    const writes = []
+    scenarios.push({
+      name: `business-selection-${definition.key}-retry`,
+      path: definition.path,
+      auth: 'admin',
+      customerKey: 'yoyoosun',
+      viewport: { width: 1440, height: 900 },
+      workflowTaskFixtures: [fixtures[0]],
+      ...scenarioIdentity(definition, customerRuntimeEffectiveSession),
+      beforeNavigate: async (page) => {
+        reads = 0
+        writes.length = 0
+        await page.route('**/rpc/workflow', async (route) => {
+          const { method, id, params } = route.request().postDataJSON()
+          if (method === 'complete_task_action') writes.push(params.idempotency_key)
+          // 首次提交及其唯一一次传输重试都未收到确定结果。
+          if (method === 'complete_task_action' && writes.length <= 2) {
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: RpcErrorCode.INTERNAL, message: '模拟提交结果未确认' } } })
+          }
+          if (method === 'list_tasks' && writes.length === 3 && ++reads === 1) {
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: RpcErrorCode.INTERNAL, message: '模拟读取中断' } } })
+          }
+          return route.fallback()
+        })
+      },
+      verify: async (page) => {
+        const row = taskRow(page, definition.taskBase + 1)
+        await row.waitFor({ timeout: 6000 })
+        await row.click()
+        const complete = page.locator('[data-business-action-key="workflow-task-complete"]:visible')
+        await complete.click({ timeout: 6000 })
+        await page.getByText('提交结果暂未确认，已保留本次操作，可直接重试', { exact: true }).waitFor({ timeout: 6000 })
+        await complete.click({ timeout: 6000 })
+        await page.getByText('任务读取失败，', { exact: false }).waitFor({ timeout: 6000 })
+        await page.getByRole('button', { name: /重新读取/u }).click({ timeout: 6000 })
+        await row.getByText('已完成', { exact: true }).waitFor({ timeout: 6000 })
+        assert.ok(writes[0])
+        assert.deepEqual(writes, [writes[0], writes[0], writes[0]], '传输重试与人工重试沿用同一意图，列表读取失败不再写入')
+        assert.equal(reads, 2)
+      },
+    })
+
     scenarios.push({
       name: `business-selection-${definition.key}-readonly`,
       path: definition.path,

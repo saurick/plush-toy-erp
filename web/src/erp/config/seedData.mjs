@@ -11,15 +11,6 @@ export const STATUS_LABELS = {
   deferred: '暂未开放',
 }
 
-export const STATUS_STYLES = {
-  source_grounded:
-    'border-emerald-200 bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(52,211,153,0.08)]',
-  seeded:
-    'border-sky-200 bg-sky-50 text-sky-700 shadow-[0_0_0_1px_rgba(56,189,248,0.08)]',
-  deferred:
-    'border-slate-200 bg-slate-50 text-slate-600 shadow-[0_0_0_1px_rgba(148,163,184,0.06)]',
-}
-
 export const roleWorkbenches = mobileRoleDefinitions.map((role) => ({
   key: role.roleKey,
   title: role.title,
@@ -39,10 +30,10 @@ const navItemRegistry = {
   'global-dashboard': {
     key: 'global-dashboard',
     sidebarArea: 'work',
-    label: '工作概览',
+    label: '业务汇总',
     path: '/erp/dashboard',
-    shortLabel: '工作概览',
-    description: '按岗位权限查看销售订单、材料和收付款汇总。',
+    shortLabel: '业务汇总',
+    description: '按岗位权限查看销售订单、材料、收付款和经营统计。',
   },
   'task-board': {
     key: 'task-board',
@@ -55,7 +46,7 @@ const navItemRegistry = {
   'business-dashboard': {
     key: 'business-dashboard',
     sidebarArea: 'work',
-    label: '进度看板',
+    label: '交付进度',
     path: '/erp/business-dashboard',
     shortLabel: '进度',
     description: '查本岗临期、受阻、待跟进和处理结果，按权限查看业务全局。',
@@ -79,7 +70,7 @@ const navItemRegistry = {
   'system-audit-logs': {
     key: 'system-audit-logs',
     sidebarArea: 'system',
-    label: '系统操作记录',
+    label: '操作审计日志',
     path: '/erp/system/audit-logs',
     shortLabel: '审计',
     description: '按权限核对管理操作、业务单据变化和敏感访问。',
@@ -87,7 +78,7 @@ const navItemRegistry = {
   'history-records': {
     key: 'history-records',
     sidebarArea: 'tools',
-    label: '历史记录中心',
+    label: '业务历史查询',
     path: '/erp/history',
     shortLabel: '历史',
     description: '只读查询有权查看的已关闭、已取消、已归档和已停用记录。',
@@ -107,11 +98,11 @@ const productCoreDashboardItem = {
 function getDefaultNavigationSections() {
   return [
     {
-      title: '看板中心',
+      title: '工作中心',
       items: [
-        navItemRegistry['global-dashboard'],
         navItemRegistry['task-board'],
         navItemRegistry['business-dashboard'],
+        navItemRegistry['global-dashboard'],
       ],
     },
     ...businessNavigationSections,

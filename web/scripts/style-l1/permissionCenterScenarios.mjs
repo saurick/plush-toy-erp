@@ -1103,7 +1103,7 @@ export function createPermissionCenterScenarios({
         await expectText(page, '仓储管理')
         await assertTextAbsent(
           page.getByRole('region', { name: '岗位实际菜单' }),
-          '历史记录中心'
+          '业务历史查询'
         )
         await assertTextAbsent(page.getByRole('region', { name: '岗位实际菜单' }), '帮助中心')
         await pageAccessTab.click()

@@ -205,22 +205,13 @@
 }
 
 .erp-dev-business-rules__toolbar .erp-search-input {
-  flex: 1 1 218px;
-  max-width: min(100%, 280px);
+  flex: 0 1 152px;
+  max-width: 100%;
 }
 
 .erp-dev-business-rules__category {
   /* 整组包含专项标签和当前值，切换专项时保持搜索框位置。 */
-  width: min(100%, 20em);
-}
-
-.erp-dev-business-rules__context > .erp-workbench-toolbar__controls {
-  /* 先给右侧报告信息留位，再让两项证据在组内换行。 */
-  flex-basis: 44em;
-}
-
-.erp-dev-business-rules__context .erp-workbench-facts {
-  flex: 1 1 28em;
+  width: min(100%, 13em);
 }
 
 .erp-dev-business-rules__standard,
@@ -243,19 +234,6 @@
 .erp-dev-business-rules__tests {
   margin-block: 16px;
   overflow-x: auto;
-}
-
-.erp-dev-business-rules__tests table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-}
-
-.erp-dev-business-rules__tests th,
-.erp-dev-business-rules__tests td {
-  padding: 10px;
-  border-bottom: 1px solid var(--erp-border);
-  vertical-align: top;
 }
 
 .erp-dev-business-rules__tests code {

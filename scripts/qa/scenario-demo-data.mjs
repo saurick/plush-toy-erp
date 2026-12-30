@@ -36,7 +36,12 @@ import {
   resolveManualAcceptanceTarget,
 } from "./manual-acceptance-target-policy.mjs";
 import { buildLocalTestApplyRuntimeManifest } from "./customer-config-runtime-manifest.mjs";
-import { classifyDatabaseName, parseDatabaseURL } from "./database-target.mjs";
+import {
+  REGISTERED_DEVELOPMENT_HOST,
+  REGISTERED_DEVELOPMENT_PORT,
+  classifyDatabaseName,
+  parseDatabaseURL,
+} from "./database-target.mjs";
 import {
   assertRepositoryIdentityEqual,
   readRepositoryIdentity,
@@ -50,14 +55,13 @@ import {
   finishScenarioGeneration,
   readScenarioGenerationSource,
 } from "./scenario-generation-snapshot.mjs";
+import { stableStringify } from "../lib/stable-json.mjs";
 
 export const SCENARIO_DEMO_SCHEMA_VERSION = "plush.scenario-demo-plan/v2";
 export const SCENARIO_DEMO_READBACK_SCHEMA_VERSION =
   "plush.dev-data-preparation-readback/v1";
 export const SCENARIO_DEMO_REPLAY_MODE = "exact-create-or-readback";
 
-const REGISTERED_DEVELOPMENT_HOST = "192.168.0.133";
-const REGISTERED_DEVELOPMENT_PORT = 5432;
 const LOCAL_ROLE_DEMO_PASSWORD = "12345678";
 const LOCAL_STABLE_ADMIN_PASSWORD = "adminadmin";
 const CUSTOMER_KEY = "yoyoosun";
@@ -99,22 +103,9 @@ export class ScenarioDemoError extends Error {
   }
 }
 
-function stableValue(value) {
-  if (Array.isArray(value)) return value.map(stableValue);
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([, nested]) => nested !== undefined)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, nested]) => [key, stableValue(nested)]),
-    );
-  }
-  return value;
-}
-
 export function scenarioDemoDigest(value) {
   return createHash("sha256")
-    .update(JSON.stringify(stableValue(value)))
+    .update(stableStringify(value))
     .digest("hex");
 }
 

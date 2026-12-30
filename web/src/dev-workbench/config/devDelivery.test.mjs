@@ -19,6 +19,7 @@ import {
   DEV_VERSION_CENTER_VIEW_VERSIONS,
   createDevDeliveryClient,
   deliveryOperationMessagePresentation,
+  deliveryViewIssues,
   deliveryReadOnlyReleasePresentation,
   deliveryOperationDetailPresentation,
   deliveryIdempotencyPresentation,
@@ -70,6 +71,32 @@ function response(payload, ok = true) {
     },
   }
 }
+
+test('交付摘要按证据用途和当前目标展示，未知告警保留', () => {
+  const repository = 'repository_identity_unavailable'
+  const versions = 'gitlab_provider_unavailable'
+  const catalog = 'release_version_catalog_invalid'
+  const recovery = 'recovery_evidence_unavailable'
+  const demo = 'target_preflight_unavailable_demo_133'
+  const testTarget = 'target_preflight_unavailable_customer_test_133'
+  const summary = {
+    boundaries: { target: 'demo-133' },
+    issues: [repository, versions, catalog, recovery, demo, testTarget, 'unknown'].map((code) => ({ code })),
+  }
+  const check = (view, expected, target = 'demo-133') =>
+    assert.deepEqual(deliveryViewIssues(summary, view, target).map(({ code }) => code), [...expected, 'unknown'])
+  check('security', [versions, recovery, demo])
+  check('drills', [versions, recovery, demo])
+  check('receipt', [recovery, demo])
+  check('receipt', [testTarget], 'customer-test-133')
+  check('backups', [])
+  check('versions', [repository, versions, catalog, demo])
+  check('overview', [repository, versions, catalog, recovery, demo])
+  check('overview', [repository, versions, catalog, testTarget], 'customer-test-133')
+  check('topology', [testTarget], 'customer-test-133')
+  check('history', [])
+  check('delivery', [demo])
+})
 
 test('read-only release status does not claim unread versions or pipeline evidence is available', () => {
   const issue = {
@@ -1003,7 +1030,7 @@ test('version center keeps critical state visible and uses stable tab pagination
   )
   assert.match(
     versionCenterPageSource,
-    /value=\{versions\[0\][?][.]publishedAt\}/u
+    /const latest = versionsUnavailable \? null : versions\[0\][\s\S]*?value=\{latest[?][.]publishedAt\}/u
   )
   assert.match(
     versionCenterPageSource,
@@ -1036,7 +1063,7 @@ test('version center separates deployment decisions from pipeline timing', () =>
   assert.doesNotMatch(versionCenterPageSource, /DevPipelineTimingPanel|发布与部署耗时/u)
   assert.match(
     versionCenterPageSource,
-    /<table[\s\S]*?aria-label="发布状态摘要"/u
+    /<AppReadTable[^>]*aria-label="发布状态摘要"/u
   )
 })
 

@@ -25,16 +25,16 @@ test('没有来源表单时手机复杂编制展示电脑办理提示，已办�
   assert.equal(Boolean(ui.container.querySelector('form')), false)
   assert.match(ui.container.textContent, /请在电脑办理/)
   assert.ok(ui.container.querySelector('main').textContent.includes(task.complete_condition))
-  assert.equal(ui.container.querySelector('[data-step-key="result"]').disabled, true)
+  assert.equal(ui.container.querySelector('[data-step-key="process"]'), null)
   for (const task_status_key of ['done', 'rejected', 'withdrawn']) {
     await render({ task: { ...task, task_status_key }, canViewReceipt: true })
-    assert.equal(ui.container.querySelector('[data-step-key="result"]').disabled, false)
-    await ui.act(() => ui.container.querySelector('[data-step-key="result"]').click())
-    await ui.act(() => ui.container.querySelector('[data-step-key="detail"]').click())
+    assert.equal(ui.container.querySelector('[data-step-key="result"]'), null)
+    assert.equal(ui.container.querySelector('[data-step-key="detail"]').getAttribute('aria-selected'), 'true')
+    await ui.act(() => [...ui.container.querySelectorAll('button')].find((button) => button.textContent === '查看结果回执').click())
     assert.doesNotMatch(ui.container.textContent, /请在电脑办理/)
     assert.equal(ui.container.textContent.includes(task.complete_condition), false)
   }
-  assert.equal(back, 3)
+  assert.equal(back, 0)
   assert.equal(receipts, 3)
   assert.equal(mounted, 0)
   await render({ task: { ...task, required_capability_key: PermissionCode.ENGINEERING_MATERIAL_BOSS_APPROVE }, renderSourceAction })
@@ -51,7 +51,6 @@ test('手机复杂编制保留共享来源表单的只读资料和结果入口',
     return new Response(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { code: 0, data: { attachments: [] } } }), { headers: { 'Content-Type': 'application/json' } })
   })
   const { default: Screen } = await import('./MobileTaskActionScreen.jsx')
-  let receipts = 0
   const task = {
     id: 1,
     version: 1,
@@ -68,8 +67,7 @@ test('手机复杂编制保留共享来源表单的只读资料和结果入口',
       content: h('section', { 'aria-label': '工程资料' }, '订单产品与 BOM 明细'),
       taskForm: true,
       readOnly: true,
-      canViewReceipt: true,
-      onViewReceipt: () => { receipts += 1 },
+      businessResult: { message: '本次资料已保存', recordNo: 'BM-001' },
     }),
   })))
   assert.match(ui.container.querySelector('[aria-label="工程资料"]').textContent, /订单产品与 BOM 明细/u)
@@ -82,8 +80,7 @@ test('手机复杂编制保留共享来源表单的只读资料和结果入口',
   assert.equal(notice.querySelector('strong')?.textContent, '请在电脑端编辑。')
   assert.equal(Boolean(footer.querySelector('[data-testid="mobile-task-attachment-action"]')), true)
   assert.doesNotMatch(ui.container.textContent, /电脑编制/u)
-  const result = ui.container.querySelector('[data-step-key="result"]')
-  assert.equal(result.disabled, false)
-  await ui.act(() => result.click())
-  assert.equal(receipts, 1)
+  assert.equal(ui.container.querySelector('[data-step-key="result"]'), null)
+  assert.equal(ui.container.querySelector('[data-step-key="process"]'), null)
+  assert.match(ui.container.querySelector('[data-testid="workflow-task-action-receipt"]').textContent, /BM-001/u)
 })

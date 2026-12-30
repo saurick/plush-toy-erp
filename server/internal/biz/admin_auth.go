@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
 	tracesdk "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/crypto/bcrypt"
@@ -282,14 +281,12 @@ func (uc *AdminAuthUsecase) LoginPartner(ctx context.Context, username, password
 
 func (uc *AdminAuthUsecase) loginPassword(ctx context.Context, username, password string, partner bool) (token string, expireAt time.Time, u *AdminUser, err error) {
 	ctx, span := uc.Tracer().Start(ctx, "admin_auth.login")
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 
 	l := uc.log.WithContext(ctx)
 
 	if username == "" || password == "" {
 		err = errors.New("missing username or password")
-		span.RecordError(err)
-		span.SetStatus(codes.Error, "invalid argument")
 		l.Warn("Login invalid args reason=missing_credentials")
 		return "", time.Time{}, nil, err
 	}
@@ -299,13 +296,10 @@ func (uc *AdminAuthUsecase) loginPassword(ctx context.Context, username, passwor
 		_ = uc.compareAdminPassword([]byte(dummyAdminPasswordHash), []byte(password))
 		if e != nil && !errors.Is(e, ErrUserNotFound) {
 			err = e
-			span.RecordError(err)
-			span.SetStatus(codes.Error, "account lookup failed")
-			l.Errorf("Login admin lookup failed err=%v", err)
+			l.Errorf("Login admin lookup failed err_type=%T", err)
 			return "", time.Time{}, nil, err
 		}
 		err = ErrUserNotFound
-		span.SetStatus(codes.Error, err.Error())
 		l.Info("Login admin rejected reason=account_not_found")
 		return "", time.Time{}, nil, err
 	}
@@ -314,7 +308,6 @@ func (uc *AdminAuthUsecase) loginPassword(ctx context.Context, username, passwor
 
 	if uc.compareAdminPassword([]byte(admin.PasswordHash), []byte(password)) != nil {
 		err = ErrInvalidPassword
-		span.SetStatus(codes.Error, err.Error())
 		l.Infof("Login admin rejected admin_id=%d reason=password_invalid", admin.ID)
 		return "", time.Time{}, nil, err
 	}
@@ -323,7 +316,6 @@ func (uc *AdminAuthUsecase) loginPassword(ctx context.Context, username, passwor
 	}
 	if statusErr := adminLoginAccountStatusError(admin); statusErr != nil {
 		err = statusErr
-		span.SetStatus(codes.Error, err.Error())
 		l.Infof("Login admin rejected admin_id=%d reason=%s", admin.ID, adminLoginRejectionReason(err))
 		return "", time.Time{}, nil, err
 	}
@@ -333,20 +325,16 @@ func (uc *AdminAuthUsecase) loginPassword(ctx context.Context, username, passwor
 	admin, e = uc.repo.GetAdminByID(ctx, admin.ID)
 	if e != nil {
 		err = e
-		span.RecordError(err)
-		span.SetStatus(codes.Error, "account reload failed")
-		l.Errorf("Login admin reload failed err=%v", err)
+		l.Errorf("Login admin reload failed err_type=%T", err)
 		return "", time.Time{}, nil, err
 	}
 	if admin == nil {
 		err = ErrUserNotFound
-		span.SetStatus(codes.Error, err.Error())
 		l.Info("Login admin rejected reason=account_not_found_after_credentials")
 		return "", time.Time{}, nil, err
 	}
 	if admin.AuthVersion != credentialAuthVersion || admin.PasswordHash != credentialPasswordHash {
 		err = ErrAuthVersionStale
-		span.SetStatus(codes.Error, err.Error())
 		l.Infof("Login admin rejected admin_id=%d reason=credentials_changed", admin.ID)
 		return "", time.Time{}, nil, err
 	}
@@ -355,7 +343,6 @@ func (uc *AdminAuthUsecase) loginPassword(ctx context.Context, username, passwor
 	}
 	if statusErr := adminLoginAccountStatusError(admin); statusErr != nil {
 		err = statusErr
-		span.SetStatus(codes.Error, err.Error())
 		l.Infof("Login admin rejected admin_id=%d reason=%s", admin.ID, adminLoginRejectionReason(err))
 		return "", time.Time{}, nil, err
 	}
@@ -363,20 +350,16 @@ func (uc *AdminAuthUsecase) loginPassword(ctx context.Context, username, passwor
 	token, expireAt, e = uc.createSessionToken(ctx, admin, AdminSessionIssueConstraint{})
 	if e != nil {
 		err = e
-		span.RecordError(err)
-		span.SetStatus(codes.Error, "generate token failed")
-		l.Errorf("Login admin generate token failed admin_id=%d err=%v", admin.ID, err)
+		l.Errorf("Login admin generate token failed admin_id=%d err_type=%T", admin.ID, err)
 		return "", time.Time{}, nil, err
 	}
 
 	span.SetAttributes(attribute.Int64("admin_auth.token_expires_at", expireAt.Unix()))
 
 	if e := uc.repo.UpdateAdminLastLogin(ctx, admin.ID, time.Now()); e != nil {
-		span.RecordError(e)
-		l.Warnf("Login admin update last_login_at failed admin_id=%d err=%v", admin.ID, e)
+		span.AddEvent("last_login_update_failed")
+		l.Warnf("Login admin update last_login_at failed admin_id=%d err_type=%T", admin.ID, e)
 	}
-
-	span.SetStatus(codes.Ok, "OK")
 	l.Infof("Login admin success admin_id=%d", admin.ID)
 
 	return token, expireAt, admin, nil
@@ -412,40 +395,40 @@ func (uc *AdminAuthUsecase) RequestSMSLoginCode(ctx context.Context, phone, mobi
 	ctx, span := uc.Tracer().Start(ctx, "admin_auth.request_sms_login_code",
 		trace.WithAttributes(attribute.String("admin_auth.phone_masked", maskPhone(normalizedPhone))),
 	)
-	defer span.End()
+	// Anti-enumeration uses an accepted decoy response even on delivery failure.
+	var deliveryErr error
+	defer endBusinessTrace(span, &err, &deliveryErr)
 
 	l := uc.log.WithContext(ctx)
 	admin, e := uc.repo.GetAdminByPhone(ctx, normalizedPhone)
 	if e != nil || admin == nil {
 		if e != nil && !errors.Is(e, ErrPhoneNotBound) && !errors.Is(e, ErrUserNotFound) {
-			span.RecordError(e)
-			l.Errorf("RequestSMSLoginCode suppressed account lookup failure phone=%s err=%v", maskPhone(normalizedPhone), e)
+			deliveryErr = e
+			span.AddEvent("account_lookup_failed")
+			l.Errorf("RequestSMSLoginCode suppressed account lookup failure phone=%s err_type=%T", maskPhone(normalizedPhone), e)
 		} else {
 			l.Infof("RequestSMSLoginCode accepted phone=%s delivery_eligible=false reason=phone_not_bound", maskPhone(normalizedPhone))
 		}
 		span.SetAttributes(attribute.Bool("admin_auth.sms_delivery_eligible", false))
-		span.SetStatus(codes.Ok, "accepted")
 		return newDecoySMSLoginChallenge(normalizedPhone)
 	}
 	if !admin.IsEmployee() || !admin.IsActive() {
 		span.SetAttributes(attribute.Int("admin_auth.admin_id", admin.ID), attribute.Bool("admin_auth.sms_delivery_eligible", false))
-		span.SetStatus(codes.Ok, "accepted")
 		l.Infof("RequestSMSLoginCode accepted admin_id=%d phone=%s delivery_eligible=false reason=account_inactive", admin.ID, maskPhone(normalizedPhone))
 		return newDecoySMSLoginChallenge(normalizedPhone)
 	}
 	if !AdminCanAccessMobileRole(admin, mobileRoleKey) {
 		span.SetAttributes(attribute.Int("admin_auth.admin_id", admin.ID), attribute.Bool("admin_auth.sms_delivery_eligible", false))
-		span.SetStatus(codes.Ok, "accepted")
-		l.Infof("RequestSMSLoginCode accepted admin_id=%d phone=%s delivery_eligible=false reason=mobile_role_denied mobile_role_key=%s", admin.ID, maskPhone(normalizedPhone), mobileRoleKey)
+		l.Infof("RequestSMSLoginCode accepted admin_id=%d phone=%s delivery_eligible=false reason=mobile_role_denied", admin.ID, maskPhone(normalizedPhone))
 		return newDecoySMSLoginChallenge(normalizedPhone)
 	}
 
 	challenge, err = uc.smsCodes.Request(ctx, normalizedPhone)
 	if err != nil {
-		span.RecordError(err)
 		span.SetAttributes(attribute.Int("admin_auth.admin_id", admin.ID), attribute.Bool("admin_auth.sms_delivery_eligible", true))
-		span.SetStatus(codes.Error, "sms delivery failed")
-		l.Warnf("RequestSMSLoginCode delivery failure admin_id=%d phone=%s err=%v", admin.ID, maskPhone(normalizedPhone), err)
+		deliveryErr = err
+		span.AddEvent("sms_delivery_failed")
+		l.Warnf("RequestSMSLoginCode delivery failure admin_id=%d phone=%s err_type=%T", admin.ID, maskPhone(normalizedPhone), err)
 		return newDecoySMSLoginChallenge(normalizedPhone)
 	}
 
@@ -454,7 +437,6 @@ func (uc *AdminAuthUsecase) RequestSMSLoginCode(ctx context.Context, phone, mobi
 		attribute.Bool("admin_auth.sms_delivery_eligible", true),
 		attribute.Int64("admin_auth.sms_expires_at", challenge.ExpiresAt.Unix()),
 	)
-	span.SetStatus(codes.Ok, "OK")
 	l.Infof("RequestSMSLoginCode admin success admin_id=%d phone=%s mock_delivery=%t", admin.ID, maskPhone(normalizedPhone), challenge.MockDelivery)
 	return challenge, nil
 }
@@ -469,11 +451,10 @@ func (uc *AdminAuthUsecase) LoginWithSMSCode(ctx context.Context, phone, code, m
 	ctx, span := uc.Tracer().Start(ctx, "admin_auth.sms_login",
 		trace.WithAttributes(attribute.String("admin_auth.phone_masked", maskPhone(normalizedPhone))),
 	)
-	defer span.End()
+	defer endBusinessTrace(span, &err)
 
 	l := uc.log.WithContext(ctx)
 	if _, err = uc.smsCodes.Verify(ctx, normalizedPhone, code); err != nil {
-		span.SetStatus(codes.Error, err.Error())
 		l.Infof("SMSLogin verification rejected phone=%s reason=%s", maskPhone(normalizedPhone), smsLoginFailureReason(err))
 		return "", time.Time{}, nil, err
 	}
@@ -481,13 +462,10 @@ func (uc *AdminAuthUsecase) LoginWithSMSCode(ctx context.Context, phone, code, m
 	admin, e := uc.repo.GetAdminByPhone(ctx, normalizedPhone)
 	if e != nil || admin == nil {
 		if e != nil && !errors.Is(e, ErrPhoneNotBound) && !errors.Is(e, ErrUserNotFound) {
-			span.RecordError(e)
-			span.SetStatus(codes.Error, "account lookup failed")
-			l.Errorf("SMSLogin admin lookup failed err=%v", e)
+			l.Errorf("SMSLogin admin lookup failed err_type=%T", e)
 			return "", time.Time{}, nil, e
 		}
 		err = ErrPhoneNotBound
-		span.SetStatus(codes.Error, err.Error())
 		l.Infof("SMSLogin identity rejected phone=%s reason=phone_not_bound", maskPhone(normalizedPhone))
 		return "", time.Time{}, nil, err
 	}
@@ -495,14 +473,12 @@ func (uc *AdminAuthUsecase) LoginWithSMSCode(ctx context.Context, phone, code, m
 	span.SetAttributes(attribute.Int("admin_auth.admin_id", admin.ID))
 	if !admin.IsEmployee() || !admin.IsActive() {
 		err = ErrUserDisabled
-		span.SetStatus(codes.Error, err.Error())
 		l.Infof("SMSLogin identity rejected admin_id=%d phone=%s reason=account_inactive", admin.ID, maskPhone(normalizedPhone))
 		return "", time.Time{}, nil, err
 	}
 	if !AdminCanAccessMobileRole(admin, mobileRoleKey) {
 		err = ErrMobileRoleDenied
-		span.SetStatus(codes.Error, err.Error())
-		l.Infof("SMSLogin identity rejected admin_id=%d phone=%s reason=mobile_role_denied mobile_role_key=%s", admin.ID, maskPhone(normalizedPhone), mobileRoleKey)
+		l.Infof("SMSLogin identity rejected admin_id=%d phone=%s reason=mobile_role_denied", admin.ID, maskPhone(normalizedPhone))
 		return "", time.Time{}, nil, err
 	}
 
@@ -510,33 +486,27 @@ func (uc *AdminAuthUsecase) LoginWithSMSCode(ctx context.Context, phone, code, m
 	admin, e = uc.repo.GetAdminByID(ctx, admin.ID)
 	if e != nil {
 		err = e
-		span.RecordError(err)
-		span.SetStatus(codes.Error, "account reload failed")
-		l.Errorf("SMSLogin admin reload failed err=%v", err)
+		l.Errorf("SMSLogin admin reload failed err_type=%T", err)
 		return "", time.Time{}, nil, err
 	}
 	if admin == nil {
 		err = ErrUserNotFound
-		span.SetStatus(codes.Error, err.Error())
 		l.Info("SMSLogin admin rejected reason=account_not_found_after_verification")
 		return "", time.Time{}, nil, err
 	}
 	if !admin.IsEmployee() || !admin.IsActive() {
 		err = ErrUserDisabled
-		span.SetStatus(codes.Error, err.Error())
 		l.Infof("SMSLogin admin rejected admin_id=%d reason=account_inactive_after_verification", admin.ID)
 		return "", time.Time{}, nil, err
 	}
 	currentPhone, phoneErr := NormalizeLoginPhone(admin.Phone)
 	if admin.AuthVersion != verifiedAuthVersion || phoneErr != nil || currentPhone != normalizedPhone {
 		err = ErrAuthVersionStale
-		span.SetStatus(codes.Error, err.Error())
 		l.Infof("SMSLogin admin rejected admin_id=%d reason=credentials_changed", admin.ID)
 		return "", time.Time{}, nil, err
 	}
 	if !AdminCanAccessMobileRole(admin, mobileRoleKey) {
 		err = ErrMobileRoleDenied
-		span.SetStatus(codes.Error, err.Error())
 		l.Infof("SMSLogin admin rejected admin_id=%d reason=mobile_role_changed mobile_role_key=%s", admin.ID, mobileRoleKey)
 		return "", time.Time{}, nil, err
 	}
@@ -547,20 +517,16 @@ func (uc *AdminAuthUsecase) LoginWithSMSCode(ctx context.Context, phone, code, m
 	})
 	if e != nil {
 		err = e
-		span.RecordError(err)
-		span.SetStatus(codes.Error, "generate token failed")
-		l.Errorf("SMSLogin admin generate token failed admin_id=%d err=%v", admin.ID, err)
+		l.Errorf("SMSLogin admin generate token failed admin_id=%d err_type=%T", admin.ID, err)
 		return "", time.Time{}, nil, err
 	}
 
 	span.SetAttributes(attribute.Int64("admin_auth.token_expires_at", expireAt.Unix()))
 
 	if e := uc.repo.UpdateAdminLastLogin(ctx, admin.ID, time.Now()); e != nil {
-		span.RecordError(e)
-		l.Warnf("SMSLogin admin update last_login_at failed admin_id=%d err=%v", admin.ID, e)
+		span.AddEvent("last_login_update_failed")
+		l.Warnf("SMSLogin admin update last_login_at failed admin_id=%d err_type=%T", admin.ID, e)
 	}
-
-	span.SetStatus(codes.Ok, "OK")
 	l.Infof("SMSLogin admin success admin_id=%d phone=%s", admin.ID, maskPhone(normalizedPhone))
 	return token, expireAt, admin, nil
 }

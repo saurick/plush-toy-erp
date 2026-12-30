@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Skeleton, Tag, theme, Typography } from 'antd'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { DevPageRefresh } from './DevPageHeader.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
 import { createDevDataPreparationClient } from '../config/devDataPreparation.mjs'
@@ -307,9 +308,8 @@ export default function DevEnvironmentEvidencePanel() {
         <DevPageRefresh label="权威读回" loading={state.dataLoading || state.deliveryLoading} onClick={() => refresh(true)} />
       </header>
       <div className="erp-dev-environment-evidence__table-wrap">
-        <table
+        <AppReadTable
           className="erp-dev-environment-evidence__table"
-          data-table-lines="appearance"
           aria-label="环境证据对照表"
         >
           <colgroup>
@@ -349,7 +349,7 @@ export default function DevEnvironmentEvidencePanel() {
           <tbody>
             {evidence.cards.map((card) => <EnvironmentDetails key={card.key} card={card} />)}
           </tbody>
-        </table>
+        </AppReadTable>
       </div>
       <DeliveryOperationOverview
         summary={state.deliverySummary}

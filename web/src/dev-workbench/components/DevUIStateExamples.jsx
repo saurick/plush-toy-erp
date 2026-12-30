@@ -474,13 +474,13 @@ function Approval({ sample, change }) {
   const failed = state === '提交失败'
   const returning = decision === '退回'
   const availability = getWorkflowTaskActionStepAvailability({
-    receiptOutcome: finished ? state : null,
+    canHandle: !readonly, canRelate: true,
   })
   const go = (value) => change({ step: value })
   const handle = (value) => change({ decision: value, review: true, warn: false })
   const receipt = {
     state: returning ? '已退回' : '已通过',
-    step: 'confirm',
+    step: 'action',
     review: false,
   }
   const submit = () => {
@@ -502,10 +502,28 @@ function Approval({ sample, change }) {
       <WorkflowTaskStepNavigation
         value={step}
         panelPrefix={prefix}
-        availability={{ ...availability, action: !readonly }}
+        availability={availability}
         busy={busy}
         onChange={go}
       />
+
+      {finished && (
+        <>
+          <Feedback
+            type={returning ? 'warning' : 'success'}
+            title={`材料申请${state}`}
+            text={returning ? '已交回工程部补充资料。' : '审批已完成，尚未生成采购或入库记录。'}
+          />
+          <dl className="erp-sim-receipt">
+            <dt>申请单</dt>
+            <dd>SQ-1221-06</dd>
+            <dt>办理人</dt>
+            <dd>采购主管（演示）</dd>
+            <dt>{returning ? '退回原因' : '审批意见'}</dt>
+            <dd>{note || '未填写'}</dd>
+          </dl>
+        </>
+      )}
       <section {...panel('context')}>
         <SampleHeading title="坐姿小熊 · 首批用料" detail="工程部申请" />
         <AppTable
@@ -538,7 +556,6 @@ function Approval({ sample, change }) {
             </span>
           ))}
         </div>
-        {finished && <Feedback type="info" title={`本次审批${state}`} text="请到结果回执查看处理记录。" />}
         {busy && <Feedback type="info" title="正在提交审批意见…" text="请等待回执，勿重复提交。" />}
         {unknown && (
           <Feedback
@@ -596,25 +613,8 @@ function Approval({ sample, change }) {
           )}
         </footer>
       </section>
-      <section {...panel('confirm')}>
-        {finished && (
-          <>
-            <Feedback
-              type={returning ? 'warning' : 'success'}
-              title={`材料申请${state}`}
-              text={returning ? '已交回工程部补充资料。' : '审批已完成，尚未生成采购或入库记录。'}
-            />
-            <dl className="erp-sim-receipt">
-              <dt>申请单</dt>
-              <dd>SQ-1221-06</dd>
-              <dt>处理人</dt>
-              <dd>采购主管（演示）</dd>
-              <dt>{returning ? '退回原因' : '审批意见'}</dt>
-              <dd>{note || '未填写'}</dd>
-            </dl>
-          </>
-        )}
-      </section>
+      <section {...panel('related')}>同单工程用料申请 SQ-1221-06</section>
+      <section {...panel('history')}>{finished ? state : '尚未审批'}</section>
     </>
   )
 }

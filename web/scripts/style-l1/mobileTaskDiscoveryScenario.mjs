@@ -74,6 +74,16 @@ export function mobileTaskDiscoveryScenario({ assert, path, outputDir }) {
       await open()
       for (const label of ['业务模块', '业务流程', '业务环节', '办理人']) assert.equal(await dialog.getByText(label, { exact: true }).count(), 0)
       await assertMobileFilterDensity({ assert, dialog })
+      for (const [option, role] of [['阻塞支线', 'blocking_branch'], ['全部路线', undefined]]) {
+        await Promise.all([
+          page.waitForResponse((response) => {
+            if (!response.url().endsWith('/rpc/workflow') || response.request().method() !== 'POST') return false
+            const { method, params } = response.request().postDataJSON()
+            return method === 'list_role_tasks' && params.keyword === '排序' && params.route_role === role && !params.cursor
+          }),
+          select(dialog, '任务路线', option),
+        ])
+      }
       await select(dialog, '单据类型', '销售订单')
       await close()
       await searchLayer.getByTestId('mobile-task-list-filter-trigger').and(page.locator('[title="单据类型：销售订单"]')).waitFor()

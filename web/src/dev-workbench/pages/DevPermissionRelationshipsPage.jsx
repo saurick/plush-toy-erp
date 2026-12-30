@@ -20,7 +20,7 @@ import DevPageNav from '../components/DevPageNav.jsx'
 import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import DevPermissionNavigationOverview, { DevPermissionMobileOverview } from '../components/DevPermissionNavigationOverview.jsx'
-import DevPermissionRelationshipGraph from '../components/DevPermissionRelationshipGraph.jsx'
+import DevPermissionRelationshipGraph, { PermissionModuleSelect } from '../components/DevPermissionRelationshipGraph.jsx'
 import DevTaskResponsibilityMatrix, { exportTaskResponsibilityMatrix } from '../components/DevTaskResponsibilityMatrix.jsx'
 import DevRoleResponsibilityGraph from '../components/DevRoleResponsibilityGraph.jsx'
 import { buildRoleResponsibilityModel, buildTaskResponsibilityView, getTaskResponsibilityRoleOptions } from '../config/devRoleResponsibilities.mjs'
@@ -88,6 +88,7 @@ export default function DevPermissionRelationshipsPage() {
   const location = useLocation()
   const { pathname, state } = location
   const navigate = useNavigate()
+  const [reviewView, setReviewView] = useState('明细表')
   const [snapshot, setSnapshot] = useState(EMPTY)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -484,112 +485,110 @@ export default function DevPermissionRelationshipsPage() {
     { title: '状态', dataIndex: 'status', width: 100, render: resultTag },
   ]
 
+  const accessFilters = (
+    <div className="erp-dev-permission-search">
+      <SearchInput
+        aria-label="搜索功能"
+        placeholder="搜索功能或原因"
+        allowClear
+        submitOnClear
+        value={keyword}
+        onSearch={(q) => updateSearch({ q: q.trim(), module: ALL })}
+      />
+      <FixedFilterPicker
+        label="授权状态"
+        emptyLabel="全部状态"
+        options={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))}
+        value={status}
+        onChange={(value) => updateSearch({ status: value, module: ALL })}
+      />
+      {context.projectionOnly && <FixedFilterPicker
+        label="授权来源岗位"
+        emptyLabel="全部岗位"
+        options={context.roleKeys.map((key) => ({ value: key, label: roleLabel(key) }))}
+        value={sourceRole || undefined}
+        onChange={(value) => updateSearch({ sourceRole: value, module: ALL })}
+      />}
+      {pageKey && (
+        <FilterChip selected removable onClick={() => updateSearch({ pageKey: '', module: ALL })}>
+          {page?.label || '未读取到该页面'}
+        </FilterChip>
+      )}
+      {(pageKey || status || sourceRole || keyword) && <ToolbarButton onClick={() => updateSearch(clearFilters)}>清空筛选</ToolbarButton>}
+    </div>
+  )
   const detailsView = (
-    <>
-      <div className="erp-dev-permission-search">
-        <SearchInput
-          aria-label="搜索功能"
-          placeholder="搜索功能或原因"
-          allowClear
-          submitOnClear
-          value={keyword}
-          onSearch={(q) => updateSearch({ q: q.trim(), module: ALL })}
-        />
-        {Object.entries(statusLabels).map(([key, label]) => (
-          <FilterChip
-            key={key}
-            selected={status === key}
-            onClick={() => updateSearch({ status: status === key ? '' : key, module: ALL })}
-          >
-            {label}
-          </FilterChip>
-        ))}
-        {context.projectionOnly && <FixedFilterPicker
-          label="授权来源岗位"
-          emptyLabel="全部岗位"
-          options={context.roleKeys.map((key) => ({ value: key, label: roleLabel(key) }))}
-          value={sourceRole || undefined}
-          onChange={(value) => updateSearch({ sourceRole: value, module: ALL })}
-        />}
-        {pageKey && (
-          <FilterChip selected removable onClick={() => updateSearch({ pageKey: '', module: ALL })}>
-            {page?.label || '未读取到该页面'}
-          </FilterChip>
-        )}
-        {(pageKey || status || sourceRole || keyword) && <ToolbarButton onClick={() => updateSearch(clearFilters)}>清空筛选</ToolbarButton>}
-      </div>
-      <div
-        className="erp-dev-permission-capabilities"
-        aria-label="岗位与业务能力"
+    <div
+      className="erp-dev-permission-capabilities"
+      aria-label="岗位与业务能力"
+    >
+      <Directory
+        className="erp-dev-permission-capabilities__groups"
+        aria-label="业务能力"
+        title={<strong>业务能力目录</strong>}
       >
-        <Directory
-          className="erp-dev-permission-capabilities__groups"
-          aria-label="业务能力"
-          title={<strong>业务能力目录</strong>}
-        >
-          <div className="erp-directory-list">
-            {pageGroup && (
-              <DirectoryItem aria-pressed={selectedGroup === pageGroup} onClick={() => updateSearch({ module: ALL })}>
-                全部关联功能（{pageGroup.items.length}）
-              </DirectoryItem>
-            )}
-            {groups.map((group) => (
-              <DirectoryItem
-                key={group.key}
-                className="erp-directory-item--stacked"
-                aria-pressed={selectedGroup?.key === group.key}
-                onClick={() => updateSearch({ module: group.key })}
-              >
-                <span>{group.label}</span>
-                <small>
-                  {[[group.available, '可用'], [group.restricted, '受限'], [group.ungranted, '未授予'], [group.pending, '待核对']]
-                  .filter(([count]) => count).map(([count, label]) => `${count} 项${label}`).join(' · ')}
-                </small>
-              </DirectoryItem>
-            ))}
-          </div>
-        </Directory>
-        <section
-          className="erp-dev-permission-capabilities__results"
-          aria-label="功能与可用结果"
-        >
-          {selectedGroup ? (
-            <>
-              <div className="erp-permission-relationship__section-head">
-                <Text strong>
-                  {targetLabel} <span aria-hidden="true">→</span>{' '}
-                  {selectedGroup.label}
-                </Text>
-              </div>
-              <Table
-                size="small"
-                rowKey="key"
-                columns={capabilityColumns}
-                onRow={(item) => recordRowAction((trigger) => openEvidence(item.key, trigger))}
-                dataSource={selectedGroup.items}
-                scroll={{ x: 680 }}
-                pagination={capabilityPagination}
-              />
-            </>
-          ) : (
-            <WorkbenchEmpty
-              title={
-                requestedModule !== ALL && !keyword && !status && !sourceRole && !pageKey
-                  ? `${targetLabel}未授予“${requestedModuleLabel}”模块权限`
-                  : '没有匹配的功能'
-              }
-              action={
-                <Button
-                  onClick={() => updateSearch(clearFilters)}
-                >
-                  查看全部能力
-                </Button>
-              }
-            />
+        <div className="erp-directory-list">
+          {pageGroup && (
+            <DirectoryItem aria-pressed={selectedGroup === pageGroup} onClick={() => updateSearch({ module: ALL })}>
+              全部关联功能（{pageGroup.items.length}）
+            </DirectoryItem>
           )}
-        </section>
-      </div>
-    </>
+          {groups.map((group) => (
+            <DirectoryItem
+              key={group.key}
+              className="erp-directory-item--stacked"
+              aria-pressed={selectedGroup?.key === group.key}
+              onClick={() => updateSearch({ module: group.key })}
+            >
+              <span>{group.label}</span>
+              <small>
+                {[[group.available, '可用'], [group.restricted, '受限'], [group.ungranted, '未授予'], [group.pending, '待核对']]
+                .filter(([count]) => count).map(([count, label]) => `${count} 项${label}`).join(' · ')}
+              </small>
+            </DirectoryItem>
+          ))}
+        </div>
+      </Directory>
+      <section
+        className="erp-dev-permission-capabilities__results"
+        aria-label="功能与可用结果"
+      >
+        {selectedGroup ? (
+          <>
+            <div className="erp-permission-relationship__section-head">
+              <Text strong>
+                {targetLabel} <span aria-hidden="true">→</span>{' '}
+                {selectedGroup.label}
+              </Text>
+            </div>
+            <Table
+              size="small"
+              rowKey="key"
+              columns={capabilityColumns}
+              onRow={(item) => recordRowAction((trigger) => openEvidence(item.key, trigger))}
+              dataSource={selectedGroup.items}
+              scroll={{ x: 680 }}
+              pagination={capabilityPagination}
+            />
+          </>
+        ) : (
+          <WorkbenchEmpty
+            title={
+              requestedModule !== ALL && !keyword && !status && !sourceRole && !pageKey
+                ? `${targetLabel}未授予“${requestedModuleLabel}”模块权限`
+                : '没有匹配的功能'
+            }
+            action={
+              <Button
+                onClick={() => updateSearch(clearFilters)}
+              >
+                查看全部能力
+              </Button>
+            }
+          />
+        )}
+      </section>
+    </div>
   )
   const summaryItems = [
     ['accounts', '关联账号'],
@@ -719,28 +718,25 @@ export default function DevPermissionRelationshipsPage() {
                     >
                       查看依据
                     </ToolbarButton>
-                    <Text type="secondary">登记开发库 · 只读查询</Text>
                   </>
                 )}
-                view={(
-                  <Segmented
-                    aria-label="选择按岗位或按员工查看"
-                    value={viewMode}
-                    options={[
-                      { label: '按岗位', value: ROLE },
-                      { label: '按员工', value: PERMISSION_RELATIONSHIP_VIEW_MODE.ACCOUNT },
-                    ]}
-                    onChange={(mode) => {
-                      const options = buildPermissionRelationshipTargetOptions({
-                        viewMode: mode,
-                        roles: snapshot.roles,
-                        accounts: snapshot.accounts,
-                      })
-                      changeTarget(mode, options[0]?.value ?? null)
-                    }}
-                  />
-                )}
               >
+                <FixedFilterPicker
+                  label="视角"
+                  value={viewMode}
+                  options={[
+                    { label: '按岗位', value: ROLE },
+                    { label: '按员工', value: PERMISSION_RELATIONSHIP_VIEW_MODE.ACCOUNT },
+                  ]}
+                  onChange={(mode) => {
+                    const options = buildPermissionRelationshipTargetOptions({
+                      viewMode: mode,
+                      roles: snapshot.roles,
+                      accounts: snapshot.accounts,
+                    })
+                    changeTarget(mode, options[0]?.value ?? null)
+                  }}
+                />
                 <Select
                   showSearch
                   aria-label={`选择要查看的${targetType}`}
@@ -753,37 +749,54 @@ export default function DevPermissionRelationshipsPage() {
                   placeholder={viewMode === ROLE ? '选择岗位' : '选择员工'}
                   onChange={(target) => changeTarget(viewMode, target || '')}
                 />
-              </WorkbenchToolbar>
-              <SlidingTabList
-                boxed
-                horizontalScroll
-                className="erp-permission-relationship__tabs"
-                aria-label="有效权限内容"
-                value={tabKey}
-                onChange={changeTab}
-                options={effectiveTabs}
-              />
-              {tabKey === 'menu' && (
-                <WorkbenchToolbar aria-label="可见菜单设备">
+                <SlidingTabList
+                  boxed
+                  horizontalScroll
+                  className="erp-permission-relationship__tabs"
+                  aria-label="有效权限内容"
+                  value={tabKey}
+                  onChange={changeTab}
+                  options={effectiveTabs}
+                />
+                {tabKey === 'menu' && (
+                  <>
+                    <FixedFilterPicker
+                      label="可见菜单设备"
+                      options={[{ value: 'desktop', label: '电脑' }, { value: 'mobile', label: '手机' }]}
+                      value={mobileDevice ? 'mobile' : 'desktop'}
+                      onChange={(device) => updateSearch({ tab: 'menu', device: device === 'mobile' ? device : '', panel: '' })}
+                    />
+                    {!mobileDevice && menu && (
+                      <FilterChip
+                        selected={searchParams.get('hidden') === '1'}
+                        count={menu.pages.filter((item) => !item.visible).length}
+                        onClick={() => updateSearch({ hidden: searchParams.get('hidden') === '1' ? '' : '1' })}
+                      >
+                        未开放页面
+                      </FilterChip>
+                    )}
+                  </>
+                )}
+                {tabKey === 'access' && accessFilters}
+                {tabKey === 'review' && (
                   <Segmented
-                    aria-label="可见菜单设备"
-                    options={[{ value: 'desktop', label: '电脑' }, { value: 'mobile', label: '手机' }]}
-                    value={mobileDevice ? 'mobile' : 'desktop'}
-                    onChange={(device) => updateSearch({ tab: 'menu', device: device === 'mobile' ? device : '', panel: '' })}
+                    aria-label="权限核对视图"
+                    value={reviewView}
+                    options={['明细表', '规则图解']}
+                    onChange={setReviewView}
                   />
-                  {!mobileDevice && menu && (
-                    <FilterChip
-                      selected={searchParams.get('hidden') === '1'}
-                      count={menu.pages.filter((item) => !item.visible).length}
-                      onClick={() => updateSearch({ hidden: searchParams.get('hidden') === '1' ? '' : '1' })}
-                    >
-                      未开放页面
-                    </FilterChip>
-                  )}
-                </WorkbenchToolbar>
-              )}
+                )}
+                {tabKey === 'graph' && graphModel && readingTarget && context.ready && !context.blocked && !context.special && (
+                  <PermissionModuleSelect
+                    value={requestedModule}
+                    moduleOptions={moduleOptions}
+                    onChange={(module) => updateSearch({ ...clearFilters, module })}
+                  />
+                )}
+              </WorkbenchToolbar>
             </WorkbenchSurface>
             <WorkbenchSurface as="section" className="erp-permission-relationship">
+              <Text type="secondary">登记开发库 · 只读查询</Text>
               {notice && readingTarget ? (
                 <Alert type="warning" showIcon message={notice} />
               ) : null}
@@ -816,6 +829,7 @@ export default function DevPermissionRelationshipsPage() {
                 {tabKey === 'access' && renderPanel(detailsView)}
                 {tabKey === 'review' && renderPanel(
                   <DevPermissionReview
+                    diagram={reviewView === '规则图解'}
                     key={viewMode + targetKey}
                     context={context}
                     permissions={snapshot.permissions}

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { CheckCircleFilled, CloseCircleFilled, ReloadOutlined } from '@ant-design/icons'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import DiagramNotationHelp from '@/common/components/diagram/DiagramNotationHelp.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
@@ -18,7 +19,7 @@ const cases = readReceiptCases(source)
 const live = receiptComparison(cases, vectors)
 const start = { mode: 'drift', before: false, fixed: false }
 const choices = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }))
-const panels = choices({ review: '逐行对照', tests: '用例覆盖', evidence: '核对依据' })
+const panels = choices({ review: '逐行对照', tests: '用例覆盖', path: '交接路径', evidence: '核对依据' })
 const modes = choices({ pass: '规则同步', drift: '控制台漏改', gap: '测试漏测' })
 const versions = choices({ before: '变更前 · 仅合格', after: '变更后 · 含获准让步' })
 const sides = choices({ erp: 'ERP 应走路径', ui: '控制台当前路径' })
@@ -37,7 +38,7 @@ function Matrix({ current, rows, select, tests, simulated }) {
         {!tests && <DiagramNotationHelp notation="decision" />}
         <span>选行核对</span>
       </div>
-      <table className="erp-receipt-decision" data-table-lines="appearance" aria-label={tests ? '回归用例' : '收货行规则对照'}>
+      <AppReadTable className="erp-receipt-decision" aria-label={tests ? '回归用例' : '收货行规则对照'}>
         <thead>
           <tr>
             <th scope="col">B 行有效结果</th><th scope="col">ERP 预期</th>
@@ -60,7 +61,7 @@ function Matrix({ current, rows, select, tests, simulated }) {
           )
         })}
         </tbody>
-      </table>
+      </AppReadTable>
     </div>
   )
 }
@@ -182,12 +183,15 @@ export default function DevReceiptConsistency() {
   const toolbar = (
     <WorkbenchToolbar>
       <Segmented aria-label="对照交接路径" options={sides} value={side} onChange={setSide} />
+      <strong>{current.label}</strong>
       {path && <span>当前去向 · {path.owner}</span>}
     </WorkbenchToolbar>
   )
   return (
     <>
       <WorkbenchToolbar surface view={<strong>采购入库</strong>} actions={<ToolbarButton icon={<ReloadOutlined />} onClick={reset}>重置</ToolbarButton>}>
+        <Segmented aria-label="规则核对内容" options={panels} value={panel} onChange={setPanel} />
+        <span>{simulated ? '仅模拟，不写入 ERP 或 CI' : '采购收货 · 同单两行，均未入库'}</span>
         <Segmented disabled={live.blocked} aria-label="核对模式" options={choices({ live: '当前对照', demo: '模拟变更' })} value={simulated ? 'demo' : 'live'} onChange={(value) => change(value === 'demo' ? start : null)} />
         {simulated && (
           <>
@@ -197,20 +201,24 @@ export default function DevReceiptConsistency() {
         )}
       </WorkbenchToolbar>
       <WorkbenchSurface className="erp-receipt-check">
-        <WorkbenchToolbar view={<Segmented aria-label="规则核对内容" options={panels} value={panel} onChange={setPanel} />}>
-          {simulated ? '仅模拟，不写入 ERP 或 CI' : '采购收货 · 同单两行，均未入库'}
-        </WorkbenchToolbar>
         <Summary result={result} simulation={simulation} change={change} />
-        {panel === 'evidence' ? <Evidence key={JSON.stringify(simulation)} capture={capture} saved={simulated ? undefined : saved?.evidence} result={result} simulated={simulated} /> : (
-          <>
-            <div className="erp-receipt-check__split">
-              <Matrix current={current} rows={result.rows} select={select} tests={tests} simulated={simulated} />
-              <Detail current={current} tests={tests} simulated={simulated} />
-            </div>
-            {path ? <Handoff selected={node ?? path.focus} onPick={pick} focus={path.focus} legacy={legacy} toolbar={toolbar} /> : (
-              <div>{toolbar}<p>缺少本行预期，无法绘制 ERP 路径。</p></div>
-            )}
-          </>
+        {panel === 'evidence' ? (
+          <Evidence
+            key={JSON.stringify(simulation)}
+            capture={capture}
+            saved={simulated ? undefined : saved?.evidence}
+            result={result}
+            simulated={simulated}
+          />
+        ) : panel === 'path' ? (
+          path ? <Handoff selected={node ?? path.focus} onPick={pick} focus={path.focus} legacy={legacy} toolbar={toolbar} /> : (
+            <div>{toolbar}<p>缺少本行预期，无法绘制 ERP 路径。</p></div>
+          )
+        ) : (
+          <div className="erp-receipt-check__split">
+            <Matrix current={current} rows={result.rows} select={select} tests={tests} simulated={simulated} />
+            <Detail current={current} tests={tests} simulated={simulated} />
+          </div>
         )}
       </WorkbenchSurface>
     </>

@@ -96,10 +96,10 @@ test("coverage collector CLI only accepts the explicit baseline profile", () => 
 });
 
 test("coverage collector requires the repository-pinned Node runtime", async () => {
-  assert.equal(await assertProjectNodeRuntime(ROOT, "v24.22.1"), "24.22.1");
+  assert.equal(await assertProjectNodeRuntime(ROOT, "v24.24.0"), "24.24.0");
   await assert.rejects(
     () => assertProjectNodeRuntime(ROOT, "v26.5.0"),
-    /requires Node 24.22.1/u,
+    /requires Node 24.24.0/u,
   );
 });
 

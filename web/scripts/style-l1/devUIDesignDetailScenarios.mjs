@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
+import { assertReadableOnBackground } from './colorAssertions.mjs'
 import { verifyColumnDivider, verifyReadingDivider } from './splitDividerAssertions.mjs'
 import { getUIDesignTopics, readUIDesignChapters } from '../../src/dev-workbench/config/devUIDesignReading.mjs'
 import { chooseUIDesignMode, chooseUIDesignReading } from './devUIDesignNavigation.mjs'
@@ -10,6 +11,43 @@ import { createDevUIPageStateScenarios } from './devUIPageStateScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { createSearchCompositionScenarios } from './searchCompositionScenarios.mjs'
 import { assertPlainDirectory, assertDirectoryBranches } from './devWorkbenchDirectoryScenarios.mjs'
+
+async function assertScopeContrast(directory) {
+  const paints = await directory.locator('.erp-design-scope-tag').evaluateAll((tags) => tags.map((tag) => {
+    const style = getComputedStyle(tag)
+    return { scope: tag.dataset.scope, color: style.color, background: style.backgroundColor }
+  }))
+  expect(new Set(paints.map(({ scope }) => scope)).size).toBe(3)
+  for (const paint of paints) assertReadableOnBackground(paint.color, paint.background, paint.scope)
+}
+
+async function assertReadingToolbar(page, action) {
+  const toolbar = page.locator('.erp-design-reader-tools:visible')
+  await expect(toolbar.getByRole('link', { name: action, exact: true })).toBeVisible()
+  await expect(toolbar.locator('.erp-filter-chip')).toHaveCount(4)
+  await expect(toolbar.getByRole('radio')).toHaveCount(2)
+  await expect(toolbar.locator('strong')).toHaveCount(0)
+  await waitForFiniteAnimations(page, { selector: '.erp-design-reader-tools' })
+  const boxes = await toolbar.locator('.erp-search-input, .erp-filter-chip, .erp-business-toolbar-button, .erp-sliding-segmented')
+    .evaluateAll((items) => items.map((item) => {
+      const { left, right, top, height } = item.getBoundingClientRect()
+      return { left, right, height, center: top + height / 2 }
+    }))
+  expect(boxes).toHaveLength(7)
+  expect(await toolbar.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+  if (page.viewportSize().width === 1440) {
+    await expect(toolbar.locator('[data-workbench-divider]')).toHaveCount(2)
+    for (const [index, box] of boxes.entries()) {
+      expect(box.height).toBe(36)
+      expect(Math.abs(box.center - boxes[0].center)).toBeLessThanOrEqual(1)
+      if (index) {
+        const gap = box.left - boxes[index - 1].right
+        expect(gap).toBeGreaterThanOrEqual(0)
+        expect(gap).toBeLessThanOrEqual(26)
+      }
+    }
+  }
+}
 
 export function createDevUIDesignDetailScenarios({
   assert,
@@ -36,19 +74,19 @@ export function createDevUIDesignDetailScenarios({
         const focused = (locator) => locator.evaluate((node) => node === document.activeElement)
         const scrollTop = () => directoryScroll.evaluate((node) => node.scrollTop)
         await panel.getByRole('slider', { name: '对比页面边距' }).waitFor()
-        assert.equal(await directory.locator('[aria-current=page]').innerText(), '间距与密度')
+        assert.equal(await directory.locator('[aria-current=page] .erp-design-topic-title').innerText(), '间距与密度')
         assert.equal(await scrollTop(), 0)
         const [header, list] = await Promise.all([directory.locator('.erp-directory-header').boundingBox(), directoryScroll.boundingBox()])
         assert(header && list && header.y + header.height <= list.y + 1, '目录标题在滚动区外')
         await directory.getByRole('button', { name: chapterTitle, exact: true }).click()
         await panel.getByRole('heading', { name: chapterTitle, exact: true }).waitFor()
         assert.equal(await panel.getByRole('article').count(), 0)
-        assert.equal(await directory.locator('[aria-current=page]').innerText(), chapterTitle)
+        assert.equal(await directory.locator('[aria-current=page] .erp-design-topic-title').innerText(), chapterTitle)
         await directory.getByRole('button', { name: '完整章节', exact: true }).click()
         assert.equal(await directory.locator('[aria-current=location]').innerText(), chapterTitle)
         assert((await scrollTop()) > 0, '切到原文目录露出当前章')
         await directory.getByRole('button', { name: '主题目录', exact: true }).click()
-        assert.equal(await directory.locator('[aria-current=page]').innerText(), chapterTitle)
+        assert.equal(await directory.locator('[aria-current=page] .erp-design-topic-title').innerText(), chapterTitle)
 
         const clearExample = panel.getByRole('region', { name: '清空筛选演示' })
         const filters = clearExample.getByRole('region', { name: '演示筛选条件' })
@@ -176,6 +214,7 @@ export function createDevUIDesignDetailScenarios({
     },
     {
       name: 'dev-ui-design-formal-reading-search',
+      beforeNavigate: (page) => page.emulateMedia({ colorScheme: 'dark' }),
       path: '/__dev/ui-design?view=specification&topic=navigation',
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
@@ -183,14 +222,49 @@ export function createDevUIDesignDetailScenarios({
         const directory = page.getByRole('navigation', { name: '设计阅读目录' })
         const submit = async (query) => { await search.fill(query); await search.press('Enter') }
         await directory.getByRole('button', { name: '查找、下钻与返回', exact: true }).waitFor()
+        await expect(page.locator('html')).toHaveAttribute('data-erp-theme', 'dark')
+        await assertScopeContrast(directory)
         const scopes = page.getByRole('group', { name: '按适用范围查找主题' })
         const usage = page.getByRole('group', { name: '适用范围与核对入口' })
-        for (const [scope, count] of [['通用原则', 14], ['ERP 业务', 10], ['控制台专用', 1]]) {
-          await scopes.getByRole('button', { name: scope, exact: true }).click()
-          await expect(search).toHaveValue(`范围：${scope}`)
-          const entries = directory.locator('.erp-directory-branch > .erp-directory-item')
+        const chip = (label) => scopes.getByRole('button').filter({ has: page.getByText(label, { exact: true }) })
+        const entries = directory.locator('.erp-directory-branch > .erp-directory-item:visible')
+        const checkSelection = async (label, keyword = '') => {
+          await expect(chip(label)).toHaveAttribute('aria-pressed', 'true')
+          const params = new URL(page.url()).searchParams
+          assert.equal(params.get('scope'), label === '全部' ? null : label)
+          assert.equal(params.get('q'), keyword || null)
+          await expect(search).toHaveValue(keyword)
+          await expect(directory.getByText(keyword ? '搜索结果' : '规范主题', { exact: true })).toBeVisible()
+          await expect(chip(label).locator('.erp-filter-chip__count')).toHaveText(String(await entries.count()))
+        }
+        await assertReadingToolbar(page, '查看样例')
+        await page.setViewportSize({ width: 390, height: 844 })
+        await assertReadingToolbar(page, '查看样例')
+        await assertNoHorizontalOverflow(page)
+        await page.setViewportSize({ width: 1440, height: 900 })
+        await assertReadingToolbar(page, '查看样例')
+        await expect(entries).toHaveCount(18)
+        await checkSelection('全部')
+        await directory.getByRole('button', { name: '完整章节' }).click()
+        for (const [scope, count, tag] of [['通用原则', 14, '通用'], ['ERP 业务', 3, 'ERP'], ['控制台专用', 1, '控制台']]) {
+          await chip(scope).click()
           await expect(entries).toHaveCount(count)
+          await checkSelection(scope)
+          const selected = scope === '通用原则' ? directory.getByRole('button', { name: '查找、下钻与返回' }) : entries.first()
+          await expect(selected).toHaveAttribute('aria-current', 'page')
+          await expect(usage).toContainText(scope)
+          if (scope === 'ERP 业务') {
+            const work = page.getByLabel('工作中心主题', { exact: true })
+            await expect(work.getByRole('radio')).toHaveCount(8)
+            await work.getByText('进度数字', { exact: true }).click()
+            await expect(usage.getByRole('link', { name: '预览进度看板' })).toBeVisible()
+            await checkSelection(scope)
+          }
+          await assertPlainDirectory(page, '.erp-dev-ui-design-document:not([hidden]) .erp-design-document-toc .erp-directory-item', assert)
           for (const entry of await entries.all()) {
+            await expect(entry).toHaveAccessibleName(await entry.locator('.erp-design-topic-title').innerText())
+            await expect(entry).toHaveAccessibleDescription(scope)
+            await expect(entry.locator(`[aria-hidden="true"][data-scope="${scope}"]`)).toHaveText(tag)
             await entry.click()
             await expect(entry).toHaveAttribute('aria-current', 'page')
             await expect(usage).toContainText(scope)
@@ -202,12 +276,44 @@ export function createDevUIDesignDetailScenarios({
           }
         }
         await expect(usage.getByRole('link')).toHaveAttribute('href', '/__dev/docs')
-        await submit('进度看板 明细交齐')
+        const keyword = '进度看板 明细交齐'
+        await submit(keyword)
+        await expect(entries).toHaveCount(0)
+        await checkSelection('控制台专用', keyword)
+        await chip('全部').click()
         await usage.getByRole('link', { name: '预览进度看板' }).waitFor()
+        await checkSelection('全部', keyword)
+        await chip('ERP 业务').click()
+        await checkSelection('ERP 业务', keyword)
+        await expect(entries.locator('.erp-design-topic-title')).toHaveText(['进度数字'])
+        await page.getByRole('tab', { name: '组件样例', exact: true }).click()
+        await page.waitForURL(({ searchParams }) => !searchParams.has('scope') && !searchParams.has('q'))
+        await page.getByRole('tab', { name: '设计规范', exact: true }).click()
+        await checkSelection('ERP 业务', keyword)
+        await page.getByRole('search', { name: '查找图解主题' }).getByRole('button', { name: '清除搜索' }).click()
+        await checkSelection('ERP 业务')
+        await expect(entries).toHaveCount(3)
+        await submit('分栏')
+        await checkSelection('ERP 业务', '分栏')
+        await expect(directory.getByRole('button', { name: '流程跟踪', exact: true })).toBeVisible()
+        await expect(directory.getByRole('button', { name: '整页、分栏与弹窗', exact: true })).toHaveCount(0)
+        await chip('全部').click()
+        await checkSelection('全部', '分栏')
+        await expect(directory.getByRole('button', { name: '整页、分栏与弹窗', exact: true })).toBeVisible()
         await page.goBack()
-        await expect(usage).toContainText('控制台专用')
+        await checkSelection('ERP 业务', '分栏')
+        await page.reload()
+        await checkSelection('ERP 业务', '分栏')
+        await page.getByRole('search', { name: '查找图解主题' }).getByRole('button', { name: '清除搜索' }).click()
+        await checkSelection('ERP 业务')
+        await expect(directory.getByRole('button', { name: '工作中心', exact: true })).toHaveAttribute('aria-current', 'page')
         await page.goto(new URL('/__dev/ui-design?view=specification&topic=navigation', page.url()).href)
         await directory.getByRole('button', { name: '查找、下钻与返回', exact: true }).waitFor()
+        await submit('页面布局硬约束')
+        await directory.getByRole('button', { name: /控制台页面组合.*研发控制台交互演示/u }).click()
+        const composition = page.getByRole('article', { name: '控制台页面组合', exact: true })
+        await expect(composition).toContainText('一个任务视图只显示一个主内容区')
+        await expect(composition.getByRole('link', { name: '版本对比', exact: true })).toHaveAttribute('href', '/__dev/flow-explorer?workspace=versions')
         const referenceTitle = '模拟图片与参考图规范'
         const currentRule = directory.locator('[data-reading-result][aria-current="location"]')
         for (const term of ['图', '图片', '参考图', '模拟图片', '模拟图片 参考图']) {
@@ -284,7 +390,7 @@ export function createDevUIDesignDetailScenarios({
         await directory.getByRole('button', { name: /控制台页面组合.*研发控制台交互演示/u }).click()
         const formal = page.getByRole('article', { name: '控制台页面组合', exact: true })
         await formal.waitFor()
-        assert.equal(await page.locator('.erp-design-reader-context strong:visible').innerText(), '控制台页面组合')
+        await expect(directory.locator('[aria-current=location]')).toContainText('控制台页面组合')
         assert.equal(await directory.locator('[aria-current=location]').count(), 1)
         await page.goBack()
         await page.waitForURL((current) => current.searchParams.get('read') === 'results')
@@ -292,12 +398,14 @@ export function createDevUIDesignDetailScenarios({
         assert(await directory.getByRole('button', { name: /控制台页面组合.*研发控制台交互演示/u }).evaluate((element) => element === document.activeElement))
         await page.goBack()
         assert.equal(await search.inputValue(), query)
-        assert.equal(await page.locator('.erp-design-reader-context strong:visible').innerText(), '查找、下钻与返回')
+        await expect(directory.locator('[aria-current=page] .erp-design-topic-title')).toHaveText('查找、下钻与返回')
+        await expect(page.getByText('试一次下钻与返回', { exact: true })).toBeVisible()
         await submit('无此交互章节QX731')
         await directory.getByText('没有匹配的图解或规则', { exact: true }).waitFor()
         assert.equal(await page.getByRole('article').count(), 0)
         await page.goto(new URL('/__dev/ui-design?view=specification&read=reference#workbench-patterns', page.url()).href)
         await formal.waitFor()
+        await assertReadingToolbar(page, '查看图解')
         assert.equal(await directory.locator('[aria-current=location]').getByText('控制台页面组合', { exact: true }).count(), 1)
         await page.goto(new URL('/__dev/ui-design?view=specification&topic=work-progress&point=quantity', page.url()).href)
         await chooseUIDesignReading(page, '设计依据')
@@ -355,14 +463,14 @@ export function createDevUIDesignDetailScenarios({
           await waitForFiniteAnimations(page, { selector: '.erp-design-document-shell' })
           const [navigation, toolbar, content] = await Promise.all([
             readingSwitch.boundingBox(),
-            page.locator('.erp-design-reader-context:visible').boundingBox(),
+            page.locator('.erp-design-reader-tools:visible').boundingBox(),
             page.locator('.erp-design-document-content:visible').boundingBox(),
           ])
           assert(navigation && toolbar && content, '阅读切换、搜索工具栏和正文均可见')
           assert(navigation.y >= toolbar.y && navigation.y + navigation.height <= toolbar.y + toolbar.height + 1,
-            `阅读切换应在主题标题栏内 ${JSON.stringify({ navigation, toolbar })}`)
+            `阅读切换应在操作区内 ${JSON.stringify({ navigation, toolbar })}`)
           assert(toolbar.y + toolbar.height <= content.y + 1 && content.y + content.height <= page.viewportSize().height + 1,
-            `正文应位于主题标题栏下方且完整落在窗口中 ${JSON.stringify({ toolbar, content })}`)
+            `正文应位于操作区下方且完整落在窗口中 ${JSON.stringify({ toolbar, content })}`)
           await directory.locator('.erp-directory-header').getByText(/^(规范主题|搜索结果)$/u).waitFor()
           await assertDirectoryBranches(page, '.erp-dev-ui-design-document:not([hidden]) .erp-design-document-toc .erp-directory-group', assert, !(await search.inputValue()))
           await assertPlainDirectory(page, '.erp-dev-ui-design-document:not([hidden]) .erp-design-document-toc .erp-directory-item', assert)
@@ -370,6 +478,7 @@ export function createDevUIDesignDetailScenarios({
           await assertNoHorizontalOverflow(page)
         }
         await assertHierarchy()
+        await assertScopeContrast(directory)
         assert((await leaves.count()) > 0)
         await directory.getByRole('button', { name: '全部收起' }).click()
         await expect(directory.locator('.erp-directory-branch:visible')).toHaveCount(0)
@@ -510,7 +619,7 @@ export function createDevUIDesignDetailScenarios({
         const cases = [
           { path: '/__dev/project-skills', selector: '.erp-dev-skills__list > button' },
           { path: '/__dev/ui-design?page=controls&control=business-form-modal', selector: '.erp-control-library-directory nav .erp-directory-item:not([aria-expanded]):visible' },
-          { path: '/__dev/development-resources?view=relationships', selector: '.erp-dev-relations__catalog button.erp-directory-item' },
+          { path: '/__dev/integration?view=architecture&architectureTab=relationships', selector: '.erp-dev-relations__catalog button.erp-directory-item' },
         ]
         const selectedSelector = ':is([aria-current="page"], [aria-current="true"], [aria-pressed="true"])'
         const assertRows = async (selector) => {
@@ -598,6 +707,8 @@ export function createDevUIDesignDetailScenarios({
         await expect(containerChoices.getByRole('button', { name: /左右分栏 · 连续查阅/u })).toHaveAttribute('aria-pressed', 'true')
         const example = page.getByRole('region', { name: '试一次连续查阅' })
         const recordPreview = example.getByRole('complementary', { name: '采购记录' })
+        await expect(recordPreview).toHaveCount(0)
+        await example.getByRole('button', { name: /CG-018/u }).press('Space')
         await recordPreview.getByText('已收齐，核对收货单。').waitFor()
         await recordPreview.getByRole('button', { name: '下一条' }).click()
         await recordPreview.getByText('规格调整，原单停止采购。').waitFor()
@@ -651,8 +762,12 @@ export function createDevUIDesignDetailScenarios({
         const before = await tabs.boundingBox()
         await chooseUIDesignReading(page, '设计说明')
         await page.getByRole('region', { name: '设计说明', exact: true }).locator('.erp-design-document-shell').waitFor()
+        const general = page.getByRole('group', { name: '按适用范围查找主题' }).getByRole('button', { name: /^通用原则/u })
+        await general.click()
+        await page.waitForURL(({ searchParams }) => searchParams.get('scope') === '通用原则')
         await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
         await preview.waitFor()
+        assert.equal(new URL(page.url()).searchParams.has('scope'), false)
         assert(await originalFrame.evaluate((node) => node.isConnected && !node.closest('[hidden]')), '已打开的原型保持挂载')
         assert.equal(await account.inputValue(), 'retained-preview')
         const after = await tabs.boundingBox()
@@ -663,6 +778,9 @@ export function createDevUIDesignDetailScenarios({
         await account.waitFor()
         assert.notEqual(await account.inputValue(), 'retained-preview')
         await assertNoHorizontalOverflow(page)
+        await chooseUIDesignReading(page, '设计说明')
+        await expect(general).toHaveAttribute('aria-pressed', 'true')
+        assert.equal(new URL(page.url()).searchParams.get('scope'), '通用原则')
 
         await page.goto(new URL('/__dev/ui-design?view=specification&read=reference#workbench-patterns', page.url()).href)
         const examples = page.getByRole('table').filter({
@@ -671,7 +789,7 @@ export function createDevUIDesignDetailScenarios({
         const references = [
           ['质量门禁 · 门禁目录', '/__dev/quality-gates?view=governance&filter=all'],
           ['诊断记录', '/__dev/quality-gates?view=run'],
-          ['环境核验', '/__dev/testing?view=server&section=targets'],
+          ['环境核验', '/__dev/delivery?view=environments'],
           ['本地覆盖报告', '/__dev/testing?view=coverage'],
           ['需求变更', '/__dev/product-core'],
           ['生产业务场景', '/__dev/flow-explorer?scene=production_to_inventory'],
@@ -681,7 +799,7 @@ export function createDevUIDesignDetailScenarios({
           assert.equal(await examples.getByRole('link', { name, exact: true }).getAttribute('href'), href)
         }
         await examples.getByRole('link', { name: '生产业务场景', exact: true }).click()
-        await expect(page.getByRole('group', { name: '生产主线和条件分支' })).toBeVisible()
+        await expect(page.getByRole('group', { name: '业务链主线和条件分支' })).toBeVisible()
         await page.goBack()
         await examples.getByRole('link', { name: '需求变更', exact: true }).click()
         await page.getByRole('heading', { name: '需求变更', exact: true }).waitFor()
@@ -792,7 +910,7 @@ export function createDevUIDesignDetailScenarios({
         const directoryScroll = directory.locator('.erp-design-document-toc')
         const displayedGroups = await directoryScroll.locator(':scope > .erp-directory-group').evaluateAll((nodes) => nodes.map((node) => ({
           title: node.querySelector(':scope > button[aria-expanded]').textContent.trim(),
-          topics: [...node.querySelectorAll(':scope > .erp-directory-branch > button')].map((entry) => entry.textContent.trim()),
+          topics: [...node.querySelectorAll(':scope > .erp-directory-branch > button')].map((entry) => entry.querySelector('.erp-design-topic-title').textContent.trim()),
         })))
         assert.deepEqual(displayedGroups, groups, '目录按正式图解主题分组')
         const chapterIndex = directoryScroll.locator('.erp-design-reading-chapter')

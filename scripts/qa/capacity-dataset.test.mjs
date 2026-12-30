@@ -23,6 +23,13 @@ test("capacity SQL stays simulated, fixed-size, and leaves Fact rows draft", () 
   assert.match(sql, /SIM-CAP-V1-/u);
   assert.doesNotMatch(sql, /'OTHER'/u);
   assert.match(sql, /'CUSTOMER'/u);
+  assert.match(sql, /SELECT p\.id, sku\.id, u\.id\s+INTO production_product_id, production_sku_id, production_unit_id/u);
+  assert.match(sql, /JOIN product_skus sku ON sku\.product_id = p\.id AND sku\.is_active/u);
+  assert.match(sql, /IF production_sku_id IS NULL THEN\s+RAISE EXCEPTION/u);
+  assert.match(sql, /'PRODUCT',\s+production_product_id,\s+production_sku_id,/u);
+  assert.match(sql, /SELECT id INTO finance_customer_id\s+FROM customers\s+WHERE is_active\s+ORDER BY id\s+LIMIT 1/u);
+  assert.match(sql, /'CUSTOMER',\s+finance_customer_id,/u);
+  assert.doesNotMatch(sql, /'POSTED'|INSERT INTO customers/u);
   assert.match(sql, /'DUE_ON_OCCURRENCE'/u);
   assert.match(sql, /due_at/u);
   assert.doesNotMatch(sql, /simulated_only|real_customer_data|trial_task/u);

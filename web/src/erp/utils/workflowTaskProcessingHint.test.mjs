@@ -90,7 +90,7 @@ test('action outcome explains automatic flow without guessing a future person', 
       task: processTask,
       actionMode: 'assign',
     }),
-    '确认后只改变处理人，负责岗位和流程保持不变。'
+    '确认后只改变办理人，负责岗位和流程保持不变。'
   )
   assert.equal(
     getWorkflowTaskActionOutcomeHint({

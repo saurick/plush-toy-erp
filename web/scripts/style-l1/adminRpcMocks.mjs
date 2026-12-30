@@ -9,7 +9,7 @@ import { installMasterDataRpcMocks } from './masterDataRpcMocks.mjs'
 import { installOrderRpcMocks } from './orderRpcMocks.mjs'
 import { installSystemRpcMocks } from './systemRpcMocks.mjs'
 import { installAttachmentRpcMocks } from './attachmentRpcMocks.mjs'
-import { styleRpcResult, unsupportedRpcMethod } from './rpcMockResult.mjs'
+import { fulfillStyleRpc, styleRpcResult, unsupportedRpcMethod } from './rpcMockResult.mjs'
 
 const mockPdf = '%PDF-1.4\n%plush-style-l1\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n'
 
@@ -106,13 +106,13 @@ export async function installAdminRpcMocks(
     workflowTaskFixtures = [],
     workflowProcessContextFixtures = [],
     approvalSettingsMode = 'configured',
+    nowUnix = () => Math.floor(Date.now() / 1000),
     legalNoticeAcknowledged = true,
     productionOrderReleased = false,
     loadProductImage,
     readUnits,
   } = {}
 ) {
-  const nowUnix = () => Math.floor(Date.now() / 1000)
   const mockMenus = getNavigationSections()
     .flatMap((section) => section.items || [])
     .map((item) => ({
@@ -805,8 +805,11 @@ export async function installAdminRpcMocks(
         route: {
           config_revision: 'style-l1-submission-routing',
           process_key: params.process_key,
-          node_key: selected[0], owner_role_key: selected[1], approval_key: selected[2],
-          assignee_display_name: '', condition: { mode: 'all', amount: '', currency: '' },
+          node_key: selected[0],
+          owner_role_key: selected[1],
+          approval_key: selected[2],
+          assignee_display_name: '',
+          condition: { mode: 'all', amount: '', currency: '' },
         },
       } : unsupportedRpcMethod('customer_config', method)
     } else if (method === 'get_approval_settings') {
@@ -1003,15 +1006,7 @@ export async function installAdminRpcMocks(
       data = unsupportedRpcMethod('customer_config', method)
     }
 
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
   return workflowTasks
 }

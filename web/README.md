@@ -23,7 +23,7 @@
 
 ## 环境版本
 
-Node.js 统一由 `n` 管理，唯一版本文件为根目录 `.n-node-version`，当前精确锁定 `24.22.1`；`web/package.json#engines.node` 声明 `24.22.x`。pnpm 由 `web/package.json#packageManager` 固定为 `pnpm@10.34.5`。首次安装见 [工具链安装](../scripts/README.md#版本锁定)。
+Node.js 统一由 `n` 管理，唯一版本文件为根目录 `.n-node-version`，当前精确锁定 `24.24.0`；`web/package.json#engines.node` 声明 `24.24.x`。pnpm 由 `web/package.json#packageManager` 固定为 `pnpm@10.34.10`。首次安装见 [工具链安装](../scripts/README.md#版本锁定)。
 
 必要的上游修正通过 [依赖补丁](patches/README.md) 随版本管理，`pnpm install --frozen-lockfile` 与 Docker 构建均应用同一补丁。
 
@@ -123,7 +123,9 @@ pnpm install
 
 图、分类和节点解释同源，模型、示例、节点及引用选项写入 URL；缩放、布局切换、全屏和正式依据入口继续复用现有能力。具体边界见[开发资源入口](../docs/engineering/研发效能工作台设计.md#development-resources)。
 
-「研发资源 → 文档与规范 → 工程规范与 Skill → 项目 Skill」（`/__dev/project-skills`）可按任务、专题或步骤检索。选条件查看当前路径、正常终点、停止点及回接位置。首次打开适应全图。目录和图例可收起，点选图例高亮对应连线及其两端节点。选中步骤后可查原文，展开「步骤详情」查看四项说明。刷新与返回保留有效选择，条件失效时从待判断步骤继续。文档与链接、流程状态及维护合同见[项目 Skill](../docs/engineering/研发效能工作台设计.md#project-skills)。
+「研发资源 → 文档与规范」查[项目文档](/__dev/docs)和[图例与专题图](/__dev/visualization)。同级的 [Agent Harness](/__dev/project-skills) 默认打开「项目 Skill」，页头可切到[项目规则](/__dev/project-skills?view=rules)查授权、[Agent 分工](/__dev/project-skills?view=agent-roles)查责任、[CLI 与门禁映射](/__dev/project-skills?view=harness)查核验命令、拦截反例和原证。全局搜索仍可用「工程规范与 Skill」或「AI 工程约束」。
+
+「项目 Skill」可按任务、专题或步骤检索。选条件查看当前路径、正常终点、停止点及回接位置。首次打开直接阅读，图内滚动可查看其余步骤。目录和图例可收起，点选图例高亮对应连线及其两端节点。选中步骤后可查原文，展开「步骤详情」查看四项说明。刷新与返回保留有效选择，条件失效时从待判断步骤继续。文档与链接、流程状态及维护合同见[项目 Skill](../docs/engineering/研发效能工作台设计.md#project-skills)。
 
 「研发资源 → 接口与数据」按问题选择入口。
 
@@ -298,7 +300,7 @@ STYLE_L1_SCENARIOS=business-menu-groups-desktop pnpm style:l1
 
 [发布指引](/__dev/version-center/guide)支持章节直达、刷新与同页跳转。阅读独立于实时发布或目标状态。[发布与交付顺序](../docs/engineering/部署约定.md#固定版本交付路径--delivery-flow)
 
-研发控制台的状态、流程、业务关系、权限及文档图统一复用共享 Mermaid 查看器。业务目录通过 `BusinessFlowDiagram` 生成 flowchart，保留节点点选、规则详情、筛选与返回上下文；17 环节总链分三段展示，主数据启停、分类与事实规则使用同源图。首次显示即适应全图，视图切换及容器尺寸变化时继续自动适配；手动缩放、适配宽度和重置由用户控制。共享交互与打印边界见 [可视化表达规范](../docs/design/可视化表达规范.md#图形与交互--presentation)。
+研发控制台的状态、流程、业务关系、权限及文档图统一复用共享 Mermaid 查看器。业务目录通过 `BusinessFlowDiagram` 生成 flowchart，保留节点点选、规则详情、筛选与返回上下文；17 环节总链分三段展示，主数据启停、分类与事实规则使用同源图。首次显示、切换视图及容器尺寸变化时优先保证文字至少 12 CSS px，长图在画布内滚动；手动缩放、适配宽度和重置由用户控制。共享交互与打印边界见 [可视化表达规范](../docs/design/可视化表达规范.md#图形与交互--presentation)。
 
 ## 当前前端边界
 

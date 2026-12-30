@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,6 +151,12 @@ func TestDebugSeedRepo_ClearBusinessDataDeletesCurrentProjectBusinessTables(t *t
 	}
 	createAndPostPurchaseReceipt(t, ctx, inventoryUC, "DBG-PR-CLEAR-001", fixtures, stringPtr("DBG-LOT-CLEAR-001"), mustDecimal(t, "8"))
 	createDebugOutsourcingOrderWithProcess(t, ctx, client, fixtures)
+	operator := client.AdminUser.Create().SetUsername("clear-reviewer").SetPasswordHash("test-password-hash").SaveX(ctx)
+	order := client.ProductionOrder.Create().SetOrderNo("SIM-CLEAR-MO").SetCreatedBy(operator.ID).SaveX(ctx)
+	review := client.ProductionCostReview.Create().
+		SetProductionOrderID(order.ID).SetCreatedBy(operator.ID).SetPeriod("2026-01").SetRevision(1).
+		SetIdempotencyKey("SIM-CLEAR-REVIEW").SetPayloadHash(strings.Repeat("a", 64)).
+		SetSnapshot(map[string]any{"production_order_id": order.ID}).SaveX(ctx)
 	numberCounters := client.WorkflowTaskNumberCounter.Query().AllX(ctx)
 	if len(numberCounters) == 0 {
 		t.Fatal("seeded workflow tasks must allocate task numbers")
@@ -161,6 +168,9 @@ func TestDebugSeedRepo_ClearBusinessDataDeletesCurrentProjectBusinessTables(t *t
 	}
 	if !preview.DryRun || preview.MatchedTotal == 0 || preview.DeletedTotal != 0 || len(preview.ClearedTableNames) != 0 {
 		t.Fatalf("unexpected dry run clear result %#v", preview)
+	}
+	if preview.MatchedCounts["production_cost_reviews"] != 1 || client.ProductionCostReview.GetX(ctx, review.ID).ProductionOrderID != order.ID {
+		t.Fatalf("dry run must count and preserve the cost review: %#v", preview.MatchedCounts)
 	}
 	if preview.MatchedCounts["inventory_txns"] == 0 || preview.MatchedCounts["purchase_receipts"] == 0 {
 		t.Fatalf("dry run did not count expected business rows %#v", preview.MatchedCounts)
@@ -193,6 +203,10 @@ func TestDebugSeedRepo_ClearBusinessDataDeletesCurrentProjectBusinessTables(t *t
 		result.DeletedCounts["processes"] == 0 {
 		t.Fatalf("unexpected clear result %#v", result)
 	}
+	if result.DeletedCounts["production_cost_reviews"] != 1 || client.ProductionCostReview.Query().ExistX(ctx) || client.ProductionOrder.Query().ExistX(ctx) {
+		t.Fatalf("expected cost review and order to be cleared: %#v", result.DeletedCounts)
+	}
+	client.AdminUser.GetX(ctx, operator.ID)
 	assertProjectBusinessTablesEmpty(t, ctx, data)
 	if got := client.WorkflowTaskNumberCounter.Query().CountX(ctx); got != len(numberCounters) {
 		t.Fatalf("business cleanup changed task number counter count: got %d want %d", got, len(numberCounters))

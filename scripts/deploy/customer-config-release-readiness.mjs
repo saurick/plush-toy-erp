@@ -3,11 +3,12 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { parseEvidenceArgs, requireOption } from "./release-evidence-args.mjs";
 import { validateRuntimeManifest } from "../qa/customer-config-runtime-manifest.mjs";
 import { validateCustomerConfigActivationGate } from "./customer-config-activation-gate.mjs";
 import { buildReleaseEvidenceStatus } from "./release-evidence-status.mjs";
 import { SUPPORTED_DEPLOYMENT_TARGET_KEYS } from "./deployment-targets.mjs";
+import { CommandError, runEvidenceCli } from "../lib/cli.mjs";
 
 const DEFAULT_CUSTOMER = "yoyoosun";
 
@@ -73,91 +74,36 @@ const READINESS_SCOPE = {
   ],
 };
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 export function parseCliArgs(argv) {
-  const options = {
-    customer: DEFAULT_CUSTOMER,
-    json: false,
-    requireExecuted: false,
-    requireActivated: false,
-    requireRollback: false,
-    printInputTemplate: false,
-    readbackPreflightReport: "",
-    help: false,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (token === "--json") {
-      options.json = true;
-      continue;
-    }
-    if (token === "--require-executed") {
-      options.requireExecuted = true;
-      continue;
-    }
-    if (token === "--require-activated") {
-      options.requireExecuted = true;
-      options.requireActivated = true;
-      continue;
-    }
-    if (token === "--require-rollback") {
-      options.requireExecuted = true;
-      options.requireRollback = true;
-      continue;
-    }
-    if (token === "--print-input-template") {
-      options.printInputTemplate = true;
-      continue;
-    }
-    if (!token.startsWith("--")) {
-      throw new CliError(`Unexpected argument: ${token}`, 2);
-    }
-    const equalIndex = token.indexOf("=");
-    const key = token.slice(2, equalIndex === -1 ? undefined : equalIndex);
-    const inlineValue =
-      equalIndex === -1 ? undefined : token.slice(equalIndex + 1);
-    const value = inlineValue ?? argv[index + 1];
-    if (inlineValue === undefined) {
-      index += 1;
-    }
-    if (value === undefined || String(value).startsWith("--")) {
-      throw new CliError(`Missing value for --${key}`, 2);
-    }
-    switch (key) {
-      case "manifest":
-        options.manifest = value;
-        break;
-      case "evidence-dir":
-        options.evidenceDir = value;
-        break;
-      case "deployment-target":
-        options.deploymentTarget = value;
-        break;
-      case "release-report":
-        options.releaseReport = value;
-        break;
-      case "customer":
-        options.customer = value;
-        break;
-      case "readback-preflight-report":
-        options.readbackPreflightReport = value;
-        break;
-      default:
-        throw new CliError(`Unknown option --${key}`, 2);
-    }
-  }
-  return options;
+  return parseEvidenceArgs(argv, CliError, {
+    defaults: {
+      customer: DEFAULT_CUSTOMER,
+      json: false,
+      requireExecuted: false,
+      requireActivated: false,
+      requireRollback: false,
+      printInputTemplate: false,
+      readbackPreflightReport: "",
+      help: false,
+    },
+    flags: {
+      "--json": { json: true },
+      "--require-executed": { requireExecuted: true },
+      "--require-activated": { requireExecuted: true, requireActivated: true },
+      "--require-rollback": { requireExecuted: true, requireRollback: true },
+      "--print-input-template": { printInputTemplate: true },
+    },
+    values: {
+      manifest: "manifest",
+      "evidence-dir": "evidenceDir",
+      "deployment-target": "deploymentTarget",
+      "release-report": "releaseReport",
+      customer: "customer",
+      "readback-preflight-report": "readbackPreflightReport",
+    },
+  });
 }
 
 export function buildInputTemplate(customer = DEFAULT_CUSTOMER) {
@@ -202,15 +148,6 @@ export function buildInputTemplate(customer = DEFAULT_CUSTOMER) {
     boundary:
       "This template does not read manifest or release evidence, call customer_config, execute publish / activate / rollback, run migration, restore backups, import business data, write database rows, or prove active revision readback. Real readback proof requires readiness with --require-activated or --require-rollback, an executed release report with effectiveSessionVerification, and target smoke customer-config-effective-session evidence.",
   };
-}
-
-function requireOption(options, key) {
-  if (!options[key]) {
-    throw new CliError(
-      `Missing required --${key.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)}`,
-      2,
-    );
-  }
 }
 
 async function readJson(filePath, label) {
@@ -815,9 +752,9 @@ export async function validateCustomerConfigReleaseReadiness(
     ...options,
   };
   const repoRoot = runtime.repoRoot || process.cwd();
-  requireOption(options, "manifest");
-  requireOption(options, "evidenceDir");
-  requireOption(options, "deploymentTarget");
+  requireOption(CliError, options, "manifest");
+  requireOption(CliError, options, "evidenceDir");
+  requireOption(CliError, options, "deploymentTarget");
   if (!SUPPORTED_DEPLOYMENT_TARGET_KEYS.includes(options.deploymentTarget)) {
     throw new CliError(
       `--deployment-target must be ${SUPPORTED_DEPLOYMENT_TARGET_KEYS.join(", ")}`,
@@ -832,7 +769,7 @@ export async function validateCustomerConfigReleaseReadiness(
     options.requireActivated ||
     options.requireRollback
   ) {
-    requireOption(options, "releaseReport");
+    requireOption(CliError, options, "releaseReport");
   }
 
   const manifestPath = path.resolve(repoRoot, options.manifest);
@@ -1000,21 +937,6 @@ async function runCli() {
   return 0;
 }
 
-const currentFile = fileURLToPath(import.meta.url);
-if (process.argv[1] && path.resolve(process.argv[1]) === currentFile) {
-  runCli()
-    .then((code) => {
-      process.exitCode = code;
-    })
-    .catch((error) => {
-      if (error instanceof CliError) {
-        console.error(error.message);
-        process.exitCode = error.exitCode;
-        return;
-      }
-      console.error(error);
-      process.exitCode = 1;
-    });
-}
+runEvidenceCli(import.meta.url, runCli, CliError);
 
 export { CliError, DEFAULT_CUSTOMER, READINESS_SCOPE, USAGE };

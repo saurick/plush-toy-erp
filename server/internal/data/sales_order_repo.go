@@ -141,42 +141,14 @@ func (r *salesOrderRepo) UpdateSalesOrder(ctx context.Context, id int, in *biz.S
 		SetContactSnapshot(in.ContactSnapshot).
 		SetDeliverySnapshot(in.DeliverySnapshot).
 		SetOrderDate(in.OrderDate)
-	if in.CustomerOrderNo == nil {
-		update.ClearCustomerOrderNo()
-	} else {
-		update.SetCustomerOrderNo(*in.CustomerOrderNo)
-	}
-	if in.SalesOwner == nil {
-		update.ClearSalesOwner()
-	} else {
-		update.SetSalesOwner(*in.SalesOwner)
-	}
-	if in.PaymentMethod == nil {
-		update.ClearPaymentMethod()
-	} else {
-		update.SetPaymentMethod(*in.PaymentMethod)
-	}
-	if in.PaymentTermDays == nil {
-		update.ClearPaymentTermDays()
-	} else {
-		update.SetPaymentTermDays(*in.PaymentTermDays)
-	}
-	if in.PriceConditionNote == nil {
-		update.ClearPriceConditionNote()
-	} else {
-		update.SetPriceConditionNote(*in.PriceConditionNote)
-	}
+	replaceOptional(in.CustomerOrderNo, update.SetCustomerOrderNo, update.ClearCustomerOrderNo)
+	replaceOptional(in.SalesOwner, update.SetSalesOwner, update.ClearSalesOwner)
+	replaceOptional(in.PaymentMethod, update.SetPaymentMethod, update.ClearPaymentMethod)
+	replaceOptional(in.PaymentTermDays, update.SetPaymentTermDays, update.ClearPaymentTermDays)
+	replaceOptional(in.PriceConditionNote, update.SetPriceConditionNote, update.ClearPriceConditionNote)
 	setSalesOrderCommercialFields(update.Mutation(), in)
-	if in.PlannedDeliveryDate == nil {
-		update.ClearPlannedDeliveryDate()
-	} else {
-		update.SetPlannedDeliveryDate(*in.PlannedDeliveryDate)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
+	replaceOptional(in.PlannedDeliveryDate, update.SetPlannedDeliveryDate, update.ClearPlannedDeliveryDate)
+	replaceOptional(in.Note, update.SetNote, update.ClearNote)
 	row, err := update.Save(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
@@ -1005,29 +977,7 @@ func (r *salesOrderRepo) AddSalesOrderItem(ctx context.Context, in *biz.SalesOrd
 		return nil, err
 	}
 	defer func() { rollbackEntTx(ctx, tx, r.log) }()
-	row, err := tx.SalesOrderItem.Create().
-		SetSalesOrderID(in.SalesOrderID).
-		SetLineNo(in.LineNo).
-		SetDisplayOrder(in.LineNo).
-		SetNillableProductID(salesOrderProductPointer(in.ProductID)).
-		SetNillableProductSkuID(in.ProductSkuID).
-		SetNillableRequestedProductName(in.RequestedProductName).
-		SetNillableCustomerProductNo(in.CustomerProductNo).
-		SetOrderCategory(in.OrderCategory).
-		SetPreShipmentSampleQuantity(in.PreShipmentSampleQuantity).
-		SetNillableProcessRequirement(in.ProcessRequirement).
-		SetImportSource(in.ImportSource).
-		SetUnitID(in.UnitID).
-		SetNillableProductCodeSnapshot(in.ProductCodeSnapshot).
-		SetNillableProductNameSnapshot(in.ProductNameSnapshot).
-		SetNillableColorSnapshot(in.ColorSnapshot).
-		SetOrderedQuantity(in.OrderedQuantity).
-		SetNillableUnitPrice(in.UnitPrice).
-		SetNillableAmount(in.Amount).
-		SetNillablePlannedDeliveryDate(in.PlannedDeliveryDate).
-		SetLineStatus(biz.SalesOrderItemStatusOpen).
-		SetNillableNote(in.Note).
-		Save(ctx)
+	row, err := createSalesOrderItem(ctx, tx.Client(), in.LineNo, in)
 	if err != nil {
 		return nil, err
 	}
@@ -1047,61 +997,8 @@ func (r *salesOrderRepo) UpdateSalesOrderItem(ctx context.Context, id int, in *b
 		return nil, err
 	}
 	defer func() { rollbackEntTx(ctx, tx, r.log) }()
-	if err := validateSalesOrderCommercialEngineeringChange(ctx, tx.Client(), id, in); err != nil {
-		return nil, err
-	}
-	update := tx.SalesOrderItem.UpdateOneID(id).
-		SetSalesOrderID(in.SalesOrderID).
-		SetLineNo(in.LineNo).
-		SetNillableProductID(salesOrderProductPointer(in.ProductID)).
-		SetUnitID(in.UnitID).
-		SetOrderedQuantity(in.OrderedQuantity)
-	setSalesOrderDemandFieldsOnUpdate(update, in)
-	if in.ProductSkuID == nil {
-		update.ClearProductSkuID()
-	} else {
-		update.SetProductSkuID(*in.ProductSkuID)
-	}
-	if in.ProductCodeSnapshot == nil {
-		update.ClearProductCodeSnapshot()
-	} else {
-		update.SetProductCodeSnapshot(*in.ProductCodeSnapshot)
-	}
-	if in.ProductNameSnapshot == nil {
-		update.ClearProductNameSnapshot()
-	} else {
-		update.SetProductNameSnapshot(*in.ProductNameSnapshot)
-	}
-	if in.ColorSnapshot == nil {
-		update.ClearColorSnapshot()
-	} else {
-		update.SetColorSnapshot(*in.ColorSnapshot)
-	}
-	if in.UnitPrice == nil {
-		update.ClearUnitPrice()
-	} else {
-		update.SetUnitPrice(*in.UnitPrice)
-	}
-	if in.Amount == nil {
-		update.ClearAmount()
-	} else {
-		update.SetAmount(*in.Amount)
-	}
-	if in.PlannedDeliveryDate == nil {
-		update.ClearPlannedDeliveryDate()
-	} else {
-		update.SetPlannedDeliveryDate(*in.PlannedDeliveryDate)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
-	row, err := update.Save(ctx)
+	row, err := saveSalesOrderItemUpdate(ctx, tx.Client(), id, nil, in)
 	if err != nil {
-		if ent.IsNotFound(err) {
-			return nil, biz.ErrSalesOrderItemNotFound
-		}
 		return nil, err
 	}
 	if err := recalculateSalesOrderAmountsWithClient(ctx, tx.Client(), in.SalesOrderID); err != nil {
@@ -1249,42 +1146,14 @@ func (r *salesOrderRepo) SaveSalesOrderWithItems(ctx context.Context, id int, in
 			SetDeliverySnapshot(in.DeliverySnapshot).
 			SetOrderDate(in.OrderDate).
 			SetVersion(in.ExpectedVersion + 1)
-		if in.CustomerOrderNo == nil {
-			update.ClearCustomerOrderNo()
-		} else {
-			update.SetCustomerOrderNo(*in.CustomerOrderNo)
-		}
-		if in.SalesOwner == nil {
-			update.ClearSalesOwner()
-		} else {
-			update.SetSalesOwner(*in.SalesOwner)
-		}
-		if in.PaymentMethod == nil {
-			update.ClearPaymentMethod()
-		} else {
-			update.SetPaymentMethod(*in.PaymentMethod)
-		}
-		if in.PaymentTermDays == nil {
-			update.ClearPaymentTermDays()
-		} else {
-			update.SetPaymentTermDays(*in.PaymentTermDays)
-		}
-		if in.PriceConditionNote == nil {
-			update.ClearPriceConditionNote()
-		} else {
-			update.SetPriceConditionNote(*in.PriceConditionNote)
-		}
+		replaceOptional(in.CustomerOrderNo, update.SetCustomerOrderNo, update.ClearCustomerOrderNo)
+		replaceOptional(in.SalesOwner, update.SetSalesOwner, update.ClearSalesOwner)
+		replaceOptional(in.PaymentMethod, update.SetPaymentMethod, update.ClearPaymentMethod)
+		replaceOptional(in.PaymentTermDays, update.SetPaymentTermDays, update.ClearPaymentTermDays)
+		replaceOptional(in.PriceConditionNote, update.SetPriceConditionNote, update.ClearPriceConditionNote)
 		setSalesOrderCommercialFields(update.Mutation(), in)
-		if in.PlannedDeliveryDate == nil {
-			update.ClearPlannedDeliveryDate()
-		} else {
-			update.SetPlannedDeliveryDate(*in.PlannedDeliveryDate)
-		}
-		if in.Note == nil {
-			update.ClearNote()
-		} else {
-			update.SetNote(*in.Note)
-		}
+		replaceOptional(in.PlannedDeliveryDate, update.SetPlannedDeliveryDate, update.ClearPlannedDeliveryDate)
+		replaceOptional(in.Note, update.SetNote, update.ClearNote)
 		affected, err := update.Save(ctx)
 		if err != nil {
 			return nil, err
@@ -1382,7 +1251,7 @@ func (r *salesOrderRepo) SaveSalesOrderWithItems(ctx context.Context, id int, in
 				return nil, biz.ErrSourceOrderStateInvalid
 			}
 			mutation.LineNo = current.LineNo
-			if _, err := saveSalesOrderItemUpdate(ctx, tx.Client, item.ID, displayOrder, &mutation); err != nil {
+			if _, err := saveSalesOrderItemUpdate(ctx, tx.Client, item.ID, &displayOrder, &mutation); err != nil {
 				return nil, err
 			}
 			submittedIDs[item.ID] = struct{}{}
@@ -1390,29 +1259,7 @@ func (r *salesOrderRepo) SaveSalesOrderWithItems(ctx context.Context, id int, in
 		}
 		maxLineNo++
 		mutation.LineNo = maxLineNo
-		if _, err := tx.SalesOrderItem.Create().
-			SetSalesOrderID(mutation.SalesOrderID).
-			SetLineNo(mutation.LineNo).
-			SetDisplayOrder(displayOrder).
-			SetNillableProductID(salesOrderProductPointer(mutation.ProductID)).
-			SetNillableProductSkuID(mutation.ProductSkuID).
-			SetNillableRequestedProductName(mutation.RequestedProductName).
-			SetNillableCustomerProductNo(mutation.CustomerProductNo).
-			SetOrderCategory(mutation.OrderCategory).
-			SetPreShipmentSampleQuantity(mutation.PreShipmentSampleQuantity).
-			SetNillableProcessRequirement(mutation.ProcessRequirement).
-			SetImportSource(mutation.ImportSource).
-			SetUnitID(mutation.UnitID).
-			SetNillableProductCodeSnapshot(mutation.ProductCodeSnapshot).
-			SetNillableProductNameSnapshot(mutation.ProductNameSnapshot).
-			SetNillableColorSnapshot(mutation.ColorSnapshot).
-			SetOrderedQuantity(mutation.OrderedQuantity).
-			SetNillableUnitPrice(mutation.UnitPrice).
-			SetNillableAmount(mutation.Amount).
-			SetNillablePlannedDeliveryDate(mutation.PlannedDeliveryDate).
-			SetLineStatus(biz.SalesOrderItemStatusOpen).
-			SetNillableNote(mutation.Note).
-			Save(ctx); err != nil {
+		if _, err := createSalesOrderItem(ctx, tx.Client, displayOrder, &mutation); err != nil {
 			return nil, err
 		}
 	}
@@ -1489,58 +1336,52 @@ func (r *salesOrderRepo) UnitIsActive(ctx context.Context, id int) (bool, error)
 	return r.data.unitIsActive(ctx, id)
 }
 
-func saveSalesOrderItemUpdate(ctx context.Context, tx *ent.Client, id int, displayOrder int, in *biz.SalesOrderItemMutation) (*ent.SalesOrderItem, error) {
-	if err := validateSalesOrderCommercialEngineeringChange(ctx, tx, id, in); err != nil {
-		return nil, err
-	}
-	update := tx.SalesOrderItem.UpdateOneID(id).
+func createSalesOrderItem(ctx context.Context, client *ent.Client, displayOrder int, in *biz.SalesOrderItemMutation) (*ent.SalesOrderItem, error) {
+	return client.SalesOrderItem.Create().
 		SetSalesOrderID(in.SalesOrderID).
 		SetLineNo(in.LineNo).
 		SetDisplayOrder(displayOrder).
 		SetNillableProductID(salesOrderProductPointer(in.ProductID)).
+		SetNillableProductSkuID(in.ProductSkuID).
+		SetNillableRequestedProductName(in.RequestedProductName).
+		SetNillableCustomerProductNo(in.CustomerProductNo).
+		SetOrderCategory(in.OrderCategory).
+		SetPreShipmentSampleQuantity(in.PreShipmentSampleQuantity).
+		SetNillableProcessRequirement(in.ProcessRequirement).
+		SetImportSource(in.ImportSource).
+		SetUnitID(in.UnitID).
+		SetNillableProductCodeSnapshot(in.ProductCodeSnapshot).
+		SetNillableProductNameSnapshot(in.ProductNameSnapshot).
+		SetNillableColorSnapshot(in.ColorSnapshot).
+		SetOrderedQuantity(in.OrderedQuantity).
+		SetNillableUnitPrice(in.UnitPrice).
+		SetNillableAmount(in.Amount).
+		SetNillablePlannedDeliveryDate(in.PlannedDeliveryDate).
+		SetLineStatus(biz.SalesOrderItemStatusOpen).
+		SetNillableNote(in.Note).
+		Save(ctx)
+}
+
+func saveSalesOrderItemUpdate(ctx context.Context, client *ent.Client, id int, displayOrder *int, in *biz.SalesOrderItemMutation) (*ent.SalesOrderItem, error) {
+	if err := validateSalesOrderCommercialEngineeringChange(ctx, client, id, in); err != nil {
+		return nil, err
+	}
+	update := client.SalesOrderItem.UpdateOneID(id).
+		SetSalesOrderID(in.SalesOrderID).
+		SetLineNo(in.LineNo).
+		SetNillableDisplayOrder(displayOrder).
+		SetNillableProductID(salesOrderProductPointer(in.ProductID)).
 		SetUnitID(in.UnitID).
 		SetOrderedQuantity(in.OrderedQuantity)
 	setSalesOrderDemandFieldsOnUpdate(update, in)
-	if in.ProductSkuID == nil {
-		update.ClearProductSkuID()
-	} else {
-		update.SetProductSkuID(*in.ProductSkuID)
-	}
-	if in.ProductCodeSnapshot == nil {
-		update.ClearProductCodeSnapshot()
-	} else {
-		update.SetProductCodeSnapshot(*in.ProductCodeSnapshot)
-	}
-	if in.ProductNameSnapshot == nil {
-		update.ClearProductNameSnapshot()
-	} else {
-		update.SetProductNameSnapshot(*in.ProductNameSnapshot)
-	}
-	if in.ColorSnapshot == nil {
-		update.ClearColorSnapshot()
-	} else {
-		update.SetColorSnapshot(*in.ColorSnapshot)
-	}
-	if in.UnitPrice == nil {
-		update.ClearUnitPrice()
-	} else {
-		update.SetUnitPrice(*in.UnitPrice)
-	}
-	if in.Amount == nil {
-		update.ClearAmount()
-	} else {
-		update.SetAmount(*in.Amount)
-	}
-	if in.PlannedDeliveryDate == nil {
-		update.ClearPlannedDeliveryDate()
-	} else {
-		update.SetPlannedDeliveryDate(*in.PlannedDeliveryDate)
-	}
-	if in.Note == nil {
-		update.ClearNote()
-	} else {
-		update.SetNote(*in.Note)
-	}
+	replaceOptional(in.ProductSkuID, update.SetProductSkuID, update.ClearProductSkuID)
+	replaceOptional(in.ProductCodeSnapshot, update.SetProductCodeSnapshot, update.ClearProductCodeSnapshot)
+	replaceOptional(in.ProductNameSnapshot, update.SetProductNameSnapshot, update.ClearProductNameSnapshot)
+	replaceOptional(in.ColorSnapshot, update.SetColorSnapshot, update.ClearColorSnapshot)
+	replaceOptional(in.UnitPrice, update.SetUnitPrice, update.ClearUnitPrice)
+	replaceOptional(in.Amount, update.SetAmount, update.ClearAmount)
+	replaceOptional(in.PlannedDeliveryDate, update.SetPlannedDeliveryDate, update.ClearPlannedDeliveryDate)
+	replaceOptional(in.Note, update.SetNote, update.ClearNote)
 	row, err := update.Save(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {

@@ -1,3 +1,4 @@
+import { rpcContractError } from '../utils/rpcError.js'
 import { WorkflowTaskStatus } from '../consts/statuses.generated.mjs'
 import { requireRpcData as dataOf } from '../utils/jsonRpc.js'
 
@@ -11,9 +12,7 @@ export function requireWorkflowTaskResponse(result, taskID) {
     task.version <= 0 ||
     !WORKFLOW_TASK_STATUS_KEYS.has(task.task_status_key)
   ) {
-    throw Object.assign(new Error('任务详情暂不可用，请重试'), {
-      isInvalidResponse: true,
-    })
+    throw rpcContractError(result, '任务详情暂不可用，请重试')
   }
   return task
 }
@@ -58,7 +57,7 @@ export function workflowTaskEventsRequest(taskId, options = {}) {
 export function requireWorkflowTaskEventsResponse(result, request) {
   const data = dataOf(result)
   if (!Array.isArray(data?.items) || typeof data?.truncated !== 'boolean') {
-    throw new Error('本任务处理记录返回格式无效')
+    throw rpcContractError(result, '本任务处理记录返回格式无效')
   }
   let previousId = request.beforeEventId || Number.MAX_SAFE_INTEGER
   for (const item of data.items) {
@@ -67,7 +66,7 @@ export function requireWorkflowTaskEventsResponse(result, request) {
       item.id <= 0 ||
       item.id >= previousId
     ) {
-      throw new Error('本任务处理记录返回格式无效')
+      throw rpcContractError(result, '本任务处理记录返回格式无效')
     }
     previousId = item.id
     if (
@@ -80,14 +79,14 @@ export function requireWorkflowTaskEventsResponse(result, request) {
         typeof item.task?.task_group !== 'string' ||
         typeof item.task?.owner_role_key !== 'string')
     ) {
-      throw new Error('流程处理记录返回格式无效')
+      throw rpcContractError(result, '流程处理记录返回格式无效')
     }
   }
   if (
     data.items.length > request.limit ||
     (data.truncated && data.items.length === 0)
   ) {
-    throw new Error('本任务处理记录返回格式无效')
+    throw rpcContractError(result, '本任务处理记录返回格式无效')
   }
   return { items: data.items, truncated: data.truncated }
 }
@@ -132,7 +131,7 @@ export function requireWorkflowTaskHandlingChainResponse(result, { view = 'task'
         typeof item.owner_role_key === 'string'
     )
   ) {
-    throw new Error('任务链返回格式无效')
+    throw rpcContractError(result, '任务链返回格式无效')
   }
   if (view === 'order') {
     const { sources, source_key: active } = data
@@ -147,7 +146,7 @@ export function requireWorkflowTaskHandlingChainResponse(result, { view = 'task'
         ? sources.length < 2 || data.items.length > 0 || data.truncated
         : !sources.some((source) => source.key === active))
     ) {
-      throw new Error('任务链来源范围返回格式无效')
+      throw rpcContractError(result, '任务链来源范围返回格式无效')
     }
   }
   return data

@@ -1,3 +1,27 @@
+.erp-print-center-template-btn {
+  justify-content: space-between;
+}
+
+.erp-print-center-template-title {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.erp-print-center-template-icon {
+  flex: none;
+  font-size: 16px;
+}
+
+.erp-print-center-heading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .erp-template-center .erp-print-center-workbench-card,
 .erp-template-guide__toolbar {
   border: 1px solid var(--erp-business-card-border);
@@ -6,6 +30,7 @@
 }
 
 .erp-template-center .erp-print-center-workbench {
+  display: grid;
   flex: 1;
   padding: var(--erp-page-gap) var(--erp-panel-padding-inline);
   grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
@@ -16,6 +41,7 @@
 
 .erp-template-center .erp-print-center-nav-panel,
 .erp-template-center .erp-print-center-preview-panel {
+  min-width: 0;
   padding: 0;
   border: 0;
   border-radius: 0;

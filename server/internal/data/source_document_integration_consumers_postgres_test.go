@@ -172,7 +172,7 @@ func newIntegrationHTTP(t *testing.T, additionalModules ...string) *integrationH
 		biz.NewOutsourcingOrderUsecase(data.NewOutsourcingOrderRepo(db, logger)), inventory, biz.NewInventoryOperationUsecase(inventoryRepo), bom, facts,
 		biz.NewBusinessAttachmentUsecase(data.NewBusinessAttachmentRepo(db, nil, logger)), customerConfig, authRepo,
 		biz.NewBusinessProgressUsecase(data.NewBusinessProgressRepo(db)), biz.NewBusinessStatisticsUsecase(data.NewBusinessStatisticsRepo(db)), biz.NewPartnerReadUsecase(data.NewPartnerReadRepo(db)))
-	srv := appserver.NewHTTPServer(&conf.Server{}, logger, svc, nil, db, customerConfig, auth, config)
+	srv := appserver.NewHTTPServer(&conf.Server{}, logger, svc, nil, db, customerConfig, auth, admin)
 	host := httptest.NewServer(srv)
 	t.Cleanup(host.Close)
 	return &integrationHTTPFixture{db: db, client: client, endpoint: host.URL, password: "Simulation-" + uuid.NewString()}

@@ -1,5 +1,8 @@
+import { createPortal } from 'react-dom'
 import { lazy, Suspense, useState } from 'react'
 import { Typography } from 'antd'
+import { ReadingSwitch } from '../../components/WorkbenchReadingViews.jsx'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { configRecordRow, CustomerConfigRecord } from './CustomerConfigRecord.jsx'
 import { customerPackageTraceForItem } from '../../../../../config/schemas/customerPackageFieldTrace.mjs'
 import { WorkbenchEmpty, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
@@ -17,32 +20,63 @@ const boundaries = [
   ['对内 ④', '单客私有部署红线', '禁止运行时 tenant_id，禁止动态脚本直写数据库。', '硬门禁'],
 ]
 
-export function CustomerExtensionRegistry({ summary }) {
+export function CustomerExtensionRegistry({ summary, controlsHost }) {
+  const [view, setView] = useState('graph')
+  const [node, select] = useState('gateway')
+  const controls = (
+    <ReadingSwitch
+      label="扩展查阅方式"
+      value={view}
+      onChange={setView}
+      options={[
+        { value: 'graph', label: '外部接入图' },
+        { value: 'agreements', label: '接入合同' },
+        { value: 'package', label: '本包扩展登记' },
+        { value: 'boundary', label: '配置收窄边界' },
+      ]}
+    />
+  )
   return (
     <>
-      <PackageExtensions summary={summary} />
-      <Suspense fallback={<p role="status">正在读取外部接入边界…</p>}>
-        <CustomerExtensionBoundary />
-      </Suspense>
-      <WorkbenchSection
-        flat
-        className="erp-dev-customer-panel erp-dev-customer-panel--wide"
-        title="对内配置收窄边界"
-        description="对内由配置包收窄产品能力，实际声明以上方登记为准。对外接入请查上方受控 API 与 SDK 边界。"
-      >
-        <div className="erp-dev-tool-table-wrap">
-          <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="对内配置收窄边界">
-            <thead><tr>{['层级', '扩展方式', '责任与限制', '支持情况'].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
-            <tbody>
-              {boundaries.map(([level, method, scope, status]) => (
-                <tr key={level}>
-                  <th scope="row">{level}</th><td>{method}</td><td>{scope}</td><td>{status}</td>
+      {controlsHost ? createPortal(controls, controlsHost) : controls}
+      {view === 'package' ? (
+        <PackageExtensions summary={summary} />
+      ) : view !== 'boundary' ? (
+        <Suspense fallback={<p role="status">正在读取外部接入边界…</p>}>
+          <CustomerExtensionBoundary view={view} selected={node} select={select} />
+        </Suspense>
+      ) : (
+        <WorkbenchSection
+          flat
+          className="erp-dev-customer-panel erp-dev-customer-panel--wide"
+          title="对内配置收窄边界"
+          description="对内由配置包收窄产品能力，实际声明见「本包扩展登记」。对外接入请查「接入合同」。"
+        >
+          <div className="erp-dev-tool-table-wrap">
+            <AppReadTable className="erp-dev-tool-table" aria-label="对内配置收窄边界">
+              <thead>
+                <tr>
+                  {['层级', '扩展方式', '责任与限制', '支持情况'].map((label) => (
+                    <th scope="col" key={label}>
+                      {label}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </WorkbenchSection>
+              </thead>
+              <tbody>
+                {boundaries.map(([level, method, scope, status]) => (
+                  <tr key={level}>
+                    <th scope="row">{level}</th>
+                    <td>{method}</td>
+                    <td>{scope}</td>
+                    <td>{status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </AppReadTable>
+          </div>
+        </WorkbenchSection>
+      )}
     </>
   )
 }
@@ -67,7 +101,7 @@ function PackageExtensions({ summary }) {
         </p>
       ) : (
         <div className="erp-dev-tool-table-wrap">
-          <table className="erp-dev-tool-table erp-dev-customer-choice-table" data-table-lines="appearance" aria-label="客户包扩展登记">
+          <AppReadTable className="erp-dev-tool-table erp-dev-customer-choice-table" aria-label="客户包扩展登记">
             <thead><tr><th scope="col">扩展候选</th><th scope="col">声明与用途</th></tr></thead>
             <tbody>
               {extensionRegistryChecks.map((item, index) => (
@@ -85,7 +119,7 @@ function PackageExtensions({ summary }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AppReadTable>
         </div>
       )}
       <CustomerConfigRecord title={current?.label} onClose={close}>

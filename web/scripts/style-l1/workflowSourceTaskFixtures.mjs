@@ -96,23 +96,3 @@ export function createWorkflowSourceTaskFixture({
     updated_at: now,
   }
 }
-
-export function isMatchingShipmentReleaseFixture(task, shipmentID) {
-  const definition = SOURCE_TASK_DEFINITIONS.shipment_release
-  return Boolean(
-    positiveSafeInteger(shipmentID) &&
-      task?.task_code === `${definition.taskCodePrefix}${shipmentID}` &&
-      task?.task_group === 'shipment_release' &&
-      task?.source_type === definition.sourceType &&
-      task?.source_id === shipmentID &&
-      task?.owner_role_key === definition.ownerRoleKey &&
-      task?.payload?.source_task_contract === SOURCE_TASK_CONTRACT &&
-      task?.payload?.source_task_producer === definition.producer &&
-      task?.payload?.shipment_id === shipmentID &&
-      /^[0-9a-f]{64}$/u.test(
-        String(task?.payload?.source_task_intent_hash || '')
-      )
-  )
-}
-
-export const workflowSourceTaskFixtureDefinitions = SOURCE_TASK_DEFINITIONS

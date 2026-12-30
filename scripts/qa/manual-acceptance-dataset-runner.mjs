@@ -2,6 +2,7 @@ import { MANUAL_ACCEPTANCE_PRODUCT_IMAGE_FILES } from "./manual-acceptance-produ
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -100,6 +101,7 @@ export const MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES =
     role: Object.freeze([
       "scripts/qa/manual-acceptance-account-identities.mjs",
       "scripts/qa/manual-acceptance-account-scenarios.mjs",
+      "config/customers/yoyoosun/roleFlowMatrix.mjs",
     ]),
     source: Object.freeze([
       "scripts/qa/manual-acceptance-core-contract.mjs",
@@ -122,6 +124,7 @@ export const MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES =
       "web/src/common/utils/numeric20Scale6.mjs",
       "web/src/erp/utils/numeric20Scale6.mjs",
       "scripts/qa/manual-acceptance-fact-data.mjs",
+      "scripts/qa/manual-acceptance-business-samples.mjs",
       "scripts/qa/manual-acceptance-form-coverage.mjs",
       ...MANUAL_ACCEPTANCE_PRODUCT_IMAGE_FILES.filter((file) => !file.includes("/plush-products/") || /(?:catalog\.json|cloud_bear-.*\.jpg)$/u.test(file)),
       "scripts/qa/manual-acceptance-source-data.mjs",
@@ -219,15 +222,30 @@ export const MANUAL_ACCEPTANCE_EMPTY_BASELINE_PROBES = Object.freeze(
     },
     {
       key: "salesOrders",
+      allLifecycles: true,
       domain: "sales_order",
       method: "list_sales_orders",
       listKey: "sales_orders",
+    },
+    {
+      key: "engineeringMaterialRequests",
+      domain: "sales_order",
+      method: "list_engineering_material_requests",
+      includeCustomerKey: true,
+      listKey: "items",
+      pagination: "page",
     },
     {
       key: "purchaseOrders",
       domain: "purchase_order",
       method: "list_purchase_orders",
       listKey: "purchase_orders",
+    },
+    {
+      key: "purchaseFollowups",
+      domain: "purchase_order",
+      method: "list_purchase_followups",
+      listKey: "rows",
     },
     {
       key: "outsourcingOrders",
@@ -237,10 +255,10 @@ export const MANUAL_ACCEPTANCE_EMPTY_BASELINE_PROBES = Object.freeze(
     },
     {
       key: "productionOrders",
+      allLifecycles: true,
       domain: "production_order",
       method: "list_production_orders",
       listKey: "production_orders",
-      includeCustomerKey: false,
     },
     {
       key: "purchaseReceipts",
@@ -253,19 +271,43 @@ export const MANUAL_ACCEPTANCE_EMPTY_BASELINE_PROBES = Object.freeze(
       domain: "purchase",
       method: "list_purchase_returns",
       listKey: "purchase_returns",
-      includeCustomerKey: false,
     },
     {
       key: "purchaseReceiptAdjustments",
       domain: "purchase",
       method: "list_purchase_receipt_adjustments",
       listKey: "purchase_receipt_adjustments",
-      includeCustomerKey: false,
+    },
+    {
+      key: "purchaseRejectionDispositions",
+      domain: "purchase",
+      method: "list_purchase_rejection_dispositions",
+      listKey: "purchase_rejection_dispositions",
     },
     {
       key: "qualityInspections",
       domain: "quality",
       method: "list_quality_inspections",
+      listKey: "quality_inspections",
+    },
+    {
+      key: "productionStageQualityInspections",
+      domain: "quality",
+      method: "list_production_stage_quality_inspections",
+      includeCustomerKey: true,
+      listKey: "quality_inspections",
+    },
+    {
+      key: "outsourcingReturnQualityInspections",
+      domain: "quality",
+      method: "list_outsourcing_return_quality_inspections",
+      includeCustomerKey: true,
+      listKey: "quality_inspections",
+    },
+    {
+      key: "finishedGoodsQualityInspections",
+      domain: "quality",
+      method: "list_finished_goods_quality_inspections",
       listKey: "quality_inspections",
     },
     {
@@ -287,16 +329,36 @@ export const MANUAL_ACCEPTANCE_EMPTY_BASELINE_PROBES = Object.freeze(
       listKey: "inventory_txns",
     },
     {
+      key: "inventoryOperations",
+      domain: "inventory",
+      method: "list_inventory_operations",
+      listKey: "inventory_operations",
+    },
+    {
       key: "productionFacts",
       domain: "operational_fact",
       method: "list_production_facts",
       listKey: "production_facts",
     },
     {
+      key: "productionExceptions",
+      domain: "operational_fact",
+      method: "list_production_exceptions",
+      includeCustomerKey: true,
+      listKey: "production_exceptions",
+    },
+    {
       key: "outsourcingFacts",
       domain: "operational_fact",
       method: "list_outsourcing_facts",
       listKey: "outsourcing_facts",
+    },
+    {
+      key: "outsourcingReturnDispositions",
+      domain: "operational_fact",
+      method: "list_outsourcing_return_dispositions",
+      includeCustomerKey: true,
+      listKey: "outsourcing_return_dispositions",
     },
     {
       key: "stockReservations",
@@ -320,22 +382,54 @@ export const MANUAL_ACCEPTANCE_EMPTY_BASELINE_PROBES = Object.freeze(
       key: "financePayments",
       domain: "operational_fact",
       method: "list_finance_payments",
+      includeCustomerKey: true,
       listKey: "payments",
     },
     {
       key: "financeCreditNotes",
       domain: "operational_fact",
       method: "list_finance_credit_notes",
+      includeCustomerKey: true,
       listKey: "credit_notes",
+    },
+    {
+      key: "financeSourceAdjustments",
+      domain: "operational_fact",
+      method: "list_finance_source_adjustments",
+      includeCustomerKey: true,
+      listKey: "adjustments",
     },
     {
       key: "workflowTasks",
       domain: "workflow",
       method: "list_tasks",
       listKey: "tasks",
-      includeCustomerKey: false,
     },
-  ].map((probe) => Object.freeze(probe)),
+    {
+      key: "workflowTracking",
+      domain: "workflow",
+      method: "list_tracking",
+      listKey: "items",
+    },
+    {
+      key: "workflowExceptions",
+      domain: "workflow",
+      method: "list_exceptions",
+      listKey: "items",
+    },
+    {
+      key: "workflowBusinessStates",
+      domain: "workflow",
+      method: "list_business_states",
+      listKey: "business_states",
+    },
+    // 子表没有全局列表。非空外键保证全生命周期父集为空时子集必为空。
+    // 改期经销售明细关联订单；其余三项直接关联工单或收货单。
+    { key: "productionCostReviews", table: "production_cost_reviews", parent: "productionOrders" },
+    { key: "purchaseInvoiceChecks", table: "purchase_invoice_checks", parent: "purchaseReceipts" },
+    { key: "salesOrderDeliveryChanges", table: "sales_order_delivery_changes", parent: "salesOrders" },
+    { key: "productionPackagingConfirmations", table: "production_packaging_confirmations", parent: "productionOrders" },
+  ].map((probe) => Object.freeze({ includeCustomerKey: false, ...probe })),
 );
 
 function pageGeneratorEntrypoint(stageKey) {
@@ -1291,7 +1385,7 @@ export async function verifyManualAcceptanceEmptyBaseline({
       domain: probe.domain,
       method: probe.method,
       params,
-      includeCustomerKey: probe.includeCustomerKey !== false,
+      includeCustomerKey: probe.includeCustomerKey === true,
       token: adminToken,
       fetchImpl,
       stageKey: "baseline",
@@ -1322,7 +1416,16 @@ export async function verifyManualAcceptanceEmptyBaseline({
 
   const zeroCounts = {};
   for (const probe of MANUAL_ACCEPTANCE_EMPTY_BASELINE_PROBES) {
-    exactBaselineList(await query(probe, { limit: 1, offset: 0 }), probe, 0);
+    const params = probe.pagination === "page" ? { limit: 1, page: 1 } : { limit: 1, offset: 0 };
+    if (probe.parent) {
+      if (zeroCounts[probe.parent] !== 0) {
+        throw new ManualAcceptanceDatasetRunnerError("empty_baseline_parent_missing",
+          `cannot prove ${probe.table} empty without ${probe.parent}`, { stageKey: "baseline", objectKey: probe.key });
+      }
+    } else {
+      if (probe.allLifecycles) params.lifecycle_scope = "all";
+      exactBaselineList(await query(probe, params), probe, 0);
+    }
     zeroCounts[probe.key] = 0;
   }
   return {
@@ -2350,42 +2453,75 @@ function stageLogicConstants(stageKey) {
   return {};
 }
 
-export function resolveManualAcceptanceDatasetStageLogicFingerprints({
+const requireFromWeb = createRequire(new URL("../../web/package.json", import.meta.url));
+
+function staticStageImports(relativePath, bytes) {
+  if (!/\.m?js$/u.test(relativePath)) return [];
+  const source = bytes.toString("utf8");
+  if (!/\b(?:import|export)\b/u.test(source)) return [];
+  const { parse } = requireFromWeb("@babel/parser");
+  const { program } = parse(source, { sourceType: "module", sourceFilename: relativePath });
+  const dependencies = [];
+  for (const statement of program.body) {
+    // 只有模块顶层的静态导入和转导出有 source，动态导入和注释不参与。
+    const specifier = statement.source?.value;
+    if (!specifier || !/^\.\.?\//u.test(specifier)) continue;
+    const target = path.posix.join(path.posix.dirname(relativePath), specifier.split(/[?#]/u)[0]);
+    if (!target.startsWith("../") && /\.(?:m?js|json)$/u.test(target)) {
+      dependencies.push(target);
+    }
+  }
+  return dependencies;
+}
+
+export function resolveManualAcceptanceDatasetStageLogicFiles({
   projectRoot = RUNNER_PROJECT_ROOT,
   readFileImpl = readFileSync,
 } = {}) {
-  const fingerprints = new Map();
-  for (const stageKey of Object.keys(
-    MANUAL_ACCEPTANCE_DATASET_STAGE_REGISTRY,
-  )) {
-    const dependencyFiles =
-      MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES[stageKey];
-    if (!Array.isArray(dependencyFiles)) {
+  // 每次计算只读一次共享文件。可达集合按阶段独立维护，避免循环引用和跨阶段污染。
+  const cache = new Map();
+  const stages = new Map();
+  for (const stageKey of Object.keys(MANUAL_ACCEPTANCE_DATASET_STAGE_REGISTRY)) {
+    const seeds = MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES[stageKey];
+    if (!Array.isArray(seeds)) {
       throw new ManualAcceptanceDatasetRunnerError(
         "stage_logic_fingerprint_unregistered",
         `stage ${stageKey} has no declared logic dependencies`,
         { stageKey },
       );
     }
-    const files = dependencyFiles.map((relativePath) => {
-      let content;
-      try {
-        content = readFileImpl(path.join(projectRoot, relativePath));
-      } catch (error) {
-        throw new ManualAcceptanceDatasetRunnerError(
-          "stage_logic_dependency_unreadable",
-          `cannot read ${stageKey} logic dependency ${relativePath}`,
-          { stageKey, relativePath, reason: String(error?.message || error) },
-        );
+    const paths = new Set(seeds.map((file) => path.posix.normalize(file)));
+    for (const relativePath of paths) {
+      if (!cache.has(relativePath)) {
+        let content;
+        try {
+          content = readFileImpl(path.join(projectRoot, relativePath));
+        } catch (error) {
+          throw new ManualAcceptanceDatasetRunnerError(
+            "stage_logic_dependency_unreadable",
+            `cannot read ${stageKey} logic dependency ${relativePath}`,
+            { stageKey, relativePath, reason: String(error?.message || error) },
+          );
+        }
+        const bytes = Buffer.isBuffer(content) ? content : Buffer.from(String(content), "utf8");
+        cache.set(relativePath, {
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+          imports: staticStageImports(relativePath, bytes),
+        });
       }
-      const bytes = Buffer.isBuffer(content)
-        ? content
-        : Buffer.from(String(content), "utf8");
-      return {
-        path: relativePath,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
-      };
-    });
+      for (const dependency of cache.get(relativePath).imports) paths.add(dependency);
+    }
+    stages.set(stageKey, [...paths].sort().map((file) => ({
+      path: file,
+      sha256: cache.get(file).sha256,
+    })));
+  }
+  return stages;
+}
+
+export function resolveManualAcceptanceDatasetStageLogicFingerprints(options = {}) {
+  const fingerprints = new Map();
+  for (const [stageKey, files] of resolveManualAcceptanceDatasetStageLogicFiles(options)) {
     const descriptor = {
       contract: MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_FINGERPRINT_CONTRACT,
       stageKey,

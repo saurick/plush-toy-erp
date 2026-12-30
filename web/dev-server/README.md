@@ -187,23 +187,35 @@ DEV 桥接共用 `devServerSecurity.mjs` 的 loopback / same-origin 校验和有
 
 该接口仅反映当前工作区逻辑与登记开发库，不证明其他环境或旧运行制品的实际权限。
 
+「研发资源 → [Agent Harness](/__dev/project-skills)」的项目 Skill、[项目规则](/__dev/project-skills?view=rules)和[Agent 分工](/__dev/project-skills?view=agent-roles)分别查执行步骤、规则依据与交接责任。规则原文由文档阅读器提供。独立的[CLI 与门禁映射](/__dev/project-skills?view=harness)从前端登记目录读取核验命令、反例和查证入口，`domain`、`q` 和 `check` 只恢复页面选择。此视图不请求 Skill 接口、不执行命令、不判定运行状态。
+
 项目 Skill 使用固定 `GET /__dev/api/project-skills`，只读取当前仓库 `.agents/skills/`，不接受查询参数、请求体或写方法。
 
 `devProjectSkillsPlugin.mjs` 复用 `skill-health.mjs` 检查目录、元数据及引用，结果在 `health`。打开页面或显式刷新时同次解析各 Skill 原文的流程专题，返回 `flowHealth` 汇总及每个专题的 `check`，包含节点数、连线数、可达数及来源错误。图形查看器与步骤详情共用这份结果。图上条件选择只更新本地阅读位置，同一起终点的分支按条件文本区分。读取服务只访问登记在当前仓库的项目 Skill。
 
 源文件继续在仓库维护，正文阅读复用项目文档查看器。
 
-同一只读接口仅在 `plush-chat-collaboration` 条目上返回 `agentRoles`，从同一份 Skill 解析统一网页型号（`model`）、三方协作与调用边界规则、双起手路线（`entryRoutes`）及任务分工（`tasks`）。每个任务只出现一次，`category` 区分产品和工程，`decision` 区分常规与联合裁定，`codex`、`gemini` 分别描述从该端起手的分工。`chat` 与 `effort` 仅描述 Codex 会话中的网页协作，按需或不介入时不绑定网页型号。建议档限 Medium、High、XHigh、Max。Pro 只接受用户明确指定，不能写作默认建议档。表格缺失、类别无效或格式错误时该字段为 `null`，分工页提示修正后重读，其他专题仍可查看。
+同一只读接口仅在 `plush-chat-collaboration` 条目上返回 `agentRoles`，从同一份 Skill 解析网页模型（`model`）、网页默认档（`defaultEffort`）、三方协作与调用边界规则、双起手路线（`entryRoutes`）及任务分工（`tasks`）。每个任务只出现一次，`category` 区分产品和工程，`decision` 区分常规与联合裁定，`codex`、`gemini` 分别描述从该端起手的分工。`chat` 与 `effort` 仅描述 Codex 会话中的网页协作，表中「默认」解析为网页默认档。可选档位为 Medium、High、XHigh、Max、Pro。「按需」和「不介入」保留原值，前者在实际介入时沿用网页默认档。表格缺失、类别无效或格式错误时该字段为 `null`，分工页提示修正后重读，其他专题仍可查看。
+
+<a id="gemini-delegation"></a>
+
+### 本机 Gemini 调用 Codex
+
+[Agent 分工](/__dev/project-skills?view=agent-roles)操作区的「Gemini 调用 Codex」只控制这台 Mac 的 Antigravity 桥接，与 Codex 子代理开关、直接使用 Codex 及 SSH 设置独立。关闭时跳过额度检查，禁止新建、续聊、恢复与审查。已开始的任务自然结束，原写入者退出后才可按原授权交 Helium 或 Neon。开启后仍要检查额度、权限与写入冲突。
+
+- 将 [gemini-delegation.py](gemini-delegation.py) 同版安装到 Mac 的 `~/.codex/gemini-delegation.py`，权限 0600。首次安装用 `python3 -I ~/.codex/gemini-delegation.py init-on` 保持原先允许委派。已有记录不覆盖。对话中明确要求开关时用同一命令的 `on` 或 `off`，用 `status` 回读。本机 `gemini-delegation.jsonl` 逐次记录来源、时间、修订和值，缺失或损坏时停止委派。
+- `/__dev/api/gemini-codex-delegation` 与下方接口共用本机、同源、无转发、请求体限制和安装校验。GET 返回 enabled、revision 与独立防伪令牌，POST 仅收布尔 enabled 和已读 revision，令牌放在 X-CSRF-Token。冲突或保存结果未知先读回，不自动重放。
+- Mac 的 codex-bridge 在连接前和派发前读取同一设置，不缓存。升级先备份本机脚本、记录和配套桥接，核实旧进程没有在途任务后换版，缺少门禁的旧版不可继续接单。回滚时先停止接单，按套恢复并核实设置。测试仅在临时安装和隔离响应中切换。
 
 <a id="codex-subagents"></a>
 
 ### 本机 Codex 子代理开关
 
-[Agent 分工](/__dev/project-skills?view=agent-roles)顶部使用独立的 `/__dev/api/codex-subagents`。仅本机独立开发控制台注册。请求要求回环地址、回环 Host 和同源浏览器标记，拒绝代理转发。GET 返回本机、SSH 的开关值、临时日期、修订号和本次服务的防伪令牌。SSH 结果为 `null` 表示未核实。POST 限同源、令牌和不超过 512 字节的 JSON。点击开关确认 `set`，携带两端已读修订和布尔值；`retry` 仅带两端修订，以本机值和有效期重试同步。拒绝额外参数。修订冲突、写入中或结果不明时先重新读取，不自动重放。两个端点不承诺跨机事务。
+[Agent 分工](/__dev/project-skills?view=agent-roles)操作区的「Codex 子代理」使用独立的 `/__dev/api/codex-subagents`。直接使用 Codex 和 Gemini 委派给 Codex 的任务共用同一套子代理模式。起手筛选只影响分工表，不改变委派设置。仅本机独立开发控制台注册。请求要求回环地址、回环 Host 和同源浏览器标记，拒绝代理转发。GET 返回本机、SSH 的模式 `mode`、派生的 `enabled`、临时日期、修订号和本次服务的防伪令牌。SSH 结果为 `null` 表示未核实。POST 限同源、令牌和不超过 512 字节的 JSON。选择模式发送 `set`，携带两端已读修订和唯一的 `mode`（`off` 关闭、`on-demand` 按需、`full` 火力全开）。`retry` 仅带两端修订，以本机模式和有效期重试同步。拒绝额外参数。修订冲突、写入中或结果不明时先重新读取，不自动重放。两个端点不承诺跨机事务。
 
 - 两端安装同版 [codex-subagents.py](codex-subagents.py) 至 `~/.codex/subagents.py`，仅限当前用户访问。需要 Python 3 和已配置的 `global-rules-sync/config.json` 对端别名、绝对目录与已验证的 SSH 主机。控制台核对安装版和工作区内容，SSH 接收端也核对程序摘要和目录。浏览器不能指定命令、路径或连接参数。
-- 首次安装时先核实原设置。仅在没有历史记录时用 `python3 -I ~/.codex/subagents.py init-off` 初始化关闭，保留当天全开可用 `init-today`。升级前备份程序及同目录的 `subagents.jsonl`，保留原记录。回滚先停用切换，恢复双端配套程序和规则，再分别读回。记录异常先核对原件，不重建覆盖。
-- 全局 Codex 规则要求主代理在可并行任务及每批委派前执行 `python3 -I ~/.codex/subagents.py mode`。读取失败时不主动委派。相同命令的 `status` 查两端，`on`、`off` 持久切换，`today` 仅北京时间当天全开，`retry` 从执行端重试。每次实际变更在所属用户的本机记录中追加时间、来源、设置和修订，按最后一条读取。过期按关闭处理，不运行后台同步任务。
+- 首次安装时先核实原设置。仅在没有历史记录时用 `python3 -I ~/.codex/subagents.py init-off` 初始化关闭，保留当天开启可用 `init-today`。升级前备份程序及同目录的 `subagents.jsonl`，保留原记录。只有原布尔值的历史记录按开启对应按需、关闭对应关闭读取，不自动升级为火力全开。回滚先停用切换，恢复双端配套程序和规则，再分别读回。记录异常先核对原件，不重建覆盖。
+- 全局 Codex 规则要求主代理接手任务时和每批新派或续派前执行 `python3 -I ~/.codex/subagents.py mode`。按需时只委派收益明确的工作，低风险默认独立完成。火力全开时不要求先判断收益，主动拆分并尽量并行委派独立工作，仍遵守授权、单一写入者和宿主并发上限。子代理默认继承会话模型和 effort。读取失败或关闭时不主动委派。相同命令的 `status` 查两端，`on`、`full`、`off` 分别持久切换为按需、火力全开和关闭，`today` 仅北京时间当天允许按需委派，`retry` 从执行端重试。每次实际变更在所属用户的本机记录中追加时间、来源、设置和修订，按最后一条读取。过期按关闭处理，不运行后台同步任务。
 - 常规测试使用临时目录和隔离响应，严禁在共享机器上用真实切换跑回归。控制台不编辑全局规则，不修改模型、权限、并发上限或进行中的任务。
 
 ### 内网代理和运行身份

@@ -114,14 +114,14 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
   }
   return [{
     name: 'dev-flow-state-details-desktop-light',
-    path: '/__dev/status-flows?view=chain&chain=all',
+    path: '/__dev/flow-explorer?workspace=atlas',
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 2,
     auth: 'admin',
     mockAdminRpc: true,
     verify: async (page) => {
       const visit = async (query) => {
-        await page.goto(new URL(`/__dev/status-flows?${query}`, page.url()).href)
+        await page.goto(new URL(`/__dev/business-rules?${query}`, page.url()).href)
         await page.locator('[data-catalog-status="ready"]').waitFor()
       }
       const tabs = page.getByRole('tablist', { name: '规则与事实视图' })
@@ -154,7 +154,40 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
       await choose('业务事实')
       const factList = page.getByRole('region', { name: '业务事实目录' })
       await expect(factList.getByRole('radio')).toHaveCount(0)
-      await factList.locator('tr[data-row-action]').first().click()
+      await page.getByRole('button', { name: '入账边界', exact: true }).click()
+      await expect(factList.locator('[data-chart="fact-boundary"]')).toBeVisible()
+      await expect(factList.locator('table')).toHaveCount(0)
+      await page.getByRole('button', { name: '事实目录', exact: true }).click()
+      const factRows = factList.locator('tr[data-row-action]')
+      const reader = page.locator('.app-side-target [data-selected-fact]')
+      const assertSelectedFact = async (index) => {
+        const selected = catalog.factDefinitions[index]
+        await expect(factList).toBeVisible()
+        await expect(factRows).toHaveCount(catalog.factDefinitions.length)
+        await expect(factList.locator('tr[aria-selected="true"]')).toHaveAttribute('data-row-key', selected.factKey)
+        await expect(reader).toHaveAttribute('data-selected-fact', selected.factKey)
+        await expect(reader).toContainText(selected.correction)
+        await expect(page.locator('#dev-flow-fact-select')).toHaveText(selected.label)
+        await expect(page.locator('.app-side-layout')).toHaveAttribute('data-split-layout', 'right')
+      }
+      await factRows.first().click()
+      await assertSelectedFact(0)
+      await factRows.nth(2).press('Enter')
+      await assertSelectedFact(2)
+      await page.getByRole('button', { name: '关闭事实规则' }).click()
+      await expect(reader).toHaveCount(0)
+      await expect(factRows.nth(2)).toBeFocused()
+      await factRows.nth(2).press('Space')
+      await assertSelectedFact(2)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await expect(page.locator('.app-side-layout')).toHaveAttribute('data-split-layout', 'stack')
+      await expect(reader).toBeVisible()
+      await assertNoHorizontalOverflow(page, '业务事实单栏')
+      await page.getByRole('button', { name: '关闭事实规则' }).click()
+      await expect(factRows.nth(2)).toBeFocused()
+      await page.setViewportSize({ width: 1920, height: 1080 })
+      await factRows.first().click()
+      await assertSelectedFact(0)
       await expect(page.getByText('何时生效', { exact: true })).toBeVisible()
       await assertDefinitionSelectorWidth(page)
       await expect(page.getByText('权威真源', { exact: true })).toBeHidden()
@@ -177,11 +210,7 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
       await expect(heading).toHaveCount(1)
       await expect(process.locator('.erp-dev-rule-heading')).toHaveCount(0)
       // 选择器与画布之间不重复标题。节点合同表保留自己的标题和记录数。
-      await expect(process.locator('.erp-workbench-section__heading')).toHaveCount(1)
-      const contracts = process.locator('.erp-dev-process-node-contracts')
-      const contractRows = contracts.locator('tbody tr[data-row-key]')
-      await expect(contracts.getByRole('heading')).toHaveText(`办理节点 · ${await contractRows.count()} 项`)
-      assert((await contracts.boundingBox()).y >= graphBox.y + graphBox.height, '办理节点标题和明细位于画布之后')
+      await expect(process.locator('.erp-workbench-section__heading')).toHaveCount(0)
       await expect(mark).toHaveText('BPMN 2.0')
       await expect(process).not.toContainText('正式登记定义')
       assert(graphBox.y - selectorBox.y - selectorBox.height <= 24, '选择器下直接展示图形，不能再占一行标题')
@@ -194,6 +223,13 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
       await mark.click()
       await expect(page.locator('.erp-diagram-notation:visible')).toContainText('登记版本')
       await mark.press('Escape')
+      await page.getByRole('button', { name: '办理节点', exact: true }).click()
+      await expect(process.locator('.erp-workbench-section__heading')).toHaveCount(1)
+      const contracts = process.locator('.erp-dev-process-node-contracts')
+      const contractRows = contracts.locator('tbody tr[data-row-key]')
+      await expect(contracts.getByRole('heading')).toHaveText(`办理节点 · ${await contractRows.count()} 项`)
+      await expect(processGraph).toHaveCount(0)
+      await expect(contracts.getByRole('heading')).toBeInViewport()
       const table = process.getByRole('table', { name: '审批流程节点合同' })
       await expect(table.locator('code')).toHaveCount(0)
       const codes = process.getByRole('checkbox', { name: '显示技术标识' })
@@ -203,6 +239,8 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
       await expect(table.locator('code')).toHaveCount(0)
       await expect(page.locator('.erp-dev-flow-process-definition')).toHaveCSS('border-width', '0px')
       await page.screenshot({ path: path.join(outputDir, 'flow-details-process.png') })
+      await page.getByRole('button', { name: '审批流程图', exact: true }).click()
+      await expect(table).toHaveCount(0)
       const graphTop = await processGraph.evaluate((el) => el.offsetTop)
       for (const node of await processGraph.locator('[data-graph-node][role="button"]').all()) {
         await node.click()
@@ -249,7 +287,11 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
         for (const name of ['搜索定义', '关联筛选', '导出']) {
           await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
         }
-        if (view === 'facts') await expect(page.locator('.erp-dev-rule-heading h2')).toHaveText(label)
+        if (view === 'facts') {
+          await expect(page.getByRole('dialog', { name: label, exact: true })).toBeVisible()
+          await expect(reader.locator('[data-business-flow]')).toHaveAttribute('data-graph-status', 'rendered')
+          await assertSelectedFact(0)
+        }
         if (view === 'processes') await expect(page.locator('.erp-diagram-view-controls__heading > h2')).toHaveText(label)
         if (view === 'states') await expect(page.locator('.erp-dev-rule-heading h2')).toHaveCount(0)
         const diagram = page.locator('.erp-dev-flow-main [data-business-flow]')
@@ -287,7 +329,7 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
     },
   }, {
     name: 'dev-flow-rules-complete',
-    path: '/__dev/status-flows?view=states&flow=process.instance',
+    path: '/__dev/business-rules?view=states&flow=process.instance',
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 2,
     auth: 'admin',
@@ -295,7 +337,7 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
     verify: async (page) => verifyFocusedFlowRules(page, { assert, assertNoHorizontalOverflow, outputDir, path }),
   }, {
     name: 'dev-flow-action-rules-desktop-light',
-    path: '/__dev/status-flows?view=states&flow=workflow.task',
+    path: '/__dev/business-rules?view=states&flow=workflow.task',
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 2,
     auth: 'admin',

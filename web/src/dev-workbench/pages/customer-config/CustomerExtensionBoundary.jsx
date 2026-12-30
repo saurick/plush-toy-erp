@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
 import { DEV_SYSTEM_ARCHITECTURE_EXTENSIONS } from '../../config/devSystemArchitecture.mjs'
 import { ModelChart, sequenceGraph } from '../modeling/ModelChart.jsx'
@@ -69,34 +68,32 @@ architecture.set('sdk', {
   description: '薄 SDK 仅在出现第二个独立消费者时按需提取，只封装稳定契约、超时与追踪，不内置业务规则、不自动重试写操作。适配器负责协议与编码映射，符合契约的调用方可直接访问受控 API。',
 })
 
-export default function CustomerExtensionBoundary() {
-  const [key, select] = useState('gateway')
+export default function CustomerExtensionBoundary({ view, selected: key, select }) {
   const node = architecture.get(key)
   return (
     <WorkbenchSection flat title="外部接入与 SDK">
-      <ModelChart graph={sdkGraph} kind="sdk" active={key} select={select} />
-      <div className="erp-archive-note" aria-live="polite">
-        {node ? (
-          <>
-            <strong>{node.label}</strong>
-            {node.description}
-          </>
-        ) : (
-          <strong>{forbidden}，回执须由领域服务校验。</strong>
-        )}
-      </div>
-      <ReviewTable
-        label="扩展与 SDK 边界"
-        rows={agreements}
-        columns={[
-          ['接入项', '18%'],
-          ['对端系统', '14%'],
-          ['适配与合同边界', '23%'],
-          ['安全与一致性要求'],
-          ['阶段', '14%'],
-        ]}
-        render={(r) => [r.label, r.owner, r.contract, r.guard, r.phase]}
-      />
+      {view === 'graph' ? (
+        <>
+          <ModelChart graph={sdkGraph} kind="sdk" active={key} select={select} />
+          <div className="erp-archive-note" aria-live="polite">
+            {node ? (
+              <>
+                <strong>{node.label}</strong>
+                {node.description}
+              </>
+            ) : (
+              <strong>{forbidden}，回执须由领域服务校验。</strong>
+            )}
+          </div>
+        </>
+      ) : (
+        <ReviewTable
+          label="扩展与 SDK 边界"
+          rows={agreements}
+          columns={[['接入项', '18%'], ['对端系统', '14%'], ['适配与合同边界', '23%'], ['安全与一致性要求'], ['阶段', '14%']]}
+          render={(r) => [r.label, r.owner, r.contract, r.guard, r.phase]}
+        />
+      )}
     </WorkbenchSection>
   )
 }

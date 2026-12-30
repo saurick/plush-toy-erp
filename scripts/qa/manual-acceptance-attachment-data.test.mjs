@@ -563,7 +563,7 @@ test("attachment targets reject legacy generic-method fact reports", () => {
 });
 
 test("attachment workflow target uses only the same-batch ready trial PMC task", () => {
-  const batch = { taskCode: "YS-V9-JH-01" };
+  const batch = { taskCode: "YS-V10-JH-01" };
   const payload = {};
   const tasks = [
     ...[

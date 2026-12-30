@@ -1,20 +1,6 @@
 .erp-dev-testing-simple-table {
-  width: 100%;
   min-width: 0;
-  border-collapse: collapse;
   table-layout: fixed;
-}
-
-.erp-dev-testing-simple-table :is(th, td) {
-  text-align: left;
-  vertical-align: middle;
-  overflow-wrap: anywhere;
-}
-
-.erp-dev-testing-simple-table thead th {
-  color: var(--erp-text-muted);
-  background: var(--erp-surface-bg-soft);
-  font-weight: 600;
 }
 
 .erp-dev-testing-detail-content {

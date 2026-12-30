@@ -1,26 +1,14 @@
-import { createHash, randomUUID } from "node:crypto";
-import {
-  closeSync,
-  existsSync,
-  fsyncSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
-import path from "node:path";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 
 import { validateReleaseManifest } from "./release-catalog.mjs";
 import { validateGitAncestryRelation } from "./git-ancestry-relation.mjs";
 import { getDeploymentTarget } from "./deployment-targets.mjs";
 import { validatePromotionServiceScope } from "./promotion-service-scope.mjs";
 import { stableStringify } from "../lib/stable-json.mjs";
+import { isMainModule } from "../lib/cli.mjs";
+import { writeManifestFile } from "./manifest-file.mjs";
 
 export const PROMOTION_MANIFEST_CONTRACT = "plush.promotion-manifest/v1";
 
@@ -293,41 +281,7 @@ export function sha256File(file) {
 }
 
 export function writePromotionManifest(file, manifest) {
-  validatePromotionManifest(manifest);
-  const content = `${JSON.stringify(manifest, null, 2)}\n`;
-  if (existsSync(file)) {
-    const stat = lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink()) {
-      throw new Error("promotion manifest output is not a plain file");
-    }
-    const existing = validatePromotionManifest(
-      JSON.parse(readFileSync(file, "utf8")),
-    );
-    if (stableStringify(existing) !== stableStringify(manifest)) {
-      throw new Error(
-        "promotion manifest already exists with different content",
-      );
-    }
-    return { path: file, reused: true };
-  }
-  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  let descriptor;
-  try {
-    descriptor = openSync(temporary, "wx", 0o600);
-    writeFileSync(descriptor, content);
-    fsyncSync(descriptor);
-    closeSync(descriptor);
-    descriptor = undefined;
-    renameSync(temporary, file);
-    const directory = openSync(path.dirname(file), "r");
-    fsyncSync(directory);
-    closeSync(directory);
-  } finally {
-    if (descriptor !== undefined) closeSync(descriptor);
-    if (existsSync(temporary)) unlinkSync(temporary);
-  }
-  return { path: file, reused: false };
+  return writeManifestFile(file, manifest, "promotion", validatePromotionManifest);
 }
 
 function parseArgs(argv) {
@@ -359,18 +313,7 @@ function parseArgs(argv) {
   return options;
 }
 
-function isMainModule() {
-  try {
-    return (
-      realpathSync(fileURLToPath(import.meta.url)) ===
-      realpathSync(process.argv[1])
-    );
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
     if (options.help) {

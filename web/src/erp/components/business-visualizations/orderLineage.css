@@ -1,0 +1,86 @@
+.order-lineage {
+  container-type: inline-size;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px;
+  background: var(--erp-surface-bg);
+  border: 1px solid var(--erp-border);
+  border-radius: 10px;
+}
+.order-lineage__rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.order-lineage__stage {
+  display: grid;
+  text-align: start;
+  line-height: 1.45;
+  padding-block: 3px;
+}
+.order-lineage__stage span,
+.order-lineage__table small,
+.order-lineage p {
+  font-size: var(--erp-font-caption);
+  color: var(--erp-text-muted);
+}
+.order-lineage__table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.order-lineage__table :is(th, td) {
+  padding: 7px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  border-bottom: 1px solid var(--erp-border);
+}
+.order-lineage__table thead {
+  background: var(--erp-surface-bg-soft);
+}
+.order-lineage__table :is(strong, small) {
+  display: block;
+}
+@container (max-width: 540px) {
+  .order-lineage__table {
+    display: block;
+    table-layout: auto;
+    min-width: 0;
+  }
+  .order-lineage__table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .order-lineage__table tbody {
+    display: block;
+    min-width: 0;
+  }
+  .order-lineage__table tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    height: auto;
+    min-height: var(--erp-row-height);
+    gap: 4px 8px;
+    align-items: start;
+    border-bottom: 1px solid var(--erp-border);
+    padding-block: 5px;
+  }
+  .order-lineage__table tbody :is(th, td) {
+    display: block;
+    min-width: 0;
+    white-space: normal;
+    border-bottom: 0;
+    padding: 4px;
+  }
+  .order-lineage__table tbody td:nth-child(3):last-child {
+    grid-column: 1 / -1;
+  }
+}

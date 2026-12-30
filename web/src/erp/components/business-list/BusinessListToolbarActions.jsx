@@ -39,11 +39,15 @@ function getColumnRawValue(row, column = {}) {
   return dataIndex ? row?.[dataIndex] : ''
 }
 
-export async function downloadBusinessList({ filename, columns, rows, current }) {
-  const owner = getToken(AUTH_SCOPE.ADMIN)
-  const exportColumns = (Array.isArray(columns) ? columns : []).filter(
+export function businessListExportColumns(columns) {
+  return (Array.isArray(columns) ? columns : []).filter(
     (column) => column && column.exportable !== false && !column.hiddenByEffectiveFieldPolicy
   )
+}
+
+export async function downloadBusinessList({ filename, columns, rows, current }) {
+  const owner = getToken(AUTH_SCOPE.ADMIN)
+  const exportColumns = businessListExportColumns(columns)
   const header = exportColumns.map((column) => getColumnLabel(column))
   const body = (Array.isArray(rows) ? rows : []).map((row) =>
     exportColumns.map((column) => getColumnRawValue(row, column))

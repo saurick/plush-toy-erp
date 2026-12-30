@@ -59,6 +59,8 @@ test('默认图例仅说明图中类型，静态输出安全保留中文和完�
   assert(text.includes('订单 <规格> & 数量'))
   assert(text.includes('图例'))
   assert(text.includes('操作说明（在流程探索页面使用）'))
+  assert(text.includes('放大后在图内滚动查看'))
+  assert.doesNotMatch(text, /平移|拖动/u)
   assert(text.includes('待核对关系'))
   assert(!text.includes('异常分支'))
   assert(!text.includes('品质'))
@@ -90,7 +92,13 @@ test('活动用圆角实框，数据对象有折角，数据存储使用柱形�
     assert.equal(rect.getAttribute('ry'), '22')
     assert.equal(rect.hasAttribute('stroke-dasharray'), false)
   }
-  assert.equal(frame('reject').querySelector('rect').getAttribute('stroke'), ERP_LIGHT_PALETTE.warning)
+  assert.equal(frame('reject').querySelector('rect').getAttribute('stroke'), ERP_LIGHT_PALETTE.danger)
+  assert.equal(frame('scrap').querySelector('path').getAttribute('stroke'), ERP_LIGHT_PALETTE.danger)
+  for (const id of ['task', 'document', 'master']) {
+    const outline = frame(id).querySelector('rect, path')
+    assert.equal(outline.getAttribute('stroke'), ERP_LIGHT_PALETTE.fieldBorder)
+    assert.equal(outline.getAttribute('fill'), ERP_LIGHT_PALETTE.surface)
+  }
   for (const id of ['document', 'record', 'result', 'scrap']) {
     assert.match(frame(id).querySelector('path').getAttribute('d'), / L .* Z M .* V .* H /u)
     assert.equal(frame(id).querySelectorAll('rect').length, 0)
@@ -208,9 +216,12 @@ test('标准标记共用画布与导出路径，普通结果、接入条件和�
     ...node(type, i * 205, 0),
     type,
     terminal: type === 'result',
+    exception: type === 'result',
     icons: [{ x: i * 205, y: 5, width: 16, height: 16, viewBox: '0 0 20 20', mark: chainMark(type, true) }],
   }))
   const doc = parse(renderBusinessChainExport({ ...snapshot, nodes: examples, edges: [], bounds: examples }, options, measure).svg)
+  assert.equal(doc.querySelector('[data-export-node="result"] [data-notation-mark="end"]').getAttribute('stroke'), ERP_LIGHT_PALETTE.danger)
+  assert.equal(doc.querySelectorAll('[data-export-node] svg > rect[stroke="none"]').length, types.length)
   for (const kind of ['user', 'object', 'store', 'group', 'service', 'end', 'annotation']) {
     const marks = [...doc.querySelectorAll(`svg[data-notation-mark="${kind}"]`)]
     assert.equal(marks.length, kind === 'user' ? 4 : 2, kind)

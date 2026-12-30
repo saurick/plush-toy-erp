@@ -2,7 +2,7 @@ import { buildProductionWipActionParams } from '../../src/erp/utils/productionWi
 import { purchaseFollowupFixture } from './purchaseFollowupFixtures.mjs'
 import {
   stylePaginatedRpcData,
-  styleRpcResult,
+  fulfillStyleRpc,
   unsupportedRpcMethod,
 } from './rpcMockResult.mjs'
 
@@ -147,15 +147,7 @@ export async function installOrderRpcMocks(page, context) {
         break
     }
 
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
 
   await page.route('**/rpc/purchase_order', async (route) => {
@@ -241,15 +233,7 @@ export async function installOrderRpcMocks(page, context) {
         break
     }
 
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
 
   await page.route('**/rpc/outsourcing_order', async (route) => {
@@ -513,15 +497,7 @@ export async function installOrderRpcMocks(page, context) {
         break
     }
 
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
 
   const savedBOMVersions = new Map()
@@ -628,15 +604,7 @@ export async function installOrderRpcMocks(page, context) {
         break
     }
 
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
 
   const productionOrder = {
@@ -1021,15 +989,7 @@ export async function installOrderRpcMocks(page, context) {
         ...productionMaterialRequirementProjection(),
       }
     }
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
 
   const productionWipSteps = [
@@ -1422,14 +1382,6 @@ export async function installOrderRpcMocks(page, context) {
     } else {
       data = unsupportedRpcMethod('production_wip', method)
     }
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id,
-        result: styleRpcResult(data),
-      }),
-    })
+    await fulfillStyleRpc(route, id, data)
   })
 }

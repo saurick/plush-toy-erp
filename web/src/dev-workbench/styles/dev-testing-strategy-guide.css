@@ -21,25 +21,12 @@
 }
 
 .erp-dev-test-matrix {
-  width: 100%;
   min-width: 340px;
   table-layout: fixed;
-  text-align: center;
-  border-collapse: collapse;
-}
-
-.erp-dev-test-matrix :is(th, td) {
-  border: 1px solid var(--erp-border);
-  padding: 0;
 }
 
 .erp-dev-test-matrix th:first-child {
   width: 21%;
-  text-align: start;
-}
-
-.erp-dev-test-matrix thead {
-  background: var(--erp-surface-bg-soft);
 }
 
 .erp-dev-test-matrix button {
@@ -53,9 +40,7 @@
   padding: 3px;
 }
 
-.erp-dev-test-matrix :where(th:first-child) button,
-.erp-dev-test-matrix :where(thead) th:first-child {
-  padding-inline: 9px;
+.erp-dev-test-matrix :where(th:first-child) button {
   text-align: start;
   overflow-wrap: anywhere;
 }

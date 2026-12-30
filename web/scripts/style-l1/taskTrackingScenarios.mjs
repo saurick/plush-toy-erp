@@ -78,8 +78,15 @@ export function createTaskTrackingScenarios({ assert, path, outputDir, assertNoH
     detail.current_task_access[0].can_handle = !readonly
     const tasks = Array.from({ length: 161 }, (_, index) => ({ ...summary, kind: 'task', id: 1000 + index, process_key: '', title: `任务分页记录 ${index + 1}`, source_no: `FOLLOW-TRACK-${index + 1}`, display_context: null, initiator_role_key: index === 0 ? '' : index === 1 ? 'admin' : 'sales', status: 'done', current_tasks: [] }))
     const flows = Array.from({ length: 20 }, (_, index) => index === 0 ? summary : ({
-      ...summary, id: index + 10, source_id: index + 1, source_no: `FLOW-HISTORY-${index + 1}`, display_context: null,
-      status: 'completed', completed_at: now + 180, resolution_kind: 'succeeded', current_tasks: [],
+      ...summary,
+id: index + 10,
+source_id: index + 1,
+source_no: `FLOW-HISTORY-${index + 1}`,
+display_context: null,
+      status: 'completed',
+completed_at: now + 180,
+resolution_kind: 'succeeded',
+current_tasks: [],
     }))
     let failFirst = true
     let failPage = true
@@ -188,7 +195,7 @@ approval_form: null,
       },
       verify: async (page) => {
         const scopeSelector = '.erp-task-management-scope .erp-sliding-tab-list'
-        for (const [name, purpose] of [['任务管理', '任务查询'], ['工作跟踪', '流程追溯']]) {
+        for (const [name, purpose] of [['任务管理', '任务查询'], ['任务管理', '流程追溯']]) {
           const entry = page.getByRole('menuitem', { name, exact: true })
           assert.ok((await entry.getAttribute('title')).includes(purpose))
           assert.ok((await entry.getAttribute('aria-description')).includes(purpose))
@@ -262,14 +269,17 @@ approval_form: null,
         await page.waitForFunction(() => document.querySelectorAll('.erp-workflow-tracking-panel .erp-workflow-tracking-entry').length === 20)
         await pager.locator('.ant-pagination-item-2').click()
         await list.getByText('任务分页记录 21', { exact: true }).waitFor()
-        const tabs = page.getByRole('tablist', { name: '跟踪内容' })
+        const tabs = page.getByRole('tablist', { name: '任务范围' })
+        const before = await tabs.getByRole('tab').allTextContents()
+        assert.deepEqual(before.slice(-2), ['流程追溯', '异常跟踪'])
+        assert.equal(await page.getByRole('menuitem', { name: '工作跟踪', exact: true }).count(), 0)
         const taskURL = page.url()
-        await page.getByRole('menuitem', { name: '工作跟踪', exact: true }).click()
+        await tabs.getByRole('tab', { name: '流程追溯', exact: true }).click()
         await tabs.getByRole('tab', { name: '流程追溯', selected: true }).waitFor()
-        assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['流程追溯', '异常跟踪'])
+        assert.deepEqual(await tabs.getByRole('tab').allTextContents(), before)
         assert.equal(await onlyIndependent.count(), 0)
         const selectedMenu = page.locator('.erp-admin-sider .ant-menu-item-selected')
-        assert.match(await selectedMenu.innerText(), /工作跟踪/u)
+        assert.match(await selectedMenu.innerText(), /任务管理/u)
         await list.getByText('SO-TRACK-001', { exact: true }).waitFor()
         assert.equal(await list.getAttribute('aria-label'), '流程记录')
         assert.equal(await list.locator('[data-tracking-entry^="task:"]').count(), 0)
@@ -508,12 +518,13 @@ approval_form: null,
         await pane.getByRole('heading', { name: '任务分页记录 8', exact: true }).waitFor()
         await page.getByRole('tab', { name: '任务查询', selected: true }).waitFor()
         assert.match(await selectedMenu.innerText(), /任务管理/u)
-        assert.equal(await tabs.count(), 0)
+        assert.deepEqual(await tabs.getByRole('tab').allTextContents(), before)
         await page.goto(new URL('/erp/task-board?task_id=301', page.url()).href)
+        await handling.getByRole('tab', { name: '处理记录', exact: true }).click()
         const flow = handling.getByRole('region', { name: '流程详情', exact: true })
         await flow.getByRole('list', { name: '本次流程步骤' }).waitFor()
         assert.ok(await flow.locator('li[aria-current="step"]').count() > 0)
-        assert.equal(await handling.getByRole('tab', { name: /任务信息/u, selected: true }).count(), 1)
+        assert.equal(await handling.getByRole('tab', { name: /处理记录/u, selected: true }).count(), 1)
         assert.equal(await drawer.isVisible(), false)
         assert.equal(await handling.locator('[aria-label="收起流程详情"]').count(), 0)
         assert.equal(await flow.isVisible(), true)
@@ -578,7 +589,8 @@ approval_form: null,
           assert.equal(await current.getByRole('button', { name: /订单审批/u }).count(), 0)
           assert.equal(await current.getByRole('combobox').count(), 0)
           const geometry = await current.evaluate((element) => ({
-            width: element.clientWidth, scrollWidth: element.scrollWidth,
+            width: element.clientWidth,
+scrollWidth: element.scrollWidth,
             controls: Array.from(element.querySelectorAll('button'), (button) => {
               const box = button.getBoundingClientRect()
               const step = button.closest('.erp-workflow-tracking-current-step').getBoundingClientRect()

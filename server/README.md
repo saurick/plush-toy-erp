@@ -19,14 +19,14 @@
 
 ## 环境版本
 
-后端 Go 版本以 `server/go.mod` 为准：`go 1.26.0`，当前 toolchain 为 `go1.26.12`。本机检查走仓库根目录的 `scripts/doctor.sh`，该脚本会在 `server/` 模块内读取实际 Go toolchain，避免只看仓库根目录默认 Go 版本造成误判。
+后端 Go 版本以 `server/go.mod` 为准：`go 1.27.0`，当前 toolchain 为 `go1.27.5`。本机检查走仓库根目录的 `scripts/doctor.sh`，该脚本会在 `server/` 模块内读取实际 Go toolchain，避免只看仓库根目录默认 Go 版本造成误判。
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
 bash scripts/doctor.sh
 ```
 
-若 `doctor` 报 Go 低于 `1.26.12`，先升级 Go 或启用 Go toolchain 自动切换，再执行 `make init`、`make data`、`go test` 或 migration 相关命令。
+若 `doctor` 报 Go 低于 `1.27.5`，先升级 Go 或启用 Go toolchain 自动切换，再执行 `make init`、`make data`、`go test` 或 migration 相关命令。
 
 ## 工具与依赖维护
 
@@ -127,7 +127,7 @@ macOS 用当前用户的 `launchd` 和仓库专属的「Plush ERP 开发后端�
 
 日常候选只包含后端、运行配置和迁移快照，前端由 Vite 加载工作区并热更新。迁移准备和恢复演练仍构建完整后端、附件服务、固定前端与配置；每个组件按实际构建输入独立复用。二进制版本与操作编号分开记录，配置变化可以生成新快照并复用相同二进制。制品复用仍核对内容完整性与当前数据库兼容性，不复用历史 health / ready / business 结果。
 
-日志位于 `output/dev-workbench/database-migration-runtime/`，固定候选位于 `output/dev-workbench/runtime-bundles/`。macOS 日常启动切换到新候选、验证成功并释放重启锁后，异步提交[本机产物轮转](../scripts/qa/README.md#output-rotation)。保留当前、最近两个历史激活版本、回滚候选和备份引用。复用原包或取消时不提交。清理进程独立核对文件，移动前才短暂取锁。服务不会等待清理完成。`make dev_status` 显示最近回执时间和结果，回执缺失时不能推断完成。若旧激活记录无法解析，切换时保留原文件为 `unreadable-active-*.json`，暂停运行包轮转。先核实对应的历史版本和回滚用途，保留证据后再恢复轮转。
+日志位于 `output/dev-workbench/database-migration-runtime/`，固定候选位于 `output/dev-workbench/runtime-bundles/`。macOS 日常启动切换到新候选、验证成功并释放重启锁后，异步提交[本机产物轮转](../scripts/qa/README.md#output-rotation)。新激活只登记当前与上一个不同的已验证版本。旧指针中的引用继续保护到下一次成功激活。新构建候选至少保留 24 小时。操作、备份、完整迁移包和缺少可恢复来源的内容继续保留，孤立启动日志超过 3 天才检查。复用原包或取消时不提交。清理进程独立核对文件，移动前才短暂取锁。服务不会等待清理完成。`make dev_status` 显示最近回执时间和结果，回执缺失时不能推断完成。若旧激活记录无法解析，切换时保留原文件为 `unreadable-active-*.json`，暂停运行包轮转。先核实对应的历史版本和回滚用途，保留证据后再恢复轮转。
 
 本地迁移从准备到执行持续核对后端、配置、migration / schema、审计与恢复执行文件。候选快照固定后，独立的 Vite 页面或无关开发插件修改不使迁移计划失效；后端及迁移输入变化仍须重新准备。快照复制和构建依赖的完整性继续校验，恢复证据绑定固定制品与真实备份；固定前端构建通过不证明随后热更新的页面已验收。
 

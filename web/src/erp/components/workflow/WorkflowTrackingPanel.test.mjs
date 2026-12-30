@@ -232,7 +232,7 @@ current_tasks: [
   assert.equal(rows.length, 3)
   assert.match(rows[0].querySelector('.erp-workflow-tracking-document').textContent, /销售订单 · SO-FIRST/u)
   const handoffs = [...rows[0].querySelectorAll('.erp-workflow-tracking-progress-line')].map((line) => line.textContent)
-  assert.deepEqual(handoffs, ['核对材料岗位：工程 · 处理人：工程小李 · 待处理', '仓库点数岗位：仓库已阻塞'])
+  assert.deepEqual(handoffs, ['核对材料岗位：工程 · 办理人：工程小李 · 待处理', '仓库点数岗位：仓库已阻塞'])
   assert.equal(rows[0].querySelector('[data-tracking-entry]').getAttribute('aria-label'), '流程跟踪：SO-FIRST · 销售订单受理')
   assert.match(rows[1].querySelector('.erp-workflow-tracking-progress').textContent, /^结束于 .+\d{2}:\d{2}$/u)
   assert.equal(rows[2].querySelector('.erp-workflow-tracking-progress').textContent, '等待后续业务处理')

@@ -1,6 +1,7 @@
 import { dateFilterButton, manualDateInputs, openDateFilter } from './dateFilterActions.mjs'
 
 import { createLineItemUnitAssertions } from './lineItemUnitAssertions.mjs'
+import { assertBusinessTableEmptyState } from './businessListAssertions.mjs'
 
 export function createBusinessFormalAssertions(deps) {
   const { assert, expectNoButton, expectText } = deps
@@ -371,103 +372,6 @@ export function createBusinessFormalAssertions(deps) {
     await expectNoButton(page, '回收站')
   }
 
-  const assertBusinessTableEmptyState = async (
-    page,
-    { scenarioName, emptyText, staleText }
-  ) => {
-    await page
-      .waitForFunction(
-        ({ expectedEmptyText }) => {
-          const tableCard = document.querySelector(
-            '.erp-business-module-table-card'
-          )
-          const placeholder = tableCard?.querySelector('.ant-table-placeholder')
-          const dataRows = Array.from(
-            tableCard?.querySelectorAll(
-              '.ant-table-tbody > tr.ant-table-row'
-            ) || []
-          ).filter((row) => !row.classList.contains('ant-table-placeholder'))
-          return (
-            placeholder?.textContent?.includes(expectedEmptyText) &&
-            dataRows.length === 0
-          )
-        },
-        { expectedEmptyText: emptyText },
-        { timeout: 10_000 }
-      )
-      .catch((error) => {
-        throw new Error(
-          `${scenarioName} 等待表格空态“${emptyText}”超时: ${error.message}`
-        )
-      })
-    const metrics = await page.evaluate(
-      ({ expectedEmptyText, previousText }) => {
-        const actionBar = document.querySelector(
-          '.erp-business-module-current-action:not([hidden])'
-        )
-        const tableCard = document.querySelector(
-          '.erp-business-module-table-card'
-        )
-        const placeholder = tableCard?.querySelector('.ant-table-placeholder')
-        const dataRows = Array.from(
-          tableCard?.querySelectorAll('.ant-table-tbody > tr.ant-table-row') ||
-            []
-        ).filter((row) => !row.classList.contains('ant-table-placeholder'))
-        return {
-          actionText: actionBar?.textContent?.replace(/\s+/g, ' ').trim() || '',
-          actionHasEmptyClass:
-            actionBar?.classList.contains(
-              'erp-business-selection-action-bar--empty'
-            ) || false,
-          actionHasActiveClass:
-            actionBar?.classList.contains(
-              'erp-business-selection-action-bar--active'
-            ) || false,
-          placeholderText:
-            placeholder?.textContent?.replace(/\s+/g, ' ').trim() || '',
-          dataRowCount: dataRows.length,
-          staleTextInAction:
-            actionBar?.textContent?.includes(previousText) || false,
-          staleTextInTable:
-            tableCard?.textContent?.includes(previousText) || false,
-          documentOverflow:
-            document.documentElement.scrollWidth -
-            document.documentElement.clientWidth,
-          expectedEmptyText,
-        }
-      },
-      { expectedEmptyText: emptyText, previousText: staleText }
-    )
-
-    assert(
-      metrics.placeholderText.includes(emptyText),
-      `${scenarioName} 表格空态文案异常: ${JSON.stringify(metrics)}`
-    )
-    assert.equal(
-      metrics.dataRowCount,
-      0,
-      `${scenarioName} 空结果时不应保留数据行: ${JSON.stringify(metrics)}`
-    )
-    assert(
-      !metrics.actionText && !metrics.actionHasActiveClass,
-      `${scenarioName} 空结果后当前操作条应回到未选中态: ${JSON.stringify(metrics)}`
-    )
-    assert.equal(
-      metrics.staleTextInAction,
-      false,
-      `${scenarioName} 空结果后当前操作条不应保留旧选中记录: ${JSON.stringify(metrics)}`
-    )
-    assert.equal(
-      metrics.staleTextInTable,
-      false,
-      `${scenarioName} 空结果表格不应保留旧记录文本: ${JSON.stringify(metrics)}`
-    )
-    assert.equal(
-      metrics.documentOverflow,
-      0,
-      `${scenarioName} 空结果不应造成页面级横向溢出: ${JSON.stringify(metrics)}`
-    )
-  }
   async function assertCurrentOperationBarCompact(page, { scenarioName }) {
     const metrics = await page.evaluate(() => {
       const bars = Array.from(

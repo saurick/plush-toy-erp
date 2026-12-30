@@ -26,6 +26,7 @@ import { formatPurchaseReceiptQuantityTotal } from '../../utils/purchaseReceiptD
 import { isSourceBusinessActionResultUnknown } from '../../utils/sourceBusinessAction.mjs'
 
 import { purchaseFactActionPresentation } from '../../utils/businessFactActionPresentation.mjs'
+import { formatDateTime } from '../../utils/businessDate.mjs'
 
 const STATUS_LABELS = Object.freeze({
   DRAFT: '草稿',
@@ -48,19 +49,6 @@ function statusTag(value) {
       {STATUS_LABELS[status] || '业务状态'}
     </Tag>
   )
-}
-
-function formatDateTime(value) {
-  const timestamp = Number(value)
-  if (!Number.isFinite(timestamp) || timestamp <= 0) return '-'
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date(timestamp * 1000))
 }
 
 function lineSummary(record, quantityLabel) {

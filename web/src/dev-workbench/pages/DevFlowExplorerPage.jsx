@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useMemo, useRef } from 'react'
-import { Button, Typography } from 'antd'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { Typography } from 'antd'
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
+import { ToolbarButton as Button } from '@/common/components/ToolbarButton.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
@@ -15,7 +16,6 @@ import { modelLibrary as library } from '../config/devModelLibrary.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 import { DEV_FLOW_EXPLORER_ROUTE, DEV_PAGE_TITLE_BY_ROUTE } from '../config/devRoutes.mjs'
 import { resolveDevFlowExplorerEntry } from './devFlowExplorerNavigation.mjs'
-import { firstReceiptAction } from '../config/devModelWorkspace.mjs'
 import './flowExplorerWorkspace.css'
 import './modeling/modelWorkspace.css'
 
@@ -30,16 +30,16 @@ export default function DevFlowExplorerPage() {
   const {
     entry,
     error: entryError,
-    nodeDirectory: directoryEntry,
+    nodeDirectory,
     scene,
-    workspace,
+    workspace: resolved,
+    atlasChain,
     scope,
     selection: workspaceSelection,
   } = useMemo(() => resolveDevFlowExplorerEntry(params, DEV_FLOW_STATE_CATALOG, library), [params])
-  const home = !params.size && !state?.flowGraph && !state?.flowScene
-  const nodeDirectory = home || directoryEntry
-  const directoryParams = home ? new URLSearchParams({ library: 'all' }) : params
-  const directoryNode = nodeDirectory ? library.byId.get(directoryParams.get('node') || (home ? firstReceiptAction : null)) : null
+  // 拓扑定位完成后会清除查询串，保留历史记录里的画布身份。
+  const workspace = !params.size && (state?.flowGraph || state?.flowScene) ? null : resolved
+  const directoryNode = nodeDirectory ? library.byId.get(params.get('node')) : null
   const showScene = !entryError && (scene || (!params.size && state?.flowScene && !state?.flowGraph))
   const selection = showScene ? resolveBusinessScene(scenes, params) : null
   const error = entryError || (showScene && !selection ? '这个场景或步骤已变化，请重新选择。' : '')
@@ -51,7 +51,8 @@ export default function DevFlowExplorerPage() {
       state: {
         ...state,
         flowGraph: !error && !showScene,
-        flowScene: Boolean(error && !invalidDirectory),
+        startTopology: undefined,
+        flowScene: Boolean(error && !invalidDirectory && resolved !== 'atlas'),
         flowRestoreFrame: error ? undefined : state?.flowRestoreFrame,
       },
     })
@@ -66,13 +67,18 @@ export default function DevFlowExplorerPage() {
     )
     // 已分享的节点库链接仍可定位原节点，后续操作只生成清单地址。
     next.delete('list')
-    if (home && !next.size) next.set('library', 'all')
     if (next.get('library') !== 'all') return
     for (const [key, value] of Object.entries(patch)) {
       if (!value || (key === 'page' && value === 1 && !patch.node)) next.delete(key)
       else next.set(key, value)
     }
     setParams(next, { state, preventScrollReset: true })
+  }
+  if (!error && workspace === 'atlas' && params.get('workspace') === 'guide') {
+    return <Navigate replace to="?workspace=atlas" state={state} />
+  }
+  if (nodeDirectory && params.has('workspace')) {
+    return <Navigate replace to="?library=all" state={state} />
   }
   const title = DEV_PAGE_TITLE_BY_ROUTE[DEV_FLOW_EXPLORER_ROUTE]
   return (
@@ -89,7 +95,7 @@ export default function DevFlowExplorerPage() {
               tone="error"
               title={error}
               action={
-                <Button onClick={clearEntry}>{invalidDirectory ? '返回建模目录' : '选择业务场景'}</Button>
+                <Button onClick={clearEntry}>{invalidDirectory ? '返回建模目录' : resolved === 'atlas' ? '返回履约总图' : '选择业务场景'}</Button>
               }
             />
           </WorkbenchSection>
@@ -100,7 +106,7 @@ export default function DevFlowExplorerPage() {
               navigation={
                 <BusinessMapViewSwitch
                   value={workspace}
-                  chain={scope}
+                  chain={atlasChain || scope}
                 />
               }
             />
@@ -133,6 +139,7 @@ export default function DevFlowExplorerPage() {
             catalog={DEV_FLOW_STATE_CATALOG}
             library={library}
             entry={entry}
+            startTopology={state?.startTopology}
             onEntryApplied={consumeEntry}
             returnToSource={<DevReadingReturn />}
             renderReadingViewSwitch={(chainKey) => (
@@ -147,9 +154,8 @@ export default function DevFlowExplorerPage() {
                   composition={composition}
                   catalog={DEV_FLOW_STATE_CATALOG}
                   library={library}
-                  params={directoryParams}
+                  params={params}
                   onChange={changeDirectory}
-                  scenes={scenes}
                 />
               ) : null
             }

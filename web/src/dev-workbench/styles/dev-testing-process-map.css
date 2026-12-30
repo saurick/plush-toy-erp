@@ -303,7 +303,21 @@
   font-weight: 400;
 }
 
+.erp-dev-testing-map-tools .erp-horizontal-scroll {
+  flex: 1 1 240px;
+}
+
+.erp-dev-testing-map-tools .erp-choice-popover {
+  width: min(100%, 196px);
+}
+
+.erp-dev-testing-map-tools .erp-search-input {
+  width: min(100%, 164px);
+}
+
 .erp-dev-test-route__topic {
+  flex: 0 1 230px;
+  min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 8px;

@@ -9,6 +9,8 @@ import {
   approvePurchaseOrderThroughProcess,
   submitPurchaseOrderThroughProcess,
 } from "./purchase-order-approval-process.mjs";
+import { CommandError } from "../lib/cli.mjs";
+import { readAcceptanceRpc } from "./lib/manual-acceptance-rpc.mjs";
 
 const DEFAULT_BACKEND_URL = "http://127.0.0.1:8300";
 const DEFAULT_OUT_DIR =
@@ -40,13 +42,7 @@ const ROLE_USERS = Object.freeze({
   boss: "demo_boss",
 });
 
-class CliError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = "CliError";
-    this.exitCode = exitCode;
-  }
-}
+class CliError extends CommandError {}
 
 function requiredText(value, name) {
   const text = String(value ?? "").trim();
@@ -241,18 +237,7 @@ async function rpcCall({
       }),
     },
   );
-  if (response.redirected === true) {
-    throw new CliError(`${domain}.${method} refused a redirected response`);
-  }
-  if (!response.ok)
-    throw new CliError(`${domain}.${method} HTTP ${response.status}`);
-  const json = await response.json();
-  if (json?.result?.code !== 0) {
-    throw new CliError(
-      `${domain}.${method} code=${json?.result?.code} message=${json?.result?.message}`,
-    );
-  }
-  return json.result.data || {};
+  return readAcceptanceRpc(response, domain, method, CliError);
 }
 
 function requireMutationRecord(data, key, method, expectedStatus) {

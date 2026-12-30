@@ -18,7 +18,6 @@ import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import DevRelationshipCanvas from './DevRelationshipCanvas.jsx'
 import DevRelationshipCatalog from './DevRelationshipCatalog.jsx'
@@ -449,12 +448,10 @@ export default function DevProjectRelationships({ active = true }) {
             {!compactMap && <p className="erp-dev-relations__question">{question}</p>}
             <div className="erp-dev-relations__reading-controls">
               {graph ? (
-                <SlidingSegmented
-                  size="small"
-                  hierarchy="secondary"
+                <FixedFilterPicker
                   options={readingOptions}
                   value={readMode}
-                  aria-label="阅读方式"
+                  label="阅读方式"
                   onChange={changeReading}
                 />
               ) : null}

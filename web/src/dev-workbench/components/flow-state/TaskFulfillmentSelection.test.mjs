@@ -30,7 +30,7 @@ async function setup(t, initialURL) {
 }
 
 test('清空方案清理其节点并回到可点选的方案图', async (t) => {
-  const ui = await setup(t, '/__dev/status-flows?flow_exception=purchase_rejection&flow_exception_origin=incoming_quality&flow_decision=replacement&flow_exception_step=arrival')
+  const ui = await setup(t, '/__dev/flow-explorer?flow_exception=purchase_rejection&flow_exception_origin=incoming_quality&flow_decision=replacement&flow_exception_step=arrival')
   const overview = [...ui.root.querySelectorAll('button')].find((button) => button.textContent === '查看全部方案')
   assert(overview)
   await ui.harness.act(() => overview.click())
@@ -54,8 +54,8 @@ test('清空方案清理其节点并回到可点选的方案图', async (t) => {
 })
 
 test('异常保留订单筛选条件供返回使用，清空来源保留方案和步骤', async (t) => {
-  const ui = await setup(t, '/__dev/status-flows?flow_tab=exceptions&flow_role=purchase&flow_permission=warehouse.inbound.confirm&flow_exception=production_quality&flow_exception_origin=shell_quality&flow_decision=original_rework&flow_exception_step=reinspect')
-  assert(!ui.root.querySelector('[data-relation-filters]'))
+  const ui = await setup(t, '/__dev/flow-explorer?flow_role=purchase&flow_permission=warehouse.inbound.confirm&flow_exception=production_quality&flow_exception_origin=shell_quality&flow_decision=original_rework&flow_exception_step=reinspect')
+  assert(ui.root.querySelector('[data-relation-filters]'))
   assert(!ui.root.textContent.includes('当前范围没有匹配的关联动作'))
   await ui.clear('发生环节')
   assert.equal(ui.picker('发生环节').textContent, '未指定环节')
@@ -68,7 +68,7 @@ test('异常保留订单筛选条件供返回使用，清空来源保留方案�
 })
 
 test('清空异常来源保留原流程的返回位置和子步骤', async (t) => {
-  const ui = await setup(t, '/__dev/status-flows?flow_stage=supplier_advance&flow_substep=actual&flow_exception=finance_settlement&flow_exception_origin=supplier_advance&flow_decision=refund')
+  const ui = await setup(t, '/__dev/flow-explorer?flow_stage=supplier_advance&flow_substep=actual&flow_exception=finance_settlement&flow_exception_origin=supplier_advance&flow_decision=refund')
   await ui.clear('发生环节')
   assert.equal(ui.params().has('flow_exception_origin'), false)
   assert.equal(ui.params().get('flow_stage'), 'supplier_advance')

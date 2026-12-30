@@ -1,3 +1,4 @@
+import { openBusinessTableTool } from './businessTableTools.mjs'
 import { createBusinessFormalAssertions } from './businessFormalAssertions.mjs'
 
 export async function verifyBusinessCoreProduction(page, deps) {
@@ -18,39 +19,6 @@ export async function verifyBusinessCoreProduction(page, deps) {
     findSelectionActionButton,
     assertUnifiedListToolbarShell,
   } = createBusinessFormalAssertions(deps)
-  const verifyWorkflowPage = async ({
-    path,
-    heading,
-    absentTexts,
-    scenarioName,
-    refreshMessage,
-    afterPageReady,
-  }) => {
-    await gotoScenarioPath(page, path, {
-      waitUntil: 'domcontentloaded',
-    })
-    await expectHeading(page, heading)
-    await assertTextAbsent(page, '业务处理分开完成')
-    for (const text of absentTexts) {
-      await assertTextAbsent(page, text)
-    }
-    await assertTextAbsent(page, '导出预览字段')
-    await assertTextAbsent(page, '打印单据')
-    await assertTextAbsent(page, '加工合同打印')
-    if (afterPageReady) {
-      await afterPageReady()
-    }
-    await assertUnifiedListToolbarShell(page, {
-      scenarioName,
-      exportVisible: false,
-    })
-    await page.getByRole('button', { name: '刷新当前页' }).click()
-    const expectedRefreshMessage = refreshMessage || `${heading}任务已刷新`
-    await expectText(page, expectedRefreshMessage)
-    await expectNoButton(page, '删除')
-    await assertNoHorizontalOverflow(page, scenarioName)
-  }
-
   await gotoScenarioPath(page, '/erp/production/orders', {
     waitUntil: 'domcontentloaded',
   })
@@ -93,81 +61,7 @@ export async function verifyBusinessCoreProduction(page, deps) {
 
   await closeBusinessFormModal(page, productionOrderModal)
 
-  await verifyWorkflowPage({
-    path: '/erp/production/scheduling',
-    heading: '生产订单',
-    refreshMessage: '排产确认任务已刷新',
-    absentTexts: ['发起排程协同', '新建排程单', '生成生产任务'],
-    scenarioName: 'business-workflow-production-scheduling',
-    afterPageReady: async () => {
-      await expectText(page, '暂无排产确认任务。')
-    },
-  })
-
-  await gotoScenarioPath(page, '/erp/production/exceptions', {
-    waitUntil: 'domcontentloaded',
-  })
-
-  await expectHeading(page, '生产管理')
-
-  const productionTabs = page.locator('.erp-business-module-tabs')
-  const productionExceptionTab = productionTabs.getByRole('tab', {
-    name: '异常处理',
-    exact: true,
-  })
-  const productionRecordTab = productionTabs.getByRole('tab', {
-    name: '生产记录',
-    exact: true,
-  })
-
-  assert.deepEqual(
-    (await productionTabs.getByRole('tab').allTextContents()).map((label) => label.trim()),
-    ['生产订单（MO）', '生产执行', '生产记录', '异常处理'],
-    '生产业务入口保持四个同级工作区'
-  )
-  assert.equal(await productionExceptionTab.getAttribute('aria-selected'), 'true')
-  assert.equal(await productionRecordTab.getAttribute('aria-selected'), 'false')
-  assert.equal(await productionTabs.getByRole('tab', { selected: true }).count(), 1)
-  assert.equal(await page.getByRole('tab', { name: '待审批', exact: true }).count(), 0, '审批统一由任务管理承接，不在生产中重复排队')
-
-  await expectText(page, '暂无生产异常处置申请')
-  await assertTextAbsent(page, '异常记录')
-  await assertTextAbsent(page, '当前显示')
-  assert.equal(await page.getByLabel('搜索待办任务').count(), 0, '异常工作区只展示正式申请，不挂载第二份任务筛选区')
-  await expectButton(page, '列设置')
-  await expectNoButton(page, '导出筛选结果')
-  const approvalEntry = page.getByRole('button', { name: '去任务中心审批', exact: true })
-  assert.equal(await approvalEntry.count(), 0, '异常申请不提供无单据范围的任务跳转')
-  for (const text of [
-    '登记异常协同',
-    '新建异常单',
-    '关闭异常单',
-    '生成异常处理',
-    '打印单据',
-  ]) {
-    await assertTextAbsent(page, text)
-  }
-  await page.getByRole('button', { name: '刷新当前页' }).click()
-  await expectText(page, '异常处理申请已刷新')
-  await expectNoButton(page, '删除')
-  await assertNoHorizontalOverflow(page, 'business-production-exceptions')
-  await page.screenshot({
-    path: path.join(outputDir, 'business-production-exceptions.png'),
-    fullPage: true,
-  })
-
-  await productionRecordTab.click()
-  await expectHeading(page, '生产记录')
-  assert.equal(await productionExceptionTab.getAttribute('aria-selected'), 'false')
-  await productionExceptionTab.click()
-  await expectText(page, '暂无生产异常处置申请')
-  assert.equal(await productionExceptionTab.getAttribute('aria-selected'), 'true', '从生产记录返回后恢复异常工作区')
-  await expectButton(page, '列设置')
-  await expectNoButton(page, '导出筛选结果')
-  await page.getByRole('button', { name: '刷新当前页' }).click()
-  await expectText(page, '异常处理申请已刷新')
-  await expectNoButton(page, '删除')
-  await assertNoHorizontalOverflow(page, 'business-production-exceptions-return')
+  await verifyProductionWorkspaces(page, deps)
 
   await gotoScenarioPath(page, '/erp/production/progress', {
     waitUntil: 'domcontentloaded',
@@ -298,4 +192,90 @@ export async function verifyBusinessCoreProduction(page, deps) {
   await expectNoButton(page, '消耗')
 
   await assertNoHorizontalOverflow(page, 'business-formal-outbound')
+}
+
+export async function verifyProductionWorkspaces(page, deps) {
+  const { assert, assertNoHorizontalOverflow, assertTextAbsent, expectHeading, expectNoButton,
+    expectText, gotoScenarioPath, outputDir, path } = deps
+  const { assertUnifiedListToolbarShell } = createBusinessFormalAssertions(deps)
+  const refresh = async () => {
+    await page.getByRole('button', { name: '刷新当前页' }).click()
+    const notice = page.getByText('当前页面数据已刷新', { exact: true })
+    await notice.waitFor({ timeout: 5000 })
+    assert.equal(await notice.count(), 1)
+    await notice.waitFor({ state: 'hidden', timeout: 6500 })
+  }
+  await gotoScenarioPath(page, '/erp/production/scheduling', { waitUntil: 'domcontentloaded' })
+  await expectText(page, '暂无排产确认任务。')
+  for (const text of ['业务处理分开完成', '发起排程协同', '新建排程单', '生成生产任务', '导出预览字段', '打印单据', '加工合同打印']) {
+    await assertTextAbsent(page, text)
+  }
+  await assertUnifiedListToolbarShell(page, { scenarioName: 'business-workflow-production-scheduling', exportVisible: false })
+  await refresh()
+  await expectNoButton(page, '删除')
+  await assertNoHorizontalOverflow(page, 'business-workflow-production-scheduling')
+  await gotoScenarioPath(page, '/erp/production/exceptions', {
+    waitUntil: 'domcontentloaded',
+  })
+
+  await expectHeading(page, '异常处理')
+
+  const productionTabs = page.locator('.erp-business-module-tabs')
+  const productionExceptionTab = productionTabs.getByRole('tab', {
+    name: '异常处理',
+    exact: true,
+  })
+  const productionRecordTab = productionTabs.getByRole('tab', {
+    name: '生产记录',
+    exact: true,
+  })
+
+  assert.deepEqual(
+    (await productionTabs.getByRole('tab').allTextContents()).map((label) => label.trim()),
+    ['生产订单（MO）', '生产执行', '生产记录', '异常处理', '月度成本'],
+    '生产业务入口保持五个同级工作区'
+  )
+  assert.equal(await productionExceptionTab.getAttribute('aria-selected'), 'true')
+  assert.equal(await productionRecordTab.getAttribute('aria-selected'), 'false')
+  assert.equal(await productionTabs.getByRole('tab', { selected: true }).count(), 1)
+  assert.equal(await page.getByRole('tab', { name: '待审批', exact: true }).count(), 0, '审批统一由任务管理承接，不在生产中重复排队')
+
+  await expectText(page, '暂无生产异常处置申请')
+  await assertTextAbsent(page, '异常记录')
+  await assertTextAbsent(page, '当前显示')
+  assert.equal(await page.getByLabel('搜索待办任务').count(), 0, '异常工作区只展示正式申请，不挂载第二份任务筛选区')
+  await openBusinessTableTool(page, '列设置')
+  await page.getByRole('dialog', { name: '列设置' }).locator('.ant-modal-close').click()
+  await expectNoButton(page, '导出筛选结果')
+  const approvalEntry = page.getByRole('button', { name: '去任务中心审批', exact: true })
+  assert.equal(await approvalEntry.count(), 0, '异常申请不提供无单据范围的任务跳转')
+  for (const text of [
+    '登记异常协同',
+    '新建异常单',
+    '关闭异常单',
+    '生成异常处理',
+    '打印单据',
+  ]) {
+    await assertTextAbsent(page, text)
+  }
+  await refresh()
+  await expectNoButton(page, '删除')
+  await assertNoHorizontalOverflow(page, 'business-production-exceptions')
+  await page.screenshot({
+    path: path.join(outputDir, 'business-production-exceptions.png'),
+    fullPage: true,
+  })
+
+  await productionRecordTab.click()
+  await expectHeading(page, '生产记录')
+  assert.equal(await productionExceptionTab.getAttribute('aria-selected'), 'false')
+  await productionExceptionTab.click()
+  await expectText(page, '暂无生产异常处置申请')
+  assert.equal(await productionExceptionTab.getAttribute('aria-selected'), 'true', '从生产记录返回后恢复异常工作区')
+  await openBusinessTableTool(page, '列设置')
+  await page.getByRole('dialog', { name: '列设置' }).locator('.ant-modal-close').click()
+  await expectNoButton(page, '导出筛选结果')
+  await refresh()
+  await expectNoButton(page, '删除')
+  await assertNoHorizontalOverflow(page, 'business-production-exceptions-return')
 }

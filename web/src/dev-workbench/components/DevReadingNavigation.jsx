@@ -137,12 +137,6 @@ export function restoreDevReadingPosition({ scroll, focus, scrollRegion, drawerT
   return true
 }
 
-export function leaveFlowReading(state) {
-  const next = { ...state }
-  for (const key of ['flowReturnFrames', 'flowRestoreFrame', 'readingSource']) delete next[key]
-  return next
-}
-
 export function closeDevReading(navigate, source) {
   const { pathname, search, hash, state, returnFrame } = source
   navigate({ pathname, search, hash }, {

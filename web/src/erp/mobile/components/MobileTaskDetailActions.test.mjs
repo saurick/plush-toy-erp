@@ -26,6 +26,9 @@ test('mobile task keeps source context as text and offers only authorized task a
   const original = JsonRpc.prototype.call
   JsonRpc.prototype.call = async function call(method) {
     calls.push(method)
+    if (method === 'get_finance_payment') {
+      return { data: { payment: { id: 3, payment_no: 'SIM-PAYMENT-3', status: 'POSTED' } } }
+    }
     if (method === 'list_task_events') {
       return { data: { items: [], truncated: false } }
     }
@@ -224,4 +227,13 @@ test('mobile task keeps source context as text and offers only authorized task a
     'list_attachments',
     'list_task_events',
   ])
+  const beforeReadback = calls.length
+  await render({ sourceReadable: true, processingComplete: false })
+  await render({ selectedTask: { ...props.selectedTask } })
+  assert.equal(calls.slice(beforeReadback).filter((method) => method === 'get_finance_payment').length, 1)
+  const summary = '[aria-label="来源业务当前资料"]'
+  assert.match(container.querySelector(summary).textContent, /SIM-PAYMENT-3/u)
+  await render({ sourceReadable: false })
+  assert.equal(container.querySelectorAll(summary).length, 0)
+  assert.equal(calls.includes('explain_action_access'), false)
 })

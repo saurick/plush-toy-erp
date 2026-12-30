@@ -68,7 +68,7 @@ async function setup(t, { modalHasChanges = true } = {}) {
     const refresh = useCallback(async () => {
       reads[name] += 1
       if (readOverride) { const value = readOverride(name); if (value !== undefined) return value }
-      if (failReads) return false
+      if (failReads) throw new Error('offline')
       return true
     }, [name])
     useEffect(() => context.registerPageRefresh(refresh), [context, refresh])
@@ -690,4 +690,34 @@ test('实时调宽合并同帧移动，取消和释放不会留下待写入的�
   })
   assert.equal(width(), '460px')
   assert.equal(window.localStorage.getItem('test.live'), '460')
+})
+
+test('双栏手动刷新成功只提示一次，取消静默，失败显示一处只读重试', async (t) => {
+  const ui = await setup(t)
+  const { message } = await import('../../common/utils/antdApp.js')
+  const notices = []
+  for (const key of ['success', 'error', 'warning']) t.mock.method(message, key, (text) => notices.push([key, text]))
+  await ui.open()
+  await ui.navigate('/erp/two')
+  const refresh = () => ui.act(async () => { await ui.workspace.refresh('left') })
+  await refresh()
+  assert.deepEqual(notices, [['success', '当前页面数据已刷新']])
+  ui.read(() => null)
+  await refresh()
+  assert.equal(notices.length, 1)
+  const warnings = () => document.querySelectorAll('.erp-split-pane--left > .ant-alert-warning').length
+  assert.equal(warnings(), 0)
+  ui.read(() => false)
+  await refresh()
+  assert.equal(warnings(), 0, '页面已处理失败，分栏不重复提供重试')
+  assert.equal(notices.length, 1)
+  ui.read(() => Promise.reject(new Error('offline')))
+  await refresh()
+  assert.equal(warnings(), 1)
+  assert.equal(notices.length, 1)
+  ui.read(() => true)
+  await ui.changed()
+  await ui.settle()
+  assert.equal(warnings(), 0)
+  assert.equal(notices.length, 1)
 })

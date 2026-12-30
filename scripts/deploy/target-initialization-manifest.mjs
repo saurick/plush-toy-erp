@@ -1,22 +1,9 @@
-import { createHash, randomUUID } from "node:crypto";
-import {
-  closeSync,
-  existsSync,
-  fsyncSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
-import path from "node:path";
-import process from "node:process";
+import { createHash } from "node:crypto";
 
 import { getDeploymentTarget } from "./deployment-targets.mjs";
 import { validateReleaseManifest } from "./release-catalog.mjs";
 import { stableStringify } from "../lib/stable-json.mjs";
+import { writeManifestFile } from "./manifest-file.mjs";
 
 export const TARGET_INITIALIZATION_MANIFEST_CONTRACT =
   "plush.target-initialization-manifest/v1";
@@ -229,44 +216,5 @@ export function isTargetInitializationManifest(value) {
 }
 
 export function writeTargetInitializationManifest(file, manifest) {
-  validateTargetInitializationManifest(manifest);
-  const content = `${JSON.stringify(manifest, null, 2)}\n`;
-  if (existsSync(file)) {
-    const stat = lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink()) {
-      throw new Error(
-        "target initialization manifest output is not a plain file",
-      );
-    }
-    const existing = validateTargetInitializationManifest(
-      JSON.parse(readFileSync(file, "utf8")),
-    );
-    if (
-      stableStringify(existing) !==
-      stableStringify(manifest)
-    ) {
-      throw new Error(
-        "target initialization manifest already exists with different content",
-      );
-    }
-    return { path: file, reused: true };
-  }
-  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  let descriptor;
-  try {
-    descriptor = openSync(temporary, "wx", 0o600);
-    writeFileSync(descriptor, content);
-    fsyncSync(descriptor);
-    closeSync(descriptor);
-    descriptor = undefined;
-    renameSync(temporary, file);
-    const directory = openSync(path.dirname(file), "r");
-    fsyncSync(directory);
-    closeSync(directory);
-  } finally {
-    if (descriptor !== undefined) closeSync(descriptor);
-    if (existsSync(temporary)) unlinkSync(temporary);
-  }
-  return { path: file, reused: false };
+  return writeManifestFile(file, manifest, "target initialization", validateTargetInitializationManifest);
 }

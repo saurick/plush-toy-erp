@@ -22,7 +22,7 @@
 
 .erp-line-item-table th,
 .erp-line-item-table td {
-  padding: 8px 6px;
+  padding: var(--erp-table-cell-padding-block) var(--erp-layout-editor-cell-inline);
   overflow-wrap: anywhere;
 }
 
@@ -41,14 +41,7 @@
 
 .erp-line-item-table th,
 .erp-line-item-table th.erp-line-item-table__actions {
-  height: 40px;
   text-align: center;
-  vertical-align: middle;
-  color: var(--erp-text-muted);
-  background: var(--erp-surface-bg-muted);
-  border-bottom: 1px solid var(--erp-border-strong);
-  font-size: var(--erp-font-caption);
-  font-weight: var(--erp-line-header-weight, 650);
 }
 
 .erp-line-item-table__required {

@@ -24,6 +24,11 @@ import {
 import {
   startBrowserSmokeDevServer,
   stopBrowserSmokeDevServer,
+  entryAuditSummary,
+  getPortFromURL,
+  inspectCustomerConfig,
+  screenshotOnFailure,
+  waitForBrowserSmokeServer,
   probeBrowserSmokeURL,
 } from './browserSmokeRuntime.mjs'
 
@@ -70,6 +75,9 @@ const expectedConfigRevision = String(
 const MAX_PAGE_READY_MS = 5_000
 
 const oldEntryLabels = [
+  '工作概览',
+  '任务看板',
+  '进度看板',
   '客户/供应商',
   '订单/款式立项',
   '产品',
@@ -181,11 +189,11 @@ const desktopAccounts = [
   },
   {
     username: 'demo_admin',
-    expectedMenus: ['权限管理', '系统操作记录'],
+    expectedMenus: ['权限管理', '操作审计日志'],
     forbiddenMenus: [
-      '工作概览',
-      '任务看板',
-      '进度看板',
+      navigationItemRegistry['global-dashboard'].label,
+      navigationItemRegistry['task-board'].label,
+      navigationItemRegistry['business-dashboard'].label,
       '客户档案',
       '供应商与加工厂',
       '销售订单',
@@ -470,13 +478,13 @@ function buildMenuProjectionCoverage(plan = buildMenuProjectionPlan()) {
     coversAllMobileAccounts: plan.mobileAccounts.length === 9,
     coversAdminDesktopPermissionCenter:
       adminDesktop?.visibleExpectedMenus.length === 2 &&
-      ['权限管理', '系统操作记录'].every((label) =>
+      ['权限管理', '操作审计日志'].every((label) =>
         adminDesktop.visibleExpectedMenus.includes(label)
       ),
     coversAdminBusinessMenuDenial: [
-      '工作概览',
-      '任务看板',
-      '进度看板',
+      navigationItemRegistry['global-dashboard'].label,
+      navigationItemRegistry['task-board'].label,
+      navigationItemRegistry['business-dashboard'].label,
       '销售订单',
       '采购订单',
       '模板打印中心',
@@ -495,12 +503,12 @@ function buildMenuProjectionCoverage(plan = buildMenuProjectionPlan()) {
       ['排产确认', '异常处理'].every((label) =>
         plan.customerHiddenMenuLabels.includes(label)
       ) &&
-      bossDesktop?.visibleExpectedMenus.includes('进度看板') &&
+      bossDesktop?.visibleExpectedMenus.includes(navigationItemRegistry['business-dashboard'].label) &&
       warehouseDesktop?.visibleExpectedMenus.includes(menuLabelByKey.get('shipments')) &&
       financeDesktop?.visibleExpectedMenus.includes(menuLabelByKey.get('shipments')) &&
       productionDesktop?.visibleExpectedMenus.includes('生产记录') &&
       !productionDesktop?.visibleExpectedMenus.includes('异常处理') &&
-      ['进度看板', menuLabelByKey.get('shipments'), '出货放行', '排产确认', '异常处理'].every((label) =>
+      [navigationItemRegistry['business-dashboard'].label, menuLabelByKey.get('shipments'), '出货放行', '排产确认', '异常处理'].every((label) =>
         adminDesktop?.forbiddenMenus.includes(label)
       ),
     coversLegacyMenuCleanup:
@@ -667,19 +675,7 @@ async function buildPreflightReport(runtime = {}) {
   ]
     .filter(Boolean)
     .join(' ')
-  const customerConfigScript = await fs
-    .stat(trialCustomerConfigScriptPath)
-    .then((stat) => ({
-      path: path.relative(repoRoot, trialCustomerConfigScriptPath),
-      exists: stat.isFile(),
-      size: stat.size,
-    }))
-    .catch((error) => ({
-      path: path.relative(repoRoot, trialCustomerConfigScriptPath),
-      exists: false,
-      size: 0,
-      error: String(error?.message || error),
-    }))
+  const customerConfigScript = await inspectCustomerConfig(repoRoot, trialCustomerConfigScriptPath)
   const blockers = []
   if (presentPasswordEnvNames.length === 0) {
     blockers.push('missing-demo-password-env')
@@ -750,53 +746,12 @@ async function buildTrialYoyoosunEntryAudit(runtime = {}) {
     },
     runtime
   )
-  const externalPort = externalBaseURL ? getPortFromURL(externalBaseURL) : ''
-  const externalPortReport = externalPort
-    ? report.ports.find((item) => item.port === externalPort) || null
-    : null
-  const auditedYoyoosunURLs = report.ports
-    .filter((item) => report.summary.yoyoosunPorts.includes(item.port))
-    .map((item) => item.url)
-
-  return {
-    scope: 'trial-demo-account-yoyoosun-entry-preflight',
-    readOnly: true,
-    callsJSONRPC: false,
-    writesDatabase: false,
-    startsBrowser: false,
-    startsDevServer: false,
-    readsSecrets: false,
-    externalBaseURL: externalBaseURL || '',
-    externalPort,
-    checkedPorts: report.summary.checkedPorts,
-    yoyoosunPorts: report.summary.yoyoosunPorts,
-    auditedYoyoosunURLs,
-    suggestedExternalBaseURL: externalBaseURL || auditedYoyoosunURLs[0] || '',
-    productCorePlaceholderPorts: report.summary.productCorePlaceholderPorts,
-    htmlFallbackPorts: report.summary.htmlFallbackPorts,
-    readyForStaticYoyoosunPreview: report.summary.readyForStaticYoyoosunPreview,
-    externalBaseURLMatchesYoyoosun:
-      !externalBaseURL ||
-      Boolean(
-        externalPortReport?.customerConfig?.matchedCustomer &&
-        externalPortReport?.customerAsset?.matchedCustomerAsset
-      ),
-    externalPortStatus: externalPortReport
-      ? {
-          config: externalPortReport.customerConfig.status,
-          asset: externalPortReport.customerAsset.status,
-          cwd: externalPortReport.process.cwd || '',
-          command: externalPortReport.process.command || '',
-        }
-      : null,
-    notProvenByThisAudit: report.notProvenByThisAudit,
-  }
-}
-
-function getPortFromURL(rawURL) {
-  const url = new URL(rawURL)
-  if (url.port) return url.port
-  return url.protocol === 'https:' ? '443' : '80'
+  return entryAuditSummary(
+    report,
+    'trial-demo-account-yoyoosun-entry-preflight',
+    externalBaseURL,
+    Boolean(externalBaseURL),
+  )
 }
 
 function buildRealSmokeReport({
@@ -1254,23 +1209,9 @@ async function ensureBackendReady() {
 }
 
 async function waitForServer(url) {
-  const deadline = Date.now() + 30_000
-  let lastError = 'server did not become ready'
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(url, { redirect: 'manual' })
-      if (response.ok || response.status === 302 || response.status === 304) {
-        return
-      }
-      lastError = `unexpected status ${response.status}`
-    } catch (error) {
-      lastError = error.message
-    }
-    await delay(300)
-  }
-  throw new Error(
+  return waitForBrowserSmokeServer(url, (lastError) => new Error(
     `无法启动前端预览 ${url}: ${lastError}\n最近 Vite 输出:\n${tailLogs(devServerLogs)}`
-  )
+  ))
 }
 
 async function newPage(browser, viewport) {
@@ -1430,7 +1371,7 @@ async function verifyDesktopAccount(browser, account) {
     assertNoRuntimeErrors(runtimeErrors, `${account.username} desktop`)
     return { diagnostic, legalNotice, pagePerformance }
   } catch (error) {
-    await screenshotOnFailure(page, `${account.username}-desktop-failed.png`)
+    await screenshotOnFailure(page, outputDir, `${account.username}-desktop-failed.png`)
     throw error
   } finally {
     await context.close()
@@ -1759,7 +1700,7 @@ async function verifyMobileAccount(browser, { username, roleKey }) {
     assertNoRuntimeErrors(runtimeErrors, `${username} mobile`)
     return legalNotice
   } catch (error) {
-    await screenshotOnFailure(page, `${username}-${roleKey}-mobile-failed.png`)
+    await screenshotOnFailure(page, outputDir, `${username}-${roleKey}-mobile-failed.png`)
     throw error
   } finally {
     await context.close()
@@ -1835,7 +1776,7 @@ async function verifyMobileDeniedAccount(browser) {
     assertNoRuntimeErrors(runtimeErrors, 'demo_admin mobile denied')
     return legalNotice
   } catch (error) {
-    await screenshotOnFailure(page, 'demo_admin-mobile-denied-failed.png')
+    await screenshotOnFailure(page, outputDir, 'demo_admin-mobile-denied-failed.png')
     throw error
   } finally {
     await context.close()
@@ -2022,17 +1963,6 @@ function assertNoRuntimeErrors(runtimeErrors, scope) {
     [],
     `${scope} 出现浏览器运行时错误:\n${runtimeErrors.join('\n')}`
   )
-}
-
-async function screenshotOnFailure(page, fileName) {
-  try {
-    await page.screenshot({
-      path: path.resolve(outputDir, fileName),
-      fullPage: true,
-    })
-  } catch {
-    // 截图失败不覆盖主错误。
-  }
 }
 
 function tailLogs(logs) {

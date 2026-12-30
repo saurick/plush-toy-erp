@@ -4,8 +4,32 @@
   color: var(--erp-text-muted);
 }
 
-.erp-dev-visualization__directory-toolbar .erp-workbench-toolbar__tools {
-  flex: 0 1 25rem;
+.erp-dev-visualization__view-bar > .erp-workbench-toolbar__tools {
+  flex: 1 1 32rem;
+  justify-content: flex-end;
+}
+
+.erp-dev-visualization__tools {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.erp-dev-visualization__tools:has(.erp-dev-visualization__directory-toolbar) {
+  flex: 1;
+}
+
+.erp-dev-visualization__directory-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.erp-dev-visualization__directory-toolbar .erp-search-input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 25rem;
+  margin-inline-start: auto;
 }
 
 .erp-dev-visualization__result-count {
@@ -46,33 +70,12 @@
 }
 
 .erp-dev-visualization__directory-table {
-  inline-size: 100%;
   min-inline-size: 35rem;
   table-layout: fixed;
-  border-collapse: collapse;
-  font-size: 0.8125rem;
-  line-height: 1.4;
 }
 
 .erp-dev-visualization__directory-table col:nth-child(1) { inline-size: 30.7%; }
 .erp-dev-visualization__directory-table col:nth-child(2) { inline-size: 33.3%; }
-
-.erp-dev-visualization__directory-table :is(th, td) {
-  padding: 7px 12px;
-  border-block-end: 1px solid var(--erp-border);
-  text-align: start;
-  vertical-align: middle;
-  overflow-wrap: anywhere;
-}
-
-.erp-dev-visualization__directory-table thead {
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text-muted);
-}
-
-.erp-dev-visualization__directory-table :where(thead) th {
-  padding-block: 8px;
-}
 
 .erp-dev-visualization__directory-table td > .erp-dev-reading-link {
   font-weight: 600;
@@ -157,12 +160,6 @@
   display: grid;
   gap: 8px;
   padding-block: 8px;
-}
-
-@media (max-width: 767px) {
-  .erp-dev-visualization__directory-toolbar .erp-workbench-toolbar__tools {
-    flex-grow: 1;
-  }
 }
 
 .erp-dev-visualization__detail {
@@ -451,7 +448,10 @@
   align-items: start;
 }
 
-.erp-notation-hint { color: var(--erp-text-muted); }
+.erp-notation-hint {
+  padding: var(--dev-workbench-panel-padding);
+  color: var(--erp-text-muted);
+}
 .erp-notation-guide .erp-chain-symbols { padding: 18px 20px; }
 .erp-notation-guide .erp-chain-symbols header {
   gap: 12px 24px;

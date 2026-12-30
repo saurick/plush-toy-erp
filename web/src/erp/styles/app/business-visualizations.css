@@ -189,104 +189,102 @@
 
 .erp-arrival-calendar {
   container: purchase-followup / inline-size;
-}
-
-.erp-arrival-calendar__followup-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 6px 12px;
-  padding: var(--erp-panel-padding-block, 8px) var(--erp-panel-padding-inline, 12px);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
 }
 
-.erp-arrival-calendar__followup-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-@container purchase-followup (max-width: 560px) {
-  .erp-arrival-calendar__followup-toolbar {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.erp-arrival-calendar__toolbar,
+.erp-arrival-calendar__followup-toolbar,
 .erp-arrival-calendar__period,
-.erp-arrival-calendar__filters {
+.erp-arrival-calendar__result-scope {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 10px;
+}
+
+.erp-arrival-calendar__followup-toolbar {
+  justify-content: space-between;
+}
+
+@container purchase-followup (max-width: 1149px) {
+  .erp-arrival-calendar__followup-toolbar .erp-lineage-bar {
+    order: 1;
+    flex-basis: 100%;
+  }
 }
 
 .erp-arrival-calendar__toolbar {
-  justify-content: space-between;
-  padding: 8px var(--erp-panel-padding-inline, 12px) 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
 }
 
 .erp-arrival-calendar__period strong {
-  text-align: center;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.erp-arrival-calendar__date-jump {
-  width: 156px;
-  max-width: 100%;
-}
-
-.erp-arrival-calendar__filters .ant-select {
-  width: 160px;
-}
-
-.erp-arrival-calendar__filters .ant-select-selection-placeholder {
-  color: var(--erp-text-muted);
 }
 
 .erp-arrival-calendar__calendar {
+  min-width: 0;
   overflow-x: auto;
 }
 
 .erp-arrival-calendar__days {
   display: grid;
-  grid-template-columns: repeat(7, minmax(64px, 1fr));
-  min-width: 448px;
-  border-top: 1px solid var(--erp-border);
-  border-bottom: 1px solid var(--erp-border);
+  grid-template-columns: repeat(7, minmax(44px, 1fr));
+  gap: 1px;
+  border-block: 1px solid var(--erp-border);
+  background: var(--erp-border);
+}
+
+/* 每天能排下月日和星期时，连续展示两周。分栏后按周对齐。 */
+@container purchase-followup (min-width: 960px) {
+  .erp-arrival-calendar__toolbar {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .erp-arrival-calendar__days {
+    grid-template-columns: repeat(14, minmax(0, 1fr));
+  }
 }
 
 .erp-arrival-calendar__day {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
-  min-height: 76px;
-  padding: 10px 12px;
+  min-height: 44px;
+  padding: 5px 0;
   border: 0;
-  border-inline-end: 1px solid var(--erp-border);
-  border-bottom: 1px solid var(--erp-border);
   background: var(--erp-surface-bg);
   color: var(--erp-text);
   font: inherit;
-  text-align: left;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
   cursor: pointer;
 }
 
-.erp-arrival-calendar__day:nth-child(7n) {
-  border-inline-end: 0;
-}
-
-.erp-arrival-calendar__day:nth-last-child(-n + 7) {
-  border-bottom: 0;
+@container purchase-followup (min-width: 2240px) {
+  .erp-arrival-calendar__day {
+    flex-direction: row;
+    gap: 12px;
+  }
 }
 
 .erp-arrival-calendar__day-label {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 8px;
+  justify-content: center;
+  gap: 0 4px;
+}
+
+.erp-arrival-calendar__day-number {
+  white-space: nowrap;
 }
 
 .erp-arrival-calendar__day small,
@@ -297,15 +295,13 @@
 }
 
 .erp-arrival-calendar__day > strong {
-  display: block;
-  margin-top: 8px;
   font-size: var(--erp-font-emphasis);
-  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-.erp-arrival-calendar__day--muted {
-  background: var(--erp-surface-bg-soft);
+.erp-arrival-calendar__zero {
   color: var(--erp-text-muted);
+  font-weight: 400;
 }
 
 .erp-arrival-calendar__day--today .erp-arrival-calendar__day-number {
@@ -329,36 +325,23 @@
   outline-offset: -3px;
 }
 
-.erp-arrival-calendar__detail {
-  min-width: 0;
+.erp-arrival-calendar__next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.erp-arrival-calendar__result-scope {
-  margin: 0;
-  padding: 6px var(--erp-panel-padding-inline, 12px);
-  font-weight: 600;
+.erp-arrival-calendar__next > a {
+  white-space: nowrap;
 }
 
-.erp-arrival-calendar__detail > .erp-business-data-table-card {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.erp-arrival-calendar__date,
-.erp-arrival-calendar__empty {
+.erp-arrival-calendar__date {
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-.erp-arrival-calendar__empty-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 12px;
 }
 
 .erp-inventory-distribution-grid {
@@ -498,8 +481,16 @@
   width: 13%;
 }
 
+.erp-production-process__current .erp-production-process__quantity {
+  text-align: right;
+}
+
 .erp-production-process__current th:nth-child(4) {
-  width: 34%;
+  width: 12%;
+}
+
+.erp-production-process__current th:nth-child(5) {
+  width: 24%;
 }
 
 .erp-production-process__current small {
@@ -690,7 +681,8 @@
   }
 
   .erp-production-process__current td:first-child,
-  .erp-production-process__current td:nth-child(4),
+  .erp-production-process__current td:nth-child(2),
+  .erp-production-process__current td:nth-child(5),
   .erp-production-process__current td:last-child {
     grid-column: 1 / -1;
   }
@@ -1013,15 +1005,6 @@ button.erp-production-process__step {
 
   .erp-business-visual-metric {
     min-width: calc(50% - 4px);
-  }
-
-  .erp-arrival-calendar__day {
-    min-height: 46px;
-    padding: 5px;
-  }
-
-  .erp-arrival-calendar__day > strong {
-    font-size: var(--erp-font-badge);
   }
 
   .erp-inventory-distribution-grid__facts {

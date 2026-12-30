@@ -160,7 +160,7 @@ export function documentProductGalleryColumn(source, profile, { showIdentity = f
   )
   return [{
     ...DOCUMENT_PRODUCT_GALLERY_COLUMN,
-    ...(showIdentity ? { title: '产品 / 款号', align: 'left', width: 320, widthGrow: 2 } : {}),
+    ...(showIdentity ? { title: '产品与款号', align: 'left', width: 320, widthGrow: 2 } : {}),
     className: showIdentity ? 'erp-product-identity-cell' : 'erp-product-gallery-cell',
     taskDetailRole: 'media',
     detailLabel: () => '单据产品资料',

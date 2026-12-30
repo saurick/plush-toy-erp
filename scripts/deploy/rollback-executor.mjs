@@ -5,7 +5,6 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readFileSync,
   realpathSync,
   rmSync,
   statSync,
@@ -14,7 +13,6 @@ import {
 import path from "node:path";
 import process from "node:process";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 
 import {
   consumeDeliveryOperationStore,
@@ -54,14 +52,15 @@ import {
   validateTargetReleaseFetch,
 } from "./target-release-fetch.mjs";
 import { readBoundedPlainFile } from "../lib/file-digest.mjs";
+import { isMainModule } from "../lib/cli.mjs";
+import { hasExactKeys, runChecked, fixedSshArgs } from "./executor-support.mjs";
+import { parseDeploymentArgs } from "./deployment-args.mjs";
 
 export const REMOTE_ROLLBACK_RECEIPT_CONTRACT =
   "plush.remote-rollback-receipt/v6";
 
 const UUID_V4_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const SHA_PATTERN = /^[0-9a-f]{40}$/u;
-const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 const IMAGE_ID_PATTERN = /^sha256:[0-9a-f]{64}$/u;
 const ISSUE_PATTERN = /^(?:none|[a-z][a-z0-9_]{2,63})$/u;
 const MAX_RECEIPT_BYTES = 256 * 1024;
@@ -141,31 +140,6 @@ const CONTROL_TRANSFER_FILES = Object.freeze([
   TARGET_RELEASE_FETCH_FILE,
   "transfer-checksums.sha256",
 ]);
-
-function hasExactKeys(value, expected) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const actual = Object.keys(value).sort();
-  const wanted = [...expected].sort();
-  return (
-    actual.length === wanted.length &&
-    actual.every((key, index) => key === wanted[index])
-  );
-}
-
-function runChecked(runCommand, command, args, options, label) {
-  const result = runCommand(command, args, {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    ...options,
-  });
-  if (result.error) {
-    throw new Error(`${label} could not start: ${result.error.message}`);
-  }
-  if (result.status !== 0) {
-    throw new Error(`${label} failed with exit ${String(result.status)}`);
-  }
-  return result;
-}
 
 function shellQuote(value) {
   return `'${String(value).replaceAll("'", `'"'"'`)}'`;
@@ -634,20 +608,6 @@ export function validateRemoteRollbackReceipt(receipt, expected) {
   return receipt;
 }
 
-function fixedSshArgs(target) {
-  return [
-    "-o",
-    "BatchMode=yes",
-    "-o",
-    "ConnectTimeout=8",
-    "-o",
-    "StrictHostKeyChecking=yes",
-    "-p",
-    String(target.ssh.port),
-    `${target.ssh.user}@${target.ssh.host}`,
-  ];
-}
-
 function terminalIssues(status) {
   if (status === "passed") return [];
   return [
@@ -1048,74 +1008,12 @@ export function executeRollback(
 }
 
 function parseArgs(argv) {
-  const options = {
-    operationId: "",
-    currentManifest: "",
-    targetBundleDir: "",
-    targetManifest: "",
-    confirmation: "",
-    json: false,
-    help: false,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === "--json") {
-      options.json = true;
-      continue;
-    }
-    if (token === "--help" || token === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (
-      [
-        "--operation-id",
-        "--current-manifest",
-        "--target-bundle-dir",
-        "--target-manifest",
-        "--confirmation",
-      ].includes(token)
-    ) {
-      const value = argv[index + 1];
-      if (!value || value.startsWith("--")) {
-        throw new Error(`${token} requires a value`);
-      }
-      const key = token
-        .slice(2)
-        .replace(/-([a-z])/gu, (_match, letter) => letter.toUpperCase());
-      options[key] = value;
-      index += 1;
-      continue;
-    }
-    throw new Error(`unsupported argument: ${token}`);
-  }
-  if (
-    !options.help &&
-    (!options.operationId ||
-      !options.currentManifest ||
-      !options.targetBundleDir ||
-      !options.targetManifest ||
-      !options.confirmation)
-  ) {
-    throw new Error(
-      "--operation-id, --current-manifest, --target-bundle-dir, --target-manifest and --confirmation are required",
-    );
-  }
-  return options;
+  return parseDeploymentArgs(argv, [
+    "--operation-id", "--current-manifest", "--target-bundle-dir", "--target-manifest", "--confirmation",
+  ]);
 }
 
-function isMainModule() {
-  try {
-    return (
-      realpathSync(fileURLToPath(import.meta.url)) ===
-      realpathSync(process.argv[1])
-    );
-  } catch {
-    return false;
-  }
-}
-
-if (isMainModule()) {
+if (isMainModule(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
     if (options.help) {

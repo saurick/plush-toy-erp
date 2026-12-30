@@ -6,6 +6,7 @@ import {
 } from '../../src/erp/utils/numeric20Scale6.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { selectWorkCenterPageSize } from './businessTableTools.mjs'
 import { collapseBusinessSplit } from './businessSplitActions.mjs'
 
 function paymentTotals(records) {
@@ -124,8 +125,8 @@ export function workbenchPaymentSummaryScenario(session) {
       const assertSummaryCall = (from, to) => assert.deepEqual(calls.at(-1), {
         status: 'POSTED', ...bounds(from, to), include_totals: true, limit: 1,
       })
-      const assertDetailCall = (from, to, currency, direction, offset = 0) => assert.deepEqual(calls.at(-1), {
-        status: 'POSTED', ...bounds(from, to), currency, direction, limit: 20, offset,
+      const assertDetailCall = (from, to, currency, direction, offset = 0, limit = 20) => assert.deepEqual(calls.at(-1), {
+        status: 'POSTED', ...bounds(from, to), currency, direction, limit, offset,
       })
       const closeDetails = async (dialog, trigger) => {
         await waitForFiniteAnimations(page)
@@ -139,6 +140,7 @@ export function workbenchPaymentSummaryScenario(session) {
       await expect(currencyRow('USD')).toHaveText(['USD', '5.00', '1', '0.00', '0', '5.00'])
       await expect(amount('USD', '付款')).toHaveCount(0)
       assertSummaryCall(monthStart, today)
+      await expect(region.locator('.ant-pagination')).toHaveCount(0)
       const typeBox = await type.boundingBox()
       const periodBox = await period.boundingBox()
       const scopeBox = await scope(`收付日期：${monthStart} 至 ${today}`).boundingBox()
@@ -193,6 +195,10 @@ export function workbenchPaymentSummaryScenario(session) {
           await dialog.locator('.ant-pagination-item-2').click()
           await expect(rows).toHaveCount(3)
           assertDetailCall(monthStart, today, currency, wireDirection, 20)
+          await selectWorkCenterPageSize(page, dialog.locator('.ant-pagination'), 50)
+          await expect(rows).toHaveCount(23)
+          await expect(dialog.getByRole('combobox', { name: '每页条数' })).toBeFocused()
+          assertDetailCall(monthStart, today, currency, wireDirection, 0, 50)
         }
         const row = rows.filter({ hasText: `PAY-WB-${record}` })
         await expect(row.getByRole('cell', { name: date, exact: true })).toBeVisible()

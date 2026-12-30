@@ -1,16 +1,4 @@
-import { randomUUID } from "node:crypto";
-import {
-  closeSync,
-  existsSync,
-  fsyncSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -21,7 +9,7 @@ import {
   STRICT_RECEIPT_SCHEMA,
   validateStrictReceiptEvidence,
 } from "../qa/strict-receipt-identity.mjs";
-import { stableStringify } from "../lib/stable-json.mjs";
+import { writeManifestFile } from "./manifest-file.mjs";
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
@@ -496,37 +484,7 @@ export function buildReleaseManifest({
 }
 
 export function writeReleaseManifest(file, manifest) {
-  validateReleaseManifest(manifest);
-  const content = `${JSON.stringify(manifest, null, 2)}\n`;
-  if (existsSync(file)) {
-    const stat = lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink()) {
-      throw new Error("release manifest output is not a plain file");
-    }
-    const existing = readFileSync(file, "utf8");
-    if (stableStringify(JSON.parse(existing)) !== stableStringify(manifest)) {
-      throw new Error("release manifest already exists with different content");
-    }
-    return { path: file, reused: true };
-  }
-  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  let descriptor;
-  try {
-    descriptor = openSync(temporary, "wx", 0o600);
-    writeFileSync(descriptor, content);
-    fsyncSync(descriptor);
-    closeSync(descriptor);
-    descriptor = undefined;
-    renameSync(temporary, file);
-    const directory = openSync(path.dirname(file), "r");
-    fsyncSync(directory);
-    closeSync(directory);
-  } finally {
-    if (descriptor !== undefined) closeSync(descriptor);
-    if (existsSync(temporary)) unlinkSync(temporary);
-  }
-  return { path: file, reused: false };
+  return writeManifestFile(file, manifest, "release", validateReleaseManifest);
 }
 
 function parseArgs(argv) {

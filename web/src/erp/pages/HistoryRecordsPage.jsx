@@ -263,7 +263,7 @@ function HistoryWorkspace({ context: outletContext }) {
       },
       {
         align: 'left',
-        title: activeSource?.primaryLabel || '编号 / 名称',
+        title: activeSource?.primaryLabel || '编号或名称',
         dataIndex: 'primary',
         copyable: { label: activeSource?.primaryLabel || '编号或名称' },
         width: 180,
@@ -271,7 +271,7 @@ function HistoryWorkspace({ context: outletContext }) {
       },
       {
         align: 'left',
-        title: activeSource?.secondaryLabel || '名称 / 往来方',
+        title: activeSource?.secondaryLabel || '名称或往来方',
         dataIndex: 'secondary',
         copyable: activeSource?.key === 'production_orders' ? false : { label: activeSource?.secondaryLabel || '名称或往来方' },
         width: 180,
@@ -308,7 +308,7 @@ function HistoryWorkspace({ context: outletContext }) {
     useBusinessColumnOrder({
       adminProfile,
       moduleKey: 'history-records',
-      moduleTitle: '历史记录中心',
+      moduleTitle: '业务历史查询',
       columns,
     })
   const loadExportRows = useCallback(
@@ -334,6 +334,7 @@ function HistoryWorkspace({ context: outletContext }) {
   )
   const { exporting, exportRows } = useBusinessListExport({
     requestKey: 'history-records-export',
+    scope: activeSource?.key,
     loadRows: loadExportRows,
     filename: `${activeSource?.label || '历史记录'}-历史记录-${currentBusinessDate()}`,
     columns: exportColumns,
@@ -378,7 +379,7 @@ function HistoryWorkspace({ context: outletContext }) {
 
   return (
     <BusinessPageLayout className="erp-history-records-page">
-      <PageHeaderCard compact title="历史记录中心" />
+      <PageHeaderCard compact title="业务历史查询" />
       <BusinessOperationPanel
         compact
         contentSwitch={

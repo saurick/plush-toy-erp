@@ -59,7 +59,7 @@ func missingModuleDependencies(dependencies []string, modules map[string]Deploym
 			missing = append(missing, dependency)
 		}
 	}
-	return normalizeStringList(missing)
+	return NormalizeConfigKeys(missing)
 }
 
 func validateCustomerConfigModuleClosure(modules []DeploymentModuleStateInput) error {
@@ -107,7 +107,7 @@ func ValidateCustomerConfigModuleClosure(modules []DeploymentModuleStateInput) e
 }
 
 func normalizeWorkflowTaskRequiredCapabilities(values []string) []string {
-	capabilities := normalizeStringList(values)
+	capabilities := NormalizeConfigKeys(values)
 	if len(capabilities) > 0 {
 		return capabilities
 	}
@@ -409,8 +409,8 @@ func normalizeCustomerConfigPublishInput(in CustomerConfigPublishInput) (Custome
 		item := &in.RoleProfiles[index]
 		item.RoleKey = NormalizeRoleKey(item.RoleKey)
 		item.DisplayName = strings.TrimSpace(item.DisplayName)
-		item.BundleKeys = normalizeStringList(item.BundleKeys)
-		item.Revokes = normalizeStringList(item.Revokes)
+		item.BundleKeys = NormalizeConfigKeys(item.BundleKeys)
+		item.Revokes = NormalizeConfigKeys(item.Revokes)
 		if item.RoleKey == "" || item.DisplayName == "" {
 			return CustomerConfigPublishInput{}, fmt.Errorf("%w: role profile key and display name are required", ErrBadParam)
 		}

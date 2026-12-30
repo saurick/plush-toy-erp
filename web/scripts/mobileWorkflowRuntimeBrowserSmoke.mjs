@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
-import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 import { chromium } from 'playwright'
@@ -21,6 +20,11 @@ import { getWorkflowTaskGroupLabel } from '../src/erp/utils/workflowTaskLabels.m
 import {
   startBrowserSmokeDevServer,
   stopBrowserSmokeDevServer,
+  entryAuditSummary,
+  getPortFromURL,
+  inspectCustomerConfig,
+  screenshotOnFailure,
+  waitForBrowserSmokeServer,
   probeBrowserSmokeURL,
   writeBrowserSmokeJsonReport,
 } from './browserSmokeRuntime.mjs'
@@ -669,19 +673,7 @@ async function buildPreflightReport(options, runtime = {}) {
   const needsManagedDevServer = !optionalText(
     process.env.MOBILE_WORKFLOW_BROWSER_SMOKE_BASE_URL
   )
-  const customerConfigScript = await fs
-    .stat(trialCustomerConfigScriptPath)
-    .then((stat) => ({
-      path: path.relative(repoRoot, trialCustomerConfigScriptPath),
-      exists: stat.isFile(),
-      size: stat.size,
-    }))
-    .catch((error) => ({
-      path: path.relative(repoRoot, trialCustomerConfigScriptPath),
-      exists: false,
-      size: 0,
-      error: String(error?.message || error),
-    }))
+  const customerConfigScript = await inspectCustomerConfig(repoRoot, trialCustomerConfigScriptPath)
   const blockers = []
   if (!options.databaseName) blockers.push('missing-database-name')
   if (!options.acceptPersistentTestData)
@@ -755,57 +747,12 @@ async function buildMobileYoyoosunEntryAudit(
     },
     runtime
   )
-  const externalPort = options.externalBaseURLProvided
-    ? getPortFromURL(options.baseURL)
-    : ''
-  const externalPortReport = externalPort
-    ? report.ports.find((item) => item.port === externalPort) || null
-    : null
-  const auditedYoyoosunURLs = report.ports
-    .filter((item) => report.summary.yoyoosunPorts.includes(item.port))
-    .map((item) => item.url)
-
-  return {
-    scope: 'mobile-workflow-yoyoosun-entry-preflight',
-    readOnly: true,
-    callsJSONRPC: false,
-    writesDatabase: false,
-    startsBrowser: false,
-    startsDevServer: false,
-    readsSecrets: false,
-    externalBaseURL: options.externalBaseURLProvided ? options.baseURL : '',
-    externalPort,
-    checkedPorts: report.summary.checkedPorts,
-    yoyoosunPorts: report.summary.yoyoosunPorts,
-    auditedYoyoosunURLs,
-    suggestedExternalBaseURL: options.externalBaseURLProvided
-      ? options.baseURL
-      : auditedYoyoosunURLs[0] || '',
-    productCorePlaceholderPorts: report.summary.productCorePlaceholderPorts,
-    htmlFallbackPorts: report.summary.htmlFallbackPorts,
-    readyForStaticYoyoosunPreview: report.summary.readyForStaticYoyoosunPreview,
-    externalBaseURLMatchesYoyoosun:
-      !options.externalBaseURLProvided ||
-      Boolean(
-        externalPortReport?.customerConfig?.matchedCustomer &&
-        externalPortReport?.customerAsset?.matchedCustomerAsset
-      ),
-    externalPortStatus: externalPortReport
-      ? {
-          config: externalPortReport.customerConfig.status,
-          asset: externalPortReport.customerAsset.status,
-          cwd: externalPortReport.process.cwd || '',
-          command: externalPortReport.process.command || '',
-        }
-      : null,
-    notProvenByThisAudit: report.notProvenByThisAudit,
-  }
-}
-
-function getPortFromURL(rawURL) {
-  const url = new URL(rawURL)
-  if (url.port) return url.port
-  return url.protocol === 'https:' ? '443' : '80'
+  return entryAuditSummary(
+    report,
+    'mobile-workflow-yoyoosun-entry-preflight',
+    options.externalBaseURLProvided ? options.baseURL : '',
+    options.externalBaseURLProvided,
+  )
 }
 
 function buildSmokeReport({
@@ -1324,23 +1271,9 @@ let devServerProcess = null
 let devServerLogs = ''
 
 async function ensureURLReady(url, label) {
-  const deadline = Date.now() + 30_000
-  let lastError = 'server did not become ready'
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(url, { redirect: 'manual' })
-      if (response.ok || response.status === 302 || response.status === 304) {
-        return
-      }
-      lastError = `unexpected status ${response.status}`
-    } catch (error) {
-      lastError = error.message
-    }
-    await delay(300)
-  }
-  throw new CliError(
+  return waitForBrowserSmokeServer(url, (lastError) => new CliError(
     `${label} not ready: ${lastError}\n最近 Vite 输出:\n${tailLogs(devServerLogs)}`
-  )
+  ))
 }
 
 async function newMobilePage(browser, options) {
@@ -2036,7 +1969,7 @@ async function runBrowserScenario(
     }
   } catch (error) {
     const debug = await capturePageDebug(page)
-    await screenshotOnFailure(page, `${bossTask.task_code}-failed.png`)
+    await screenshotOnFailure(page, outputDir, `${bossTask.task_code}-failed.png`)
     throw debug
       ? new Error(`${error.message}\n${debug}`, { cause: error })
       : error
@@ -2135,7 +2068,7 @@ async function runOwnedCompleteScenario(
     return { feedback, metrics }
   } catch (error) {
     const debug = await capturePageDebug(page)
-    await screenshotOnFailure(page, `${task.task_code}-failed.png`)
+    await screenshotOnFailure(page, outputDir, `${task.task_code}-failed.png`)
     throw debug
       ? new Error(`${error.message}\n${debug}`, { cause: error })
       : error
@@ -2156,17 +2089,6 @@ async function capturePageDebug(page) {
     ].join('\n')
   } catch {
     return ''
-  }
-}
-
-async function screenshotOnFailure(page, fileName) {
-  try {
-    await page.screenshot({
-      path: path.resolve(outputDir, fileName),
-      fullPage: true,
-    })
-  } catch {
-    // 截图失败不覆盖主错误。
   }
 }
 

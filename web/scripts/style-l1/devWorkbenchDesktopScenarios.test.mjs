@@ -9,7 +9,6 @@ import {
   DEV_QUALITY_GATES_ROUTE,
   DEV_QUALITY_ROUTE,
   DEV_SECONDARY_NAV_ITEMS,
-  DEV_STATUS_FLOWS_ROUTE,
   DEV_TESTING_ROUTE,
   DEV_VERSION_CENTER_ROUTE,
   DEV_WORKSPACE_NAV_ITEMS,
@@ -20,7 +19,6 @@ import { createDevWorkbenchDesktopScenarios } from './devWorkbenchDesktopScenari
 const SPECIALIZED_ROUTES = new Set([
   DEV_DRILL_RECOVERY_ROUTE,
   DEV_QUALITY_GATES_ROUTE,
-  DEV_STATUS_FLOWS_ROUTE,
   DEV_VERSION_CENTER_ROUTE,
 ])
 
@@ -145,67 +143,38 @@ test('ordinary DEV desktop smokes honor route-specific landing contracts', async
   }
 })
 
-test('product, resources and quality area smokes enforce their complete landing contracts', async () => {
-  const counts = new Map([
-    ['.erp-dev-workspace-page', 1],
-    ['.erp-dev-product-task__index', 0],
-    ['.erp-dev-tool-table tbody tr', DEV_SECONDARY_NAV_ITEMS.filter((entry) => entry.areaKey === 'quality' && entry.showInNavigation !== false).length],
-    ['[data-tool-key="quality-gates"] a[href="/__dev/quality-gates"]', 1],
-  ])
+test('旧分组地址进入登记专题并保留完整侧栏', async () => {
   const scenarios = createDevWorkbenchDesktopScenarios({
     assert,
     assertNoHorizontalOverflow: async () => {},
-    expectHeading: async () => {},
+    expectHeading: async (page, heading) => assert.equal(heading, page.heading),
   })
-
-  for (const route of [DEV_PRODUCT_ENGINEERING_ROUTE, DEV_DEVELOPMENT_RESOURCES_ROUTE, DEV_QUALITY_ROUTE]) {
-    const areaKey = DEV_WORKSPACE_NAV_ITEMS.find((area) => area.route === route).key
-    const tools = getDevWorkspaceAreaTools(areaKey)
-    const scenario = scenarios.find(({ path }) => path === route)
-    assert(scenario)
-    const browserMotion = new Error('real browser interaction follows the landing checks')
-    const verification = scenario.verify({
-      emulateMedia: async () => { throw browserMotion },
-      route: async () => { throw browserMotion },
-      getByRole: (role, options) => {
-        if (route === DEV_PRODUCT_ENGINEERING_ROUTE && role === 'region') {
-          assert.deepEqual(options, { name: '业务交接图', exact: true })
-          throw browserMotion
-        }
-        if (role === 'table') {
-          assert.deepEqual(options, { name: '研发资源工具清单' })
-          return { locator: (selector) => {
-            assert.equal(selector, 'tbody tr')
-            return { count: async () => tools.length }
-          } }
-        }
-        assert.equal(role, 'tablist')
-        assert.deepEqual(options, { name: '研发资源查看方式' })
-        return { count: async () => route === DEV_DEVELOPMENT_RESOURCES_ROUTE ? 1 : 0 }
-      },
+  for (const [route, heading, target, group] of [
+    [DEV_PRODUCT_ENGINEERING_ROUTE, '建模工作台', '/__dev/flow-explorer?workspace=handoffs', 0],
+    [DEV_DEVELOPMENT_RESOURCES_ROUTE, '接口与数据', '/__dev/integration?view=architecture&architectureTab=relationships', 1],
+  ]) {
+    const tools = getDevWorkspaceAreaTools(DEV_WORKSPACE_NAV_ITEMS.find((area) => area.route === route).key)
+    const browserMotion = new Error('real graph follows landing')
+    const verification = scenarios.find(({ path }) => path === route).verify({
+      heading,
+      url: () => `http://127.0.0.1${target}`,
+      getByRole: () => { throw browserMotion },
       locator: (selector) => ({
-        evaluateAll: async (read) => {
-          assert.equal(selector, '.erp-dev-tool-table tbody th a')
-          const links = tools.map((entry) => ({ getAttribute: (name) => {
+        count: async () => 1,
+        waitFor: async () => {},
+        nth: (index) => {
+          assert.equal(selector, '.erp-dev-workspace-nav__secondary')
+          assert.equal(index, group)
+          return { locator: () => ({ evaluateAll: async (read) => read(tools.map((entry) => ({
+            getAttribute: (name) => {
               assert.equal(name, 'href')
               return entry.route + entry.search
-            } }))
-          return read(links)
+            },
+          }))) }) }
         },
-        count: async () =>
-          selector === '.erp-dev-tool-table tbody tr' &&
-          route !== DEV_QUALITY_ROUTE
-            ? tools.length
-            : (counts.get(selector) ?? 0),
-        waitFor: async () => {},
       }),
-      url: () => `http://127.0.0.1${route}`,
     })
-    if (route === DEV_PRODUCT_ENGINEERING_ROUTE) {
-      await verification
-      assert.equal(tools.length, 4)
-    } else {
-      await assert.rejects(verification, (error) => error === browserMotion)
-    }
+    if (route === DEV_PRODUCT_ENGINEERING_ROUTE) await verification
+    else await assert.rejects(verification, (error) => error === browserMotion)
   }
 })

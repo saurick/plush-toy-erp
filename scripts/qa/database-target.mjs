@@ -5,6 +5,10 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+const DEFAULT_POSTGRES_PORT = 5432;
+export const REGISTERED_DEVELOPMENT_HOST = "192.168.0.133";
+export const REGISTERED_DEVELOPMENT_PORT = DEFAULT_POSTGRES_PORT;
+
 export const DATABASE_LIFECYCLE_PROFILES = Object.freeze({
   acceptance: Object.freeze({
     prefix: "plush_erp_acceptance_",
@@ -168,7 +172,7 @@ export function isLoopbackDatabaseHost(hostname) {
 }
 
 function parsePort(url) {
-  const port = url.port ? Number(url.port) : 5432;
+  const port = url.port ? Number(url.port) : DEFAULT_POSTGRES_PORT;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("database URL port is invalid");
   }
@@ -234,8 +238,8 @@ export function parseDatabaseURL(
   const normalizedHost = url.hostname.replace(/^\[|\]$/gu, "");
   const registeredDevelopment =
     allowRegisteredDevelopment &&
-    normalizedHost === "192.168.0.133" &&
-    port === 5432;
+    normalizedHost === REGISTERED_DEVELOPMENT_HOST &&
+    port === REGISTERED_DEVELOPMENT_PORT;
   if (
     !isLoopbackDatabaseHost(normalizedHost) &&
     !registeredDevelopment

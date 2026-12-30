@@ -5,8 +5,8 @@ import {
   readIndexedManualAcceptanceFinanceFact,
 } from "./manual-acceptance-finance-readback.mjs";
 
-const version = "2026.11.07-v9",
-  prefix = "TEST-YS-261107V9-";
+const version = "2026.12.29-v10",
+  prefix = "TEST-YS-261229V10-";
 
 function backend(records) {
   const calls = [];

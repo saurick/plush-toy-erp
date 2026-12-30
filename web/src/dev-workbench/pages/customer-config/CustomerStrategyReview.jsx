@@ -1,6 +1,9 @@
+import { createPortal } from 'react-dom'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Space, Tag, Typography } from 'antd'
+import { ReadingSwitch } from '../../components/WorkbenchReadingViews.jsx'
+import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { configRecordRow, CustomerConfigRecord } from './CustomerConfigRecord.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
@@ -78,6 +81,18 @@ export default function CustomerStrategyReview({
   }, [summary])
   const choices = [...policies, ...flows]
   const current = choices.find((choice) => choice.value === selectedKey)
+  const [view, setView] = useState(() => policies.some((p) => p.value === saved?.key) ? 'policies' : 'flows')
+  const controls = (
+    <ReadingSwitch
+      label="流程与策略查阅方式"
+      value={view}
+      onChange={setView}
+      options={[
+        { value: 'flows', label: '发布候选流程', count: flows.length },
+        { value: 'policies', label: '策略草案', count: policies.length },
+      ]}
+    />
+  )
   const scopeLabel = current?.policy
     ? current.policy.status === 'preview_only' ? '仅预览 · 不执行' : '草案状态待核对'
     : '发布候选 · 未核验目标'
@@ -90,10 +105,11 @@ export default function CustomerStrategyReview({
         summary={summary}
         onRelease={() => route.navigate(RELEASE_TASK)}
       /> : null}
-      <div className="erp-dev-strategy-lists">
+      {controlsHost ? createPortal(controls, controlsHost) : controls}
+      {view === 'flows' ? (
         <WorkbenchSection flat title="发布候选流程" description={`${flows.length} 项 · 未核验目标`}>
           {flows.length ? (
-            <table className="erp-dev-tool-table erp-dev-customer-choice-table" data-layout="compact" data-table-lines="appearance" aria-label="发布候选流程">
+            <AppReadTable className="erp-dev-tool-table erp-dev-customer-choice-table" data-layout="compact" aria-label="发布候选流程">
               <thead><tr><th scope="col">流程与走法</th><th scope="col">版本</th><th scope="col">节点数</th></tr></thead>
               <tbody>
                 {flows.map((choice) => (
@@ -107,9 +123,10 @@ export default function CustomerStrategyReview({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </AppReadTable>
           ) : <Text type="secondary">暂无发布候选流程</Text>}
         </WorkbenchSection>
+      ) : (
         <WorkbenchSection
           flat
           title="策略草案"
@@ -117,7 +134,7 @@ export default function CustomerStrategyReview({
           tools={onOpenReference && <ToolbarButton onClick={onOpenReference}>其他草案与通用审批规则</ToolbarButton>}
         >
           {policies.length ? (
-            <table className="erp-dev-tool-table erp-dev-customer-choice-table" data-layout="compact" data-table-lines="appearance" aria-label="流程策略草案">
+            <AppReadTable className="erp-dev-tool-table erp-dev-customer-choice-table" data-layout="compact" aria-label="流程策略草案">
               <thead><tr><th scope="col">策略</th><th scope="col">触发条件与预期处理</th></tr></thead>
               <tbody>
                 {policies.map((choice) => (
@@ -137,10 +154,10 @@ export default function CustomerStrategyReview({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </AppReadTable>
           ) : <Text type="secondary">暂无流程策略草案</Text>}
         </WorkbenchSection>
-      </div>
+      )}
       <CustomerConfigRecord title={current?.label} onClose={close}>
         {current ? (
           <div key={current.value} className="erp-workbench-stack" aria-label="当前流程或策略">
