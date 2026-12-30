@@ -622,6 +622,8 @@ const allowedERPImportsByFile = new Map([
   ["web/src/dev-workbench/components/flow-state/TaskFlowView.jsx", new Set(["utils/roleKeys.mjs"])],
   ["web/src/dev-workbench/components/flow-state/TaskHandlingMatrix.test.mjs", new Set(["utils/roleKeys.mjs"])],
   ["web/src/dev-workbench/config/devBpmn.mjs", new Set(["utils/roleKeys.mjs"])],
+  ["web/src/dev-workbench/config/devModelErpBindings.mjs", new Set(["config/businessPageLineage.mjs"])],
+  ["web/src/dev-workbench/pages/model-review/Verification.jsx", new Set(["utils/workCenterPagination.mjs"])],
   ["web/src/dev-workbench/config/devIntegrationOperations.mjs", new Set(["config/businessPageLineage.mjs", "config/businessModules.mjs"])],
   ["web/src/dev-workbench/config/devTaskSwimlanes.mjs", new Set(["utils/roleKeys.mjs"])],
   ["web/src/dev-workbench/pages/DevTaskHandlingPage.test.mjs", new Set(["utils/roleKeys.mjs"])],
@@ -918,6 +920,32 @@ test("dev workbench boundary: ERP imports stay on explicit adapters and presenta
     }
   }
   assert.deepEqual(unapproved, [], "Workbench imports must use approved ERP adapters and presentation samples");
+});
+
+test("model review reads only page lineage, presentation metadata and the shared work center pagination policy", () => {
+  const bindings = "web/src/dev-workbench/config/devModelErpBindings.mjs";
+  const verification = "web/src/dev-workbench/pages/model-review/Verification.jsx";
+  for (const [consumer, adapter, names, dependency] of [
+    [bindings, "config/businessPageLineage.mjs", ["BUSINESS_PAGE_AVAILABILITY", "businessPageFlowDefinitions"], "./businessModules.mjs"],
+    [verification, "utils/workCenterPagination.mjs", ["createWorkCenterTablePagination", "WORK_CENTER_DEFAULT_PAGE_SIZE"], "../../common/consts/policies.generated.mjs"],
+  ]) {
+    const source = read(consumer);
+    const imported = [...source.matchAll(/import\s*\{([^}]+)\}\s*from\s*['"]([^'"]+)['"]/gu)]
+      .filter(([, , specifier]) => specifier.endsWith("/erp/" + adapter))
+      .flatMap(([, members]) => members.split(",").map((name) => name.trim()).filter(Boolean));
+    assert.deepEqual(imported, names);
+    assert.equal(isAllowedERPImport(consumer, "@/erp/" + adapter), true);
+    for (const other of [consumer === bindings ? verification : bindings, "web/src/dev-workbench/pages/DevTestingPage.jsx"]) {
+      assert.equal(isAllowedERPImport(other, "@/erp/" + adapter), false);
+    }
+    const helper = read("web/src/erp/" + adapter);
+    assert.deepEqual([...helper.matchAll(/from ['"]([^'"]+)['"]/gu)].map((match) => match[1]), [dependency]);
+    assert.doesNotMatch(helper, /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
+  }
+  assert.match(read(bindings), /getBusinessPagePresentation\(key\)/u);
+  for (const adapter of ["config/businessModules.mjs", "config/seedData.mjs"]) {
+    assert.equal(isAllowedERPImport(bindings, "@/erp/" + adapter), false);
+  }
 });
 
 test("sample layout, date and process access helpers stay scoped to their specific consumers", () => {

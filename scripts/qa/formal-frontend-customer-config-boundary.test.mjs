@@ -174,8 +174,22 @@ test("formal frontend customer config boundary: page, action, and field projecti
   );
   assert.match(
     workbenchSource,
-    /\{preview\s*\?\s*<ProductCoreDashboard\b[^>]*\/>\s*:\s*hasSummaries\s*\?\s*\(\s*<WorkbenchSummaries\b/u,
-    "preview must render instead of mounting customer summary queries",
+    /const options = preview \? \[\] : desktopSummaryOptions\(adminProfile, allowedMenuPaths\)\s+const selected = options\.find\(\(option\) => option\.value === params\.get\('summary'\)\)\?\.value \|\| options\[0\]\?\.value\s+const active = selected === 'statistics'/u,
+    "a query parameter cannot select statistics or a summary outside the available options",
+  );
+  assert.match(workbenchSource, /useBusinessStatistics\(\{\s*active,\s*adminProfile,/u);
+  assert.match(
+    workbenchSource,
+    /\{preview\s*\?\s*<ProductCoreDashboard\b[^>]*\/>\s*:\s*active\s*\?\s*\(\s*<>\s*\{statistics\.content\}\s*<BusinessProgressDrawer\b[\s\S]*?<\/>\s*\)\s*:\s*selected\s*\?\s*\(\s*<WorkbenchSummaries\s+selected=\{selected\}/u,
+    "preview must render instead of mounting statistics, drilldown or summary queries",
+  );
+  const statisticsSource = readRelative(
+    "web/src/erp/components/business-visualizations/useBusinessStatistics.jsx",
+  );
+  assert.match(
+    statisticsSource,
+    /const load = useCallback\(async \(\) => \{\s*const request = begin\('business-statistics'\)\s*if \(!active \|\| !adminProfile\?\.id \|\| !allowed\) \{\s*setLoading\(false\)\s*request\.finish\(\)\s*return false\s*\}[\s\S]*?\? await readSources\([\s\S]*?: await readSummary\(/u,
+    "inactive or unauthorized statistics must stop before either customer query",
   );
   assert(dashboardViewsSource.includes('data-product-core-dashboard="true"'));
   assert(dashboardViewsSource.includes("不显示客户业务数据"));
@@ -359,7 +373,7 @@ test("formal frontend customer config boundary: page, action, and field projecti
 
 test("formal customer frontend copy uses the current account and business perspective", () => {
   const layoutSource = readRelative("web/src/erp/components/ERPLayout.jsx");
-  assert(layoutSource.includes("正在进入工作概览"));
+  assert(layoutSource.includes('title="正在进入业务汇总"'));
   assert(layoutSource.includes("正在准备您的工作内容"));
   assert(layoutSource.includes("<SessionRecoveryDialog"));
   const recoverySource = readRelative(

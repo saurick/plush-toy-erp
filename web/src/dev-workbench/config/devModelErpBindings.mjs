@@ -2,8 +2,7 @@ import { PermissionCode, PermissionLabel } from '../../common/consts/permissions
 import { RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
 import { SourceActionReadPermissions } from '../../common/consts/sourceActionPermissions.generated.mjs'
 import { BUSINESS_PAGE_AVAILABILITY, businessPageFlowDefinitions } from '../../erp/config/businessPageLineage.mjs'
-import { getBusinessModule } from '../../erp/config/businessModules.mjs'
-import { navigationItemRegistry } from '../../erp/config/seedData.mjs'
+import { getBusinessPagePresentation } from '../../erp/config/businessUsabilityCatalog.mjs'
 import { RpcInspection } from './rpcInspection.generated.mjs'
 import {
   commandRequest,
@@ -91,8 +90,8 @@ const documentPages = {
   invoice: 'invoices',
 }
 function page(key) {
-  const item = key === 'task-board' ? navigationItemRegistry[key] : getBusinessModule(key)
-  return item && { key, path: item.path, title: item.title || item.label }
+  const item = getBusinessPagePresentation(key)
+  return item && { key, ...item }
 }
 
 // 不跨页的生产查询、新建以及工作流任务动作不产生页面间血缘。
