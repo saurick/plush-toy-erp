@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { DARK_WORKBENCH_SCENARIO, layoutScenarios, DIAGNOSTIC_ROUTE, LAYOUT_SAMPLES, LAYOUT_SCENARIO, LAYOUT_WIDTHS, validDensityEvidence } from '../../../scripts/qa/lib/page-layout-plan.mjs'
+import { getBusinessModule } from '../../src/erp/config/businessModules.mjs'
 import { PRODUCT_CHANGE_API } from '../../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
 import { installMissingCoverage } from './devTestingOverviewAssertions.mjs'
 import { installDiagnosticPlan } from './devQualityGateLayoutScenarios.mjs'
@@ -140,13 +141,18 @@ export function pageLayoutScenarios({ assert, customerRuntimeEffectiveSession, o
     await writeFile(path.join(outputDir, file), JSON.stringify(catalogue, null, 2))
     assert.deepEqual(catalogue.filter(({ errors }) => errors.length), [], '控制台页头、操作区与内容区须顺序一致且各自独立')
   }
+  // 月度成本是产品页，客户岗位菜单默认隐藏。只在布局巡检命中该页时补入模拟会话。
+  const cost = getBusinessModule('production-monthly-cost')
+  const session = routes.includes(cost.path) && !customerRuntimeEffectiveSession.pages.includes(cost.key)
+    ? { ...customerRuntimeEffectiveSession, pages: [...customerRuntimeEffectiveSession.pages, cost.key] }
+    : customerRuntimeEffectiveSession
   const layout = {
     name: LAYOUT_SCENARIO,
     expectedConsoleErrorPatterns: workbench ? erpPreviewExpectedConsoleErrors : [],
     path: routes[0],
     visitsDevWorkbench: true,
     auth: 'admin',
-    effectiveSession: customerRuntimeEffectiveSession,
+    effectiveSession: session,
     viewport: { width: 1440, height: 900 },
     beforeNavigate: async (page) => {
       await page.route(`**${PRODUCT_CHANGE_API}`, (route) => route.fulfill({ json: { records: [] } }))

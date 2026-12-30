@@ -617,7 +617,14 @@ function ChainSteps({ controlsHost, headingRef, data, chain, scenario, status, k
       ) : null}
       {(!handoff && showSearch) || keyword || status !== 'all' ? (
         <>
-          <SearchInput allowClear placeholder={hasIdentifiers ? '搜链路、环节、请求号或调用链 ID' : '搜链路、环节、岗位或读回'} aria-label="搜索链路、环节、岗位或实际读回" value={keyword} onSearch={(value) => updateQuery({ q: value || null, chainQuery: null })} />
+          <SearchInput
+            allowClear
+            placeholder="搜链路或环节"
+            searchHint={hasIdentifiers ? '可搜索链路、环节、岗位、实际读回、请求号或调用链 ID' : '可搜索链路、环节、岗位或实际读回'}
+            aria-label="搜索链路、环节、岗位或实际读回"
+            value={keyword}
+            onSearch={(value) => updateQuery({ q: value || null, chainQuery: null })}
+          />
           {exceptions.length || status !== 'all' ? (
             <FilterChipGroup
               allowClear

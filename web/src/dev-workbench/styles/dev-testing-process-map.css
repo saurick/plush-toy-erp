@@ -76,7 +76,9 @@
 
 .erp-dev-testing-process-map__graph[data-layout='wide'] .erp-dev-testing-process-map__branches[data-map-branch]:not([data-map-branch='group']) {
   align-content: start;
-  max-block-size: var(--map-branch-limit);
+  max-block-size: calc(var(--map-branch-limit) - 6px);
+  margin-block: 3px;
+  padding-block: 0;
   overflow-y: auto;
   overscroll-behavior-block: contain;
   scrollbar-gutter: stable;
@@ -137,12 +139,20 @@
 }
 
 .erp-dev-testing-process-map__graph[data-layout='wide'] .erp-dev-testing-process-map__root {
+  /* 左端与步骤列保留同宽滚动槽，展开、收起和加载时不移动根节点。 */
+  overflow: hidden;
+  scrollbar-gutter: stable both-edges;
+  padding: 3px;
+}
+
+.erp-dev-testing-process-map__hint-slot {
+  grid-area: step;
+  overflow: hidden;
+  scrollbar-gutter: stable;
   padding-inline: 3px;
 }
 
 .erp-dev-testing-process-map__hint {
-  grid-area: step;
-  margin-inline: 3px;
   padding: 16px;
   border: 1px dashed var(--erp-border-strong);
   border-radius: 6px;
@@ -151,7 +161,7 @@
   text-align: center;
 }
 
-.erp-dev-testing-process-map__hint[data-map-hint='process'] {
+.erp-dev-testing-process-map__hint-slot:has([data-map-hint='process']) {
   grid-column: process-start / step-end;
 }
 

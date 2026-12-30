@@ -194,7 +194,7 @@ function downloadProcessTree(sheet, title) {
   copy.style.transform = 'none'
   copy.style.left = '-100000px'
   // 查阅提示不属于图源，导出副本仅给实际展开的层级分配空间。
-  const hint = copy.querySelector('[data-map-hint]')
+  const hint = copy.querySelector('.erp-dev-testing-process-map__hint-slot')
   if (hint) {
     const graph = hint.parentElement
     const levels = [TREE_ROOT, ...Array.from(graph.querySelectorAll('[data-map-branch]'), (branch) => branch.dataset.mapBranch)]
@@ -331,9 +331,11 @@ function ProcessTree({ tree, groups, group, process, selection, busy, onGroup, o
       {!narrow ? stepBranch : null}
       {narrow && busy && <WorkbenchNotice tone="loading" title="正在读取选中流程" />}
       {!narrow && !stepBranch && (
-        <div className="erp-dev-testing-process-map__hint" data-map-hint={group ? 'step' : 'process'} role="status">
-          {busy ? '正在读取流程…' : group ? '选择流程或专题，查看验证步骤' :
-            selection.group ? '流程暂时不可用' : '选择验证分类，查看流程和步骤'}
+        <div className="erp-dev-testing-process-map__hint-slot">
+          <div className="erp-dev-testing-process-map__hint" data-map-hint={group ? 'step' : 'process'} role="status">
+            {busy ? '正在读取流程…' : group ? '选择流程或专题，查看验证步骤' :
+              selection.group ? '流程暂时不可用' : '选择验证分类，查看流程和步骤'}
+          </div>
         </div>
       )}
     </div>
