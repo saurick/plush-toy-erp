@@ -512,6 +512,8 @@ deviceScaleFactor,
           return true
         }, successText)
         await page.screenshot({ path: path.join(outputDir, `${name}-refresh-success.png`), fullPage: false })
+        // 上一次成功提示会在页面上短暂停留，不能用它判定失败后的重试结果。
+        await refreshSuccess.waitFor({ state: 'detached' })
         failNext = true
         await refreshButton.click()
         const refreshFailure = page.locator('.ant-message-error [role="alert"]')
@@ -520,9 +522,14 @@ deviceScaleFactor,
         assert.equal(await refreshFailure.textContent(), await calendar.locator('.ant-alert-message').textContent(), 'refresh failure has one consistent error explanation')
         assert.equal(await calendar.locator('.workflow-task-calendar__task').count(), 30, 'a failed refresh retains loaded tasks')
         assert.equal(await refreshButton.isEnabled(), true, 'a failed refresh can be retried')
+        assert.equal(await refreshSuccess.count(), 0, '失败的刷新不能提示成功')
+        const beforeRetry = calls.length
         await refreshButton.click()
-        await refreshSuccess.waitFor()
         await calendar.getByRole('alert').waitFor({ state: 'hidden' })
+        await calendar.locator('.workflow-task-calendar__agenda[aria-busy="false"]').waitFor()
+        await refreshSuccess.waitFor()
+        assert.equal(calls.length, beforeRetry + 1, '重试只发起一次日历读取')
+        assert.equal(await refreshSuccess.count(), 1, '重试成功只提示一次')
         if (mobile) {
           await page.getByTestId('mobile-task-list-filter-trigger').click()
           const filters = page.getByRole('dialog', { name: '筛选任务', exact: true })
@@ -605,7 +612,19 @@ deviceScaleFactor,
           await calendar.locator(`button[data-date="${nextMonth}-01"][aria-pressed="true"]`).waitFor()
           await desktopTools.getByRole('button', { name: '筛选', exact: true }).waitFor()
 
+          // 搜索前后都显示同一条任务，先确认新查询已到达，再用空闲状态核对结果。
+          const nextMonthSearch = {
+            expectedSelection: `${nextMonth}-01`,
+            expectedKeyword: '跟进',
+            started: Promise.withResolvers(),
+            release: Promise.withResolvers(),
+          }
+          heldNext = nextMonthSearch
           await submitSearch('跟进')
+          await withDeadline(nextMonthSearch.started.promise, '待办日历下月搜索请求', 30_000)
+          nextMonthSearch.release.resolve()
+          const nextMonthTask = calendar.locator('.workflow-task-calendar__agenda[aria-busy="false"]').getByText('下月跟进', { exact: true })
+          await nextMonthTask.waitFor()
           await selectBucket('overdue')
           await calendar.getByText('上月尚未处理的跟进', { exact: true }).waitFor()
           await desktopFilterTrigger.click()
@@ -621,6 +640,8 @@ deviceScaleFactor,
           assert.equal(await search.inputValue(), '跟进')
           await desktopFilters.getByRole('button', { name: '收起', exact: true }).click()
           await desktopFilters.waitFor({ state: 'hidden' })
+          await nextMonthTask.waitFor()
+          assert.equal(calls.at(-1).keyword, '跟进', '清空筛选后日历仍使用已提交的搜索')
           const searchCleared = {
             expectedSelection: `${nextMonth}-01`,
             expectedKeyword: '',

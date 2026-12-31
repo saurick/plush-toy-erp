@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
+import { withDeadline } from './style-l1/boundedWait.mjs'
 import { browserSample, parseMacProcess, startBrowserSampling } from './style-l1/browserResources.mjs'
 import {
   getStyleL1ContextOptions,
@@ -10,11 +11,21 @@ import {
   resolveStyleL1BrowserName,
   resolveStyleL1OutputDirectory,
   runStyleL1Groups,
+  styleFailureSummary,
 } from './styleL1.mjs'
 
 const layout = 'page-layout-boundaries'
 const diagram = 'dev-diagram-geometry'
 const scenarios = (names) => names.map((name) => ({ name }))
+
+test('有界等待超时指向调用场景，脱敏摘要不公开请求内容', async () => {
+  await assert.rejects(withDeadline(new Promise(() => {}), 'private-request-label', 1), (error) => {
+    const summary = styleFailureSummary(error, 'main', 'calendar', 'scenario')
+    assert.match(summary, /reason=等待超时 source=styleL1\.test\.mjs:\d+:\d+/u)
+    assert.doesNotMatch(summary, /private-request-label|boundedWait|file:\/\//u)
+    return true
+  })
+})
 
 test('完整 CI 将布局和图形独立调度，业务场景按序执行，报告串行写入且保持目录顺序', async () => {
   const names = [layout, 'entry', diagram, 'print']

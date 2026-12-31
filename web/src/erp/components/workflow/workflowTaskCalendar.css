@@ -281,6 +281,10 @@
   .workflow-task-calendar__toolbar {
     margin-inline: -4px;
   }
+  /* 窄月历保留“今天”和翻月触区，给双位月份让出居中空间。 */
+  .workflow-task-calendar__today > .ant-btn-icon {
+    display: none;
+  }
   .workflow-task-calendar__year-trigger {
     gap: 0;
   }
