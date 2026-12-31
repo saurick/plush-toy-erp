@@ -542,6 +542,21 @@ if [[ "$public_entry_status" == pending ]]; then
 fi
 
 preflight_stage report
+# 只在升级执行前查互斥。例行轮换自身持有同一把锁，也会调用普通只读预检。
+if [[ __CHECK_PROMOTION_LOCK__ == yes ]]; then
+  promotion_lock="$root/run/promotion.lock"
+  if [[ -e "$promotion_lock" || -L "$promotion_lock" ]]; then
+    if ! plain_file "$promotion_lock"; then
+      block target_promotion_lock_unavailable
+    elif (flock -s -n -E 75 9) 9<"$promotion_lock"; then
+      :
+    elif [[ "$?" == 75 ]]; then
+      block target_promotion_lock_held
+    else
+      block target_promotion_lock_unavailable
+    fi
+  fi
+fi
 blockers_csv=none
 if (( \${#blockers[@]} > 0 )); then
   blockers_csv="$(printf '%s\n' "\${blockers[@]}" | sort -u | paste -sd, -)"
@@ -618,7 +633,7 @@ function assertTemplateValue(value, field) {
   return text;
 }
 
-export function buildRemoteTargetPreflightScript(target) {
+export function buildRemoteTargetPreflightScript(target, { checkPromotionLock = false } = {}) {
   const replacements = {
     __TARGET_KEY__: target.key,
     __EXPECTED_HOSTNAME__: target.ssh.expectedHostname,
@@ -635,6 +650,7 @@ export function buildRemoteTargetPreflightScript(target) {
     __ACTIVE_DATASET_VERSION_NOT_APPLICABLE__:
       ACTIVE_DATASET_VERSION_NOT_APPLICABLE,
     __MIGRATION_LOCK__: target.database.migrationLock,
+    __CHECK_PROMOTION_LOCK__: checkPromotionLock ? "yes" : "no",
     __POSTGRES_BIND__: target.runtime.postgres.bindAddress,
     __POSTGRES_PORT__: target.runtime.postgres.hostPort,
     __POSTGRES_DATA_DIRECTORY__: target.runtime.postgres.dataDirectory,
@@ -1110,6 +1126,7 @@ export function runTargetPreflight(
   targetKey,
   {
     runCommand = spawnSync,
+    checkPromotionLock = false,
     timeoutMs = TARGET_PREFLIGHT_TIMEOUT_MS,
     now = new Date().toISOString(),
     localIdentity,
@@ -1120,7 +1137,7 @@ export function runTargetPreflight(
   });
   const { target } = execution;
   const result = runCommand(execution.command, execution.args, {
-    input: buildRemoteTargetPreflightScript(target),
+    input: buildRemoteTargetPreflightScript(target, { checkPromotionLock }),
     encoding: "utf8",
     timeout: timeoutMs,
     maxBuffer: 1024 * 1024,

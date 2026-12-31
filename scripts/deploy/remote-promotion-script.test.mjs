@@ -309,3 +309,24 @@ test("remote promotion help is no-write and invalid input fails before target pa
   assert.notEqual(invalid.status, 0);
   assert.match(invalid.stderr, /invalid operation id/u);
 });
+
+test("升级只在轮换占锁时等待一次，未取得锁不得进入回执与取件阶段", () => {
+  const guard = source.slice(source.indexOf("if ! flock -n 9;"), source.indexOf('if [[ -e "$receipt"'));
+  for (const [first, rotating, second, expected] of [
+    [0, 1, 1, ["-n 9", "acquired"]],
+    [1, 1, 0, ["-n 9", "busy"]],
+    [1, 0, 1, ["-n 9", "-w 120 9", "busy"]],
+    [1, 0, 0, ["-n 9", "-w 120 9", "acquired"]],
+  ]) {
+    const result = spawnSync("bash", ["-c", [
+      "set -euo pipefail",
+      'flock() { echo "$*"; if [[ "$1" == -n ]]; then return "$first"; fi; return "$second"; }',
+      'systemctl() { [[ "$*" == "is-active --quiet plush-retention.service" ]] || exit 3; return "$rotating"; }',
+      "fail() { echo busy; exit 42; }",
+      guard,
+      "echo acquired",
+    ].join("\n")], { encoding: "utf8", env: { ...process.env, first, rotating, second } });
+    assert.equal(result.status, expected.at(-1) === "busy" ? 42 : 0, result.stderr);
+    assert.deepEqual(result.stdout.trim().split("\n"), expected);
+  }
+});

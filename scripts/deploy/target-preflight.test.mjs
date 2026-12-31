@@ -909,3 +909,32 @@ test("release writers use the same read-only disk probe and reject a missing or 
     rmSync(fixture, { recursive: true, force: true });
   }
 });
+
+test("即时升级预检区分发布锁占用、检查失败和只读轮换，不创建锁文件", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "promotion-preflight-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, "run"));
+  const lock = path.join(root, "run/promotion.lock");
+  function check(checkPromotionLock, code) {
+    const source = buildRemoteTargetPreflightScript(getDeploymentTarget("demo-133"), { checkPromotionLock });
+    const probe = source.slice(source.indexOf("preflight_stage report"), source.indexOf("blockers_csv=none"));
+    const result = spawnSync("bash", ["-c", [
+      "set -euo pipefail",
+      "preflight_stage() { :; }",
+      'plain_file() { [[ -f "$1" && ! -L "$1" ]]; }',
+      'block() { echo "$1"; }',
+      'flock() { [[ "$*" == "-s -n -E 75 9" ]] || exit 2; return "$code"; }',
+      probe,
+    ].join("\n")], { encoding: "utf8", env: { ...process.env, root, code: String(code) } });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  }
+  assert.equal(check(true, 75), "");
+  assert.equal(existsSync(lock), false);
+  writeFileSync(lock, "preserved");
+  assert.equal(check(false, 75), "");
+  assert.equal(check(true, 0), "");
+  assert.equal(check(true, 75), "target_promotion_lock_held");
+  assert.equal(check(true, 1), "target_promotion_lock_unavailable");
+  assert.equal(readFileSync(lock, "utf8"), "preserved");
+});

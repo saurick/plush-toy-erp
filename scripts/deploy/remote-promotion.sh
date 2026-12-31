@@ -242,7 +242,10 @@ chmod 700 "$operation_dir"
 exec 9>>"$promotion_lock"
 chmod 600 "$promotion_lock"
 if ! flock -n 9; then
-  fail "another promotion or rollback holds the fixed target lock"
+  # 轮换可能在预检与传输之间开始。只等待这次锁交接，不重放部署或跳过锁内核对。
+  if ! systemctl is-active --quiet plush-retention.service || ! flock -w 120 9; then
+    fail "fixed target lock is busy; no promotion started"
+  fi
 fi
 
 if [[ -e "$receipt" || -L "$receipt" ]]; then

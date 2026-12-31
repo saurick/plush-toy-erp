@@ -1416,7 +1416,7 @@ export function executePromotion(
       },
     );
   }
-  const immediatePreflight = runPreflight(targetKey);
+  const immediatePreflight = runPreflight(targetKey, { checkPromotionLock: true });
   const immediateRuntime = immediatePreflight.remote?.runtime;
   let immediateAncestry;
   try {
@@ -1448,6 +1448,8 @@ export function executePromotion(
     immediateBlockers.add("promotion_git_relation_not_ahead");
   }
   const serviceScopeMessages = {
+    target_promotion_lock_held: "目标正在升级、回滚或轮换备份，请等占用结束后重新预检。",
+    target_promotion_lock_unavailable: "无法核实目标发布锁，请检查锁文件和主机工具。",
     promotion_service_scope_not_prepared: "当前计划未核对基础服务差异，请放弃并重新准备。",
     promotion_service_scope_changed: "确认后基础服务范围发生变化，请重新准备并确认。",
     promotion_service_scope_unavailable: "执行前无法核实基础服务差异，请核对目标后重新准备。",
